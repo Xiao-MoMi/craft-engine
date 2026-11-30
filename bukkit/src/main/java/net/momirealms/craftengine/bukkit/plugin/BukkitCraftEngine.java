@@ -34,6 +34,7 @@ import net.momirealms.craftengine.bukkit.plugin.injector.*;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.proxy.BukkitProxyMessageManager;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.BukkitSchedulerAdapter;
+import net.momirealms.craftengine.bukkit.plugin.ui.BukkitUiManager;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptEventManager;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptPlaceholderManager;
 import net.momirealms.craftengine.bukkit.sound.BukkitSoundManager;
@@ -190,6 +191,8 @@ public final class BukkitCraftEngine extends CraftEngine {
         BukkitFurnitureElementConfigs.init();
         BukkitDataComponentPredicates.init();
         CommonConditions.register(Key.ce("test_flag"), TestFlagCondition.factory());
+        // 创建 UI 管理器
+        super.uiManager = new BukkitUiManager(this);
         // 创建网络管理器
         super.networkManager = new BukkitNetworkManager(this);
         // 初始化方块管理器，获取镜像注册表，初始化网络映射
@@ -451,6 +454,11 @@ public final class BukkitCraftEngine extends CraftEngine {
     @Override
     public BukkitNetworkManager networkManager() {
         return (BukkitNetworkManager) this.networkManager;
+    }
+
+    @Override
+    public BukkitUiManager uiManager() {
+        return (BukkitUiManager) super.uiManager;
     }
 
     @Override

@@ -57,6 +57,7 @@ import net.momirealms.craftengine.core.plugin.storage.StorageTypes;
 import net.momirealms.craftengine.core.plugin.text.component.NBTDataComponentConverter;
 import net.momirealms.craftengine.core.plugin.text.minimessage.ExpressionTag;
 import net.momirealms.craftengine.core.plugin.text.minimessage.RandomTag;
+import net.momirealms.craftengine.core.plugin.ui.UiManager;
 import net.momirealms.craftengine.core.sound.SoundManager;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.WorldManager;
@@ -102,6 +103,7 @@ public abstract class CraftEngine implements Plugin {
     protected TemplateManager templateManager;
     protected ItemBrowserManager itemBrowserManager;
     protected GuiManager guiManager;
+    protected UiManager uiManager;
     protected SoundManager soundManager;
     protected LootManager lootManager;
     protected AdvancementManager advancementManager;
@@ -242,6 +244,7 @@ public abstract class CraftEngine implements Plugin {
         this.entityManager.reload();
         this.attributeManager.reload();
         this.guiManager.reload();
+        this.uiManager.reload();
         this.packManager.reload();
         this.advancementManager.reload();
         this.projectileManager.reload();
@@ -434,6 +437,7 @@ public abstract class CraftEngine implements Plugin {
         this.blockManager.delayedInit();
         // 注册容器相关的监听器
         this.guiManager.delayedInit();
+        this.uiManager.delayedInit();
         // 注册配方相关的监听器
         this.recipeManager.delayedInit();
         // 注册数据包状态的监听器
@@ -628,6 +632,9 @@ public abstract class CraftEngine implements Plugin {
     protected void onPluginDisable() {
         if (this.isDisabled) return;
         this.isStopping = true;
+        if (this.uiManager != null) {
+            this.uiManager.disable();
+        }
         if (this.networkManager != null) this.networkManager.disable();
         if (this.fontManager != null) this.fontManager.disable();
         if (this.entityManager != null) this.entityManager.disable();
@@ -879,6 +886,11 @@ public abstract class CraftEngine implements Plugin {
     @Override
     public GuiManager guiManager() {
         return this.guiManager;
+    }
+
+    @Override
+    public UiManager uiManager() {
+        return this.uiManager;
     }
 
     @Override

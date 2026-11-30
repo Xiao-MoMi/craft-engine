@@ -30,6 +30,7 @@ import net.momirealms.craftengine.core.plugin.proxy.ProxyMessageManager;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerAdapter;
 import net.momirealms.craftengine.core.plugin.script.ScriptManager;
 import net.momirealms.craftengine.core.plugin.storage.StorageManager;
+import net.momirealms.craftengine.core.plugin.ui.UiManager;
 import net.momirealms.craftengine.core.sound.SoundManager;
 import net.momirealms.craftengine.core.world.WorldManager;
 import net.momirealms.craftengine.core.world.score.TeamManager;
@@ -107,6 +108,8 @@ public interface Plugin {
     ItemBrowserManager itemBrowserManager();
 
     GuiManager guiManager();
+
+    UiManager uiManager();
 
     SoundManager soundManager();
 

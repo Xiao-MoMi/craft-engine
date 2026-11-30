@@ -362,6 +362,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
             return false;
         }
         this.onlineUsers.remove(player.getUniqueId());
+        fakePlayer.retireUiWindow();
         this.resetUserArray();
         this.saveCooldown(player, fakePlayer.cooldown());
         return true;
@@ -447,10 +448,12 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         // 状态切换相关监听器 - 结束
 
         // nms - 需要在服务器处理前处理的请放这里
-        if (NMSContainerClickListener.INSTANCE != null) {
+        if (VersionHelper.isOrAbove1_21_5) {
             HashedStackGenerator.init();
         }
         registerNMSPacketConsumer(NMSContainerClickListener.INSTANCE, ServerboundContainerClickPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSContainerButtonClickListener.INSTANCE, ServerboundContainerButtonClickPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSRenameItemListener.INSTANCE, ServerboundRenameItemPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSFinishConfigurationListener.INSTANCE, ClientboundFinishConfigurationPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ServerboundResourcePackPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ClientboundResourcePackPushPacketProxy.CLASS);
@@ -587,6 +590,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         Player player = event.getPlayer();
         BukkitServerPlayer serverPlayer = this.onlineUsers.remove(player.getUniqueId());
         if (serverPlayer != null) {
+            serverPlayer.retireUiWindow();
             serverPlayer.clearDestroyStageDisplay();
             this.resetUserArray();
             this.saveCooldown(player, serverPlayer.cooldown());

@@ -26,6 +26,7 @@ import net.momirealms.craftengine.bukkit.plugin.gui.CraftEngineGUIHolder;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.network.EquipmentLodTracker;
 import net.momirealms.craftengine.bukkit.plugin.network.handler.SelfPlayerPacketHandler;
+import net.momirealms.craftengine.bukkit.plugin.ui.BukkitUiWindow;
 import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
@@ -151,6 +152,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public static final Key DAMAGE_VISIBILITY = Key.ce("damage_visibility");
     private static final int HIT_BLOCK_INTERVAL = 4;
     private final BukkitCraftEngine plugin;
+    private volatile BukkitUiWindow uiWindow;
 
     // connection state
     private final Channel channel;
@@ -620,6 +622,31 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         platformPlayer().closeInventory();
     }
 
+    @Nullable
+    public BukkitUiWindow uiWindow() {
+        return this.uiWindow;
+    }
+
+    public synchronized void bindUiWindow(@NotNull BukkitUiWindow window) {
+        if (this.uiWindow != null) {
+            throw new IllegalStateException("The viewer already has a bound window");
+        }
+        this.uiWindow = window;
+    }
+
+    public synchronized void unbindUiWindow(@NotNull BukkitUiWindow window) {
+        if (this.uiWindow == window) {
+            this.uiWindow = null;
+        }
+    }
+
+    public void retireUiWindow() {
+        BukkitUiWindow window = this.uiWindow;
+        if (window != null) {
+            window.retire();
+        }
+    }
+
     @Override
     public void sendPacket(Object packet, boolean immediately) {
         this.plugin.networkManager().sendPacket(this, packet, immediately);
@@ -771,6 +798,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         this.gameTicks = ServerPlayerGameModeProxy.INSTANCE.getGameTicks(ServerPlayerProxy.INSTANCE.getGameMode(serverPlayer));
 
         // 更新CE UI
+        BukkitUiWindow window = this.uiWindow;
+        if (window != null) {
+            window.tick();
+        }
         if (this.gameTicks % 20 == 0) {
             this.updateGUI(serverPlayer);
         }
