@@ -54,8 +54,8 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
         if (rows == 0) {
             return packet;
         }
-        List<GuiTitlePart> parts = new ObjectArrayList<>();
         Object originalTitle = OpenScreenPacketProxy.INSTANCE.title(packet);
+        List<GuiTitlePart> parts = new ObjectArrayList<>();
         // 按组件顺序展开文本，并将继承后的字体、颜色和装饰保存到片段中
         if (!GeyserTextParts.collectParts(originalTitle, DEFAULT_FONT, DEFAULT_TITLE_COLOR, 0, parts, locale)) {
             return packet;
@@ -80,7 +80,7 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
     }
 
     private Object createTitle(List<GuiTitlePart> parts, int rows, String locale) {
-        ContainerTitleLayout.MeasuredLayout measured = this.layout.positioned(parts, this.offsets, false, false);
+        ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutMenu(parts, this.offsets);
         if (measured.layers().isEmpty()) {
             return null;
         }

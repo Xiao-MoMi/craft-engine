@@ -33,9 +33,7 @@ public final class GeyserTextDisplayManager {
                 .addTranslator(MetadataTypes.BOOLEAN, GeyserTextDisplayEntity::setGravity)
                 .addTranslator(null)
                 .addTranslator(null);
-        this.definition = VanillaEntityType.inherited(context -> this.create(context, this.players.get(context.session())), base.build())
-                .type(EntityType.TEXT_DISPLAY).bedrockDefinition(BedrockEntityDefinitions.ARMOR_STAND)
-                .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.transform().startInterpolation(meta.getValue()))
+        base.addTranslator(MetadataTypes.INT, (entity, meta) -> entity.transform().startInterpolation(meta.getValue()))
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.transform().duration(meta.getValue()))
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.teleportDuration(meta.getValue()))
                 .addTranslator(MetadataTypes.VECTOR3, GeyserTextDisplayEntity::setTranslation)
@@ -54,8 +52,8 @@ public final class GeyserTextDisplayManager {
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.lineWidth(meta.getValue()))
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.background(meta.getValue()))
                 .addTranslator(MetadataTypes.BYTE, (entity, meta) -> entity.opacity(meta.getValue()))
-                .addTranslator(MetadataTypes.BYTE, (entity, meta) -> entity.style(meta.getValue()))
-                .build(false);
+                .addTranslator(MetadataTypes.BYTE, (entity, meta) -> entity.style(meta.getValue()));
+        this.definition = DisplayEntityDefinitions.create(context -> this.create(context, this.players.get(context.session())), EntityType.TEXT_DISPLAY, BedrockEntityDefinitions.ARMOR_STAND, base.build());
     }
 
     public boolean supports(GeyserSession session) {

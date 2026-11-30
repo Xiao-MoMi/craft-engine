@@ -18,6 +18,7 @@ import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeBase;
 import org.geysermc.geyser.entity.VanillaEntityType;
+import org.geysermc.geyser.entity.factory.EntityFactory;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -178,13 +179,14 @@ public final class GeyserModelDisplayManager {
         }
         ModelDisplayProperties initialCarrier = this.carriers.values().iterator().next();
         BedrockEntityDefinition bedrock = Registries.BEDROCK_ENTITY_DEFINITIONS.get(initialCarrier.id());
-        this.itemDefinition = this.displayEntityBuilder(bedrock, initialCarrier, EntityType.ITEM_DISPLAY)
+        EntityFactory<GeyserModelDisplayEntity> factory = context -> new GeyserModelDisplayEntity(context, this, initialCarrier);
+        this.itemDefinition = DisplayEntityDefinitions.create(factory, EntityType.ITEM_DISPLAY, bedrock, displayEntityBuilder()
                 .addTranslator(MetadataTypes.ITEM_STACK, (entity, meta) -> entity.item(meta.getValue()))
                 .addTranslator(MetadataTypes.BYTE, (entity, meta) -> entity.context(meta.getValue()))
-                .build(false);
-        this.blockDefinition = this.displayEntityBuilder(bedrock, initialCarrier, EntityType.BLOCK_DISPLAY)
+                .build());
+        this.blockDefinition = DisplayEntityDefinitions.create(factory, EntityType.BLOCK_DISPLAY, bedrock, displayEntityBuilder()
                 .addTranslator(MetadataTypes.BLOCK_STATE, (entity, meta) -> entity.block((int) meta.getValue()))
-                .build(false);
+                .build());
     }
 
     @Nullable
@@ -197,15 +199,12 @@ public final class GeyserModelDisplayManager {
         return this.blockDefinition;
     }
 
-    private VanillaEntityType.Builder<GeyserModelDisplayEntity> displayEntityBuilder(BedrockEntityDefinition bedrock,
-                                                                                     ModelDisplayProperties initialCarrier,
-                                                                                     EntityType type) {
+    private static EntityTypeBase.Builder<GeyserModelDisplayEntity> displayEntityBuilder() {
         EntityTypeBase.Builder<GeyserModelDisplayEntity> base = EntityTypeBase.baseBuilder(GeyserModelDisplayEntity.class);
         for (int i = 0; i < 8; i++) {
             base.addTranslator(null);
         }
-        return VanillaEntityType.inherited(context -> new GeyserModelDisplayEntity(context, this, initialCarrier), base.build())
-                .type(type).bedrockDefinition(bedrock).heightAndWidth(0)
+        return base.heightAndWidth(0)
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.startInterpolation(meta.getValue()))
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.duration(meta.getValue()))
                 .addTranslator(MetadataTypes.INT, (entity, meta) -> entity.teleportDuration(meta.getValue()))

@@ -91,6 +91,49 @@ public final class ContainerTitleLayout {
         return this.layoutWithWidth(parts, Target.BOSS_BAR, fontBaselines, Shadow.OFF);
     }
 
+    public MeasuredLayout layoutMenu(List<GuiTitlePart> parts, Map<String, Integer> fontBaselines) {
+        FontData.Font defaultFont = this.fonts.font("minecraft:default");
+        for (GuiTitlePart part : parts) {
+            if (!part.text().isEmpty() && this.requiresMenuLayout(part, fontBaselines.get(part.font()), defaultFont)) {
+                return this.layoutWithWidth(parts, Target.POSITIONED, fontBaselines, Shadow.ON);
+            }
+        }
+        return NO_LAYOUT;
+    }
+
+    private boolean requiresMenuLayout(GuiTitlePart part, Integer baseline, FontData.Font defaultFont) {
+        FontData.Font font = this.fonts.font(part.font());
+        if (part.shadow() == Shadow.ON || (baseline != null && (baseline != 0 || font != defaultFont))) {
+            return true;
+        }
+        Int2ObjectMap<String> images = this.fonts.guiImages().get(part.font());
+        boolean bold = (part.decorations() & 2) != 0;
+        for (int offset = 0; offset < part.text().length();) {
+            int codepoint = part.text().codePointAt(offset);
+            offset += Character.charCount(codepoint);
+            FontGlyph glyph = font.glyph(codepoint);
+            if (images != null && images.containsKey(codepoint)) {
+                return true;
+            }
+            if (glyph != null) {
+                if (glyph.usesAtlas(codepoint)) {
+                    return true;
+                }
+                if (!glyph.visible() && (Character.getType(codepoint) != Character.FORMAT || font.advance(codepoint, bold) != 0)) {
+                    return true;
+                }
+            }
+            // 原版面板直接显示 Unicode 和回退字符，自定义字体的字形或字宽不同时才需要定位。
+            if (font == defaultFont || (glyph == null && !font.hudUnicode(codepoint) && !font.nativeFallback)) {
+                continue;
+            }
+            if (font.hudUnicode(codepoint) != defaultFont.hudUnicode(codepoint) || font.advance(codepoint, bold) != defaultFont.advance(codepoint, bold)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private MeasuredLayout layoutWithWidth(List<GuiTitlePart> parts, Target target, Map<String, Integer> fontBaselines, Shadow opposite) {
         List<Layer> layers = new ArrayList<>();
         FontData.Font defaultFont = this.fonts.font("minecraft:default");
