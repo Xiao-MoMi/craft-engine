@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableMap;
 import net.momirealms.craftengine.bukkit.block.behavior.*;
 import net.momirealms.craftengine.bukkit.block.listener.BlockEventListener;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
+import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.bukkit.plugin.injector.BlockGenerator;
 import net.momirealms.craftengine.bukkit.plugin.injector.MaterialInjector;
 import net.momirealms.craftengine.bukkit.plugin.injector.StatePredicateGenerator;
@@ -105,6 +106,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
         this.findViewBlockingVanillaBlocks();
         Arrays.fill(this.immutableBlockStates, EmptyBlockDefinition.INSTANCE.defaultState());
         this.registerBlockStatePacketListener(); // 一定要预先初始化一次，预防id超出上限
+        RuntimePatcher.enablePistonMovementCallbacks(this.plugin);
         TagUtils.blockTagNesting();
     }
 
@@ -140,6 +142,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
 
     @Override
     public void disable() {
+        RuntimePatcher.clearPistonMovementCallback(this.plugin);
         this.unload();
         HandlerList.unregisterAll(this.blockEventListener);
     }

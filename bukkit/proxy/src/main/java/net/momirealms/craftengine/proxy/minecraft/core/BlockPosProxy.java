@@ -25,6 +25,9 @@ public interface BlockPosProxy extends Vec3iProxy {
     @MethodInvoker(name = "relative")
     Object relative(Object target, @Type(clazz = DirectionProxy.class) Object direction);
 
+    @MethodInvoker(name = "relative")
+    Object relative(Object target, @Type(clazz = DirectionProxy.class) Object direction, int distance);
+
     @ReflectionProxy(name = "net.minecraft.core.BlockPos$MutableBlockPos")
     interface MutableBlockPosProxy extends BlockPosProxy {
         MutableBlockPosProxy INSTANCE = ASMProxyFactory.create(MutableBlockPosProxy.class);

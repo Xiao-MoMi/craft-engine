@@ -449,6 +449,10 @@ block:
   # A restart is required to apply the changes.
   inject-bukkit-material: false
 
+  # Corrects client prediction when pistons push or pull custom blocks, including movement through slime and honey blocks.
+  # A restart is required to apply the changes.
+  correct-piston-movement-prediction: false
+
   # Required for any block with custom light levels
   light-system:
     enable: true

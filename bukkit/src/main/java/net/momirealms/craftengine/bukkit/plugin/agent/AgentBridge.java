@@ -1,12 +1,21 @@
 package net.momirealms.craftengine.bukkit.plugin.agent;
 
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.function.*;
 
 public final class AgentBridge {
     public static Class<?> CUSTOM_BLOCK_STATE;
+    public static Object STICKY_PISTON;
+    public static final int DIRECT_PULL = 0;
+    public static final int BEGIN_MOVE = 1;
+    public static final int END_MOVE = 2;
+    public static final int RESOLVE_STRUCTURE = 3;
+    public static final int REJECT_ATTACHMENT = 4;
+    public static volatile MethodHandle[] PISTON_CALLBACKS;
+    public static MethodHandle VANILLA_PISTON_RESOLVE;
     public static BiPredicate<Object, Object> CUSTOM_BLOCK_MATCH;
 
     /** 注册表注入回调，由织入 Bootstrap#validate/DispenserRegistry 的 advice 触发（旧版本服务端） */
@@ -30,6 +39,12 @@ public final class AgentBridge {
     public static volatile Predicate<Object[]> MERCHANT_OFFER_MATCH;
 
     private AgentBridge() {}
+
+    public static boolean resolvePistonStructure(Object resolver) throws Throwable {
+        MethodHandle[] callbacks = PISTON_CALLBACKS;
+        MethodHandle resolve = callbacks == null ? VANILLA_PISTON_RESOLVE : callbacks[RESOLVE_STRUCTURE];
+        return (boolean) resolve.invokeExact(resolver);
+    }
 
     static Class<?> inject(ClassLoader serverClassLoader, MethodHandles.Lookup lookup) {
         // Keep this class JDK-only: server advice cannot access the plugin's dependencies.

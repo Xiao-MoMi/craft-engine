@@ -37,6 +37,7 @@ public final class RuntimePatcher {
     private static Instrumentation instrumentation;
     private static Class<?> injectedBridge;
     private static volatile boolean equipmentChangeHookInstalled;
+    private static Field pistonMovementCallback;
     private static volatile boolean entityWorldHookInstalled;
     private static volatile boolean merchantItemMatchHookInstalled;
     private static boolean chunkCacheAvailabilityChecked;
@@ -50,10 +51,6 @@ public final class RuntimePatcher {
         if (!chunkDataWarmup) {
             lifecycleCacheUnavailableReason = "requires Paper 1.21.4+";
         }
-        if (!registryInjection && !chunkDataWarmup) {
-            return;
-        }
-
         if (registryInjection) {
             Class<?> bridge = injectBridge();
             Instrumentation inst = instrumentation();
@@ -92,6 +89,18 @@ public final class RuntimePatcher {
                 ChunkLoadWarmupAgent.install(instrumentation());
             } catch (Throwable t) {
                 lifecycleCacheUnavailableReason += "; asynchronous warmup is also unavailable, using synchronous chunk reads: " + t;
+            }
+        }
+
+        if (Config.correctPistonMovementPrediction()) {
+            try {
+                Class<?> bridge = injectBridge();
+                Field callback = bridge.getField("PISTON_CALLBACKS");
+                Class<?> pistonClass = SparrowClass.find(false, Bukkit.class.getClassLoader(), "net.minecraft.world.level.block.piston.PistonBaseBlock");
+                PistonMovementAgent.install(instrumentation(), pistonClass, bridge);
+                pistonMovementCallback = callback;
+            } catch (Throwable t) {
+                plugin.logger().warn("Failed to install piston movement prediction correction", t);
             }
         }
     }
@@ -140,6 +149,27 @@ public final class RuntimePatcher {
                 equipmentChangeHookInstalled = true;
             } catch (Throwable t) {
                 plugin.logger().warn("Failed to hook vanilla equipment changes; equipment changes cannot be tracked on this server", t);
+            }
+        }
+    }
+
+    public static void enablePistonMovementCallbacks(BukkitCraftEngine plugin) {
+        if (pistonMovementCallback == null) {
+            return;
+        }
+        try {
+            pistonMovementCallback.set(null, PistonMovementAgent.createCallbacks(instrumentation(), injectedBridge));
+        } catch (Throwable t) {
+            plugin.logger().warn("Failed to enable piston movement prediction callbacks", t);
+        }
+    }
+
+    public static void clearPistonMovementCallback(BukkitCraftEngine plugin) {
+        if (pistonMovementCallback != null) {
+            try {
+                pistonMovementCallback.set(null, null);
+            } catch (IllegalAccessException e) {
+                plugin.logger().warn("Failed to clear piston movement prediction correction", e);
             }
         }
     }

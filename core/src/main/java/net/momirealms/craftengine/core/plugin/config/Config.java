@@ -201,6 +201,7 @@ public final class Config {
     private boolean block$sound_system$process_cancelled_events$break;
     private String block$sound_system$silent_sound_path;
     private boolean block$simplify_adventure_break_check;
+    private boolean block$correct_piston_movement_prediction;
     private boolean block$simplify_adventure_place_check;
     private boolean block$predict_breaking;
     private int block$predict_breaking_interval;
@@ -668,6 +669,7 @@ public final class Config {
         this.block$light_system$async_update = config.getBoolean("block.light-system.async", true);
         this.block$light_system$enable = config.getBoolean("block.light-system.enable", true);
         if (this.firstTime) {
+            this.block$correct_piston_movement_prediction = config.getBoolean("block.correct-piston-movement-prediction", true);
             this.block$deceive_bukkit_material$default = config.getKey("block.deceive-bukkit-material.default", "bricks");
             this.block$deceive_bukkit_material$overrides = new HashMap<>();
             for (Map.Entry<String, Object> entry : config.getSection("block.deceive-bukkit-material.overrides").entrySet()) {
@@ -1081,6 +1083,10 @@ public final class Config {
 
     public static boolean simplifyAdventureBreakCheck() {
         return instance.block$simplify_adventure_break_check;
+    }
+
+    public static boolean correctPistonMovementPrediction() {
+        return instance.block$correct_piston_movement_prediction;
     }
 
     public static boolean simplifyAdventurePlaceCheck() {
