@@ -47,6 +47,11 @@ public final class UpdateAttributesListener implements ByteBufferPacketListener 
             int modifierCount = buf.readVarInt();
             List<AttributeModifier> modifiers;
             if (attributeId == BLOCK_BREAK_SPEED && !player.clientSideCanBreak()) {
+                // Consume the replaced modifiers before reading the next attribute in this packet
+                for (int j = 0; j < modifierCount; j++) {
+                    int idBytes = VersionHelper.isOrAbove1_21 ? buf.readVarInt() : 2 * Long.BYTES;
+                    buf.skipBytes(idBytes + Double.BYTES + Byte.BYTES);
+                }
                 modifiers = List.of(VersionHelper.isOrAbove1_21 ?
                         new AttributeModifier1_21(Key.ce("custom_hardness"), -999d, (byte) 0) :
                         new AttributeModifier1_20_5(CUSTOM_HARDNESS_UUID, -999d, (byte) 0)
