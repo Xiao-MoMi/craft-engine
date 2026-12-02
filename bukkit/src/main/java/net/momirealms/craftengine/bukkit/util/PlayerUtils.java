@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bukkit.util;
 
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.bukkit.entity.data.item.ItemEntityData;
 import net.momirealms.craftengine.bukkit.item.DataComponentTypes;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
@@ -90,10 +91,9 @@ public final class PlayerUtils {
                         0
                 );
 
-                Object itemMetaPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(
-                        entityId,
-                        List.of(ItemEntityData.Item.createEntityData(original.copyWithCount(1).minecraftItem()))
-                );
+                List<Object> itemMetadata = new ObjectArrayList<>(1);
+                itemMetadata.add(ItemEntityData.Item.createEntityData(original.copyWithCount(1).minecraftItem()));
+                Object itemMetaPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(entityId, itemMetadata);
 
                 player.sendPackets(List.of(addEntityPacket, itemMetaPacket), false);
                 player.world().playSound(player.position(), Sounds.ENTITY_ITEM_PICKUP, 0.2F, ((RandomUtils.generateRandomFloat() - RandomUtils.generateRandomFloat()) * 0.7F + 1.0F) * 2.0F, SoundSource.PLAYER);
