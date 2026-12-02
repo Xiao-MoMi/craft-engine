@@ -187,6 +187,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private BlockPos destroyPos;
     private Object destroyedState;
     private boolean isDestroyingBlock;
+    private volatile boolean miningTargetPending = true;
+    private long lastMiningTargetCheck = Integer.MIN_VALUE;
     private boolean serverControlledMining;
     private boolean awaitingVanillaMiningStart;
     // client-side ItemDisplay used to visualize custom-block destroy progress when the
@@ -310,6 +312,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     public void setPlayer(org.bukkit.entity.Player player) {
+        this.miningTargetPending = true;
+        this.lastMiningTargetCheck = Integer.MIN_VALUE;
         this.bukkitPlayer = player;
         this.nmsPlayer = CraftEntityProxy.INSTANCE.getEntity(player);
         this.uuid = player.getUniqueId();
@@ -868,6 +872,24 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             }
             this.swingHandAck = false;
         }
+
+        // 射线追踪以预判挖掘属性
+        int miningInterval = Config.miningPredictionInterval();
+        if (miningInterval > 0 && !this.isDestroyingBlock && this.miningTargetPending && this.gameTicks - this.lastMiningTargetCheck >= miningInterval) {
+            this.miningTargetPending = false;
+            this.lastMiningTargetCheck = this.gameTicks;
+            Object hit = this.rayTrace(serverPlayer, this.getCachedInteractionRange());
+            boolean canBreak = true;
+            if (!BlockHitResultProxy.INSTANCE.isMiss(hit)) {
+                Object pos = BlockHitResultProxy.INSTANCE.getBlockPos(hit);
+                Object state = BlockGetterProxy.INSTANCE.getBlockState(EntityProxy.INSTANCE.getLevel(serverPlayer), pos);
+                canBreak = !BlockStateUtils.isCustomBlock(state);
+            }
+            if (this.clientSideCanBreak != canBreak) {
+                this.setClientSideCanBreakBlock(canBreak);
+            }
+        }
+
         // 实体剔除更新相机位置
         if (Config.enableEntityCulling()) {
             this.firstPersonCameraVec3 = this.eyeLocation;
@@ -1015,6 +1037,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         return progress;
     }
 
+    public void markMiningTargetPending() {
+        this.miningTargetPending = true;
+    }
+
     public void startBedrockVanillaMining(BlockPos pos, Object state) {
         this.startMiningBlock(pos, state, null);
         this.awaitingVanillaMiningStart = this.isDestroyingBlock;
@@ -1137,6 +1163,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     // 因为可以断断续续挖
     @Override
     public void abortMiningBlock() {
+        this.isDestroyingBlock = false;
         if (this.awaitingVanillaMiningStart || (this.serverControlledMining && !BlockStateUtils.isCustomBlock(this.destroyedState))) {
             this.finishMiningBlock();
             return;

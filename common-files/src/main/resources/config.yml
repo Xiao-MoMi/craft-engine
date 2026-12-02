@@ -415,6 +415,10 @@ block:
   # It is recommended to increase it by 1000 each time. A restart is required to apply the changes.
   serverside-blocks: 2000
 
+  # Minimum ticks between mining prediction checks after a player moves or looks around. 0 disables prediction.
+  # Shorter intervals update the client's mining speed sooner and allow more frequent ray traces.
+  mining-prediction-interval: 0
+
   # Enables the sound system, which prevents the client from hearing some non-custom block sounds and improves the client experience.
   sound-system:
     enable: true

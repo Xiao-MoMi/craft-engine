@@ -454,6 +454,9 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         registerNMSPacketConsumer(NMSContainerClickListener.INSTANCE, ServerboundContainerClickPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSContainerButtonClickListener.INSTANCE, ServerboundContainerButtonClickPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSRenameItemListener.INSTANCE, ServerboundRenameItemPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.POS);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.ROT);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.POS_ROT);
         registerNMSPacketConsumer(NMSFinishConfigurationListener.INSTANCE, ClientboundFinishConfigurationPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ServerboundResourcePackPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ClientboundResourcePackPushPacketProxy.CLASS);

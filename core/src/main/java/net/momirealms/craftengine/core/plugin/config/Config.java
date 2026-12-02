@@ -202,6 +202,7 @@ public final class Config {
     private boolean block$sound_system$process_cancelled_events$break;
     private String block$sound_system$silent_sound_path;
     private boolean block$simplify_adventure_break_check;
+    private int block$mining_prediction_interval;
     private boolean block$correct_piston_movement_prediction;
     private boolean block$simplify_adventure_place_check;
     private boolean block$predict_breaking;
@@ -664,6 +665,7 @@ public final class Config {
         this.block$sound_system$process_cancelled_events$break = config.getBoolean("block.sound-system.process-cancelled-events.break", true);
         this.block$sound_system$silent_sound_path = FileUtils.pathWithoutExtension(config.getString("block.sound-system.silent-sound-path", "internal/silence.ogg"));
         this.block$simplify_adventure_break_check = config.getBoolean("block.simplify-adventure-break-check", false);
+        this.block$mining_prediction_interval = config.getInt("block.mining-prediction-interval", 0);
         this.block$simplify_adventure_place_check = config.getBoolean("block.simplify-adventure-place-check", false);
         this.block$predict_breaking = config.getBoolean("block.predict-breaking.enable", true);
         this.block$predict_breaking_interval = config.getClampedInt("block.predict-breaking.interval", 10, 1, Integer.MAX_VALUE);
@@ -1085,6 +1087,10 @@ public final class Config {
 
     public static boolean simplifyAdventureBreakCheck() {
         return instance.block$simplify_adventure_break_check;
+    }
+
+    public static int miningPredictionInterval() {
+        return instance.block$mining_prediction_interval;
     }
 
     public static boolean correctPistonMovementPrediction() {
