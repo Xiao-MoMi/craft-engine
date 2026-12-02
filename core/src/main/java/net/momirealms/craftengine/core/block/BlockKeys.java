@@ -96,6 +96,7 @@ public final class BlockKeys {
     public static final Key MANGROVE_BUTTON = Key.of("minecraft:mangrove_button");
     public static final Key CHERRY_BUTTON = Key.of("minecraft:cherry_button");
     public static final Key PALE_OAK_BUTTON = Key.of("minecraft:pale_oak_button");
+    public static final Key POPLAR_BUTTON = Key.of("minecraft:poplar_button");
     public static final Key BAMBOO_BUTTON = Key.of("minecraft:bamboo_button");
     public static final Key CRIMSON_BUTTON = Key.of("minecraft:crimson_button");
     public static final Key WARPED_BUTTON = Key.of("minecraft:warped_button");
@@ -137,6 +138,7 @@ public final class BlockKeys {
     public static final Key MANGROVE_DOOR = Key.of("minecraft:mangrove_door");
     public static final Key CHERRY_DOOR = Key.of("minecraft:cherry_door");
     public static final Key PALE_OAK_DOOR = Key.of("minecraft:pale_oak_door");
+    public static final Key POPLAR_DOOR = Key.of("minecraft:poplar_door");
     public static final Key BAMBOO_DOOR = Key.of("minecraft:bamboo_door");
     public static final Key CRIMSON_DOOR = Key.of("minecraft:crimson_door");
     public static final Key WARPED_DOOR = Key.of("minecraft:warped_door");
@@ -160,6 +162,7 @@ public final class BlockKeys {
     public static final Key MANGROVE_TRAPDOOR = Key.of("minecraft:mangrove_trapdoor");
     public static final Key CHERRY_TRAPDOOR = Key.of("minecraft:cherry_trapdoor");
     public static final Key PALE_OAK_TRAPDOOR = Key.of("minecraft:pale_oak_trapdoor");
+    public static final Key POPLAR_TRAPDOOR = Key.of("minecraft:poplar_trapdoor");
     public static final Key BAMBOO_TRAPDOOR = Key.of("minecraft:bamboo_trapdoor");
     public static final Key CRIMSON_TRAPDOOR = Key.of("minecraft:crimson_trapdoor");
     public static final Key WARPED_TRAPDOOR = Key.of("minecraft:warped_trapdoor");
@@ -183,6 +186,7 @@ public final class BlockKeys {
     public static final Key MANGROVE_FENCE_GATE = Key.of("minecraft:mangrove_fence_gate");
     public static final Key CHERRY_FENCE_GATE = Key.of("minecraft:cherry_fence_gate");
     public static final Key PALE_OAK_FENCE_GATE = Key.of("minecraft:pale_oak_fence_gate");
+    public static final Key POPLAR_FENCE_GATE = Key.of("minecraft:poplar_fence_gate");
     public static final Key BAMBOO_FENCE_GATE = Key.of("minecraft:bamboo_fence_gate");
     public static final Key CRIMSON_FENCE_GATE = Key.of("minecraft:crimson_fence_gate");
     public static final Key WARPED_FENCE_GATE = Key.of("minecraft:warped_fence_gate");
@@ -385,7 +389,7 @@ public final class BlockKeys {
     };
   
     public static final List<Key> WOODEN_TRAPDOORS = List.of(OAK_TRAPDOOR, SPRUCE_TRAPDOOR, BIRCH_TRAPDOOR,
-            ACACIA_TRAPDOOR, PALE_OAK_TRAPDOOR, DARK_OAK_TRAPDOOR, MANGROVE_TRAPDOOR, JUNGLE_TRAPDOOR);
+            ACACIA_TRAPDOOR, PALE_OAK_TRAPDOOR, DARK_OAK_TRAPDOOR, MANGROVE_TRAPDOOR, JUNGLE_TRAPDOOR, POPLAR_TRAPDOOR);
     public static final List<Key> CHERRY_TRAPDOORS = List.of(CHERRY_TRAPDOOR);
     public static final List<Key> BAMBOO_TRAPDOORS = List.of(BAMBOO_TRAPDOOR);
     public static final List<Key> NETHER_TRAPDOORS = List.of(WARPED_TRAPDOOR, CRIMSON_TRAPDOOR);
@@ -393,7 +397,7 @@ public final class BlockKeys {
             WAXED_COPPER_TRAPDOOR, WAXED_EXPOSED_COPPER_TRAPDOOR, WAXED_WEATHERED_COPPER_TRAPDOOR, WAXED_OXIDIZED_COPPER_TRAPDOOR);
 
     public static final List<Key> WOODEN_DOORS = List.of(OAK_DOOR, SPRUCE_DOOR, BIRCH_DOOR,
-            ACACIA_DOOR, PALE_OAK_DOOR, DARK_OAK_DOOR, MANGROVE_DOOR, JUNGLE_DOOR);
+            ACACIA_DOOR, PALE_OAK_DOOR, DARK_OAK_DOOR, MANGROVE_DOOR, JUNGLE_DOOR, POPLAR_DOOR);
     public static final List<Key> CHERRY_DOORS = List.of(CHERRY_DOOR);
     public static final List<Key> BAMBOO_DOORS = List.of(BAMBOO_DOOR);
     public static final List<Key> NETHER_DOORS = List.of(WARPED_DOOR, CRIMSON_DOOR);
@@ -401,13 +405,13 @@ public final class BlockKeys {
             WAXED_COPPER_DOOR, WAXED_EXPOSED_COPPER_DOOR, WAXED_WEATHERED_COPPER_DOOR, WAXED_OXIDIZED_COPPER_DOOR);
 
     public static final List<Key> WOODEN_FENCE_GATES = List.of(OAK_FENCE_GATE, SPRUCE_FENCE_GATE, BIRCH_FENCE_GATE,
-            ACACIA_FENCE_GATE, PALE_OAK_FENCE_GATE, DARK_OAK_FENCE_GATE, MANGROVE_FENCE_GATE, JUNGLE_FENCE_GATE);
+            ACACIA_FENCE_GATE, PALE_OAK_FENCE_GATE, DARK_OAK_FENCE_GATE, MANGROVE_FENCE_GATE, JUNGLE_FENCE_GATE, POPLAR_FENCE_GATE);
     public static final List<Key> CHERRY_FENCE_GATES = List.of(CHERRY_FENCE_GATE);
     public static final List<Key> BAMBOO_FENCE_GATES = List.of(BAMBOO_FENCE_GATE);
     public static final List<Key> NETHER_FENCE_GATES = List.of(WARPED_FENCE_GATE, CRIMSON_FENCE_GATE);
 
     public static final List<Key> WOODEN_BUTTONS = List.of(OAK_BUTTON, SPRUCE_BUTTON, BIRCH_BUTTON, JUNGLE_BUTTON,
-            ACACIA_BUTTON, DARK_OAK_BUTTON, PALE_OAK_BUTTON, MANGROVE_BUTTON);
+            ACACIA_BUTTON, DARK_OAK_BUTTON, PALE_OAK_BUTTON, MANGROVE_BUTTON, POPLAR_BUTTON);
     public static final List<Key> CHERRY_BUTTONS = List.of(CHERRY_BUTTON);
     public static final List<Key> BAMBOO_BUTTONS = List.of(BAMBOO_BUTTON);
     public static final List<Key> NETHER_BUTTONS = List.of(CRIMSON_BUTTON, WARPED_BUTTON);
