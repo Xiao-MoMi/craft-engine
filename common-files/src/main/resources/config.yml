@@ -681,6 +681,8 @@ attribute:
 damage-indicator:
   # Master switch for floating damage numbers
   enable: false
+  # Show indicators one tick later to include damage changes made by later event listeners
+  delay-one-tick: false
   # Default visibility for players who have never set their preference: none / self / all
   # none = indicators are invisible; self = only own damage is visible; all = everyone's damage is visible
   default-visibility: self

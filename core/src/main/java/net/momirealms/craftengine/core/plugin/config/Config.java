@@ -188,6 +188,7 @@ public final class Config {
     private double attribute$health_scaling$visual_max_health;
 
     private boolean damage_indicator$enable;
+    private boolean damage_indicator$delay_one_tick;
     private DamageVisibility damage_indicator$default_visibility;
     private boolean damage_indicator$disable_vanilla_particles;
     private LazyReference<List<DamageIndicator>> damage_indicator$schemes = LazyReference.untilNotNull(List::of);
@@ -604,6 +605,7 @@ public final class Config {
 
         // damage indicator
         this.damage_indicator$enable = config.getBoolean("damage-indicator.enable", false);
+        this.damage_indicator$delay_one_tick = config.getBoolean("damage-indicator.delay-one-tick", false);
         this.damage_indicator$default_visibility = config.getEnum("damage-indicator.default-visibility", DamageVisibility.class, DamageVisibility.SELF);
         this.damage_indicator$disable_vanilla_particles = config.getBoolean("damage-indicator.disable-vanilla-particles", false);
         this.damage_indicator$schemes = LazyReference.untilNotNull(() -> parseDamageIndicatorSchemes(settings()));
@@ -1938,6 +1940,10 @@ public final class Config {
 
     public static boolean enableDamageIndicator() {
         return instance.damage_indicator$enable;
+    }
+
+    public static boolean delayDamageIndicatorOneTick() {
+        return instance.damage_indicator$delay_one_tick;
     }
 
     public static DamageVisibility damageIndicatorDefaultVisibility() {

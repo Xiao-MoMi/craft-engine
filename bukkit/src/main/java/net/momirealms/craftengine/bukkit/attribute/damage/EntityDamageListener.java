@@ -2,12 +2,14 @@ package net.momirealms.craftengine.bukkit.attribute.damage;
 
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.attribute.BukkitAttributeManager;
+import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.listener.AbstractListener;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicator;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
 import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.plugin.context.parameter.DirectContextParameters;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -33,7 +35,9 @@ public final class EntityDamageListener extends AbstractListener {
         if (Config.enableAttributeSystem()) {
             damageEvent = new BukkitDamageEvent(event);
             this.manager.processDamageEvent(damageEvent);
-            if (event.isCancelled()) return;
+            if (event.isCancelled()) {
+                return;
+            }
         }
         if (Config.enableDamageIndicator()
                 && event instanceof EntityDamageByEntityEvent e
@@ -48,25 +52,44 @@ public final class EntityDamageListener extends AbstractListener {
                 return;
             }
             BukkitServerPlayer attackerUser = BukkitAdaptor.adapt(attacker);
-            if (attackerUser == null) return;
-            List<BukkitServerPlayer> viewers = new ArrayList<>();
+            if (attackerUser == null) {
+                return;
+            }
+            List<net.momirealms.craftengine.core.entity.player.Player> viewers = new ArrayList<>();
             if (attackerUser.damageVisibility() != DamageVisibility.NONE) {
                 viewers.add(attackerUser);
             }
             for (BukkitServerPlayer user : EntityUtils.getTrackedBySet(victim, BukkitAdaptor::adapt)) {
-                if (user == null || user.damageVisibility() != DamageVisibility.ALL) continue;
+                if (user == null || user.damageVisibility() != DamageVisibility.ALL) {
+                    continue;
+                }
                 viewers.add(user);
             }
-            if (viewers.isEmpty()) return;
-            if (damageEvent == null) {
-                damageEvent = new BukkitDamageEvent(event);
-                damageEvent.initFinalDamage();
+            if (viewers.isEmpty()) {
+                return;
             }
-            net.momirealms.craftengine.core.entity.Entity coreVictim = BukkitAdaptor.adapt(victim);
+            BukkitDamageEvent hit = damageEvent != null ? damageEvent : new BukkitDamageEvent(event);
             List<net.momirealms.craftengine.core.entity.player.Player> coreViewers = List.copyOf(viewers);
-            for (DamageIndicator scheme : Config.damageIndicatorSchemes()) {
-                scheme.display(attackerUser, coreVictim, coreViewers, damageEvent.context());
+            if (Config.delayDamageIndicatorOneTick()) {
+                BukkitCraftEngine.instance().scheduler().platform().runDelayed(() -> {
+                    if (!event.isCancelled()) {
+                        hit.context().contexts().withParameter(DirectContextParameters.DAMAGE, hit.damage());
+                        hit.initFinalDamage();
+                        this.displayIndicators(attackerUser, coreViewers, hit);
+                    }
+                }, null, victim);
+            } else {
+                if (damageEvent == null) {
+                    hit.initFinalDamage();
+                }
+                this.displayIndicators(attackerUser, coreViewers, hit);
             }
+        }
+    }
+
+    private void displayIndicators(BukkitServerPlayer attacker, List<net.momirealms.craftengine.core.entity.player.Player> viewers, BukkitDamageEvent hit) {
+        for (DamageIndicator scheme : Config.damageIndicatorSchemes()) {
+            scheme.display(attacker, hit.victim(), viewers, hit.context());
         }
     }
 }
