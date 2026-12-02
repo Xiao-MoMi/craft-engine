@@ -16,6 +16,7 @@ repositories {
     maven("https://repo.codemc.io/repository/maven-public/") // quickshop
     maven("https://repo.opencollab.dev/main/") // geyser
     maven("https://maven.playpro.com/") // coreprotect
+    maven("https://api.modrinth.com/maven") // fakeplayerplus
 }
 
 dependencies {
@@ -68,6 +69,8 @@ dependencies {
     compileOnly(files("${rootProject.rootDir}/libs/worldguard-bukkit-${versionOf("worldguard")}-dist.jar"))
     // QuickShop
     compileOnly(libs.compat.quickshop)
+    // FakePlayer
+    compileOnly(libs.compat.fakeplayerplus)
     // Geyser
     compileOnly(libs.compat.geyser)
     // Floodgate

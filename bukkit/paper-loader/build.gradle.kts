@@ -79,6 +79,7 @@ paper {
         register("Vault") { required = false }
         register("AxiomPaper") { required = false }
         register("QuickShop-Hikari") { required = false }
+        register("FakePlayerPlus") { required = false }
         register("CoreProtect") { required = false }
 
         // PacketEvents

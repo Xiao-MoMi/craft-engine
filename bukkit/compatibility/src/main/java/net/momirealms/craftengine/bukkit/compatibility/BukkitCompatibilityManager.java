@@ -11,6 +11,7 @@ import net.momirealms.craftengine.bukkit.compatibility.bedrock.FloodgateUtils;
 import net.momirealms.craftengine.bukkit.compatibility.bedrock.GeyserUtils;
 import net.momirealms.craftengine.bukkit.compatibility.denizen.DenizenHook;
 import net.momirealms.craftengine.bukkit.compatibility.entity.MythicMobsEntityProvider;
+import net.momirealms.craftengine.bukkit.compatibility.fakeplayerplus.FakePlayerPlusHook;
 import net.momirealms.craftengine.bukkit.compatibility.item.ItemBridgeSource;
 import net.momirealms.craftengine.bukkit.compatibility.legacy.slimeworld.LegacySlimeFormatStorageAdaptor;
 import net.momirealms.craftengine.bukkit.compatibility.leveler.LevelerBridgeLeveler;
@@ -362,6 +363,9 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
         }
         if (Config.hookAxiomPaper() && this.isPluginEnabled("AxiomPaper")) {
             runCatchingHook(() -> axiomCraftEngineDisplay = new AxiomCraftEngineDisplay(this.plugin), "AxiomPaper");
+        }
+        if (this.isPluginEnabled("FakePlayerPlus")) {
+            runCatchingHook(() -> FakePlayerPlusHook.register(this.plugin), "FakePlayerPlus");
         }
         this.loggedPlugins.clear();
     }
