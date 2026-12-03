@@ -403,6 +403,7 @@ public abstract class CraftEngine implements Plugin {
                             // 注册所需的监听器
                             this.lootManager.runDelayedSyncTasks();
                             this.attributeManager.runDelayedSyncTasks();
+                            this.blockManager.runDelayedSyncTasks();
                             this.itemManager.runDelayedSyncTasks();
                             this.entityManager.runDelayedSyncTasks();
                             this.compatibilityManager.runDelayedSyncTasks();
@@ -519,6 +520,7 @@ public abstract class CraftEngine implements Plugin {
                 // 注册所需的监听器
                 this.lootManager.runDelayedSyncTasks();
                 this.attributeManager.runDelayedSyncTasks();
+                this.blockManager.runDelayedSyncTasks();
                 this.itemManager.runDelayedSyncTasks();
                 this.entityManager.runDelayedSyncTasks();
                 this.compatibilityManager.runDelayedSyncTasks();

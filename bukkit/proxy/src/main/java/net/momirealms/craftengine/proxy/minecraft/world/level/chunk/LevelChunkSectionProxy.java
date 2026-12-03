@@ -5,6 +5,8 @@ import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
 
+import java.util.function.Predicate;
+
 @ReflectionProxy(name = "net.minecraft.world.level.chunk.LevelChunkSection")
 public interface LevelChunkSectionProxy {
     LevelChunkSectionProxy INSTANCE = ASMProxyFactory.create(LevelChunkSectionProxy.class);
@@ -24,6 +26,12 @@ public interface LevelChunkSectionProxy {
 
     @MethodInvoker(name = "hasOnlyAir")
     boolean hasOnlyAir(Object target);
+
+    @MethodInvoker(name = "maybeHas")
+    boolean maybeHas(Object target, Predicate<Object> predicate);
+
+    @MethodInvoker(name = "recalcBlockCounts")
+    void recalcBlockCounts(Object target);
 
     @FieldGetter(name = "biomes")
     Object getBiomes(Object target);

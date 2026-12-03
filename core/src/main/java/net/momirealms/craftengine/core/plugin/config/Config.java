@@ -33,7 +33,6 @@ import net.momirealms.sparrow.yaml.SparrowYaml;
 import net.momirealms.sparrow.yaml.YamlDocument;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradeBuilder;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradePipeline;
-import net.momirealms.sparrow.yaml.upgrade.version.NumberVersionMatcher;
 
 import java.io.FileInputStream;
 import java.io.IOException;

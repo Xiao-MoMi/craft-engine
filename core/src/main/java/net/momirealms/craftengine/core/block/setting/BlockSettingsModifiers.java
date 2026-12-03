@@ -22,8 +22,12 @@ public final class BlockSettingsModifiers {
         return settings -> settings.name(name);
     });
     public static final BlockSettingsModifierType<BlockSettingsModifier> SUPPORT_SHAPE = register(Key.ce("support_shape"), value -> {
-        String name = value.getAsString();
-        return settings -> settings.supportShapeBlockState(name);
+        BlockShapeSetting shape = BlockShapeSetting.fromConfig(value);
+        return settings -> settings.supportShape(shape);
+    });
+    public static final BlockSettingsModifierType<BlockSettingsModifier> COLLISION_SHAPE = register(Key.ce("collision_shape"), value -> {
+        BlockShapeSetting shape = BlockShapeSetting.fromConfig(value);
+        return settings -> settings.collisionShape(shape);
     });
     public static final BlockSettingsModifierType<BlockSettingsModifier> LUMINANCE = register(Key.ce("luminance"), value -> {
         int luminance = value.getAsInt();

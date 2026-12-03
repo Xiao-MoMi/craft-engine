@@ -46,7 +46,8 @@ public final class BlockSettings {
     float incorrectToolSpeed = 0.3f;
     LazyReference<Set<Key>> correctTools = LazyReference.untilNotNull(Set::of);
     String name;
-    String supportShapeBlockState;
+    BlockShapeSetting supportShape;
+    BlockShapeSetting collisionShape;
     float friction = 0.6f;
     float speedFactor = 1f;
     float jumpFactor = 1f;
@@ -132,7 +133,8 @@ public final class BlockSettings {
         newSettings.blockLight = settings.blockLight;
         newSettings.name = settings.name;
         newSettings.incorrectToolSpeed = settings.incorrectToolSpeed;
-        newSettings.supportShapeBlockState = settings.supportShapeBlockState;
+        newSettings.supportShape = settings.supportShape;
+        newSettings.collisionShape = settings.collisionShape;
         newSettings.propagatesSkylightDown = settings.propagatesSkylightDown;
         newSettings.useShapeForLightOcclusion = settings.useShapeForLightOcclusion;
         newSettings.speedFactor = settings.speedFactor;
@@ -296,7 +298,17 @@ public final class BlockSettings {
     }
 
     public String supportShapeBlockState() {
-        return supportShapeBlockState;
+        return this.supportShape instanceof BlockShapeSetting.Vanilla vanilla ? vanilla.state() : null;
+    }
+
+    @Nullable
+    public BlockShapeSetting supportShape() {
+        return this.supportShape;
+    }
+
+    @Nullable
+    public BlockShapeSetting collisionShape() {
+        return this.collisionShape;
     }
 
     public Tristate propagatesSkylightDown() {
@@ -482,7 +494,16 @@ public final class BlockSettings {
     }
 
     public BlockSettings supportShapeBlockState(String supportShapeBlockState) {
-        this.supportShapeBlockState = supportShapeBlockState;
+        return this.supportShape(supportShapeBlockState == null ? null : new BlockShapeSetting.Vanilla(supportShapeBlockState));
+    }
+
+    public BlockSettings supportShape(@Nullable BlockShapeSetting shape) {
+        this.supportShape = shape;
+        return this;
+    }
+
+    public BlockSettings collisionShape(@Nullable BlockShapeSetting shape) {
+        this.collisionShape = shape;
         return this;
     }
 

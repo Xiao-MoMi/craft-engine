@@ -264,6 +264,12 @@ public interface BlockBehaviourProxy {
         @MethodInvoker(name = "initCache")
         void initCache(Object target);
 
+        @MethodInvoker(name = "hasLargeCollisionShape")
+        boolean hasLargeCollisionShape(Object target);
+
+        @MethodInvoker(name = "getBlockCollisionBehavior", activeIf = "max_version=1.20.1 && has_patch=paper")
+        long getBlockCollisionBehavior(Object target);
+
         @MethodInvoker(name = {"getLightDampening", "getLightBlock"}, activeIf = "min_version=1.21.2")
         int getLightDampening$1(Object target);
 
