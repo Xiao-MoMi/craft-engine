@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.bind;
+import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.fromControl;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 public final class BedrockPlayerList {
@@ -36,15 +37,15 @@ public final class BedrockPlayerList {
         JsonArray data = hud.getAsJsonObject(SOURCE).getAsJsonArray("bindings");
         String marker = "('%." + PlayerListFrame.PREFIX.length() + "s' * #ce_wire)";
         bind(data, "(" + marker + " = '" + PlayerListFrame.PREFIX + "')", "#ce_active");
-        for (String board : new String[]{"ce_tab_board", "ce_tab_touch_board@hud.ce_tab_board"}) {
-            JsonArray bindings = hud.getAsJsonObject(board).getAsJsonArray("bindings");
-            bindings.add(visibleTitle());
-            bind(bindings, "(('^' + #ce_wire) - ('^' + ('%." + PlayerListFrame.BODY_START + "s' * #ce_wire)))", "#text");
-        }
-        writeRowBackgrounds(hud, pack);
+        JsonArray bindings = hud.getAsJsonObject("ce_tab_board").getAsJsonArray("bindings");
+        bind(data, "(('^' + #ce_wire) - ('^' + ('%." + PlayerListFrame.BODY_START + "s' * #ce_wire)))", "#ce_body");
+        bind(data, "#ce_body", "#text");
+        bindings.add(fromControl(SOURCE, "#ce_body", "#text"));
+        bind(bindings, "(not (#text = ''))", "#visible");
+        writeRowBackgrounds(hud, data, pack);
         writePingGlyphs(resources, pack);
         JsonArray insert = new JsonArray();
-        for (String control : new String[]{SOURCE, "ce_tab_keyboard", "ce_tab_touch", "ce_tab_touch_board"}) {
+        for (String control : new String[]{SOURCE, "ce_tab_keyboard"}) {
             insert.add(createObject(control + "@hud." + control, new JsonObject()));
         }
         JsonObject append = new JsonObject();
@@ -56,24 +57,17 @@ public final class BedrockPlayerList {
         GsonHelper.writeJsonFile(GsonHelper.readJsonFromResource("/bedrock/player_list/pause.json"), pack.resolve("ui/pause_screen.json"));
     }
 
-    private static JsonObject visibleTitle() {
-        JsonObject title = new JsonObject();
-        title.addProperty("binding_name", "#player_list_title");
-        title.addProperty("binding_name_override", "#ce_wire");
-        title.addProperty("binding_condition", "visible");
-        return title;
-    }
-
-    private static void writeRowBackgrounds(JsonObject hud, Path pack) throws IOException {
+    private static void writeRowBackgrounds(JsonObject hud, JsonArray data, Path pack) throws IOException {
         JsonArray columns = hud.getAsJsonObject("ce_tab_columns").getAsJsonArray("controls");
         for (int i = 0; i < PlayerListFrame.RULER_COUNT; i++) {
             JsonObject ruler = new JsonObject();
             JsonArray bindings = new JsonArray();
-            bindings.add(visibleTitle());
+            String field = "#ce_ruler_" + i;
             int start = PlayerListFrame.ROW_PREFIX.length() + i * PlayerListFrame.RULER_BYTES;
             String before = "('%." + start + "s' * #ce_wire)";
             String after = "('%." + (start + PlayerListFrame.RULER_BYTES) + "s' * #ce_wire)";
-            bind(bindings, "((('^' + " + after + ") - ('^' + " + before + ")) - '|')", "#text");
+            bind(data, "((('^' + " + after + ") - ('^' + " + before + ")) - '|')", field);
+            bindings.add(fromControl(SOURCE, field, "#text"));
             ruler.add("bindings", bindings);
             if (i == 0) {
                 hud.add("ce_tab_top@hud.ce_tab_ruler", ruler);

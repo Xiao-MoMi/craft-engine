@@ -1,9 +1,17 @@
 {
   "ce_tab_data": {
-    "type": "panel",
-    "size": [0, 0],
+    "type": "label",
+    "text": "#text",
+    "alpha": 0,
+    "localize": false,
+    "shadow": true,
+    "text_alignment": "left",
+    "line_padding": -1,
+    "size": ["default", "default"],
+    "max_size": ["98%", "95%"],
     "bindings": [
       {
+        "binding_condition": "always",
         "binding_name": "#player_list_title",
         "binding_name_override": "#ce_wire"
       }
@@ -11,9 +19,18 @@
   },
   "ce_tab_keyboard": {
     "type": "button",
-    "ignored": "$touch",
+    "$ce_external_tab_input|default": false,
+    "ignored": "($touch or $ce_external_tab_input)",
     "size": ["100%", "100%"],
-    "focus_enabled": false,
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ce_tab_data",
+        "resolve_sibling_scope": true,
+        "source_property_name": "#ce_active",
+        "target_property_name": "#visible"
+      }
+    ],
     "anchor_from": "top_middle",
     "anchor_to": "top_middle",
     "layer": 40,
@@ -45,85 +62,11 @@
         "to_button_id": "button.scoreboard",
         "mapping_type": "global"
       }
-    ],
-    "prevent_touch_input": false
-  },
-  "ce_tab_touch": {
-    "type": "toggle",
-    "ignored": "(not $touch)",
-    "anchor_from": "top_middle",
-    "anchor_to": "top_middle",
-    "offset": [62, 1],
-    "size": [22, 18],
-    "layer": 40,
-    "toggle_name": "ce_tab_touch",
-    "checked_control": "face",
-    "unchecked_control": "face",
-    "checked_hover_control": "face",
-    "unchecked_hover_control": "face",
-    "controls": [
-      {
-        "face": {
-          "type": "panel",
-          "controls": [
-            {
-              "background": {
-                "type": "image",
-                "texture": "textures/ui/White",
-                "color": [0, 0, 0],
-                "alpha": 0.55,
-                "size": ["100%", "100%"]
-              }
-            },
-            {
-              "caption": {
-                "type": "label",
-                "text": "≡",
-                "localize": false,
-                "shadow": true,
-                "layer": 2,
-                "size": ["default", "default"]
-              }
-            }
-          ]
-        }
-      }
-    ],
-    "button_mappings": [
-      {
-        "from_button_id": "button.menu_select",
-        "to_button_id": "button.menu_select",
-        "mapping_type": "pressed"
-      },
-      {
-        "from_button_id": "button.menu_ok",
-        "to_button_id": "button.menu_ok",
-        "mapping_type": "focused"
-      }
-    ],
-    "bindings": [
-      {
-        "binding_type": "view",
-        "source_control_name": "ce_tab_data",
-        "source_property_name": "#ce_active",
-        "target_property_name": "#visible"
-      }
-    ]
-  },
-  "ce_tab_touch_board@hud.ce_tab_board": {
-    "ignored": "(not $touch)",
-    "offset": [0, 23],
-    "bindings": [
-      {
-        "binding_type": "view",
-        "source_control_name": "ce_tab_touch",
-        "source_property_name": "#toggle_state",
-        "target_property_name": "#visible"
-      }
     ]
   },
   "ce_tab_board": {
     "type": "label",
+    "visible": false,
     "text": "#text",
     "localize": false,
     "shadow": true,
@@ -135,14 +78,7 @@
     "size": ["default", "default"],
     "max_size": ["98%", "95%"],
     "layer": 40,
-    "bindings": [
-      {
-        "binding_type": "view",
-        "source_control_name": "ce_tab_data",
-        "source_property_name": "#ce_active",
-        "target_property_name": "#visible"
-      }
-    ],
+    "bindings": [],
     "controls": [
       {
         "background": {

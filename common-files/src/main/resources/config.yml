@@ -922,7 +922,7 @@ bedrock:
     # Use Java layout even for titles and subtitles that could use native Bedrock layout.
     force-java-layout: false
   player-list:
-    # Show the Java TAB list on the Bedrock HUD. Regenerate the Bedrock pack after changing this.
+    # Show the Java TAB list on Bedrock clients. Regenerate the Bedrock pack after changing this.
     use-java-layout: false
     # Coalesce updates for this many ticks (1 tick = 50 ms, minimum 1).
     refresh-interval-ticks: 1

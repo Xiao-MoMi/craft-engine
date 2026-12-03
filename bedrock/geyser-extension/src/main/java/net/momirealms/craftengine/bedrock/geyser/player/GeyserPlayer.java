@@ -25,6 +25,7 @@ import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugShape;
 import org.cloudburstmc.protocol.bedrock.packet.DebugDrawerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
+import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.floodgate.util.UiProfile;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
@@ -47,7 +48,7 @@ public final class GeyserPlayer {
     private Vector3f cameraDirection;
     private Vector3f sampledCameraDirection;
     private Vector2f cameraAngles;
-    private final JavaPlayerList playerList;
+    private JavaPlayerList playerList;
     private SidebarSession sidebar;
     private GeyserItemRuntime items;
     private GeyserCreativeInventory creativeInventory;
@@ -62,7 +63,6 @@ public final class GeyserPlayer {
 
     GeyserPlayer(CraftEngineGeyserExtension extension, GeyserSession session) {
         this.extension = extension;
-        this.playerList = extension.extensionData().javaPlayerList() ? new JavaPlayerList(this, extension.extensionData().glyphs().font("minecraft:default"), extension.extensionData().playerListRefreshTicks(), extension.extensionData().playerListRowBackgrounds()) : null;
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
@@ -128,6 +128,12 @@ public final class GeyserPlayer {
 
     public void confirmClientPack(ResourcePackClientResponsePacket packet) {
         if (packet.getStatus() == ResourcePackClientResponsePacket.Status.COMPLETED) {
+            if (this.clientPackOffered && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
+                DeviceOs os = this.session.getClientData().getDeviceOs();
+                if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
+                    this.playerList = new JavaPlayerList(this, this.extension.extensionData().glyphs().font("minecraft:default"), this.extension.extensionData().playerListRefreshTicks(), this.extension.extensionData().playerListRowBackgrounds());
+                }
+            }
             this.clientPackLoaded = this.clientPackOffered;
         }
     }
