@@ -1,0 +1,498 @@
+package net.momirealms.craftengine.bedrock.geyser.playerlist;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
+import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.FixedNumberProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.MessageTranslatorProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.PlayerListEntryProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.TabListPacketProxy;
+import net.momirealms.craftengine.bedrock.text.FontData;
+import net.momirealms.craftengine.bedrock.text.PlayerListFrame;
+import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
+import org.geysermc.geyser.api.network.AuthType;
+import org.geysermc.geyser.entity.type.player.PlayerEntity;
+import org.geysermc.geyser.scoreboard.*;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntry;
+import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntryAction;
+import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.*;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreType;
+import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreboardPosition;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.*;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.*;
+
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+public final class JavaPlayerList {
+    private static final String SLOT = "ce_tab";
+    private static final Comparator<Entry> ORDER = Comparator.comparingInt((Entry entry) -> entry.order).reversed()
+            .thenComparing(entry -> entry.spectator)
+            .thenComparing(entry -> entry.team == null ? "" : entry.team.id())
+            .thenComparing(entry -> entry.name, String.CASE_INSENSITIVE_ORDER);
+    private final GeyserPlayer player;
+    private final PlayerListFrame frame;
+    private final long refreshMillis;
+    private final List<Entry> visible = new ArrayList<>();
+    private final List<PlayerListFrame.Row> rows = new ArrayList<>();
+    private final Long2ObjectOpenHashMap<ScoreInfo> sentHeads = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<ScoreInfo> nextHeads = new Long2ObjectOpenHashMap<>();
+    private Object headerComponent;
+    private Object footerComponent;
+    private String bannerLocale;
+    private boolean orderDirty;
+    private boolean rowsDirty;
+    private boolean headsDirty;
+    private final Map<UUID, Entry> entries = new LinkedHashMap<>();
+    private String header = "";
+    private String footer = "";
+    private Objective objective;
+    private boolean queued;
+    private PlayerListFrame.Layout previous;
+    private List<ScoreInfo> previousHeads = List.of();
+
+    public JavaPlayerList(GeyserPlayer player, FontData.Font font, int refreshTicks, boolean rowBackgrounds) {
+        this.player = player;
+        this.frame = new PlayerListFrame(font, rowBackgrounds);
+        this.refreshMillis = refreshTicks * 50L;
+    }
+
+    public static void install(GeyserJavaPackets packets) {
+        // The header/footer packet has no native Geyser translator.
+        packets.onReceive(ClientboundTabListPacket.class, (player, packet) -> player.session().ensureInEventLoop(() -> {
+            JavaPlayerList list = player.playerList();
+            if (list != null) {
+                list.updateBanners(packet);
+            }
+        }));
+        packets.intercept(ClientboundPlayerInfoUpdatePacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            JavaPlayerList list = player.playerList();
+            if (list != null) {
+                list.update(packet);
+            }
+        });
+        packets.intercept(ClientboundPlayerInfoRemovePacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            JavaPlayerList list = player.playerList();
+            if (list != null) {
+                for (UUID id : packet.getProfileIds()) {
+                    Entry removed = list.entries.remove(id);
+                    if (removed != null && removed.listed) {
+                        list.reorder();
+                    }
+                }
+            }
+        });
+        packets.intercept(ClientboundSetDisplayObjectivePacket.class, (player, packet, original) -> {
+            JavaPlayerList list = player.playerList();
+            if (list != null && packet.getPosition() == ScoreboardPosition.PLAYER_LIST) {
+                Objective next = player.session().getWorldCache().getScoreboard().getObjective(packet.getName());
+                if (list.objective != next) {
+                    list.objective = next;
+                    list.updateScores(null);
+                }
+            } else {
+                original.translate(player.session(), packet);
+            }
+        });
+        packets.intercept(ClientboundFinishConfigurationPacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            JavaPlayerList list = player.playerList();
+            if (list != null) {
+                list.entries.clear();
+                list.headerComponent = null;
+                list.footerComponent = null;
+                list.bannerLocale = null;
+                list.header = "";
+                list.footer = "";
+                list.objective = null;
+                list.reorder();
+            }
+        });
+        packets.intercept(ClientboundSetPlayerTeamPacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            JavaPlayerList list = player.playerList();
+            if (list != null) {
+                list.updateTeams(packet.getTeamName());
+            }
+        });
+        packets.intercept(ClientboundSetObjectivePacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            refreshObjective(player, packet.getName(), null);
+        });
+        packets.intercept(ClientboundSetScorePacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            refreshObjective(player, packet.getObjective(), packet.getOwner());
+        });
+        packets.intercept(ClientboundResetScorePacket.class, (player, packet, original) -> {
+            original.translate(player.session(), packet);
+            refreshObjective(player, packet.getObjective(), packet.getOwner());
+        });
+    }
+
+    private static void refreshObjective(GeyserPlayer player, String name, String owner) {
+        JavaPlayerList list = player.playerList();
+        if (list != null && list.objective != null && (name == null || name.equals(list.objective.getObjectiveName()))) {
+            if (player.session().getWorldCache().getScoreboard().getObjective(list.objective.getObjectiveName()) != list.objective) {
+                list.objective = null;
+                list.updateScores(null);
+            } else {
+                list.updateScores(owner);
+            }
+        }
+    }
+
+    private void updateScores(String owner) {
+        for (int i = 0; i < this.visible.size(); i++) {
+            Entry entry = this.visible.get(i);
+            if (owner == null || entry.name.equals(owner)) {
+                String score = this.score(entry);
+                if (!score.equals(entry.score)) {
+                    entry.score = score;
+                    this.invalidate(entry);
+                }
+            }
+        }
+    }
+
+    private void updateTeams(String teamName) {
+        Scoreboard scoreboard = this.player.session().getWorldCache().getScoreboard();
+        for (Entry entry : this.entries.values()) {
+            if (!entry.listed) {
+                continue;
+            }
+            Team team = scoreboard.getTeamFor(entry.name);
+            if (team != entry.team) {
+                entry.team = team;
+                this.reorder();
+            } else if (entry.shown && entry.display == null && team != null && team.id().equals(teamName)) {
+                this.updateName(entry);
+            }
+        }
+    }
+
+    private void updateBanners(ClientboundTabListPacket packet) {
+        Object top = TabListPacketProxy.INSTANCE.header(packet);
+        Object bottom = TabListPacketProxy.INSTANCE.footer(packet);
+        boolean localeChanged = !Objects.equals(this.bannerLocale, this.player.locale());
+        this.bannerLocale = this.player.locale();
+        if (localeChanged || !Objects.equals(this.headerComponent, top)) {
+            this.headerComponent = top;
+            String header = this.text(top);
+            if (!this.header.equals(header)) {
+                this.header = header;
+                this.queue();
+            }
+        }
+        if (localeChanged || !Objects.equals(this.footerComponent, bottom)) {
+            this.footerComponent = bottom;
+            String footer = this.text(bottom);
+            if (!this.footer.equals(footer)) {
+                this.footer = footer;
+                this.queue();
+            }
+        }
+    }
+
+    private void update(ClientboundPlayerInfoUpdatePacket packet) {
+        Set<PlayerListEntryAction> actions = packet.getActions();
+        for (PlayerListEntry change : packet.getEntries()) {
+            UUID id = change.getProfileId();
+            Entry entry = this.entries.get(id);
+            if (entry == null && actions.contains(PlayerListEntryAction.ADD_PLAYER) && change.getProfile() != null) {
+                entry = new Entry(id, change.getProfile().getName());
+                this.entries.put(id, entry);
+            }
+            if (entry == null) {
+                continue;
+            }
+            if (actions.contains(PlayerListEntryAction.UPDATE_DISPLAY_NAME)) {
+                Object component = PlayerListEntryProxy.INSTANCE.displayName(change);
+                String display = component == null ? null : this.text(component);
+                if (!Objects.equals(entry.display, display)) {
+                    entry.display = display;
+                    this.updateName(entry);
+                }
+            }
+            if (actions.contains(PlayerListEntryAction.UPDATE_LATENCY)) {
+                int ping = PlayerListFrame.pingIcon(change.getLatency());
+                if (entry.ping != ping) {
+                    entry.ping = ping;
+                    this.invalidate(entry);
+                }
+            }
+            if (actions.contains(PlayerListEntryAction.UPDATE_GAME_MODE)) {
+                boolean spectator = change.getGameMode() == GameMode.SPECTATOR;
+                if (entry.spectator != spectator) {
+                    entry.spectator = spectator;
+                    if (entry.listed) {
+                        this.reorder();
+                    }
+                }
+            }
+            if (actions.contains(PlayerListEntryAction.UPDATE_LIST_ORDER) && entry.order != change.getListOrder()) {
+                entry.order = change.getListOrder();
+                if (entry.listed) {
+                    this.reorder();
+                }
+            }
+            if (actions.contains(PlayerListEntryAction.UPDATE_LISTED) && entry.listed != change.isListed()) {
+                entry.listed = change.isListed();
+                this.reorder();
+            }
+            if (entry.shown && actions.contains(PlayerListEntryAction.ADD_PLAYER)) {
+                this.headsDirty = true;
+                this.queue();
+            }
+        }
+    }
+
+    private void updateName(Entry entry) {
+        if (!entry.shown) {
+            return;
+        }
+        String name = entry.display;
+        if (name == null) {
+            name = entry.team == null ? entry.name : entry.team.displayName(entry.name);
+        }
+        if (entry.spectator) {
+            name = "§o" + name;
+        }
+        if (!name.equals(entry.label)) {
+            entry.label = name;
+            this.invalidate(entry);
+        }
+    }
+
+    private void invalidate(Entry entry) {
+        if (entry.shown) {
+            entry.dirty = true;
+            this.rowsDirty = true;
+            this.queue();
+        }
+    }
+
+    private void reorder() {
+        this.orderDirty = true;
+        this.queue();
+    }
+
+    private String text(Object component) {
+        return MessageTranslatorProxy.INSTANCE.convertMessage(component, this.player.locale());
+    }
+
+    private void queue() {
+        if (!this.queued) {
+            this.queued = true;
+            this.player.session().scheduleInEventLoop(this::flush, this.refreshMillis, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void flush() {
+        if (this.player.isClosed()) {
+            return;
+        }
+        try {
+            this.refresh();
+        } finally {
+            this.queued = false;
+        }
+    }
+
+    private void refresh() {
+        GeyserSession session = this.player.session();
+        Scoreboard scoreboard = session.getWorldCache().getScoreboard();
+        if (this.orderDirty) {
+            for (Entry entry : this.visible) {
+                entry.shown = false;
+            }
+            this.visible.clear();
+            for (Entry entry : this.entries.values()) {
+                if (entry.listed) {
+                    entry.team = scoreboard.getTeamFor(entry.name);
+                    this.visible.add(entry);
+                }
+            }
+            this.visible.sort(ORDER);
+            if (this.visible.size() > PlayerListFrame.MAX_PLAYERS) {
+                this.visible.subList(PlayerListFrame.MAX_PLAYERS, this.visible.size()).clear();
+            }
+            for (Entry entry : this.visible) {
+                entry.shown = true;
+                this.updateName(entry);
+                entry.score = this.score(entry);
+                entry.dirty = true;
+            }
+            this.rowsDirty = true;
+            this.headsDirty = true;
+            this.orderDirty = false;
+        }
+        if (this.previous == null && this.visible.isEmpty() && this.header.isEmpty() && this.footer.isEmpty()) {
+            return;
+        }
+        if (this.rowsDirty) {
+            this.rows.clear();
+            for (Entry entry : this.visible) {
+                if (entry.dirty) {
+                    entry.row = this.frame.measure(entry.row, entry.label, entry.score, entry.ping);
+                    entry.dirty = false;
+                }
+                this.rows.add(entry.row);
+            }
+        }
+        boolean showHeads = session.remoteServer().authType() == AuthType.ONLINE;
+        PlayerListFrame.Layout layout = this.frame.encode(this.header, this.footer, this.rows, this.rowsDirty, showHeads);
+        this.rowsDirty = false;
+        boolean textChanged = this.previous == null || !layout.text().equals(this.previous.text());
+        if (textChanged) {
+            if (this.previous != null) {
+                RemoveObjectivePacket remove = new RemoveObjectivePacket();
+                remove.setObjectiveId(SLOT);
+                this.send(remove);
+            }
+            SetDisplayObjectivePacket display = new SetDisplayObjectivePacket();
+            display.setDisplaySlot("list");
+            display.setObjectiveId(SLOT);
+            display.setDisplayName(layout.text().replace("%", "%%"));
+            display.setSortOrder(0);
+            display.setCriteria("dummy");
+            this.send(display);
+        }
+        if (showHeads) {
+            if (this.headsDirty || this.previous == null || !layout.samePositions(this.previous)) {
+                this.refreshHeads(session, scoreboard, layout, textChanged);
+                this.headsDirty = false;
+            } else if (textChanged) {
+                this.sendScores(SetScorePacket.Action.SET, this.previousHeads);
+            }
+        } else if (!this.sentHeads.isEmpty()) {
+            this.sentHeads.clear();
+            this.previousHeads = List.of();
+            this.headsDirty = true;
+        }
+        this.previous = layout;
+    }
+
+    private void refreshHeads(GeyserSession session, Scoreboard scoreboard, PlayerListFrame.Layout layout, boolean reset) {
+        this.nextHeads.clear();
+        for (int i = 0; i < this.visible.size(); i++) {
+            Entry entry = this.visible.get(i);
+            PlayerEntity entity = entry.id.equals(session.getPlayerEntity().uuid()) ? session.getPlayerEntity() : session.getEntityCache().getPlayerEntity(entry.id);
+            if (entity == null) {
+                continue;
+            }
+            if (entry.scoreId < 0) {
+                entry.scoreId = scoreboard.nextDisplayId();
+            }
+            int position = layout.headPosition(i);
+            ScoreInfo head = this.sentHeads.get(entry.scoreId);
+            if (head == null || head.getScore() != position || head.getEntityId() != entity.geyserId()) {
+                head = new ScoreInfo(entry.scoreId, SLOT, position, ScoreInfo.ScorerType.PLAYER, entity.geyserId());
+            }
+            this.nextHeads.put(entry.scoreId, head);
+        }
+        if (!this.nextHeads.equals(this.sentHeads)) {
+            if (!reset) {
+                // Bedrock requires removing an old player score before assigning its new position.
+                this.sendHeadChanges(this.sentHeads, this.nextHeads, SetScorePacket.Action.REMOVE);
+                this.sendHeadChanges(this.nextHeads, this.sentHeads, SetScorePacket.Action.SET);
+            }
+            this.sentHeads.clear();
+            this.sentHeads.putAll(this.nextHeads);
+            this.previousHeads = List.copyOf(this.sentHeads.values());
+        }
+        this.nextHeads.clear();
+        if (reset) {
+            this.sendScores(SetScorePacket.Action.SET, this.previousHeads);
+        }
+    }
+
+    private void sendHeadChanges(Long2ObjectOpenHashMap<ScoreInfo> source, Long2ObjectOpenHashMap<ScoreInfo> other, SetScorePacket.Action action) {
+        List<ScoreInfo> changes = new ArrayList<>();
+        for (ScoreInfo head : source.values()) {
+            if (other.get(head.getScoreboardId()) != head) {
+                changes.add(action == SetScorePacket.Action.REMOVE ? new ScoreInfo(head.getScoreboardId(), SLOT, 0) : head);
+            }
+        }
+        this.sendScores(action, changes);
+    }
+
+    private void sendScores(SetScorePacket.Action action, List<ScoreInfo> heads) {
+        if (!heads.isEmpty()) {
+            SetScorePacket scores = new SetScorePacket();
+            scores.setAction(action);
+            scores.setInfos(heads);
+            this.send(scores);
+        }
+    }
+
+    private void send(BedrockPacket packet) {
+        GeyserSession session = this.player.session();
+        if (session.isSentSpawnPacket()) {
+            session.sendUpstreamPacket(packet);
+        } else {
+            session.getUpstream().queuePostStartGamePacket(packet);
+        }
+    }
+
+    private String score(Entry entry) {
+        if (entry.spectator || this.objective == null) {
+            return "";
+        }
+        ScoreReference reference = this.objective.getScores().get(entry.name);
+        if (reference == null) {
+            return "";
+        }
+        int value = reference.score();
+        if (this.objective.getType() == ScoreType.HEARTS) {
+            if (value > 0 && value <= 20) {
+                return "§c" + "♥".repeat(value / 2) + (value % 2 == 0 ? "" : "♡");
+            }
+            return "§c" + (value / 2.0) + "♥";
+        }
+        NumberFormat format = reference.numberFormat();
+        if (format == null) {
+            format = this.objective.getNumberFormat();
+        }
+        if (format instanceof BlankFormat) {
+            return "";
+        }
+        if (format instanceof FixedFormat fixed) {
+            return this.text(FixedNumberProxy.INSTANCE.value(fixed));
+        }
+        if (format instanceof StyledFormat styled) {
+            return this.text(MessageTranslatorProxy.INSTANCE.componentFromNbtTag(styled.getStyle().toBuilder().putString("text", Integer.toString(value)).build()));
+        }
+        return "§e" + value;
+    }
+
+    private static final class Entry {
+        private final UUID id;
+        private final String name;
+        private long scoreId = -1;
+        private String display;
+        private Team team;
+        private boolean listed;
+        private boolean shown;
+        private boolean dirty;
+        private String label;
+        private String score = "";
+        private PlayerListFrame.Row row;
+        private boolean spectator;
+        private int order;
+        private int ping = 5;
+
+        private Entry(UUID id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+    }
+}

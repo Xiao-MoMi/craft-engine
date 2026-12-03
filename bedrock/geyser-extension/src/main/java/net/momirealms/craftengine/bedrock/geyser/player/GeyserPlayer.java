@@ -14,6 +14,7 @@ import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemCompon
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
+import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
 import net.momirealms.craftengine.bedrock.geyser.title.TitleSession;
 import net.momirealms.craftengine.bedrock.network.HardHitboxPayload;
@@ -46,6 +47,7 @@ public final class GeyserPlayer {
     private Vector3f cameraDirection;
     private Vector3f sampledCameraDirection;
     private Vector2f cameraAngles;
+    private final JavaPlayerList playerList;
     private SidebarSession sidebar;
     private GeyserItemRuntime items;
     private GeyserCreativeInventory creativeInventory;
@@ -60,6 +62,7 @@ public final class GeyserPlayer {
 
     GeyserPlayer(CraftEngineGeyserExtension extension, GeyserSession session) {
         this.extension = extension;
+        this.playerList = extension.extensionData().javaPlayerList() ? new JavaPlayerList(this, extension.extensionData().glyphs().font("minecraft:default"), extension.extensionData().playerListRefreshTicks(), extension.extensionData().playerListRowBackgrounds()) : null;
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
@@ -150,6 +153,11 @@ public final class GeyserPlayer {
     @Nullable
     public GeyserCreativeInventory creativeInventory() {
         return this.creativeInventory;
+    }
+
+    @Nullable
+    public JavaPlayerList playerList() {
+        return this.clientPackLoaded && !this.closed ? this.playerList : null;
     }
 
     @Nullable

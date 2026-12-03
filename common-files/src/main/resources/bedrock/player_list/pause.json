@@ -1,0 +1,43 @@
+{
+  "namespace": "pause",
+  "player_lists/normal_list": {
+    "bindings": [
+      {
+        "binding_name": "#list_has_display_objective"
+      },
+      {
+        "binding_name": "#player_list_title"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(('%.6s' * #player_list_title) = 'CEtab/')",
+        "target_property_name": "#ce_tab"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(#ce_tab or (not #list_has_display_objective))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "player_lists/scoreboard_list": {
+    "bindings": [
+      {
+        "binding_name": "#list_has_display_objective"
+      },
+      {
+        "binding_name": "#player_list_title"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(('%.6s' * #player_list_title) = 'CEtab/')",
+        "target_property_name": "#ce_tab"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(#list_has_display_objective and (not #ce_tab))",
+        "target_property_name": "#visible"
+      }
+    ]
+  }
+}

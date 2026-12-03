@@ -11,6 +11,7 @@ import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelectedItemHandler;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserWorldItemViews;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
+import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
 import net.momirealms.craftengine.bedrock.geyser.title.GeyserTitle;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
@@ -97,6 +98,9 @@ public final class GeyserJavaPackets {
             this.interceptSidebar(ClientboundResetScorePacket.class, SidebarSession::translate);
             this.interceptSidebar(ClientboundSetPlayerTeamPacket.class, SidebarSession::translate);
             this.interceptSidebar(ClientboundSetDisplayObjectivePacket.class, SidebarSession::translate);
+        }
+        if (extension.extensionData().javaPlayerList()) {
+            JavaPlayerList.install(this);
         }
         if (extension.itemManager().hasRegisteredItems()) {
             this.intercept(ClientboundSetEntityDataPacket.class, (player, packet, original) -> {

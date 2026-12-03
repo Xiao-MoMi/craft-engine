@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.pack.bedrock.block.BlockRegistrationPlanW
 import net.momirealms.craftengine.core.pack.bedrock.font.BedrockFontGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockBossBars;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockGuiGenerator;
+import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockPlayerList;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitle;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.BedrockItemDisplayGenerator;
@@ -68,6 +69,12 @@ public final class BedrockPackGenerator {
             }
             BedrockTitle.write(pack, Config.bedrockTitleLayer());
             JsonObject title = new JsonObject();
+            if (Config.bedrockPlayerListUseJavaLayout()) {
+                BedrockPlayerList.write(resources, pack);
+                title.addProperty(BedrockPackLayout.JAVA_PLAYER_LIST, true);
+                title.addProperty(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS, true);
+                title.addProperty(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS, Config.bedrockPlayerListRefreshIntervalTicks());
+            }
             JsonObject offsets = new JsonObject();
             Config.bedrockFontVerticalOffsets().forEach((font, offset) -> offsets.addProperty(font.asString(), offset));
             title.add(BedrockPackLayout.TEXT_VERTICAL_OFFSETS, offsets);

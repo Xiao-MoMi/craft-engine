@@ -1,0 +1,295 @@
+{
+  "ce_tab_data": {
+    "type": "panel",
+    "size": [0, 0],
+    "bindings": [
+      {
+        "binding_name": "#player_list_title",
+        "binding_name_override": "#ce_wire"
+      }
+    ]
+  },
+  "ce_tab_keyboard": {
+    "type": "button",
+    "ignored": "$touch",
+    "size": ["100%", "100%"],
+    "focus_enabled": false,
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "layer": 40,
+    "default_control": "idle",
+    "hover_control": "idle",
+    "pressed_control": "held",
+    "controls": [
+      {
+        "idle": {
+          "type": "panel",
+          "size": [0, 0]
+        }
+      },
+      {
+        "held": {
+          "type": "panel",
+          "size": ["100%", "100%"],
+          "controls": [
+            {
+              "board@hud.ce_tab_board": {}
+            }
+          ]
+        }
+      }
+    ],
+    "button_mappings": [
+      {
+        "from_button_id": "button.scoreboard",
+        "to_button_id": "button.scoreboard",
+        "mapping_type": "global"
+      }
+    ],
+    "prevent_touch_input": false
+  },
+  "ce_tab_touch": {
+    "type": "toggle",
+    "ignored": "(not $touch)",
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [62, 1],
+    "size": [22, 18],
+    "layer": 40,
+    "toggle_name": "ce_tab_touch",
+    "checked_control": "face",
+    "unchecked_control": "face",
+    "checked_hover_control": "face",
+    "unchecked_hover_control": "face",
+    "controls": [
+      {
+        "face": {
+          "type": "panel",
+          "controls": [
+            {
+              "background": {
+                "type": "image",
+                "texture": "textures/ui/White",
+                "color": [0, 0, 0],
+                "alpha": 0.55,
+                "size": ["100%", "100%"]
+              }
+            },
+            {
+              "caption": {
+                "type": "label",
+                "text": "≡",
+                "localize": false,
+                "shadow": true,
+                "layer": 2,
+                "size": ["default", "default"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.menu_select",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_ok",
+        "to_button_id": "button.menu_ok",
+        "mapping_type": "focused"
+      }
+    ],
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ce_tab_data",
+        "source_property_name": "#ce_active",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "ce_tab_touch_board@hud.ce_tab_board": {
+    "ignored": "(not $touch)",
+    "offset": [0, 23],
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ce_tab_touch",
+        "source_property_name": "#toggle_state",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "ce_tab_board": {
+    "type": "label",
+    "text": "#text",
+    "localize": false,
+    "shadow": true,
+    "text_alignment": "left",
+    "line_padding": -1,
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [0, 8],
+    "size": ["default", "default"],
+    "max_size": ["98%", "95%"],
+    "layer": 40,
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ce_tab_data",
+        "source_property_name": "#ce_active",
+        "target_property_name": "#visible"
+      }
+    ],
+    "controls": [
+      {
+        "background": {
+          "type": "image",
+          "texture": "textures/ui/White",
+          "color": [0, 0, 0],
+          "alpha": 0.55,
+          "size": ["100% + 4px", "100% + 2px"],
+          "layer": -3
+        }
+      },
+      {
+        "ce_tab_stripes@hud.ce_tab_stripes": {}
+      },
+      {
+        "heads": {
+          "type": "stack_panel",
+          "orientation": "vertical",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "size": [1, 1],
+          "collection_name": "scoreboard_scored_list_collection",
+          "factory": {
+            "name": "ce_tab_heads_factory",
+            "control_name": "hud.ce_tab_head",
+            "max_children_size": 80
+          },
+          "bindings": [
+            {
+              "binding_name": "#scored_list_size",
+              "binding_condition": "visible"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "((#scored_list_size > 0) * (not (#scored_list_size > 80)) * #scored_list_size)",
+              "target_property_name": "#collection_length"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "ce_tab_head": {
+    "type": "panel",
+    "size": [1, 1],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "controls": [
+      {
+        "icon": {
+          "type": "image",
+          "layer": 2,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "size": [8, 8],
+          "use_anchored_offset": true,
+          "property_bag": {
+            "#anchored_offset_value_x": 0.0,
+            "#anchored_offset_value_y": 0.0
+          },
+          "bindings": [
+            {
+              "binding_type": "collection_details",
+              "binding_collection_name": "scoreboard_scored_list_collection",
+              "binding_collection_prefix": "ce"
+            },
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "scoreboard_scored_list_collection",
+              "binding_name": "#player_icon",
+              "binding_name_override": "#texture"
+            },
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "scoreboard_scored_list_collection",
+              "binding_name": "#player_icon_filesystem",
+              "binding_name_override": "#texture_file_system"
+            },
+            {
+              "binding_type": "collection",
+              "binding_collection_name": "scoreboard_scored_list_collection",
+              "binding_name": "#player_score",
+              "binding_name_override": "#ce_pos"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "((#ce_pos + 0) / 4096)",
+              "target_property_name": "#ce_y"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "((#ce_pos + 0) - (#ce_y * 4096))",
+              "target_property_name": "#anchored_offset_value_x"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(#ce_y - #ce_collection_index)",
+              "target_property_name": "#anchored_offset_value_y"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "ce_tab_stripes": {
+    "type": "stack_panel",
+    "orientation": "vertical",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "size": ["100%", "100%"],
+    "layer": -2,
+    "controls": [
+      { "top@hud.ce_tab_top": {} },
+      { "columns@hud.ce_tab_columns": {} }
+    ]
+  },
+  "ce_tab_columns": {
+    "type": "stack_panel",
+    "orientation": "horizontal",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "size": ["100%", "100%cm"],
+    "controls": []
+  },
+  "ce_tab_ruler": {
+    "type": "label",
+    "text": "#text",
+    "localize": false,
+    "shadow": false,
+    "line_padding": -1,
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "size": ["default", "default"]
+  },
+  "ce_tab_column@hud.ce_tab_ruler": {
+    "controls": [
+      {
+        "fill": {
+          "type": "image",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [0, 0.5],
+          "size": ["100% - 5px", "100%"],
+          "tiled": true,
+          "texture": "textures/ce/ui/tab_rows"
+        }
+      }
+    ]
+  }
+}

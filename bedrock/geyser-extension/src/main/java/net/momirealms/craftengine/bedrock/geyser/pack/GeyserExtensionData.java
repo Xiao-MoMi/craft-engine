@@ -35,11 +35,14 @@ import static net.momirealms.craftengine.bedrock.BedrockPackLayout.KIND;
 public final class GeyserExtensionData {
     public static final GeyserExtensionData EMPTY = new GeyserExtensionData(
             null, null, null, null,
-            GeyserGlyphData.EMPTY, GeyserLanguageData.EMPTY, SidebarProfiles.EMPTY, false, false, Map.of(),
+            GeyserGlyphData.EMPTY, GeyserLanguageData.EMPTY, SidebarProfiles.EMPTY, false, 1, false, false, false, Map.of(),
             null, null, null, null, BedrockPlayerPack.DEFAULT
     );
     private final RegistrationJson bossBars;
     private final SidebarProfiles scoreboard;
+    private final boolean javaPlayerList;
+    private final int playerListRefreshTicks;
+    private final boolean playerListRowBackgrounds;
     private final boolean forceJavaTitleLayout;
     private final boolean pocketClassicMenus;
     private final Map<String, Integer> verticalOffsets;
@@ -61,6 +64,9 @@ public final class GeyserExtensionData {
                                 GeyserGlyphData glyphs,
                                 GeyserLanguageData languages,
                                 SidebarProfiles scoreboard,
+                                boolean javaPlayerList,
+                                int playerListRefreshTicks,
+                                boolean playerListRowBackgrounds,
                                 boolean forceJavaTitleLayout,
                                 boolean pocketClassicMenus,
                                 Map<String, Integer> verticalOffsets,
@@ -69,6 +75,9 @@ public final class GeyserExtensionData {
                                 @Nullable RegistrationJson bossBars,
                                 @Nullable Path clientPack,
                                 BedrockPlayerPack playerPack) {
+        this.javaPlayerList = javaPlayerList;
+        this.playerListRefreshTicks = playerListRefreshTicks;
+        this.playerListRowBackgrounds = playerListRowBackgrounds;
         this.playerPack = playerPack;
         this.bossBars = bossBars;
         this.soundMappings = soundMappings;
@@ -105,6 +114,9 @@ public final class GeyserExtensionData {
             return new GeyserExtensionData(items, blocks, RegistrationJson.read(archive, BedrockPackLayout.MODEL_DISPLAYS),
                     RegistrationJson.read(archive, BedrockPackLayout.ELYTRA_VARIANTS),
                     glyphs, languages, SidebarProfiles.parse(readJson(archive, BedrockPackLayout.SCOREBOARD)),
+                    title != null && title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean(),
+                    title != null && title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1,
+                    title != null && title.has(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS) && title.get(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS).getAsBoolean(),
                     forceJavaTitleLayout, pocketClassicMenus, verticalOffsets,
                     RegistrationJson.read(archive, BedrockPackLayout.NATIVE_MODELS), sounds,
                     RegistrationJson.read(archive, BedrockPackLayout.BOSS_BARS),
@@ -201,6 +213,18 @@ public final class GeyserExtensionData {
     @Nullable
     public JsonObject elytraVariants() {
         return this.elytraVariants == null ? null : this.elytraVariants.parse();
+    }
+
+    public boolean playerListRowBackgrounds() {
+        return this.playerListRowBackgrounds;
+    }
+
+    public int playerListRefreshTicks() {
+        return this.playerListRefreshTicks;
+    }
+
+    public boolean javaPlayerList() {
+        return this.javaPlayerList;
     }
 
     public SidebarProfiles scoreboard() {

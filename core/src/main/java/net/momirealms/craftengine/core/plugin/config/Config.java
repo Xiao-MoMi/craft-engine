@@ -314,6 +314,8 @@ public final class Config {
     private PocketContainerLayout bedrock$container$pocket_layout = PocketContainerLayout.CLASSIC;
     private int bedrock$title$layer;
     private boolean bedrock$title$force_java_layout;
+    private boolean bedrock$player_list$use_java_layout;
+    private int bedrock$player_list$refresh_interval_ticks = 1;
     private boolean bedrock$bossbar$use_java_layout = true;
     private BedrockSidebarConfig bedrock$scoreboard = BedrockSidebarConfig.DEFAULT;
     private List<ExternalItemModel> bedrock$item$external = List.of();
@@ -823,6 +825,8 @@ public final class Config {
         this.bedrock$container$pocket_layout = config.getEnum("bedrock.container.pocket-layout", PocketContainerLayout.class, PocketContainerLayout.CLASSIC);
         this.bedrock$title$layer = config.getInt("bedrock.title.layer", 1);
         this.bedrock$title$force_java_layout = config.getBoolean("bedrock.title.force-java-layout", false);
+        this.bedrock$player_list$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.player-list.refresh-interval-ticks", 1));
+        this.bedrock$player_list$use_java_layout = config.getBoolean("bedrock.player-list.use-java-layout", false);
         this.bedrock$bossbar$use_java_layout = config.getBoolean("bedrock.bossbar.use-java-layout", true);
         this.bedrock$scoreboard = config.read("bedrock.scoreboard", value -> BedrockSidebarConfig.fromConfig(value.getAsSection(), config), BedrockSidebarConfig.DEFAULT);
         String[] BASE_ITEM = ConfigKeys.of("base_item");
@@ -1615,6 +1619,14 @@ public final class Config {
 
     public static BedrockSidebarConfig bedrockScoreboard() {
         return instance.bedrock$scoreboard;
+    }
+
+    public static int bedrockPlayerListRefreshIntervalTicks() {
+        return instance.bedrock$player_list$refresh_interval_ticks;
+    }
+
+    public static boolean bedrockPlayerListUseJavaLayout() {
+        return instance.bedrock$player_list$use_java_layout;
     }
 
     public static boolean bedrockBossBarUseJavaLayout() {
