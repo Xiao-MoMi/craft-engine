@@ -184,6 +184,38 @@ public class CEChunk {
         return this.addConstantBlockEntityRenderer(pos, state, null);
     }
 
+    public void replaceConstantBlockEntityRenderers(@NotNull Collection<BlockPos> positions) {
+        int minX = this.chunkPos.x << 4;
+        int minZ = this.chunkPos.z << 4;
+        Object2ObjectOpenHashMap<BlockPos, ImmutableBlockState> pending = new Object2ObjectOpenHashMap<>(positions.size());
+        for (BlockPos source : positions) {
+            BlockPos target = new BlockPos(minX + (source.x & 15), source.y, minZ + (source.z & 15));
+            ImmutableBlockState state = this.getBlockState(target);
+            if (state.hasConstantBlockEntityRenderer() && state.constantRenderers().length > 0) {
+                pending.put(target, state);
+            }
+        }
+
+        List<BlockPos> existing = this.constantBlockEntityRendererPositions();
+        if (existing.isEmpty() && pending.isEmpty()) {
+            return;
+        }
+        try {
+            // Reuse elements already tracked at the destination. Only new positions remain in pending.
+            for (BlockPos pos : existing) {
+                ImmutableBlockState state = pending.remove(pos);
+                if (state == null) {
+                    this.removeConstantBlockEntityRenderer(pos);
+                } else {
+                    this.addConstantBlockEntityRenderer(pos, state, this.getConstantBlockEntityRenderer(pos));
+                }
+            }
+            pending.forEach(this::addConstantBlockEntityRenderer);
+        } finally {
+            this.setUnsaved(true);
+        }
+    }
+
     private static void updateBlockEntityVisibility(Player player, ConstantBlockEntityElement before, ConstantBlockEntityElement after) {
         if (before.hasCondition() || after.hasCondition()) {
             PlayerContext context = player.constantContext();
