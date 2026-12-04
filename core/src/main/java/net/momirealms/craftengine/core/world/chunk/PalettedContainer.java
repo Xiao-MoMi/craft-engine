@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.IndexedIterable;
 import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandles;
@@ -135,7 +136,7 @@ public final class PalettedContainer<T> implements PaletteResizeListener<T>, Rea
     public synchronized int onResize(int i, T object) {
         Data<T> oldData = this.data;
         Data<T> newData = this.getCompatibleData(oldData, i);
-        newData.importFrom(oldData.palette, oldData.storage);
+        newData.importFrom(oldData.palette, oldData.storage, newData != oldData);
         this.data = newData;
         return newData.palette.index(object);
     }
@@ -230,23 +231,32 @@ public final class PalettedContainer<T> implements PaletteResizeListener<T>, Rea
     }
 
     @Override
-    public synchronized Serialized<T> serialize(IndexedIterable<T> idList, PaletteProvider paletteProvider) {
+    public Serialized<T> serialize(IndexedIterable<T> idList, PaletteProvider paletteProvider) {
+        PackedData<T> packed = this.pack(idList, paletteProvider);
+        return new Serialized<>(packed.paletteEntries(), Optional.ofNullable(packed.storage()).map(Arrays::stream));
+    }
+
+    @ApiStatus.Internal
+    public record PackedData<T>(List<T> paletteEntries, long @Nullable [] storage) {
+    }
+
+    @ApiStatus.Internal
+    public synchronized PackedData<T> pack(IndexedIterable<T> idList, PaletteProvider paletteProvider) {
         Data<T> data = this.data;
         Palette<T> palette = data.palette;
         PaletteStorage storage = data.storage;
         int containerSize = paletteProvider.getContainerSize();
         if (storage.getElementBits() == 0 || palette.getSize() == 1) {
             int bits = paletteProvider.getBits(idList, 1);
-            Optional<LongStream> packed = bits == 0 ? Optional.empty()
-                    : Optional.of(Arrays.stream(new PackedIntegerArray(bits, containerSize).getData()));
-            return new Serialized<>(List.of(palette.get(0)), packed);
+            long[] packed = bits == 0 ? null : new PackedIntegerArray(bits, containerSize).getData();
+            return new PackedData<>(List.of(palette.get(0)), packed);
         }
 
         PaletteReadoutCache cache = READOUT_CACHE.get();
         List<T> entries = cache.read(storage, palette);
         int bits = paletteProvider.getBits(idList, entries.size());
         if (bits == 0) {
-            return new Serialized<>(entries, Optional.empty());
+            return new PackedData<>(entries, null);
         }
 
         long[] packed;
@@ -259,7 +269,7 @@ public final class PalettedContainer<T> implements PaletteResizeListener<T>, Rea
         } else {
             packed = cache.repack(bits, containerSize);
         }
-        return new Serialized<>(entries, Optional.of(Arrays.stream(packed)));
+        return new PackedData<>(entries, packed);
     }
 
     private static void applyEach(int[] values, IntUnaryOperator applier) {
@@ -346,9 +356,28 @@ public final class PalettedContainer<T> implements PaletteResizeListener<T>, Rea
         }
 
         public void importFrom(Palette<T> palette, PaletteStorage storage) {
-            for (int i = 0; i < storage.size(); ++i) {
-                T object = palette.get(storage.get(i));
-                this.storage.set(i, this.palette.index(object));
+            this.importFrom(palette, storage, false);
+        }
+
+        private void importFrom(Palette<T> palette, PaletteStorage storage, boolean freshStorage) {
+            int size = storage.size();
+            if (palette.getSize() == 1 && size == this.storage.size() && size > 0) {
+                int id = this.palette.index(palette.get(0));
+                // A newly allocated packed array already contains palette ID zero in every slot.
+                if (!freshStorage || id != 0) {
+                    this.storage.fill(id);
+                }
+                return;
+            }
+            int previousId = -1;
+            int mappedId = -1;
+            for (int i = 0; i < size; ++i) {
+                int id = storage.get(i);
+                if (id != previousId) {
+                    mappedId = this.palette.index(palette.get(id));
+                    previousId = id;
+                }
+                this.storage.set(i, mappedId);
             }
         }
 

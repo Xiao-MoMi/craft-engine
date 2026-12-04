@@ -15,12 +15,18 @@ public final class CESection {
         this.recalculateNonEmptyBlockCount();
     }
 
+    private CESection(int sectionY, CESection source) {
+        this.sectionY = sectionY;
+        this.statesContainer = source.statesContainer.copy();
+        this.nonEmptyBlockCount = source.nonEmptyBlockCount;
+    }
+
     public CESection copy() {
         return this.copy(this.sectionY);
     }
 
     public CESection copy(int targetSectionY) {
-        return new CESection(targetSectionY, this.statesContainer.copy());
+        return new CESection(targetSectionY, this);
     }
 
     @ApiStatus.Internal

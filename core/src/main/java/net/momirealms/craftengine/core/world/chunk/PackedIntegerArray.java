@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.world.chunk;
 
+import java.util.Arrays;
 import java.util.function.IntConsumer;
 
 public final class PackedIntegerArray implements PaletteStorage {
@@ -82,6 +83,20 @@ public final class PackedIntegerArray implements PaletteStorage {
         long l = this.data[i];
         int j = (index - i * this.elementsPerLong) * this.elementBits;
         this.data[i] = l & ~(this.maxValue << j) | ((long) value & this.maxValue) << j;
+    }
+
+    @Override
+    public void fill(int value) {
+        long entry = (long) value & this.maxValue;
+        long word = 0L;
+        for (int i = 0; i < this.elementsPerLong; i++) {
+            word = (word << this.elementBits) | entry;
+        }
+        Arrays.fill(this.data, word);
+        int tail = this.size % this.elementsPerLong;
+        if (tail != 0) {
+            this.data[this.data.length - 1] = word & ((1L << (tail * this.elementBits)) - 1L);
+        }
     }
 
     @Override

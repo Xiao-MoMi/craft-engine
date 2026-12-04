@@ -14,7 +14,6 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourceKey;
 import net.momirealms.craftengine.core.world.chunk.CESection;
 import net.momirealms.craftengine.core.world.chunk.PalettedContainer;
-import net.momirealms.craftengine.core.world.chunk.ReadableContainer;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.ListTag;
 import net.momirealms.sparrow.nbt.LongArrayTag;
@@ -30,9 +29,9 @@ public final class DefaultSectionSerializer {
 
     @Nullable
     public static CompoundTag serialize(@NotNull CESection section) {
-        ReadableContainer.Serialized<ImmutableBlockState> serialized = section.statesContainer.serialize(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE);
+        PalettedContainer.PackedData<ImmutableBlockState> packed = section.statesContainer.pack(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE);
         ListTag palettes = new ListTag();
-        List<ImmutableBlockState> states = serialized.paletteEntries();
+        List<ImmutableBlockState> states = packed.paletteEntries();
         CompoundTag sectionNbt = new CompoundTag();
         sectionNbt.putByte("y", (byte) section.sectionY);
         CompoundTag blockStates = new CompoundTag();
@@ -41,7 +40,10 @@ public final class DefaultSectionSerializer {
             palettes.add(state.getNbtToSave());
         }
         blockStates.put("palette", palettes);
-        serialized.storage().ifPresent(data -> blockStates.put("data", new LongArrayTag(data.toArray())));
+        long[] storage = packed.storage();
+        if (storage != null) {
+            blockStates.put("data", new LongArrayTag(storage));
+        }
         return sectionNbt;
     }
 

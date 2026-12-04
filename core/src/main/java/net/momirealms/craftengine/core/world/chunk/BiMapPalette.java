@@ -55,14 +55,14 @@ public final class BiMapPalette<T> implements Palette<T> {
 
     @Override
     public int index(T object) {
-        int i = this.map.getRawId(object);
-        if (i == -1) {
-            i = this.map.add(object);
-            if (i >= 1 << this.indexBits) {
-                i = this.listener.onResize(this.indexBits + 1, object);
-            }
+        int id = this.map.getRawId(object);
+        if (id != -1) {
+            return id;
         }
-        return i;
+        if (this.map.size() >= (1 << this.indexBits)) {
+            return this.listener.onResize(this.indexBits + 1, object);
+        }
+        return this.map.add(object);
     }
 
     @Override
