@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class CEChunk {
@@ -814,6 +815,28 @@ public class CEChunk {
     @NotNull
     public CESection sectionById(int sectionId) {
         return this.sections[sectionIndex(sectionId)];
+    }
+
+    public void setSection(@NotNull CESection section) {
+        this.sections[this.sectionIndex(section.sectionY)] = section;
+        this.setUnsaved(true);
+    }
+
+    public void setSections(@NotNull CESection[] sections) {
+        if (sections.length == 0) {
+            return;
+        }
+        for (CESection section : sections) {
+            Objects.checkIndex(this.sectionIndex(section.sectionY), this.sections.length);
+        }
+        this.replaceSections(sections);
+    }
+
+    protected void replaceSections(CESection[] sections) {
+        for (CESection section : sections) {
+            this.sections[this.sectionIndex(section.sectionY)] = section;
+        }
+        this.setUnsaved(true);
     }
 
     public int sectionIndex(int sectionId) {

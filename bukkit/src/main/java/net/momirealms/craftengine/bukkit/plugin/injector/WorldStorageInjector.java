@@ -20,6 +20,7 @@ import net.momirealms.craftengine.core.world.chunk.CEChunk;
 import net.momirealms.craftengine.core.world.chunk.CESection;
 import net.momirealms.craftengine.core.world.chunk.InjectedStorage;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.LevelChunkSectionProxy;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 
@@ -56,21 +57,21 @@ public final class WorldStorageInjector {
     }
 
     public static boolean isSectionInjected(Object section) {
+        return getInjectedStorage(section) != null;
+    }
+
+    @Nullable
+    public static InjectedStorage getInjectedStorage(Object section) {
         if (Config.injectPaletteOrSection()) {
             Object container = LevelChunkSectionProxy.INSTANCE.getStates(section);
-            return container instanceof InjectedStorage.Palette;
-        } else {
-            return section instanceof InjectedStorage.Section;
+            return container instanceof InjectedStorage.Palette holder ? holder : null;
         }
+        return section instanceof InjectedStorage.Section holder ? holder : null;
     }
 
     public static void uninject(Object section) {
-        if (Config.injectPaletteOrSection()) {
-            Object states = LevelChunkSectionProxy.INSTANCE.getStates(section);
-            if (states instanceof InjectedStorage.Palette holder) {
-                holder.setActive(false);
-            }
-        } else if (section instanceof InjectedStorage.Section holder) {
+        InjectedStorage holder = getInjectedStorage(section);
+        if (holder != null) {
             holder.setActive(false);
         }
     }
