@@ -16,7 +16,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconR
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.util.GsonHelper;
-import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
@@ -76,9 +75,8 @@ final class BedrockSpearRenderStrategy extends BedrockItemRenderStrategy {
             stages.add(image.image());
             conditions.add("(" + hand.getValue() + ") && (" + this.stageCondition(hand.getKey()) + ")");
         }
-        String path = "textures/" + plan.id().namespace() + '/' + plan.id().value() + "/icon";
-        ImageUtils.writePng(icon.image(), context.root().resolve(path + ".png"));
-        BedrockSpear2DAttachables.write(plan, conditions, stages, context.root());
+        String path = context.assets().textures().writePng(icon.image());
+        BedrockSpear2DAttachables.write(plan, conditions, stages, context.assets());
         return GeneratedItemVariant.icon(plan.id(), plan.conditions(), path, true);
     }
 

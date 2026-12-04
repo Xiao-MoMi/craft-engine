@@ -239,11 +239,9 @@ final class FastAsyncWorldEditDelegate extends AbstractDelegateExtent {
     public Mask getMask() {
         MaskingExtent maskingExtent = new ExtentTraverser<>(getExtent()).findAndGet(MaskingExtent.class);
         if (maskingExtent == null) {
-            ExtentBatchProcessorHolder processorExtent =
-                    new ExtentTraverser<>(getExtent()).findAndGet(ExtentBatchProcessorHolder.class);
+            ExtentBatchProcessorHolder processorExtent = new ExtentTraverser<>(getExtent()).findAndGet(ExtentBatchProcessorHolder.class);
             if (processorExtent != null) {
-                maskingExtent =
-                        new ProcessorTraverser<>(processorExtent.getProcessor()).find(MaskingExtent.class);
+                maskingExtent = new ProcessorTraverser<>(processorExtent.getProcessor()).find(MaskingExtent.class);
             }
         }
         return maskingExtent != null ? maskingExtent.getMask() : null;

@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.Identifier;
 import org.jetbrains.annotations.NotNull;
 
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -68,6 +70,34 @@ public final class FileUtils {
             } while (length == capacity);
             return true;
         }
+    }
+
+    public static boolean regionEquals(Path file, long offset, byte[] expected, byte[] buffer) throws IOException {
+        try (SeekableByteChannel channel = Files.newByteChannel(file)) {
+            return regionEquals(channel, offset, expected, buffer);
+        }
+    }
+
+    public static boolean regionEquals(SeekableByteChannel channel, long offset, byte[] expected, byte[] buffer) throws IOException {
+        if (buffer.length == 0) {
+            throw new IllegalArgumentException("Comparison buffer must not be empty");
+        }
+        channel.position(offset);
+        ByteBuffer data = ByteBuffer.wrap(buffer);
+        for (int index = 0; index < expected.length;) {
+            int count = Math.min(expected.length - index, buffer.length);
+            data.clear().limit(count);
+            while (data.hasRemaining()) {
+                if (channel.read(data) < 0) {
+                    return false;
+                }
+            }
+            if (!Arrays.equals(expected, index, index + count, buffer, 0, count)) {
+                return false;
+            }
+            index += count;
+        }
+        return true;
     }
 
     public static void deleteDirectory(Path folder) throws IOException {

@@ -54,8 +54,7 @@ public final class BedrockDyedItem {
             BedrockItemGeometry geometry = mesh.build(part, true);
             icon.render(geometry, mesh.materials(), view);
         }
-        String texture = "textures/" + id.namespace() + '/' + id.value() + "/icon";
-        icon.write(context.root(), texture);
+        String texture = icon.write(id, context.assets().textures());
         return new GeneratedItemVariant(id, conditions, texture, null, false, defaultColor);
     }
 

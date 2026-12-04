@@ -2,6 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.texture;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.ImageUtils;
@@ -19,6 +20,16 @@ import static net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextur
 public final class BedrockTerrainAtlas {
     private final JsonObject terrain = new JsonObject();
     private final Map<String, JsonObject> flipbooks = new LinkedHashMap<>();
+
+    private final BedrockItemTextures itemTextures;
+
+    public BedrockTerrainAtlas() {
+        this(null);
+    }
+
+    public BedrockTerrainAtlas(BedrockItemTextures itemTextures) {
+        this.itemTextures = itemTextures;
+    }
 
     public void addFallbackFlipbook(JsonObject entry) {
         // 原版转换结果只补充缺项；物品和世界方块已登记的自定义动画优先，发生冲突时保留原条目。
@@ -71,6 +82,9 @@ public final class BedrockTerrainAtlas {
         int size = Math.max(width, height);
         BufferedImage first;
         if (animation == null) {
+            if (width == height && this.itemTextures != null) {
+                return this.itemTextures.staticPath(data, color);
+            }
             BedrockTexture texture = data.staticTexture(color);
             if (width == height) {
                 return texture.write(root, path);
@@ -108,6 +122,9 @@ public final class BedrockTerrainAtlas {
             BufferedImage padded = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
             padded.setRGB(0, 0, width, height, first.getRGB(0, 0, width, height, null, 0, width), 0, width);
             first = padded;
+        }
+        if (animation == null && this.itemTextures != null) {
+            return this.itemTextures.writePng(first);
         }
         ImageUtils.writePng(first, root.resolve(path + ".png"));
         return path;

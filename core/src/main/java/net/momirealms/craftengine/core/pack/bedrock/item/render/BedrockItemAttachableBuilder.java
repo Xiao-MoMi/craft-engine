@@ -3,21 +3,18 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.nio.file.Path;
-
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 
 final class BedrockItemAttachableBuilder {
     static final String IN_HAND = "context.item_slot == 'main_hand' || context.item_slot == 'off_hand'";
 
     private final Key id;
-    private final String resource;
     final String prefix;
     private final JsonObject textures = new JsonObject();
     private final JsonObject geometryNames = new JsonObject();
@@ -29,7 +26,6 @@ final class BedrockItemAttachableBuilder {
 
     BedrockItemAttachableBuilder(Key id) {
         this.id = id;
-        this.resource = id.namespace() + '/' + id.value();
         this.prefix = ResourcePackUtils.bedrockResourceIdentifier(id);
         this.textures.addProperty("enchanted", "textures/misc/enchanted_item_glint");
     }
@@ -44,20 +40,17 @@ final class BedrockItemAttachableBuilder {
         this.controllers.add(GsonHelper.createObject(controller, new JsonPrimitive(IN_HAND)));
     }
 
-    void writeStageController(Path root, JsonArray geometryFrames, JsonArray textureFrames) throws IOException {
+    void writeStageController(BedrockItemAssets assets, JsonArray geometryFrames, JsonArray textureFrames) throws IOException {
         String controller = "controller.render." + this.prefix;
-        BedrockItemAttachables.writeController(controller, geometryFrames, textureFrames, root.resolve("render_controllers/" + this.resource + ".render_controllers.json"));
         // 没有匹配阶段时 ce_stage 为 -1，必须关闭控制器，避免数组取到错误模型。
         this.controllers.add(GsonHelper.createObject(controller, new JsonPrimitive("(" + IN_HAND + ") && variable.ce_stage >= 0")));
+        JsonObject definition = BedrockItemAttachables.stageController(geometryFrames, textureFrames);
+        assets.controllers(GsonHelper.createObject(controller, definition), this.controllers);
     }
 
-    void write(Path root, @Nullable JsonArray preAnimation) throws IOException {
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", this.geometries,
-                root.resolve("models/entity/" + this.resource + ".geo.json"));
-        // 仅引用原版动画的弩、矛没有本地动画定义，无需额外输出空文件。
-        if (!this.animations.isEmpty()) {
-            ResourcePackUtils.writeBedrockJson(ANIMATION, "animations", this.animations, root.resolve("animations/" + this.resource + ".animation.json"));
-        }
+    void write(BedrockItemAssets assets, @Nullable JsonArray preAnimation) throws IOException {
+        assets.entityGeometries(this.geometries, this.geometryNames);
+        assets.animations(this.animations, this.animationNames);
 
         JsonObject description = new JsonObject();
         description.addProperty("identifier", this.id.asString());
@@ -75,6 +68,6 @@ final class BedrockItemAttachableBuilder {
         }
         description.add("scripts", scripts);
         description.add("render_controllers", this.controllers);
-        ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", GsonHelper.createObject("description", description), root.resolve("attachables/" + this.resource + ".attachable.json"));
+        assets.writeAttachable(this.id, description);
     }
 }

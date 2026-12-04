@@ -124,39 +124,56 @@ public final class ImageUtils {
     public static void writePng(BufferedImage image, Path path) throws IOException {
         Files.createDirectories(path.getParent());
         try (OutputStream output = Files.newOutputStream(path)) {
-            new PngOptimizer(image, 0).write(output);
+            writePng(image, output);
         }
     }
 
+    public static void writePng(BufferedImage image, OutputStream output) throws IOException {
+        new PngOptimizer(image, 0).write(output);
+    }
+
     public static void writeTga(BufferedImage image, Path path) throws IOException {
-        int width = image.getWidth();
-        int height = image.getHeight();
-        if (width > 65535 || height > 65535) {
-            throw new IOException("TGA dimensions exceed 65535");
-        }
+        checkTgaSize(image);
         Files.createDirectories(path.getParent());
         try (OutputStream output = Files.newOutputStream(path)) {
-            byte[] header = new byte[18];
-            header[2] = 2;
-            header[12] = (byte) width;
-            header[13] = (byte) (width >>> 8);
-            header[14] = (byte) height;
-            header[15] = (byte) (height >>> 8);
-            header[16] = 32;
-            header[17] = 0x28;
-            output.write(header);
-            byte[] row = new byte[width * 4];
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    int pixel = image.getRGB(x, y);
-                    int offset = x * 4;
-                    row[offset] = (byte) pixel;
-                    row[offset + 1] = (byte) (pixel >>> 8);
-                    row[offset + 2] = (byte) (pixel >>> 16);
-                    row[offset + 3] = (byte) (pixel >>> 24);
-                }
-                output.write(row);
+            writeTgaPixels(image, output);
+        }
+    }
+
+    public static void writeTga(BufferedImage image, OutputStream output) throws IOException {
+        checkTgaSize(image);
+        writeTgaPixels(image, output);
+    }
+
+    private static void checkTgaSize(BufferedImage image) throws IOException {
+        if (image.getWidth() > 65535 || image.getHeight() > 65535) {
+            throw new IOException("TGA dimensions exceed 65535");
+        }
+    }
+
+    private static void writeTgaPixels(BufferedImage image, OutputStream output) throws IOException {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        byte[] header = new byte[18];
+        header[2] = 2;
+        header[12] = (byte) width;
+        header[13] = (byte) (width >>> 8);
+        header[14] = (byte) height;
+        header[15] = (byte) (height >>> 8);
+        header[16] = 32;
+        header[17] = 0x28;
+        output.write(header);
+        byte[] row = new byte[width * 4];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int pixel = image.getRGB(x, y);
+                int offset = x * 4;
+                row[offset] = (byte) pixel;
+                row[offset + 1] = (byte) (pixel >>> 8);
+                row[offset + 2] = (byte) (pixel >>> 16);
+                row[offset + 3] = (byte) (pixel >>> 24);
             }
+            output.write(row);
         }
     }
 }

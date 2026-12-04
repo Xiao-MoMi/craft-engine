@@ -15,7 +15,6 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
-import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.joml.Matrix4fc;
 
@@ -80,10 +79,8 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
             stages.add(new BedrockItemAttachables.Stage(target.resolve(models), image.image(), texture, BedrockItemAttachables.useCondition(rule), transformation));
         }
         // 全部阶段准备好以后才写入资源和单条注册映射，避免生成半套弓。
-        for (BedrockItemAttachables.Stage stage : stages) {
-            ImageUtils.writePng(stage.image(), context.root().resolve(stage.texture() + ".png"));
-        }
-        BedrockItemAttachables.writeBow(plan.id(), stages, idle, plan.item().useBehavior().maximumDuration().value(), context.root());
+        BedrockItemAttachables.writeStageTextures(stages, context.assets());
+        BedrockItemAttachables.writeBow(plan.id(), stages, idle, plan.item().useBehavior().maximumDuration().value(), context.assets());
         context.playerAnimations().registerBow(plan.id());
         return GeneratedItemVariant.icon(plan.id(), plan.conditions(), stages.get(idle).texture(), true);
     }
@@ -103,7 +100,7 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
         } catch (BedrockResourceException exception) {
             return null;
         }
-        BedrockBow3DAttachables.write(plan.id(), stages, geometry.materials(), plan.item().useBehavior().maximumDuration().value(), context.root());
+        BedrockBow3DAttachables.write(plan.id(), stages, geometry.materials(), plan.item().useBehavior().maximumDuration().value(), context.assets());
         context.playerAnimations().registerBowUsingJavaPose(plan.id());
         return GeneratedItemVariant.block(plan.id(), plan.conditions(), display, true);
     }

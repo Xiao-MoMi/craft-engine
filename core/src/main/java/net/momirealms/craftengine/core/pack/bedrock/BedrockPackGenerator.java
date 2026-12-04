@@ -50,7 +50,8 @@ public final class BedrockPackGenerator {
         try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.forCurrentPlatform())) {
             Path pack = fileSystem.getPath("bedrock").toAbsolutePath();
             Path data = fileSystem.getPath("extension-data").toAbsolutePath();
-            writeItemsAndBlocks(models, plan, pack, data);
+            BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
+            writeItemsAndBlocks(models, plan, pack, data, definitions);
             BedrockPlayerPack playerPack = Config.bedrockPlayerPack();
             JsonObject playerPackMetadata = new JsonObject();
             playerPackMetadata.addProperty("name", playerPack.name());
@@ -84,7 +85,6 @@ public final class BedrockPackGenerator {
             NativeModelAssets.write(plan.nativeModels(), pack, data.resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
 
             boolean protection = obfuscation && VersionHelper.PREMIUM;
-            BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
             BedrockResourceSharing.share(pack, data.resolve(RegistrationPlanKind.BLOCK.file()), definitions);
             Map<String, JsonObject> bundles = BedrockDefinitionBundler.bundle(pack, definitions, protection);
             if (protection) {
@@ -95,22 +95,23 @@ public final class BedrockPackGenerator {
                     Files.copy(icon, pack.resolve("pack_icon.png"));
                 }
             }
-            BedrockPackArchive.write(pack, data, dataDestination, protection, Config.bedrockPackName(), Config.bedrockPackDescription());
+            BedrockPackArchive.write(pack, data, dataDestination, protection, Config.bedrockPackName(), Config.bedrockPackDescription(), definitions.templates);
         }
     }
 
     private static void writeItemsAndBlocks(JavaModelResources models,
                                             BedrockPackPlan plan,
                                             Path pack,
-                                            Path data) throws IOException {
+                                            Path data, BedrockDefinitionIndex index) throws IOException {
         Path itemPlanPath = data.resolve(RegistrationPlanKind.ITEM.file());
         Files.createDirectories(itemPlanPath.getParent());
         JavaResourcePack resources = models.pack();
-        BedrockTerrainAtlas atlas = new BedrockTerrainAtlas();
+        BedrockItemAssets assets = new BedrockItemAssets(pack, index);
+        BedrockTerrainAtlas atlas = new BedrockTerrainAtlas(assets.textures());
         BedrockBlockDefinitions definitions = new BedrockBlockDefinitions();
 
-        BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), pack, atlas, definitions);
-        JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), pack);
+        BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), assets, atlas, definitions);
+        JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), assets);
         ItemRegistrationPlanWriter.write(plan.items(), itemPlanPath, items);
         if (!modelDisplays.isEmpty()) {
             GsonHelper.writeJsonFile(modelDisplays, data.resolve(BedrockPackLayout.MODEL_DISPLAYS));

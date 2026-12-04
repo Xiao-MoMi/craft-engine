@@ -39,9 +39,15 @@ public final class BedrockResourceSharing {
             reference.textures().forEach(value -> collectStrings(value.value(), textures));
             reference.geometries().forEach(value -> collectStrings(value.value(), geometries));
         }
+        if (index != null) {
+            index.templates.collectResources(textures, geometries);
+        }
         List<Path> redundantFiles = new ArrayList<>();
         Map<String, String> textureAliases = shareTextures(root, textures, animatedTiles, redundantFiles);
-        Map<String, String> geometryAliases = shareGeometries(root, geometries, redundantFiles, index == null ? null : index.geometries);
+        Map<String, String> geometryAliases = shareGeometries(root, geometries, redundantFiles);
+        if (index != null) {
+            index.templates.resourceAliases(textureAliases, geometryAliases);
+        }
         for (References reference : references) {
             boolean changed = false;
             for (Reference value : reference.textures()) {
@@ -97,25 +103,17 @@ public final class BedrockResourceSharing {
         return aliases;
     }
 
-    private static Map<String, String> shareGeometries(Path root, Set<String> references, List<Path> redundantFiles,
-                                                       @Nullable Map<Path, JsonObject> modelDocuments) throws IOException {
-        Map<GeometryKey, String> geometries = new HashMap<>();
+    private static Map<String, String> shareGeometries(Path root, Set<String> references, List<Path> redundantFiles) throws IOException {
+        Map<Integer, List<GeometryRef>> geometries = new HashMap<>();
         Object2IntOpenHashMap<String> numberHashes = new Object2IntOpenHashMap<>();
         Map<String, String> aliases = new HashMap<>();
-        Path blockModels = root.resolve(BedrockDefinitionBundler.BLOCK_MODELS);
-        Path entityModels = root.resolve(BedrockDefinitionBundler.ENTITY_MODELS);
         for (Path file : files(root.resolve("models"), ".geo.json")) {
             JsonObject document = GsonHelper.readJsonFromFile(file).getAsJsonObject();
             JsonArray definitions = document.getAsJsonArray("minecraft:geometry");
             if (definitions == null) {
                 continue;
             }
-            JsonObject header = new JsonObject();
-            for (Map.Entry<String, JsonElement> entry : document.entrySet()) {
-                if (!entry.getKey().equals("minecraft:geometry")) {
-                    header.add(entry.getKey(), entry.getValue());
-                }
-            }
+            JsonObject header = geometryHeader(document);
             int headerHash = 31 * header.hashCode();
             boolean changed = false;
             for (Iterator<JsonElement> iterator = definitions.iterator(); iterator.hasNext();) {
@@ -127,14 +125,19 @@ public final class BedrockResourceSharing {
                 }
                 // 仅忽略标识符；格式版本、骨骼名、UV、材质槽和所有显示变换都参与比较。
                 // 其余子节点已定稿，可共享只读引用，无需深拷贝整个网格。
-                JsonObject shape = new JsonObject();
-                geometry.entrySet().forEach(entry -> shape.add(entry.getKey(), entry.getValue()));
-                JsonObject sharedDescription = description.deepCopy();
-                sharedDescription.remove("identifier");
-                shape.add("description", sharedDescription);
+                JsonObject shape = geometryShape(geometry);
                 int hash = headerHash + geometryHash(shape, numberHashes);
-                String previous = geometries.putIfAbsent(new GeometryKey(header, shape, hash), id);
-                if (previous != null) {
+                List<GeometryRef> candidates = geometries.computeIfAbsent(hash, ignored -> new ArrayList<>(1));
+                String previous = null;
+                for (GeometryRef candidate : candidates) {
+                    if (candidate.matches(file, document, header, shape)) {
+                        previous = candidate.id();
+                        break;
+                    }
+                }
+                if (previous == null) {
+                    candidates.add(new GeometryRef(file, id));
+                } else {
                     aliases.put(id, previous);
                     iterator.remove();
                     changed = true;
@@ -142,13 +145,28 @@ public final class BedrockResourceSharing {
             }
             if (changed && definitions.isEmpty()) {
                 redundantFiles.add(file);
-            } else if (modelDocuments != null && (file.startsWith(blockModels) || file.startsWith(entityModels))) {
-                modelDocuments.put(file, document);
             } else if (changed) {
                 GsonHelper.writeJsonFile(document, file);
             }
         }
         return aliases;
+    }
+
+    private static JsonObject geometryHeader(JsonObject document) {
+        JsonObject header = new JsonObject();
+        header.asMap().putAll(document.asMap());
+        header.remove("minecraft:geometry");
+        return header;
+    }
+
+    private static JsonObject geometryShape(JsonObject geometry) {
+        JsonObject shape = new JsonObject();
+        shape.asMap().putAll(geometry.asMap());
+        JsonObject description = new JsonObject();
+        description.asMap().putAll(geometry.getAsJsonObject("description").asMap());
+        description.remove("identifier");
+        shape.add("description", description);
+        return shape;
     }
 
     private static int geometryHash(JsonElement element, Object2IntOpenHashMap<String> numberHashes) {
@@ -240,7 +258,7 @@ public final class BedrockResourceSharing {
         }
     }
 
-    private static void collectStrings(JsonElement value, Set<String> result) {
+    static void collectStrings(JsonElement value, Set<String> result) {
         if (value instanceof JsonObject object) {
             object.entrySet().forEach(entry -> collectStrings(entry.getValue(), result));
         } else if (value instanceof JsonArray array) {
@@ -263,10 +281,19 @@ public final class BedrockResourceSharing {
         }
     }
 
-    private record GeometryKey(JsonObject header, JsonObject definition, int hash) {
-        @Override
-        public int hashCode() {
-            return this.hash;
+    private record GeometryRef(Path file, String id) {
+        boolean matches(Path currentFile, JsonObject currentDocument, JsonObject header, JsonObject shape) throws IOException {
+            JsonObject stored = this.file.equals(currentFile) ? currentDocument : GsonHelper.readJsonFromFile(this.file).getAsJsonObject();
+            if (!this.file.equals(currentFile) && !header.equals(geometryHeader(stored))) {
+                return false;
+            }
+            for (JsonElement entry : stored.getAsJsonArray("minecraft:geometry")) {
+                JsonObject other = entry.getAsJsonObject();
+                if (this.id.equals(other.getAsJsonObject("description").get("identifier").getAsString()) && shape.equals(geometryShape(other))) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

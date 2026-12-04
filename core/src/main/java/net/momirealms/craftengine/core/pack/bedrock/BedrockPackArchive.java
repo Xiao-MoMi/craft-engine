@@ -3,10 +3,10 @@ package net.momirealms.craftengine.core.pack.bedrock;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
-import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.ZipUtils;
 
+import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +20,7 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -27,6 +28,7 @@ import java.util.zip.CRC32;
 import java.util.zip.CheckedOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
 
@@ -34,9 +36,15 @@ final class BedrockPackArchive {
     private BedrockPackArchive() {
     }
 
-    static void write(Path pack, Path data, Path dataDestination, boolean protection, String name, String description) throws IOException {
+    static void write(Path pack,
+                      Path data,
+                      Path dataDestination,
+                      boolean protection,
+                      String name,
+                      String description,
+                      BedrockAttachableTemplates templates) throws IOException {
         JsonObject manifest = manifest(name, description);
-        String fingerprint = protection ? null : contentFingerprint(pack, manifest);
+        String fingerprint = protection ? null : contentFingerprint(pack, manifest, templates);
         Path dataDirectory = Files.createDirectories(dataDestination.getParent());
         Path temporaryData = Files.createTempFile(dataDirectory, "bedrock-data-", ".tmp");
         try {
@@ -51,7 +59,7 @@ final class BedrockPackArchive {
                 manifest.getAsJsonObject("header").addProperty("uuid", header.toString());
                 manifest.getAsJsonArray("modules").get(0).getAsJsonObject().addProperty("uuid", module.toString());
                 GsonHelper.writeJsonFile(manifest, pack.resolve("manifest.json"));
-                writeClientPack(pack, data, temporaryData);
+                writeClientPack(pack, data, temporaryData, templates);
             }
             Files.move(temporaryData, dataDestination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
@@ -59,27 +67,58 @@ final class BedrockPackArchive {
         }
     }
 
-    private static String contentFingerprint(Path pack, JsonObject manifest) throws IOException {
-        Map<String, Path> entries = new TreeMap<>();
-        try (Stream<Path> paths = Files.walk(pack)) {
-            paths.filter(Files::isRegularFile).forEach(path -> entries.put(pack.relativize(path).toString().replace('\\', '/'), path));
-        }
-        entries.remove("manifest.json");
+    private static String contentFingerprint(Path pack, JsonObject manifest, BedrockAttachableTemplates templates) throws IOException {
         MessageDigest digest = BedrockPackFiles.sha256();
         try (DataOutputStream output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             byte[] metadata = manifest.toString().getBytes(StandardCharsets.UTF_8);
             output.writeInt(metadata.length);
             output.write(metadata);
-            byte[] buffer = new byte[16 * 1024];
-            for (Map.Entry<String, Path> entry : entries.entrySet()) {
-                output.writeUTF(entry.getKey());
-                output.writeLong(Files.size(entry.getValue()));
-                try (InputStream input = Files.newInputStream(entry.getValue())) {
-                    FileUtils.copy(input, output, buffer);
-                }
-            }
+            forEachEntry(pack, templates, false, (name, size, content) -> {
+                output.writeUTF(name);
+                output.writeLong(size);
+                content.write(output);
+            });
         }
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static void forEachEntry(Path pack, BedrockAttachableTemplates templates, boolean includeManifest, PackEntry consumer) throws IOException {
+        NavigableMap<String, Path> files = new TreeMap<>();
+        try (Stream<Path> paths = Files.walk(pack)) {
+            paths.filter(Files::isRegularFile).forEach(path -> files.put(pack.relativize(path).toString().replace('\\', '/'), path));
+        }
+        if (!includeManifest) {
+            files.remove("manifest.json");
+        }
+        // 普通包按完整路径交错读取实体文件和模板，使内容指纹与逐文件生成时一致。
+        templates.forEach((name, entry) -> {
+            while (!files.isEmpty() && files.firstKey().compareTo(name) < 0) {
+                emitFile(files.pollFirstEntry(), consumer);
+            }
+            Path physical = files.remove(name);
+            if (physical == null) {
+                consumer.accept(name, entry.size(), entry::write);
+            } else {
+                emitFile(Map.entry(name, physical), consumer);
+            }
+        });
+        for (Map.Entry<String, Path> file : files.entrySet()) {
+            emitFile(file, consumer);
+        }
+    }
+
+    private static void emitFile(Map.Entry<String, Path> file, PackEntry consumer) throws IOException {
+        consumer.accept(file.getKey(), Files.size(file.getValue()), output -> Files.copy(file.getValue(), output));
+    }
+
+    @FunctionalInterface
+    private interface PackEntry {
+        void accept(String name, long size, Content content) throws IOException;
+    }
+
+    @FunctionalInterface
+    private interface Content {
+        void write(OutputStream output) throws IOException;
     }
 
     private static boolean reuseClientPack(Path data, Path previous, Path output, String fingerprint) {
@@ -104,13 +143,20 @@ final class BedrockPackArchive {
         }
     }
 
-    private static void writeClientPack(Path pack, Path data, Path output) throws IOException {
+    private static void writeClientPack(Path pack, Path data, Path output, BedrockAttachableTemplates templates) throws IOException {
         Path temporary = Files.createTempFile(output.getParent(), "bedrock-pack-", ".tmp");
         try {
             CRC32 crc = new CRC32();
             MessageDigest digest = BedrockPackFiles.sha256();
-            try (OutputStream client = new CheckedOutputStream(new DigestOutputStream(Files.newOutputStream(temporary), digest), crc)) {
-                ZipUtils.compress(pack, client, false, false);
+            try (OutputStream client = new CheckedOutputStream(new DigestOutputStream(Files.newOutputStream(temporary), digest), crc);
+                 ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(client, 64 * 1024))) {
+                forEachEntry(pack, templates, true, (name, size, content) -> {
+                    ZipEntry entry = new ZipEntry(name);
+                    entry.setTime(0L);
+                    zip.putNextEntry(entry);
+                    content.write(zip);
+                    zip.closeEntry();
+                });
             }
             Files.writeString(data.resolve(BedrockPackFiles.CLIENT_SHA256), HexFormat.of().formatHex(digest.digest()));
             try (InputStream input = Files.newInputStream(temporary)) {

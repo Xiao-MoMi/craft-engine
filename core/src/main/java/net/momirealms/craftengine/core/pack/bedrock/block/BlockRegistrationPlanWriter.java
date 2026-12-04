@@ -26,7 +26,7 @@ public final class BlockRegistrationPlanWriter {
                              List<WorldBlockSource> worldBlocks, Path blockPlanPath) throws IOException {
         JsonArray entries = new JsonArray();
         for (DisplayBlock block : collectDisplayBlocks(generatedItems)) {
-            entries.add(displayBlockToJson(block));
+            entries.add(displayBlockToJson(block, generatedItems.displayGeometryAliases()));
         }
         // 世界方块条目已包含 java_state 和 server_states，按生成顺序原样追加。
         entries.addAll(generatedBlocks.customBlocks());
@@ -76,10 +76,10 @@ public final class BlockRegistrationPlanWriter {
         return blocksByName.values();
     }
 
-    private static JsonObject displayBlockToJson(DisplayBlock block) {
+    private static JsonObject displayBlockToJson(DisplayBlock block, Map<String, String> geometryAliases) {
         JsonObject entry = new JsonObject();
         entry.addProperty(NAME, block.name());
-        entry.addProperty(GEOMETRY, block.geometry());
+        entry.addProperty(GEOMETRY, geometryAliases.getOrDefault(block.geometry(), block.geometry()));
         JsonObject materials = new JsonObject();
         block.materials().forEach(materials::addProperty);
         entry.add(MATERIALS, materials);

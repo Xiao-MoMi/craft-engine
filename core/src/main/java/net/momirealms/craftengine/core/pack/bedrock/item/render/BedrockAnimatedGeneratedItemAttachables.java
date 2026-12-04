@@ -2,9 +2,9 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
@@ -17,11 +17,9 @@ import net.momirealms.craftengine.core.util.VectorUtils;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.List;
 
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 import static net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource.WHITE;
 
 public final class BedrockAnimatedGeneratedItemAttachables {
@@ -31,7 +29,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
     private BedrockAnimatedGeneratedItemAttachables() {
     }
 
-    static boolean write(Key id, ItemBindingRule rule, JavaModelResolver models, JavaPackTextureSource textures, Path root) throws IOException {
+    static boolean write(Key id, ItemBindingRule rule, JavaModelResolver models, JavaPackTextureSource textures, BedrockItemAssets assets) throws IOException {
         if (!rule.transformations().isEmpty() || !(rule.target() instanceof ItemRenderTarget.Model target)) {
             return false;
         }
@@ -49,7 +47,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
             return false;
         }
         int color = target.tints().isEmpty() ? WHITE : textures.resolveTint(target.tints().getFirst());
-        write(id, model, data, animation, color, root);
+        write(id, model, data, animation, color, assets);
         return true;
     }
 
@@ -79,15 +77,14 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         return true;
     }
 
-    private static void write(Key id, JavaModel model, TextureData data, TextureAnimation animation, int color, Path root) throws IOException {
-        String resource = id.namespace() + '/' + id.value();
+    private static void write(Key id, JavaModel model, TextureData data, TextureAnimation animation, int color, BedrockItemAssets assets) throws IOException {
         String prefix = ResourcePackUtils.bedrockResourceIdentifier(id);
         String geometryId = "geometry." + prefix + ".hand";
         String controllerId = "controller.render." + prefix + ".hand";
         String animationPrefix = "animation." + prefix + '.';
         JsonObject textures = new JsonObject();
         textures.addProperty("enchanted", "textures/misc/enchanted_item_glint");
-        JsonArray frames = BedrockItemTextures.writeFrames(data, color, "default", "textures/" + resource + "/hand/layer_0", textures, root);
+        JsonArray frames = assets.textures().writeFrames(data, color, "default", textures);
         textures.add("default", textures.get("default_frame_0"));
 
         JsonObject geometry = BedrockItemAttachables.displayGeometry(model, new JsonArray(), geometryId, MODEL_RADIUS);
@@ -116,7 +113,6 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         bones.add(child);
         JsonArray geometries = new JsonArray();
         geometries.add(geometry);
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", geometries, root.resolve("models/entity/" + resource + ".geo.json"));
 
         JsonObject animations = new JsonObject();
         JsonObject names = new JsonObject();
@@ -133,7 +129,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         animations.add(animationPrefix + "mesh_pose", poseAnimation);
         names.addProperty("mesh_pose", animationPrefix + "mesh_pose");
         animate.add("mesh_pose");
-        ResourcePackUtils.writeBedrockJson(ANIMATION, "animations", animations, root.resolve("animations/" + resource + ".animation.json"));
+        assets.animations(animations, names);
 
         JsonObject controller = new JsonObject();
         controller.addProperty("geometry", "Geometry.default");
@@ -149,7 +145,6 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         controller.add("materials", selectedMaterials);
         JsonObject controllers = new JsonObject();
         controllers.add(controllerId, controller);
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", controllers, root.resolve("render_controllers/" + resource + ".render_controllers.json"));
 
         JsonObject attachment = new JsonObject();
         attachment.addProperty("identifier", id.asString());
@@ -160,6 +155,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         attachment.add("textures", textures);
         JsonObject geometryNames = new JsonObject();
         geometryNames.addProperty("default", geometryId);
+        assets.entityGeometries(geometries, geometryNames);
         attachment.add("geometry", geometryNames);
         attachment.add("animations", names);
         JsonObject scripts = new JsonObject();
@@ -169,9 +165,8 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         activeController.addProperty(controllerId, "context.item_slot == 'main_hand' || context.item_slot == 'off_hand'");
         JsonArray activeControllers = new JsonArray();
         activeControllers.add(activeController);
+        assets.controllers(controllers, activeControllers);
         attachment.add("render_controllers", activeControllers);
-        JsonObject attachable = new JsonObject();
-        attachable.add("description", attachment);
-        ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", attachable, root.resolve("attachables/" + resource + ".attachable.json"));
+        assets.writeAttachable(id, attachment);
     }
 }

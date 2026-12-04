@@ -48,7 +48,7 @@ final class BedrockAssetObfuscator {
 
         definitions.addAll(bundles.keySet());
         Map<String, JsonObject> definitionDocuments = new HashMap<>(bundles);
-        Map<String, String> identifiers = definitionNames(pack, definitions, definitionDocuments);
+        Map<String, String> identifiers = definitionNames(pack, definitions, definitionDocuments, index.itemGeometryFiles);
         BedrockAttachableSharing.share(pack, definitions, definitionDocuments, identifiers, index);
         shortenNativeEntities(data.resolve(BedrockPackLayout.NATIVE_MODELS), identifiers);
 
@@ -63,14 +63,19 @@ final class BedrockAssetObfuscator {
         Map<String, String> clientIds = BedrockIdentityObfuscator.rewritePlans(data);
         Map<String, String> clientKeys = new HashMap<>(identifiers);
         clientKeys.putAll(clientIds);
+        index.templates.protect(pack);
         UnaryOperator<String> clientValues = value -> {
-            String replacement = values.get(value);
+            String replacement = index.templates.protectedPath(value);
+            if (replacement == null) {
+                replacement = values.get(value);
+            }
             if (replacement != null) {
                 return replacement;
             }
             replacement = clientIds.get(value);
             return replacement != null ? replacement : BedrockIdentityObfuscator.rewriteMolang(value, clientIds);
         };
+        index.templates.rewriteWith(clientValues, clientKeys);
         for (String definition : definitions) {
             Path file = pack.resolve(paths.getOrDefault(definition, definition));
             JsonObject document = definitionDocuments.remove(definition);
@@ -106,12 +111,15 @@ final class BedrockAssetObfuscator {
         }
     }
 
-    private static Map<String, String> definitionNames(Path pack, List<String> definitions, Map<String, JsonObject> documents) throws IOException {
+    private static Map<String, String> definitionNames(Path pack, List<String> definitions, Map<String, JsonObject> documents, Set<Path> itemGeometryFiles) throws IOException {
         Map<String, String> names = new HashMap<>();
         Set<String> geometries = new HashSet<>();
         for (String file : definitions) {
             if (file.startsWith("models/") && file.endsWith(".geo.json")) {
-                collectGeometryIds(readDefinition(pack, file, documents), geometries);
+                Path path = pack.resolve(file);
+                JsonObject document = itemGeometryFiles.contains(path)
+                        ? GsonHelper.readJsonFromFile(path).getAsJsonObject() : readDefinition(pack, file, documents);
+                collectGeometryIds(document, geometries);
             }
         }
         names.putAll(shortNames(geometries, GEOMETRY_PREFIX, GEOMETRY_PREFIX, "geometry.item_display.", "geometry.ce_native_"));

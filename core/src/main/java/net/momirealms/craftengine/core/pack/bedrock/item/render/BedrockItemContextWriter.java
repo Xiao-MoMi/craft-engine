@@ -219,7 +219,7 @@ final class BedrockItemContextWriter {
         }
         pose.scripts().addAll(selectors);
         Key id = plan.id();
-        BedrockItem3DAttachables.writeDisplayContexts(id, headId, stages, materials, pose, equipmentAppearance, context.root());
+        BedrockItem3DAttachables.writeDisplayContexts(id, headId, stages, materials, pose, equipmentAppearance, context.assets());
         if (hasHandModel) {
             plan.strategy().registerHandModel(context.playerAnimations(), id, plan.item());
         }

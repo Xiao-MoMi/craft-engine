@@ -48,6 +48,7 @@ final class BedrockDisplayAssets {
     private final Path root;
     private final String name;
     private final String texturePrefix;
+    private final BedrockItemTextures itemTextures;
     private final JsonObject textures = new JsonObject();
     private final JsonObject tintSources = new JsonObject();
     private final JsonObject geometryNames = new JsonObject();
@@ -62,11 +63,12 @@ final class BedrockDisplayAssets {
     private final Map<RenderPage, Map<Integer, Draw>> pages = new LinkedHashMap<>();
     private int shapes;
 
-    BedrockDisplayAssets(JavaModelResources resources, Path root, String name) {
+    BedrockDisplayAssets(JavaModelResources resources, Path root, String name, BedrockItemTextures itemTextures) {
         this.resources = resources;
         this.root = root;
         this.name = name;
         this.texturePrefix = CRAFTENGINE_TEXTURES + '/' + name + '/';
+        this.itemTextures = itemTextures;
     }
 
     JsonObject tintSources() {
@@ -262,7 +264,7 @@ final class BedrockDisplayAssets {
     }
 
     private JsonArray writeFrames(TextureData data, int color, String name) throws IOException {
-        return BedrockItemTextures.writeFrames(data, color, name, this.texturePrefix + name, this.textures, this.root);
+        return this.itemTextures.writeFrames(data, color, name, this.textures);
     }
 
     private void addAtlas(int shape, int layer, String alias, DisplayDyeAtlas atlas, int defaultColor, BedrockEntityDye dye) throws IOException {

@@ -75,7 +75,7 @@ public final class BedrockItemWriter {
                                                    List<ItemBindingRule> parts) throws IOException {
         Key id = presentation.id();
         BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
-        boolean attachable = BedrockAnimatedGeneratedItemAttachables.write(id, rule, this.resources.models(), this.resources.textures(), context.root());
+        boolean attachable = BedrockAnimatedGeneratedItemAttachables.write(id, rule, this.resources.models(), this.resources.textures(), context.assets());
         ItemBehaviorDescription behavior = presentation.item().clientBehavior();
         if (attachable && behavior.use().animation() == ItemBehaviorDescription.UseAnimation.NONE
                 && behavior.attack().animation() == ItemBehaviorDescription.SwingAnimation.WHACK
@@ -91,11 +91,11 @@ public final class BedrockItemWriter {
                                            List<ItemBindingRule> parts) throws IOException {
         BedrockTexture icon = this.visuals.renderIcon(parts, false);
         Key id = presentation.id();
-        String texture = BedrockItemVisualWriter.writeIconTexture(id, icon, context);
+        String texture = context.assets().textures().write(icon);
         JavaModel model = ((ItemRenderTarget.Model) parts.getFirst().target()).resolve(this.resources.models());
         boolean attachable = this.renderer.needsHandheldAttachable(model);
         if (attachable) {
-            BedrockItemAttachables.write(id, model, icon.image(), texture, context.root());
+            BedrockItemAttachables.write(id, model, icon.image(), texture, context.assets());
         }
         return new GeneratedItemVariant(id, presentation.conditions(), texture, null, attachable, null, presentation.idleRules(), null, null);
     }

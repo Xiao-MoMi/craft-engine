@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingCondition;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
@@ -29,8 +30,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
 
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.RENDER_CONTROLLER;
-
 public final class BedrockItemAttachables {
     private static final float RADIANS = (float) (Math.PI / 180);
     private static final float PLAYER_SCALE = 0.9375f;
@@ -47,6 +46,10 @@ public final class BedrockItemAttachables {
     }
 
     public static void write(Key id, JavaModel model, BufferedImage image, String texture, Path root) throws IOException {
+        write(id, model, image, texture, new BedrockItemAssets(root));
+    }
+
+    static void write(Key id, JavaModel model, BufferedImage image, String texture, BedrockItemAssets assets) throws IOException {
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         String geometryId = "geometry." + attachment.prefix;
         JsonArray cubes = new JsonArray();
@@ -54,10 +57,14 @@ public final class BedrockItemAttachables {
         displayAnimations(model, "animation." + attachment.prefix + '.', -1, attachment.animations, attachment.animationNames, attachment.animate);
         attachment.addGeometry("default", geometryId, texture, displayGeometry(model, cubes, geometryId, MODEL_RADIUS));
         attachment.showInHand("controller.render.item_default");
-        attachment.write(root, null);
+        attachment.write(assets, null);
     }
 
     public static void writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, Path root) throws IOException {
+        writeBow(id, stages, idleStage, maximumUseTicks, new BedrockItemAssets(root));
+    }
+
+    static void writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, BedrockItemAssets assets) throws IOException {
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         JsonArray geometryFrames = new JsonArray();
         JsonArray textureFrames = new JsonArray();
@@ -80,8 +87,8 @@ public final class BedrockItemAttachables {
             textureFrames.add("Texture." + alias);
         }
         bowAnimations(id, attachment.animations, attachment.animationNames, attachment.animate);
-        attachment.writeStageController(root, geometryFrames, textureFrames);
-        attachment.write(root, bowScripts(stageSelection(stages, Stage::condition), maximumUseTicks));
+        attachment.writeStageController(assets, geometryFrames, textureFrames);
+        attachment.write(assets, bowScripts(stageSelection(stages, Stage::condition), maximumUseTicks));
     }
 
     static <T> String stageSelection(List<T> stages, Function<T, String> condition) {
@@ -170,14 +177,12 @@ public final class BedrockItemAttachables {
         return expression.toString();
     }
 
-    static void writeController(String id, JsonArray geometryFrames, JsonArray textureFrames, Path path) throws IOException {
+    static JsonObject stageController(JsonArray geometryFrames, JsonArray textureFrames) {
         JsonObject controller = new JsonObject();
         String geometry = ResourcePackUtils.selectBedrockResource(controller, "geometries", "array.stage_geometries", geometryFrames, "variable.ce_stage");
         String texture = ResourcePackUtils.selectBedrockResource(controller, "textures", "array.stage_textures", textureFrames, "variable.ce_stage");
         addRenderBindings(controller, geometry, texture);
-        JsonObject definitions = new JsonObject();
-        definitions.add(id, controller);
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", definitions, path);
+        return controller;
     }
 
     private static void addRenderBindings(JsonObject controller, String geometry, String texture) {
@@ -393,6 +398,14 @@ public final class BedrockItemAttachables {
         animation.addProperty("loop", true);
         animation.add("bones", bones);
         return animation;
+    }
+
+    static void writeStageTextures(List<Stage> stages, BedrockItemAssets assets) throws IOException {
+        for (int i = 0; i < stages.size(); i++) {
+            Stage stage = stages.get(i);
+            String texture = assets.textures().writePng(stage.image());
+            stages.set(i, new Stage(stage.model(), stage.image(), texture, stage.condition(), stage.transformation()));
+        }
     }
 
     public record Stage(JavaModel model, BufferedImage image, String texture, String condition, Matrix4fc transformation) {

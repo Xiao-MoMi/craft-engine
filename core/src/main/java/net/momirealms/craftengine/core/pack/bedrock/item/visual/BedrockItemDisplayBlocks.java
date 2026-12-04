@@ -3,8 +3,8 @@ package net.momirealms.craftengine.core.pack.bedrock.item.visual;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
@@ -27,21 +27,26 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
 import static net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource.WHITE;
 
-public final class BedrockItemDisplayBlocks {
+public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private final BedrockTerrainAtlas atlas;
     private final BedrockBlockDefinitions blockDefinitions;
     private final Map<BedrockItemGeometry.Material, String> textureTiles = new HashMap<>();
     private final BedrockAffineFaces affineFaces = new BedrockAffineFaces();
-    private final Map<GeometryKey, List<Geometry>> geometries = new HashMap<>();
+    private final Map<Integer, List<Shape>> shapes = new LinkedHashMap<>();
+    private final BedrockItemAssets assets;
+    private BedrockDisplayCubes storedCubes;
 
     public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
+        this(atlas, blockDefinitions, null);
+    }
+
+    public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, BedrockItemAssets assets) {
+        this.assets = assets;
         this.atlas = atlas;
         this.blockDefinitions = blockDefinitions;
     }
@@ -55,6 +60,7 @@ public final class BedrockItemDisplayBlocks {
         Map<TextureKey, BedrockElementGeometry.Material> bindings = new LinkedHashMap<>();
         Map<String, BedrockItemGeometry.Material> images = new LinkedHashMap<>();
         JsonArray cubes = new JsonArray();
+        List<JsonArray> parts = new ArrayList<>(models.size());
         JavaModel displayModel = null;
         for (ItemBindingRule rule : models) {
             ItemRenderTarget.Model target = (ItemRenderTarget.Model) rule.target();
@@ -108,7 +114,9 @@ public final class BedrockItemDisplayBlocks {
             } else {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
             }
-            cubes.addAll(this.affineFaces.transform(part, transformation, images));
+            JsonArray transformed = this.affineFaces.transform(part, transformation, images);
+            parts.add(transformed);
+            cubes.addAll(transformed);
         }
         // 合并后统一缩小，避免各子模型分别适配尺寸而改变相对位置。
         float geometryScale = BedrockElementGeometry.fit(cubes).scale();
@@ -125,7 +133,7 @@ public final class BedrockItemDisplayBlocks {
             materials.put(entry.getKey(), tile);
             index++;
         }
-        return this.writeGeometry(item, cubes, transforms, materials, root);
+        return this.writeGeometry(item, cubes, parts, transforms, materials, root);
     }
 
     private static BedrockElementGeometry.Material bindTexture(TextureKey key,
@@ -146,11 +154,35 @@ public final class BedrockItemDisplayBlocks {
     }
 
     DisplayBlock writeGeometry(Key item, JsonArray cubes, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
-        GeometryKey key = new GeometryKey(cubes.hashCode(), materials);
-        List<Geometry> candidates = this.geometries.computeIfAbsent(key, ignored -> new ObjectArrayList<>(1));
-        for (Geometry candidate : candidates) {
-            // 相同几何可补充尚未使用的场景姿态；已有场景姿态冲突时必须另建，避免覆盖旧物品的外观。
-            if (compatibleTransforms(candidate.transforms(), transforms) && candidate.matchesCubes(cubes)) {
+        return this.writeGeometry(item, cubes, List.of(cubes), transforms, materials, root);
+    }
+
+    private DisplayBlock writeGeometry(Key item, JsonArray cubes, List<JsonArray> layers, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
+        // fit 可能整体缩放几何。只登记缩放、变换及材质槽均已确定的部件，组合保留原来的层顺序。
+        List<BedrockDisplayCubes.Part> parts = List.of();
+        if (this.assets != null) {
+            if (this.storedCubes == null) {
+                this.storedCubes = new BedrockDisplayCubes(root);
+            }
+            parts = this.storedCubes.store(layers);
+        }
+        List<Shape> candidates = this.shapes.computeIfAbsent(cubes.hashCode(), ignored -> new ArrayList<>(1));
+        Shape shape = null;
+        for (Shape candidate : candidates) {
+            if ((this.assets != null && candidate.parts().equals(parts)) || GsonHelper.equalsSerialized(cubes, this.readCubes(candidate))) {
+                shape = candidate;
+                break;
+            }
+        }
+        String name = item.namespace() + '/' + item.value();
+        if (shape == null) {
+            Path path = this.assets == null ? root.resolve("models/blocks/" + name + ".geo.json") : null;
+            shape = new Shape(path, parts, new LinkedHashMap<>());
+            candidates.add(shape);
+        }
+        List<Geometry> appearances = shape.byMaterials().computeIfAbsent(materials, ignored -> new ArrayList<>(1));
+        for (Geometry candidate : appearances) {
+            if (compatibleTransforms(candidate.transforms(), transforms)) {
                 boolean changed = false;
                 for (Map.Entry<String, JsonElement> entry : transforms.entrySet()) {
                     if (!candidate.transforms().has(entry.getKey())) {
@@ -158,18 +190,18 @@ public final class BedrockItemDisplayBlocks {
                         changed = true;
                     }
                 }
-                if (changed) {
-                    this.writeGeometryFile(candidate.display(), cubes, candidate.transforms(), candidate.path());
+                if (changed && this.assets == null) {
+                    writeGeometryFile(root, candidate.display(), cubes, candidate.transforms());
                 }
                 return candidate.display();
             }
         }
-        String name = item.namespace() + '/' + item.value();
-        String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block"; // 展示方块几何标识，与手持几何区分
+        String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block";
         DisplayBlock display = new DisplayBlock(name, identifier, materials);
-        Path path = root.resolve("models/blocks/" + name + ".geo.json");
-        this.writeGeometryFile(display, cubes, transforms, path);
-        candidates.add(new Geometry(display, transforms, path));
+        if (this.assets == null) {
+            writeGeometryFile(root, display, cubes, transforms);
+        }
+        appearances.add(new Geometry(display, transforms));
 
         this.blockDefinitions.register(name, "wood");
         return display;
@@ -185,10 +217,62 @@ public final class BedrockItemDisplayBlocks {
         return true;
     }
 
-    private void writeGeometryFile(DisplayBlock display, JsonArray cubes, JsonObject transforms, Path geometryPath) throws IOException {
+    private JsonArray readCubes(Shape shape) throws IOException {
+        if (this.storedCubes != null) {
+            return this.storedCubes.read(shape.parts());
+        }
+        JsonElement file = GsonHelper.readJsonFromFile(shape.path());
+        JsonObject geometry = file.getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+        return geometry.getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+    }
+
+    public Map<String, String> finish() throws IOException {
+        if (this.assets == null) {
+            return Map.of();
+        }
+        Map<String, String> aliases = new HashMap<>();
+        for (List<Shape> shapes : this.shapes.values()) {
+            for (Shape shape : shapes) {
+                JsonArray cubes = this.readCubes(shape);
+                // 不同材质的方块仍分别注册。所有场景的姿态定稿后，可共同引用相同的几何定义。
+                Map<JsonObject, String> poses = new HashMap<>();
+                for (List<Geometry> appearances : shape.byMaterials().values()) {
+                    for (Geometry appearance : appearances) {
+                        String id = appearance.display().geometry();
+                        String shared = poses.get(appearance.transforms());
+                        if (shared == null) {
+                            this.assets.writeBlockGeometry(id, geometry(id, cubes, appearance.transforms()));
+                            shared = id;
+                            poses.put(appearance.transforms(), id);
+                        }
+                        if (!shared.equals(id)) {
+                            aliases.put(id, shared);
+                        }
+                    }
+                }
+            }
+        }
+        return aliases;
+    }
+
+    @Override
+    public void close() throws IOException {
+        if (this.storedCubes != null) {
+            this.storedCubes.close();
+        }
+    }
+
+    private static void writeGeometryFile(Path root, DisplayBlock display, JsonArray cubes, JsonObject transforms) throws IOException {
+        JsonArray geometries = new JsonArray(1);
+        geometries.add(geometry(display.geometry(), cubes, transforms));
+        ResourcePackUtils.writeBedrockJson(BedrockFormatVersions.GEOMETRY, "minecraft:geometry", geometries,
+                root.resolve("models/blocks/" + display.name() + ".geo.json"));
+    }
+
+    private static JsonObject geometry(String identifier, JsonArray cubes, JsonObject transforms) {
         // 几何描述
         JsonObject description = new JsonObject();
-        description.addProperty("identifier", display.geometry()); // 供方块引用的几何 ID
+        description.addProperty("identifier", identifier); // 供方块引用的几何 ID
         description.addProperty("texture_width", 16); // U 坐标尺度，不是实际贴图宽度
         description.addProperty("texture_height", 16); // V 坐标尺度，不是实际贴图高度
 
@@ -206,16 +290,7 @@ public final class BedrockItemDisplayBlocks {
         geometry.add("bones", bones); // 写入骨骼和几何元素
         geometry.add("item_display_transforms", transforms); // 背包、手持、掉落等显示变换
 
-        // 文件内的几何定义列表
-        JsonArray geometries = new JsonArray();
-        geometries.add(geometry);
-
-        // 几何文件根对象
-        JsonObject file = new JsonObject();
-        file.addProperty(FORMAT_VERSION, BedrockFormatVersions.GEOMETRY); // 几何格式版本
-        file.add("minecraft:geometry", geometries); // 几何定义入口
-        Files.createDirectories(geometryPath.getParent()); // 创建模型目录
-        GsonHelper.writeJsonFile(file, geometryPath); // 写出几何文件
+        return geometry;
     }
 
     private JsonObject displayTransforms(JavaModel model, JsonArray cubes, float geometryScale, DisplayPosition view) {
@@ -268,16 +343,10 @@ public final class BedrockItemDisplayBlocks {
     private record TextureKey(Texture texture, int color) {
     }
 
-    private record GeometryKey(int cubesHash, Map<String, String> materials) {
+    private record Shape(Path path, List<BedrockDisplayCubes.Part> parts, Map<Map<String, String>, List<Geometry>> byMaterials) {
     }
 
-    private record Geometry(DisplayBlock display, JsonObject transforms, Path path) {
-        boolean matchesCubes(JsonArray cubes) throws IOException {
-            JsonObject document = GsonHelper.readJsonFromFile(this.path).getAsJsonObject();
-            JsonObject geometry = document.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
-            JsonObject bone = geometry.getAsJsonArray("bones").get(0).getAsJsonObject();
-            return GsonHelper.equalsSerialized(cubes, bone.getAsJsonArray("cubes"));
-        }
+    private record Geometry(DisplayBlock display, JsonObject transforms) {
     }
 
     public record DisplayBlock(String name, String geometry, Map<String, String> materials) {

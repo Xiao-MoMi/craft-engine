@@ -2,6 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItem3DAttachables.Stage;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry.Material;
 import net.momirealms.craftengine.core.util.Key;
@@ -22,9 +23,13 @@ public final class BedrockBow3DAttachables {
     }
 
     public static void write(Key id, List<Stage> stages, List<Material> materials, int maximumUseTicks, Path root) throws IOException {
+        write(id, stages, materials, maximumUseTicks, new BedrockItemAssets(root));
+    }
+
+    static void write(Key id, List<Stage> stages, List<Material> materials, int maximumUseTicks, BedrockItemAssets assets) throws IOException {
         JsonArray scripts = BedrockItemAttachables.bowScripts(BedrockItemAttachables.stageSelection(stages, Stage::condition), maximumUseTicks);
         BedrockAttachablePose pose = bowPose(scripts);
-        BedrockItem3DAttachables.write(id, stages, materials, scripts, pose.bones(), pose.animations(), pose.animate(), root);
+        BedrockItem3DAttachables.write(id, stages, materials, scripts, pose.bones(), pose.animations(), pose.animate(), assets);
     }
 
     static BedrockAttachablePose bowPose(JsonArray preAnimation) {

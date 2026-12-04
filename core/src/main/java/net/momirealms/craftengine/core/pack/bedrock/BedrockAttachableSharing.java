@@ -73,6 +73,8 @@ final class BedrockAttachableSharing {
             return;
         }
         Object2IntMaps.fastForEach(index.occurrences, entry -> countReferences(entry.getKey(), uses, entry.getIntValue()));
+        // 模板内的私有动画和控制器已在生成时按 owner 共享，晚期合并仍须保留模板引用的定义。
+        index.templates.forEachString(text -> countReferences(text, uses, 1));
         int owner = 0;
         for (String file : files) {
             if (index.indexedFiles.contains(file)) {
@@ -201,7 +203,7 @@ final class BedrockAttachableSharing {
         }
     }
 
-    private static boolean isStaticPose(JsonElement definition) {
+    static boolean isStaticPose(JsonElement definition) {
         if (!(definition instanceof JsonObject animation) || animation.size() != 2
                 || !(animation.get("loop") instanceof JsonPrimitive loop) || !loop.isBoolean() || !loop.getAsBoolean()
                 || !(animation.get("bones") instanceof JsonObject bones)) {

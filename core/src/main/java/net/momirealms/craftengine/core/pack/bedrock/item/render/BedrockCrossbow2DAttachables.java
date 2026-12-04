@@ -2,11 +2,11 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 
 public final class BedrockCrossbow2DAttachables {
@@ -17,7 +17,7 @@ public final class BedrockCrossbow2DAttachables {
     static void write(BedrockCrossbowStates.State state,
                       List<BedrockItemAttachables.Stage> stages,
                       ItemBehaviorDescription.Use use,
-                      Path root) throws IOException {
+                      BedrockItemAssets assets) throws IOException {
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(state.id());
         JsonArray geometryFrames = new JsonArray();
         JsonArray textureFrames = new JsonArray();
@@ -28,7 +28,7 @@ public final class BedrockCrossbow2DAttachables {
             geometryFrames.add("Geometry." + alias);
             textureFrames.add("Texture." + alias);
         }
-        attachment.writeStageController(root, geometryFrames, textureFrames);
+        attachment.writeStageController(assets, geometryFrames, textureFrames);
         attachment.animationNames.addProperty("wield", "animation.crossbow.wield");
         attachment.animationNames.addProperty("pull", "animation.crossbow.wield_first_person_pull");
         attachment.animate.add("wield");
@@ -37,7 +37,7 @@ public final class BedrockCrossbow2DAttachables {
         attachment.animate.add(pulling);
         JsonArray preAnimation = BedrockCrossbowStates.scripts(state, use);
         preAnimation.add("variable.charge_amount = variable.ce_charge_amount;");
-        attachment.write(root, preAnimation);
+        attachment.write(assets, preAnimation);
     }
 
     private static JsonObject geometry(String identifier, String texture) {

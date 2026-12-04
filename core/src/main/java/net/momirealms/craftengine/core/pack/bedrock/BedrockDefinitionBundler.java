@@ -43,6 +43,7 @@ public final class BedrockDefinitionBundler {
                 bundleType(directory, type, index, protection || type.key().equals("animations") ? deferred : null, useScripts);
             }
         }
+        index.templates.trimWith(useScripts);
         if (index.attachables.isEmpty()) {
             useScripts.trimAttachables(root.resolve("attachables").resolve(NAMESPACE));
         } else {
@@ -73,9 +74,10 @@ public final class BedrockDefinitionBundler {
         Map<JsonObject, Group> groups = new LinkedHashMap<>();
         List<Path> sources = new ArrayList<>(files.size());
         for (Path file : files) {
-            JsonObject header = index.geometries.remove(file);
-            if (header == null) {
-                header = GsonHelper.readJsonFromFile(file).getAsJsonObject();
+            JsonObject header = GsonHelper.readJsonFromFile(file).getAsJsonObject();
+            boolean packed = index.itemGeometryFiles.contains(file);
+            if (packed) {
+                index.index(type.directory() + '/' + NAMESPACE + '/' + file.getFileName(), header);
             }
             JsonElement definitions = header.remove(type.key());
             if (definitions == null) {
@@ -90,7 +92,11 @@ public final class BedrockDefinitionBundler {
             if (definitions instanceof JsonArray array) {
                 for (JsonElement definition : array) {
                     String identifier = definition.getAsJsonObject().getAsJsonObject("description").get("identifier").getAsString();
-                    group.add(identifier, definition);
+                    if (packed) {
+                        group.reserve(identifier);
+                    } else {
+                        group.add(identifier, definition);
+                    }
                     useScripts.index(type.key(), identifier, definition);
                 }
             } else {
@@ -99,14 +105,16 @@ public final class BedrockDefinitionBundler {
                     useScripts.index(type.key(), definition.getKey(), definition.getValue());
                 }
             }
-            sources.add(file);
+            if (!packed) {
+                sources.add(file);
+            }
         }
         Path temporary = deferred == null ? Files.createTempDirectory(directory, "bundles-") : null;
         List<Path> outputs = new ArrayList<>(groups.size());
         int sequence = 0;
         for (Map.Entry<JsonObject, Group> entry : groups.entrySet()) {
             Group group = entry.getValue();
-            if (group.identifiers.isEmpty()) {
+            if (group.definitions instanceof JsonArray array ? array.isEmpty() : group.definitions.getAsJsonObject().isEmpty()) {
                 continue;
             }
             JsonObject document = new JsonObject();
@@ -152,10 +160,14 @@ public final class BedrockDefinitionBundler {
             this.definitions = type.key().equals("minecraft:geometry") ? new JsonArray() : new JsonObject();
         }
 
-        private void add(String identifier, JsonElement definition) throws IOException {
+        private void reserve(String identifier) throws IOException {
             if (!this.identifiers.add(identifier)) {
                 throw new IOException("Duplicate Bedrock " + this.type.key() + " identifier: " + identifier);
             }
+        }
+
+        private void add(String identifier, JsonElement definition) throws IOException {
+            this.reserve(identifier);
             if (this.definitions instanceof JsonArray array) {
                 array.add(definition);
             } else {

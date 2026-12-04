@@ -17,7 +17,6 @@ import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.pack.model.definition.rangedisptach.CrossBowPullingRangeDispatchProperty;
 import net.momirealms.craftengine.core.pack.model.definition.select.ChargeTypeSelectProperty;
-import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.joml.Matrix4f;
 
@@ -115,10 +114,8 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
             String texture = "textures/" + state.id().namespace() + '/' + state.id().value() + "/stage_" + i;
             stages.add(new BedrockItemAttachables.Stage(target.resolve(models), image.image(), texture, BedrockCrossbowStates.condition(rule), new Matrix4f()));
         }
-        for (BedrockItemAttachables.Stage stage : stages) {
-            ImageUtils.writePng(stage.image(), context.root().resolve(stage.texture() + ".png"));
-        }
-        BedrockCrossbow2DAttachables.write(state, stages, entry.useBehavior(), context.root());
+        BedrockItemAttachables.writeStageTextures(stages, context.assets());
+        BedrockCrossbow2DAttachables.write(state, stages, entry.useBehavior(), context.assets());
         context.playerAnimations().register2DCrossbow(state.id(), state.charged(), entry.chargeDuration().value());
         return GeneratedItemVariant.icon(state.id(), state.conditions(), stages.get(state.idle()).texture(), true);
     }
@@ -136,7 +133,7 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
         } catch (BedrockResourceException exception) {
             return null;
         }
-        BedrockCrossbow3DAttachables.write(state.id(), stages, geometry.materials(), state, entry.useBehavior(), context.root());
+        BedrockCrossbow3DAttachables.write(state.id(), stages, geometry.materials(), state, entry.useBehavior(), context.assets());
         context.playerAnimations().register3DCrossbow(state.id(), state.charged(), entry.chargeDuration().value());
         return GeneratedItemVariant.block(state.id(), state.conditions(), display, true);
     }

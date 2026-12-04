@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry.Material;
@@ -24,12 +24,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 
 public final class BedrockItem3DAttachables {
     private final Key id;
+    private final BedrockItemAssets assets;
     private final Path root;
-    private final String resource;
     private final String prefix;
     private final List<Stage> stages;
     private final List<Map<String, JsonArray>> materialFaces;
@@ -48,10 +47,10 @@ public final class BedrockItem3DAttachables {
     private BedrockAttachablePose contextPose;
     private BedrockEquipmentResources.Appearance equipmentAppearance = BedrockEquipmentResources.Appearance.EMPTY;
 
-    private BedrockItem3DAttachables(Key id, Path root, List<Stage> stages, List<Material> materials, JsonArray poseBones) {
+    private BedrockItem3DAttachables(Key id, BedrockItemAssets assets, List<Stage> stages, List<Material> materials, JsonArray poseBones) {
         this.id = id;
-        this.root = root;
-        this.resource = id.namespace() + '/' + id.value();
+        this.assets = assets;
+        this.root = assets.root();
         this.prefix = ResourcePackUtils.bedrockResourceIdentifier(id);
         this.stages = stages;
         this.materialFaces = new ArrayList<>(Collections.nCopies(stages.size(), null));
@@ -67,25 +66,30 @@ public final class BedrockItem3DAttachables {
                       JsonObject poseAnimations,
                       JsonArray poseAnimate,
                       Path root) throws IOException {
-        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, root, stages, materials, poseBones);
+        write(id, stages, materials, preAnimation, poseBones, poseAnimations, poseAnimate, new BedrockItemAssets(root));
+    }
+
+    static void write(Key id, List<Stage> stages, List<Material> materials, JsonArray preAnimation, JsonArray poseBones,
+                      JsonObject poseAnimations, JsonArray poseAnimate, BedrockItemAssets assets) throws IOException {
+        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, poseBones);
         writer.writeMaterialLayers();
         writer.writeAnimations(poseAnimations, poseAnimate);
         writer.writeAttachable(preAnimation);
     }
 
-    static void writeDisplayContexts(Key id, Key headId, List<Stage> stages, List<Material> materials, BedrockAttachablePose pose, BedrockEquipmentResources.Appearance equipmentAppearance, Path root) throws IOException {
-        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, root, stages, materials, new JsonArray());
+    static void writeDisplayContexts(Key id, Key headId, List<Stage> stages, List<Material> materials, BedrockAttachablePose pose, BedrockEquipmentResources.Appearance equipmentAppearance, BedrockItemAssets assets) throws IOException {
+        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, new JsonArray());
         writer.contextPose = pose;
         writer.equipmentAppearance = equipmentAppearance;
         writer.groupContextGeometries();
         writer.writeMaterialLayers();
         JsonObject animations = writer.contextAnimations(pose);
         writer.writeAnimations(animations, animations.isEmpty() ? new JsonArray() : pose.animate());
-        JsonObject attachable = writer.writeAttachable(pose.scripts());
+        JsonObject description = writer.writeAttachable(pose.scripts());
         if (headId != null) {
             // 头槽和手持使用不同物品 ID，但引用同一套几何、动画和贴图。
-            attachable.getAsJsonObject("description").addProperty("identifier", headId.asString());
-            ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", attachable, root.resolve("attachables/" + headId.namespace() + '/' + headId.value() + ".attachable.json"));
+            description.addProperty("identifier", headId.asString());
+            assets.writeAttachable(headId, description);
         }
     }
 
@@ -112,8 +116,8 @@ public final class BedrockItem3DAttachables {
             this.activeControllers.add(name);
         }
         this.equipmentAppearance.addResources(this.prefix, this.textureNames, this.geometryNames, this.renderControllers, this.activeControllers);
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", this.geometries, this.root.resolve("models/entity/" + this.resource + ".geo.json"));
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", this.renderControllers, this.root.resolve("render_controllers/" + this.resource + ".render_controllers.json"));
+        this.assets.entityGeometries(this.geometries, this.geometryNames);
+        this.assets.controllers(this.renderControllers, this.activeControllers);
     }
 
     private void groupContextGeometries() {
@@ -145,15 +149,12 @@ public final class BedrockItem3DAttachables {
 
     private void writeMaterialLayer(int layer, Material material) throws IOException {
         String layerName = "layer" + layer;
-        String texturePath = "textures/" + this.resource + "/hand/layer_" + layer;
-        JsonArray frames = BedrockItemTextures.writeFrames(material.data(), material.color(), layerName, texturePath, this.textureNames, this.root);
-        JsonArray defaultFrames = material.dyeColor() == null ? null : BedrockItemTextures.writeFrames(
+        JsonArray frames = this.assets.textures().writeFrames(material.data(), material.color(), layerName, this.textureNames);
+        JsonArray defaultFrames = material.dyeColor() == null ? null : this.assets.textures().writeFrames(
                 material.data(),
                 material.dyeColor(),
                 layerName + "_default",
-                texturePath + "_default",
-                this.textureNames,
-                this.root
+                this.textureNames
         );
 
         // 各阶段共用这一层的贴图。每个有可见面的阶段各自注册控制器，由 ce_stage 选中当前阶段。
@@ -323,7 +324,7 @@ public final class BedrockItem3DAttachables {
             this.animate.add("local");
         }
         this.animate.addAll(poseAnimate);
-        ResourcePackUtils.writeBedrockJson(ANIMATION, "animations", animations, this.root.resolve("animations/" + this.resource + ".animation.json"));
+        this.assets.animations(animations, this.animationNames);
     }
 
     private JsonObject writeAttachable(JsonArray preAnimation) throws IOException {
@@ -347,9 +348,8 @@ public final class BedrockItem3DAttachables {
         this.equipmentAppearance.addMaterialsAndScripts(this.renderMaterials, scripts, this.animationNames);
         description.add("scripts", scripts);
         description.add("render_controllers", this.activeControllers);
-        JsonObject attachable = GsonHelper.createObject("description", description);
-        ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", attachable, this.root.resolve("attachables/" + this.resource + ".attachable.json"));
-        return attachable;
+        this.assets.writeAttachable(this.id, description);
+        return description;
     }
 
     private static JsonObject handColor() {

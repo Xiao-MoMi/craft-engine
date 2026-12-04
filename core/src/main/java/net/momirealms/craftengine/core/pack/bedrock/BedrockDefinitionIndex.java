@@ -10,7 +10,8 @@ import java.nio.file.Path;
 import java.util.*;
 
 final class BedrockDefinitionIndex {
-    final Map<Path, JsonObject> geometries = new HashMap<>();
+    final BedrockAttachableTemplates templates = new BedrockAttachableTemplates();
+    final Set<Path> itemGeometryFiles = new HashSet<>();
     final Map<String, JsonObject> attachables = new LinkedHashMap<>();
     final Set<String> dirtyAttachables = new LinkedHashSet<>();
     final Set<String> indexedFiles = new HashSet<>();

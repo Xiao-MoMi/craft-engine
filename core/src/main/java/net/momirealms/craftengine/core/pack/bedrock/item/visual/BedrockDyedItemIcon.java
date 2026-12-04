@@ -3,18 +3,17 @@ package net.momirealms.craftengine.core.pack.bedrock.item.visual;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.model.generation.display.DisplayPosition;
 import net.momirealms.craftengine.core.util.Direction;
-import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -154,8 +153,7 @@ final class BedrockDyedItemIcon {
         }
     }
 
-    void write(Path root, String texture) throws IOException {
-        ImageUtils.writePng(this.normal, root.resolve(texture + ".png"));
-        ImageUtils.writeTga(this.dyed, root.resolve(texture + "_dyed.tga"));
+    String write(Key item, BedrockItemTextures textures) throws IOException {
+        return textures.writeDyedIcon(item, this.normal, this.dyed);
     }
 }
