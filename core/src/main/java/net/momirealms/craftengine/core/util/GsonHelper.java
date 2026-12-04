@@ -171,6 +171,36 @@ public final class GsonHelper {
         return GSON.fromJson(json, JsonElement.class);
     }
 
+    public static boolean equalsSerialized(JsonElement generated, JsonElement parsed) {
+        if (generated instanceof JsonArray array && parsed instanceof JsonArray other) {
+            if (array.size() != other.size()) {
+                return false;
+            }
+            for (int i = 0; i < array.size(); i++) {
+                if (!equalsSerialized(array.get(i), other.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (generated instanceof JsonObject object && parsed instanceof JsonObject other) {
+            if (object.size() != other.size()) {
+                return false;
+            }
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if (!equalsSerialized(entry.getValue(), other.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (generated instanceof JsonPrimitive first && first.isNumber() && parsed instanceof JsonPrimitive second && second.isNumber()) {
+            // Float 写出的是最短可往返的小数；直接按 double 比较可能与重新解析的十进制数不同。
+            return first.getAsString().equals(second.getAsString()) || first.getAsBigDecimal().compareTo(second.getAsBigDecimal()) == 0;
+        }
+        return generated.equals(parsed);
+    }
+
     public static String toString(JsonElement json) {
         return GSON.toJson(json);
     }
