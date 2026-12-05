@@ -11,6 +11,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemWrite
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -45,6 +46,7 @@ public final class BedrockItemResourceGenerator {
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
             int limit = Config.bedrockItemMaxVariants();
             Set<Key> skipped = new HashSet<>();
+            boolean skippedFlipbook = false;
             Map<Key, List<GeneratedItemVariant>> items = LinkedHashMap.newLinkedHashMap(plan.size());
             for (ResolvedItemBinding entry : plan.explicitItems()) {
                 try {
@@ -52,6 +54,10 @@ public final class BedrockItemResourceGenerator {
                 } catch (ItemVariantLimitException exception) {
                     skipped.add(entry.bedrockId());
                     TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(limit));
+                } catch (BedrockFlipbookSettings.Oversized exception) {
+                    skippedFlipbook = true;
+                    skipped.add(entry.bedrockId());
+                    TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", entry.itemId().asString(), exception.getMessage());
                 } catch (IOException | RuntimeException exception) {
                     throw new IOException("Failed to generate item resources for " + entry.itemModel() + " at " + ResourcePackUtils.itemDefinitionPath(entry.itemModel()) + ": " + exception.getMessage(), exception);
                 }
@@ -62,6 +68,10 @@ public final class BedrockItemResourceGenerator {
                 } catch (ItemVariantLimitException exception) {
                     skipped.add(entry.bedrockId());
                     TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(limit));
+                } catch (BedrockFlipbookSettings.Oversized exception) {
+                    skippedFlipbook = true;
+                    skipped.add(entry.bedrockId());
+                    TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", entry.itemId().asString(), exception.getMessage());
                 } catch (IOException | RuntimeException exception) {
                     TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", entry.bedrockId().asString(), entry.itemModel().asString(),
                             ResourcePackUtils.itemDefinitionPath(entry.itemModel()), exception.getLocalizedMessage());
@@ -69,7 +79,18 @@ public final class BedrockItemResourceGenerator {
             }
 
             writeSharedResources(context, items);
-            return new Result(items, context.elytraEquipment().variants(), displays.finish(), Set.copyOf(skipped));
+            Set<String> usedDisplays = null;
+            if (skippedFlipbook) {
+                usedDisplays = new HashSet<>();
+                for (List<GeneratedItemVariant> variants : items.values()) {
+                    for (GeneratedItemVariant variant : variants) {
+                        if (variant.displayBlock() != null) {
+                            usedDisplays.add(variant.displayBlock().name());
+                        }
+                    }
+                }
+            }
+            return new Result(items, context.elytraEquipment().variants(), displays.finish(usedDisplays), Set.copyOf(skipped));
         }
     }
 

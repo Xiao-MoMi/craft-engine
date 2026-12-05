@@ -826,6 +826,14 @@ bedrock:
   ui:
     # Convert Java UI textures
     convert-java-textures: false
+  flipbook:
+    # Maximum height in pixels of one vertical block-animation texture, including all frames.
+    # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.
+    max-size: 2048
+    # resize: reduce frame resolution in half steps, keeping all frames and their timing.
+    # skip: omit the affected item, block or vanilla texture override and continue generating.
+    # Both modes skip the affected resource if even 1px frames cannot fit.
+    on-oversize: resize
   item:
     # Generated icon width and height in pixels (currently for dyeable items).
     icon-size: 64

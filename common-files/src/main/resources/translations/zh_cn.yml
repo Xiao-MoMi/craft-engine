@@ -361,6 +361,8 @@ resource_pack.bedrock.reason.nonuniform_transform: "此紧凑几何路径需要�
 resource_pack.bedrock.reason.head_texture: "玩家头颅贴图缺失或无效：<arg:0>"
 resource_pack.bedrock.item.tint_fallback: "物品 <arg:0> 在 <arg:1> 中使用多个动态染色源，已按各材质的默认颜色生成。"
 resource_pack.bedrock.item.variant_limit: "已跳过基岩版物品 <arg:0>（模型 <arg:1>）：注册变体数超过上限 <arg:2>（bedrock.item.max-variants）。"
+resource_pack.bedrock.flipbook.resized: "基岩版动画纹理 <arg:0> 的单帧边长已从 <arg:1> 像素缩至 <arg:2> 像素（整条纹理上限 <arg:3> 像素）。"
+resource_pack.bedrock.flipbook.skipped: "已跳过基岩版资源 <arg:0>。<arg:1>"
 resource_pack.bedrock.item.variant_skipped: "已跳过模型 <arg:1> 在 <arg:2> 处的基岩版物品变体 <arg:0>：<arg:3>"
 resource_pack.bedrock.item.condition_fallback: "基岩版物品 <arg:0> 的 <arg:1> 场景无法求值条件 <arg:2>，已使用默认状态（布尔 false、选择 fallback、数值 0）。"
 resource_pack.bedrock.reason.tint_source: "尚不支持动态染色源 <arg:0>"

@@ -360,6 +360,8 @@ resource_pack.bedrock.reason.nonuniform_transform: "Esta ruta de geometría comp
 resource_pack.bedrock.reason.head_texture: "Textura de cabeza de jugador ausente o no válida: <arg:0>"
 resource_pack.bedrock.item.tint_fallback: "Item <arg:0> uses multiple dynamic tint sources in <arg:1>; using each material's default color."
 resource_pack.bedrock.item.variant_limit: "Se omitió el objeto de Bedrock <arg:0> (modelo <arg:1>): supera el límite de <arg:2> variantes de registro (bedrock.item.max-variants)."
+resource_pack.bedrock.flipbook.resized: "Se redujo el lado de cada fotograma de <arg:0> de <arg:1> a <arg:2> píxeles (altura máxima de la tira: <arg:3> píxeles)."
+resource_pack.bedrock.flipbook.skipped: "Se omitió el recurso de Bedrock <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Se omitió la variante de objeto de Bedrock <arg:0> del modelo <arg:1> en <arg:2>: <arg:3>"
 resource_pack.bedrock.item.display_skipped: "Se omitió el modelo de visualización de Bedrock para <arg:0> en el contexto <arg:1>: <arg:2>"
 resource_pack.bedrock.item.armor_skipped: "Se omitió la armadura de Bedrock para <arg:0> con el equipamiento <arg:1>: <arg:2>"

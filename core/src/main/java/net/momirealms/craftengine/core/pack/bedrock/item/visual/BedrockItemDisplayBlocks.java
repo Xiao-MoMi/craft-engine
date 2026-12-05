@@ -21,6 +21,7 @@ import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3d;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -122,6 +123,11 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         float geometryScale = BedrockElementGeometry.fit(cubes).scale();
         JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, geometryScale, view);
         Map<String, String> materials = new LinkedHashMap<>();
+        for (BedrockItemGeometry.Material material : images.values()) {
+            if (material.data().animation() != null && !this.textureTiles.containsKey(material)) {
+                this.atlas.validate(material.data(), name);
+            }
+        }
         int index = 0;
         for (Map.Entry<String, BedrockItemGeometry.Material> entry : images.entrySet()) {
             String tile = this.textureTiles.get(entry.getValue());
@@ -200,10 +206,10 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         DisplayBlock display = new DisplayBlock(name, identifier, materials);
         if (this.assets == null) {
             writeGeometryFile(root, display, cubes, transforms);
+            this.blockDefinitions.register(name, "wood");
         }
         appearances.add(new Geometry(display, transforms));
 
-        this.blockDefinitions.register(name, "wood");
         return display;
     }
 
@@ -227,20 +233,32 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     }
 
     public Map<String, String> finish() throws IOException {
+        return this.finish(null);
+    }
+
+    public Map<String, String> finish(@Nullable Set<String> usedDisplays) throws IOException {
         if (this.assets == null) {
             return Map.of();
         }
         Map<String, String> aliases = new HashMap<>();
         for (List<Shape> shapes : this.shapes.values()) {
             for (Shape shape : shapes) {
-                JsonArray cubes = this.readCubes(shape);
+                JsonArray cubes = null;
                 // 不同材质的方块仍分别注册。所有场景的姿态定稿后，可共同引用相同的几何定义。
                 Map<JsonObject, String> poses = new HashMap<>();
                 for (List<Geometry> appearances : shape.byMaterials().values()) {
                     for (Geometry appearance : appearances) {
+                        String name = appearance.display().name();
+                        if (usedDisplays != null && !usedDisplays.contains(name)) {
+                            continue;
+                        }
+                        this.blockDefinitions.register(name, "wood");
                         String id = appearance.display().geometry();
                         String shared = poses.get(appearance.transforms());
                         if (shared == null) {
+                            if (cubes == null) {
+                                cubes = this.readCubes(shape);
+                            }
                             this.assets.writeBlockGeometry(id, geometry(id, cubes, appearance.transforms()));
                             shared = id;
                             poses.put(appearance.transforms(), id);

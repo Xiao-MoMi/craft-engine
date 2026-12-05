@@ -107,7 +107,7 @@ public final class BedrockPackGenerator {
         Files.createDirectories(itemPlanPath.getParent());
         JavaResourcePack resources = models.pack();
         BedrockItemAssets assets = new BedrockItemAssets(pack, index);
-        BedrockTerrainAtlas atlas = new BedrockTerrainAtlas(assets.textures());
+        BedrockTerrainAtlas atlas = new BedrockTerrainAtlas(assets.textures(), Config.bedrockFlipbook());
         BedrockBlockDefinitions definitions = new BedrockBlockDefinitions();
 
         BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), assets, atlas, definitions);

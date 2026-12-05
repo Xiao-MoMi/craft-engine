@@ -7,7 +7,9 @@ import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockAnimalEqu
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockElytraEquipment;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
+import net.momirealms.craftengine.core.util.Key;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 public final class BedrockItemGenerationContext {
@@ -29,6 +31,16 @@ public final class BedrockItemGenerationContext {
 
     public BedrockAnimalEquipment animalEquipment() {
         return this.animalEquipment;
+    }
+
+    public void discardVariant(Key id, boolean head) throws IOException {
+        this.assets.discardAttachable(id);
+        if (head) {
+            this.assets.discardAttachable(id.withSameNamespace(id.value() + "_view_head"));
+        }
+        this.playerAnimations.discard(id);
+        this.animalEquipment.discard(id);
+        this.elytraEquipment.discard(id);
     }
 
     public BedrockElytraEquipment elytraEquipment() {

@@ -73,11 +73,15 @@ public record TextureAnimation(BufferedImage sheet,
         }
 
         public BufferedImage strip(int color) {
+            return this.strip(color, Math.max(TextureAnimation.this.width, TextureAnimation.this.height));
+        }
+
+        public BufferedImage strip(int color, int size) {
             BufferedImage source = TextureAnimation.this.sheet;
             int width = TextureAnimation.this.width;
             int height = TextureAnimation.this.height;
             int columns = source.getWidth() / width;
-            boolean originalOrder = columns == 1 && width == height && this.size() == source.getHeight() / height;
+            boolean originalOrder = size == width && columns == 1 && width == height && this.size() == source.getHeight() / height;
             if (originalOrder) {
                 int expected = 0;
                 for (IntIterator iterator = this.indices.keySet().iterator(); iterator.hasNext();) {
@@ -90,16 +94,13 @@ public record TextureAnimation(BufferedImage sheet,
             if (originalOrder) {
                 return color == 0xffffff ? source : ImageUtils.multiplyColor(source, color);
             }
-            int size = Math.max(width, height);
             BufferedImage strip = new BufferedImage(size, Math.multiplyExact(size, this.size()), BufferedImage.TYPE_INT_ARGB);
-            int[] pixels = new int[width * height];
             int destination = 0;
             for (IntIterator iterator = this.indices.keySet().iterator(); iterator.hasNext();) {
                 int index = iterator.nextInt();
-                source.getRGB(index % columns * width, index / columns * height, width, height, pixels, 0, width);
-                strip.setRGB(0, destination++ * size, width, height, pixels, 0, width);
+                copyFrame(source, index % columns * width, index / columns * height, width, height, color, strip, destination++);
             }
-            return color == 0xffffff ? strip : ImageUtils.multiplyColor(strip, color);
+            return strip;
         }
 
         public JsonArray sequence(int interval) {
@@ -112,6 +113,36 @@ public record TextureAnimation(BufferedImage sheet,
                 }
             }
             return sequence;
+        }
+    }
+
+    public static void copyFrame(BufferedImage source, int left, int top, int width, int height, int color, BufferedImage strip, int index) {
+        int size = strip.getWidth();
+        int original = Math.max(width, height);
+        int offset = index * size * size;
+        int[] pixels = ((DataBufferInt) strip.getRaster().getDataBuffer()).getData();
+        if (size == original) {
+            source.getRGB(left, top, width, height, pixels, offset, size);
+        } else {
+            // Sample the padded square frame directly into the final strip. Keep transparent padding and UV proportions.
+            for (int y = 0; y < size; y++) {
+                int sourceY = (int) ((2L * y + 1) * original / (2L * size));
+                if (sourceY >= height) {
+                    break;
+                }
+                for (int x = 0; x < size; x++) {
+                    int sourceX = (int) ((2L * x + 1) * original / (2L * size));
+                    if (sourceX >= width) {
+                        break;
+                    }
+                    pixels[offset + y * size + x] = source.getRGB(left + sourceX, top + sourceY);
+                }
+            }
+        }
+        if (color != 0xffffff) {
+            for (int i = offset, end = offset + size * size; i < end; i++) {
+                pixels[i] = ImageUtils.multiplyColor(pixels[i], color);
+            }
         }
     }
 

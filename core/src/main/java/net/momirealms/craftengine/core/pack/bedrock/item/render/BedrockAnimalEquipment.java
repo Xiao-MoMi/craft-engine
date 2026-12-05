@@ -31,6 +31,10 @@ public final class BedrockAnimalEquipment {
         this.horseTextures.put(item, texture);
     }
 
+    public void discard(Key id) {
+        this.horseTextures.remove(id);
+    }
+
     public void write(Path root) throws IOException {
         if (this.wolf) {
             Path geometry = root.resolve("models/entity/ce_wolf_armor.geo.json");

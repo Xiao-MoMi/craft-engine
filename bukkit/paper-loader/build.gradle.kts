@@ -181,6 +181,10 @@ paper {
         register("NoBuildPlus") { required = false }
         register("SimpleClaimSystem") { required = false }
         register("LandClaimPlugin") { required = false }
+        register("LWCX") { required = false }
+        register("Homestead") { required = false }
+        register("vane-regions") { required = false }
+        register("OneBlock") { required = false }
     }
 }
 

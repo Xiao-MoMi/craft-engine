@@ -361,6 +361,8 @@ resource_pack.bedrock.reason.nonuniform_transform: "This compact geometry path r
 resource_pack.bedrock.reason.head_texture: "Missing or invalid player head texture: <arg:0>"
 resource_pack.bedrock.item.tint_fallback: "Item <arg:0> uses multiple dynamic tint sources in <arg:1>; using each material's default color."
 resource_pack.bedrock.item.variant_limit: "Skipped Bedrock item <arg:0> (model <arg:1>): more than <arg:2> registration variants (bedrock.item.max-variants)."
+resource_pack.bedrock.flipbook.resized: "Resized Bedrock flipbook <arg:0> from <arg:1> to <arg:2> px per frame (strip limit <arg:3> px)."
+resource_pack.bedrock.flipbook.skipped: "Skipped Bedrock resource <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Skipped Bedrock item variant <arg:0> for model <arg:1> at <arg:2>: <arg:3>"
 resource_pack.bedrock.item.condition_fallback: "Bedrock item <arg:0> in <arg:1> cannot evaluate <arg:2>; using its default state (false, select fallback, or numeric 0)."
 resource_pack.bedrock.reason.tint_source: "Dynamic tint source <arg:0> is not supported yet"

@@ -13,6 +13,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDispl
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -40,6 +41,18 @@ public final class BedrockItemWriter {
 
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
         BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
+        try {
+            return this.writePlan(entry, plan, context);
+        } catch (BedrockFlipbookSettings.Oversized exception) {
+            // A later variant or world view can fail after earlier variants registered their player visuals.
+            for (BedrockItemPresentation variant : plan.variants()) {
+                context.discardVariant(variant.id(), plan.features().usesHeadModel());
+            }
+            throw exception;
+        }
+    }
+
+    private List<GeneratedItemVariant> writePlan(ResolvedItemBinding entry, BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
         if (plan.contextual()) {
             return this.contextWriter.write(entry, plan, context);
         }

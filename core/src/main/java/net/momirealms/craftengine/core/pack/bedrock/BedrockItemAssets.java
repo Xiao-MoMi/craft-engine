@@ -76,6 +76,14 @@ public final class BedrockItemAssets {
         this.blocks.append(identifier, Definitions.encode(geometry), true);
     }
 
+    public void discardAttachable(Key id) throws IOException {
+        if (this.attachables != null) {
+            this.attachables.discard(id);
+        } else {
+            Files.deleteIfExists(this.root.resolve(BedrockAttachableTemplates.path(id)));
+        }
+    }
+
     public void entityGeometries(JsonArray geometries, JsonObject references) throws IOException {
         Map<String, String> aliases = new HashMap<>();
         for (JsonElement element : geometries) {

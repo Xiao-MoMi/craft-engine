@@ -83,14 +83,17 @@ public final class ImageUtils {
         BufferedImage result = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int pixel = image.getRGB(x, y);
-                int red = ((pixel >>> 16) & 255) * ((color >>> 16) & 255) / 255;
-                int green = ((pixel >>> 8) & 255) * ((color >>> 8) & 255) / 255;
-                int blue = (pixel & 255) * (color & 255) / 255;
-                result.setRGB(x, y, (pixel & 0xff000000) | (red << 16) | (green << 8) | blue);
+                result.setRGB(x, y, multiplyColor(image.getRGB(x, y), color));
             }
         }
         return result;
+    }
+
+    public static int multiplyColor(int pixel, int color) {
+        int red = ((pixel >>> 16) & 255) * ((color >>> 16) & 255) / 255;
+        int green = ((pixel >>> 8) & 255) * ((color >>> 8) & 255) / 255;
+        int blue = (pixel & 255) * (color & 255) / 255;
+        return (pixel & 0xff000000) | (red << 16) | (green << 8) | blue;
     }
 
     public static BufferedImage composite(List<BufferedImage> layers) {

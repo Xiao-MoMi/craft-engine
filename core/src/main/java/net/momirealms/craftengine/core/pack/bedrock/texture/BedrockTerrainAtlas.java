@@ -15,20 +15,29 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
-import static net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture.MAX_FLIPBOOK_SIZE;
 
 public final class BedrockTerrainAtlas {
     private final JsonObject terrain = new JsonObject();
     private final Map<String, JsonObject> flipbooks = new LinkedHashMap<>();
 
     private final BedrockItemTextures itemTextures;
+    private final BedrockFlipbookSettings flipbookSettings;
 
     public BedrockTerrainAtlas() {
         this(null);
     }
 
     public BedrockTerrainAtlas(BedrockItemTextures itemTextures) {
+        this(itemTextures, BedrockFlipbookSettings.DEFAULT);
+    }
+
+    public BedrockTerrainAtlas(BedrockItemTextures itemTextures, BedrockFlipbookSettings settings) {
         this.itemTextures = itemTextures;
+        this.flipbookSettings = settings;
+    }
+
+    public BedrockFlipbookSettings flipbookSettings() {
+        return this.flipbookSettings;
     }
 
     public void addFallbackFlipbook(JsonObject entry) {
@@ -53,25 +62,15 @@ public final class BedrockTerrainAtlas {
     }
 
     public static void validateAnimation(TextureData data, String texture) {
-        TextureAnimation animation = data.animation();
-        if (animation != null) {
-            int frameLimit = MAX_FLIPBOOK_SIZE / Math.max(animation.width(), animation.height());
-            if (!canBakeInterpolation(animation, frameLimit)) {
-                keyFrameInterval(animation, animation.keyFrames(), frameLimit, texture);
-            }
+        if (data.animation() != null) {
+            BedrockFlipbookSettings.DEFAULT.layout(data.animation(), texture);
         }
     }
 
-    private static boolean canBakeInterpolation(TextureAnimation animation, int frameLimit) {
-        return animation.interpolate() && animation.duration() <= frameLimit;
-    }
-
-    private static int keyFrameInterval(TextureAnimation animation, TextureAnimation.KeyFrames frames, int frameLimit, String texture) {
-        int interval = animation.interpolate() ? animation.uniformFrameTime() : animation.sampleInterval();
-        if (interval == 0 || frames.size() > frameLimit) {
-            throw new UnsupportedOperationException("texture " + texture + " cannot fit its animation in a " + MAX_FLIPBOOK_SIZE + " px Bedrock flipbook while preserving frame timing");
+    public void validate(TextureData data, String texture) {
+        if (data.animation() != null) {
+            this.flipbookSettings.layout(data.animation(), texture);
         }
-        return interval;
     }
 
     private String writeTexture(TextureData data, int color, String tile, Path root) throws IOException {
@@ -91,32 +90,22 @@ public final class BedrockTerrainAtlas {
             }
             first = texture.image();
         } else {
-            int frameLimit = MAX_FLIPBOOK_SIZE / size;
-            boolean bakeInterpolation = canBakeInterpolation(animation, frameLimit);
-            TextureAnimation.KeyFrames frames = bakeInterpolation ? null : animation.keyFrames();
-            int interval = bakeInterpolation ? 1 : keyFrameInterval(animation, frames, frameLimit, tile);
+            BedrockFlipbookSettings.Layout layout = this.flipbookSettings.layout(animation, tile);
+            BufferedImage strip = layout.render(animation, color);
+            size = layout.frameSize();
+            first = strip.getSubimage(0, 0, size, size);
             JsonObject flipbook = new JsonObject();
-            BufferedImage strip;
-            if (bakeInterpolation) {
-                int count = animation.duration() / interval;
-                strip = new BufferedImage(size, Math.multiplyExact(size, count), BufferedImage.TYPE_INT_ARGB);
-                int[] pixels = new int[width * height];
-                animation.forEachFrame(color, (sample, frame) -> {
-                    frame.getRGB(0, 0, width, height, pixels, 0, width);
-                    strip.setRGB(0, sample * size, width, height, pixels, 0, width);
-                });
-                first = strip.getSubimage(0, 0, size, size);
-            } else {
-                strip = frames.strip(color);
-                flipbook.add("frames", frames.sequence(interval));
-                first = strip.getSubimage(0, 0, size, size);
+            TextureAnimation.KeyFrames frames = layout.keys();
+            if (frames != null) {
+                flipbook.add("frames", frames.sequence(layout.interval()));
             }
             ImageUtils.writePng(strip, root.resolve(path + "_anim.png"));
             flipbook.addProperty("atlas_tile", tile);
             flipbook.addProperty("flipbook_texture", path + "_anim");
-            flipbook.addProperty("ticks_per_frame", interval);
-            flipbook.addProperty("blend_frames", animation.interpolate() && !bakeInterpolation);
+            flipbook.addProperty("ticks_per_frame", layout.interval());
+            flipbook.addProperty("blend_frames", frames != null && animation.interpolate());
             this.flipbooks.put(flipbookKey(flipbook), flipbook);
+            this.flipbookSettings.reportResize(tile, Math.max(width, height), size);
         }
         if (first.getWidth() != size || first.getHeight() != size) {
             BufferedImage padded = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);

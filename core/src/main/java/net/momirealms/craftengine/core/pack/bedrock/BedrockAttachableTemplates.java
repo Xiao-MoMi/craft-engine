@@ -21,6 +21,7 @@ final class BedrockAttachableTemplates {
     private static final String DIRECTORY = "attachables/";
     private static final String SUFFIX = ".attachable.json";
     private final NavigableMap<String, Binding> owners = new TreeMap<>();
+    private int nextOwner;
     private final List<Object> parts = new ArrayList<>();
     private final Object2IntOpenHashMap<Object> partIds = new Object2IntOpenHashMap<>();
     private final Set<String> textures = new HashSet<>();
@@ -44,8 +45,12 @@ final class BedrockAttachableTemplates {
         int template = this.object(description, true);
         String path = path(id);
         Binding previous = this.owners.get(path);
-        int number = previous == null ? this.owners.size() : previous.number();
+        int number = previous == null ? this.nextOwner++ : previous.number();
         this.owners.put(path, new Binding(number, template));
+    }
+
+    void discard(Key id) {
+        this.owners.remove(path(id));
     }
 
     private int object(JsonObject object, boolean description) {

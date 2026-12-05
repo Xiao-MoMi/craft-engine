@@ -13,6 +13,7 @@ import net.momirealms.craftengine.core.item.network.encrypt.ItemCrypto;
 import net.momirealms.craftengine.core.item.network.encrypt.Xor;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockEntityDye;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockEntitySettings;
 import net.momirealms.craftengine.core.pack.bedrock.font.GuiGlyphSelector;
@@ -331,6 +332,7 @@ public final class Config {
     private Map<Key, Integer> bedrock$font$verticalOffsets = Map.of();
     private int bedrock$item$icon_size;
     private int bedrock$item$max_variants;
+    private BedrockFlipbookSettings bedrock$flipbook = BedrockFlipbookSettings.DEFAULT;
     private boolean bedrock$item$creative_inventory_packet$enable = true;
     private boolean bedrock$item$creative_inventory_packet$async = true;
     private BedrockEntityDye displayDye = new BedrockEntityDye(10, List.of());
@@ -848,6 +850,10 @@ public final class Config {
         this.bedrock$font$exclude = config.getPatterns("bedrock.font.exclude");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
+        this.bedrock$flipbook = new BedrockFlipbookSettings(
+                config.getInt("bedrock.flipbook.max-size", BedrockFlipbookSettings.DEFAULT.maxSize(), 1, Integer.MAX_VALUE),
+                config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
+        );
         this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
@@ -1661,6 +1667,10 @@ public final class Config {
 
     public static Map<Key, Integer> bedrockFontVerticalOffsets() {
         return instance.bedrock$font$verticalOffsets;
+    }
+
+    public static BedrockFlipbookSettings bedrockFlipbook() {
+        return instance.bedrock$flipbook;
     }
 
     public static int bedrockItemMaxVariants() {
