@@ -131,7 +131,7 @@ public abstract class AbstractPackManager implements PackManager {
     private static final byte[] EMPTY_EQUIPMENT_IMAGE;
     private static final byte[] EMPTY_16X16_IMAGE;
     private static final Configuration GENERATED_PACK_FILE_SYSTEM = Configuration.forCurrentPlatform().toBuilder()
-            .setBlockSize(4096)
+            .setBlockSize(1024)
             .build();
     static {
         try (ByteArrayOutputStream stream1 = new ByteArrayOutputStream();
@@ -960,7 +960,7 @@ public abstract class AbstractPackManager implements PackManager {
         this.validateResourcePack(pack.path(), pack.overlays(), obfuscation);
         if (pack.options() != null) {
             this.validatePackMetadata(pack.metadata(), pack.overlays(), pack.options().description());
-            this.writeJsonSafely(pack.metadata(), pack.path().resolve("pack.mcmeta"));
+            ResourcePackJsonUtils.writeJsonSafely(pack.metadata(), pack.path().resolve("pack.mcmeta"));
         }
         TranslationManager.info("resource_pack.validation_finished", String.valueOf(timestamp.deltaMillis()));
     }
@@ -1720,7 +1720,7 @@ public abstract class AbstractPackManager implements PackManager {
             return;
         }
         try {
-            GsonHelper.writeJsonFile(particleJson, jsonPath);
+            GsonHelper.writeGeneratedJsonFile(particleJson, jsonPath);
             Files.write(pngPath, EMPTY_1X1_IMAGE);
         } catch (IOException e) {
             this.plugin.logger().error("Error writing particles file", e);
@@ -1987,7 +1987,7 @@ public abstract class AbstractPackManager implements PackManager {
                 return;
             }
             try {
-                GsonHelper.writeJsonFile(equipmentJson, equipmentPath);
+                GsonHelper.writeGeneratedJsonFile(equipmentJson, equipmentPath);
             } catch (IOException e) {
                 this.plugin.logger().error("Error writing equipment file", e);
             }
@@ -2021,7 +2021,7 @@ public abstract class AbstractPackManager implements PackManager {
                 return;
             }
             try {
-                GsonHelper.writeJsonFile(equipmentJson, equipmentPath);
+                GsonHelper.writeGeneratedJsonFile(equipmentJson, equipmentPath);
             } catch (IOException e) {
                 this.plugin.logger().error("Error writing equipment file", e);
             }
@@ -2278,12 +2278,11 @@ public abstract class AbstractPackManager implements PackManager {
 
     // 生成 json 模型文件
     private void generateModels(Path generatedPackPath, ModelGenerator generator) {
+        Path assets = generatedPackPath.resolve("assets");
+        AssetDirectories models = new AssetDirectories(assets, "models");
+        AssetDirectories textures = new AssetDirectories(assets, "textures");
         for (Map.Entry<Key, ModelGeneration> entry : generator.modelsToGenerate().entrySet()) {
-            Path modelPath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(entry.getKey().namespace())
-                    .resolve("models")
-                    .resolve(entry.getKey().value() + ".json");
+            Path modelPath = models.resolve(entry.getKey(), ".json");
             if (Files.exists(modelPath)) {
                 TranslationManager.warn("resource_pack.model_generation.conflict", modelPath.toAbsolutePath().toString());
                 continue;
@@ -2291,11 +2290,7 @@ public abstract class AbstractPackManager implements PackManager {
             writeJsonSafely(entry.getValue().get(), modelPath);
         }
         for (Map.Entry<Key, byte[]> entry : generator.texturesToGenerate().entrySet()) {
-            Path texturePath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(entry.getKey().namespace())
-                    .resolve("textures")
-                    .resolve(entry.getKey().value() + ".png");
+            Path texturePath = textures.resolve(entry.getKey(), ".png");
             if (Files.exists(texturePath)) {
                 TranslationManager.warn("resource_pack.texture_generation.conflict", texturePath.toAbsolutePath().toString());
                 continue;
@@ -2495,14 +2490,14 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void generateModernItemModels1_21_4(Path generatedPackPath, Consumer<Revision> callback) {
-        if (Config.packMaxVersion().isBelow(MinecraftVersion.V1_21_4)) return;
+        if (Config.packMaxVersion().isBelow(MinecraftVersion.V1_21_4)) {
+            return;
+        }
+        AssetDirectories items = new AssetDirectories(generatedPackPath.resolve("assets"), "items");
+        Map<String, AssetDirectories> overlayItems = new HashMap<>();
         for (Map.Entry<Key, ModernItemModel> entry : this.plugin.itemManager().modernItemModels1_21_4().entrySet()) {
             Key key = entry.getKey();
-            Path itemPath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(key.namespace())
-                    .resolve("items")
-                    .resolve(key.value() + ".json");
+            Path itemPath = items.resolve(key, ".json");
             if (Files.exists(itemPath)) {
                 TranslationManager.warn("resource_pack.item_model.conflict", key.asString(), itemPath.toAbsolutePath().toString());
                 continue;
@@ -2515,12 +2510,9 @@ public abstract class AbstractPackManager implements PackManager {
             if (!revisions.isEmpty()) {
                 for (Revision revision : revisions) {
                     if (revision.matches(Config.packMinVersion(), Config.packMaxVersion())) {
-                        Path overlayItemPath = generatedPackPath
-                                .resolve(Config.createOverlayFolderName(revision.versionString()))
-                                .resolve("assets")
-                                .resolve(key.namespace())
-                                .resolve("items")
-                                .resolve(key.value() + ".json");
+                        AssetDirectories directories = overlayItems.computeIfAbsent(revision.versionString(), version ->
+                                new AssetDirectories(generatedPackPath.resolve(Config.createOverlayFolderName(version)).resolve("assets"), "items"));
+                        Path overlayItemPath = directories.resolve(key, ".json");
                         writeJsonSafely(modernItemModel.toJson(revision.minVersion(), revision.maxVersion()), overlayItemPath);
                         callback.accept(revision);
                     }
@@ -2924,7 +2916,27 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void writeJsonSafely(JsonElement json, Path path) {
-        ResourcePackJsonUtils.writeJsonSafely(json, path);
+        ResourcePackJsonUtils.writeGeneratedJsonSafely(json, path);
+    }
+
+    private static final class AssetDirectories {
+        private final Path assets;
+        private final String type;
+        private final Map<String, Path> byNamespace = new HashMap<>();
+
+        private AssetDirectories(Path assets, String type) {
+            this.assets = assets;
+            this.type = type;
+        }
+
+        private Path resolve(Key key, String extension) {
+            Path directory = this.byNamespace.get(key.namespace());
+            if (directory == null) {
+                directory = this.assets.resolve(key.namespace()).resolve(this.type);
+                this.byNamespace.put(key.namespace(), directory);
+            }
+            return directory.resolve(key.value() + extension);
+        }
     }
 
     @Override

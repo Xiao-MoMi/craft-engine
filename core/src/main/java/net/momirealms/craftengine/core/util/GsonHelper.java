@@ -9,6 +9,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.Writer;
@@ -129,6 +130,12 @@ public final class GsonHelper {
 
     public static void writeJsonFile(JsonElement json, Path path) throws IOException {
         try (BufferedWriter writer = Files.newBufferedWriter(path)) {
+            writeJson(json, writer);
+        }
+    }
+
+    public static void writeGeneratedJsonFile(JsonElement json, Path path) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(path), StandardCharsets.UTF_8.newEncoder()), 512)) {
             writeJson(json, writer);
         }
     }

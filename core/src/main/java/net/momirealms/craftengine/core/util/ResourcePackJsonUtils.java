@@ -70,14 +70,29 @@ public final class ResourcePackJsonUtils {
     }
 
     public static void writeJsonSafely(JsonElement json, Path path) {
+        writeJsonSafely(json, path, false);
+    }
+
+    public static void writeGeneratedJsonSafely(JsonElement json, Path path) {
+        writeJsonSafely(json, path, true);
+    }
+
+    private static void writeJsonSafely(JsonElement json, Path path, boolean generated) {
         try {
-            Files.createDirectories(path.getParent());
+            Path parent = path.getParent();
+            if (!generated || !Files.isDirectory(parent)) {
+                Files.createDirectories(parent);
+            }
         } catch (IOException e) {
             CraftEngine.instance().logger().error("Error creating " + path.toAbsolutePath(), e);
             return;
         }
         try {
-            GsonHelper.writeJsonFile(json, path);
+            if (generated) {
+                GsonHelper.writeGeneratedJsonFile(json, path);
+            } else {
+                GsonHelper.writeJsonFile(json, path);
+            }
         } catch (IOException e) {
             CraftEngine.instance().logger().warn("Failed to write json file " + json.toString() + " to " + path, e);
         }
