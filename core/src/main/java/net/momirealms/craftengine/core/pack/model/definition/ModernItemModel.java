@@ -1,10 +1,13 @@
 package net.momirealms.craftengine.core.pack.model.definition;
 
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.pack.revision.Revision;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +62,16 @@ public final class ModernItemModel {
         List<Revision> revisions = new ArrayList<>(4);
         this.model.gatherRevisions(revisions::add);
         return revisions.stream().distinct().toList();
+    }
+
+    @Nullable
+    public String simpleModelJson() {
+        if (!(this.model instanceof BaseItemModel base) || base.transformation() != null || !base.tints().isEmpty() || !this.handAnimationOnSwap || this.swapAnimationScale != 1.0f) {
+            return null;
+        }
+        Key path = base.path();
+        String prefix = this.oversizedInGui ? "{\"oversized_in_gui\":true,\"model\":{\"type\":\"model\",\"model\":\"" : "{\"model\":{\"type\":\"model\",\"model\":\"";
+        return prefix + path.asMinimalString() + "\"}}";
     }
 
     @NotNull

@@ -77,14 +77,31 @@ public final class ResourcePackJsonUtils {
         writeJsonSafely(json, path, true);
     }
 
-    private static void writeJsonSafely(JsonElement json, Path path, boolean generated) {
+    public static void writeGeneratedJsonTextSafely(String json, Path path) {
+        if (prepareParent(path, true)) {
+            try {
+                Files.writeString(path, json);
+            } catch (IOException e) {
+                CraftEngine.instance().logger().warn("Failed to write json file " + json + " to " + path, e);
+            }
+        }
+    }
+
+    private static boolean prepareParent(Path path, boolean generated) {
         try {
             Path parent = path.getParent();
             if (!generated || !Files.isDirectory(parent)) {
                 Files.createDirectories(parent);
             }
+            return true;
         } catch (IOException e) {
             CraftEngine.instance().logger().error("Error creating " + path.toAbsolutePath(), e);
+            return false;
+        }
+    }
+
+    private static void writeJsonSafely(JsonElement json, Path path, boolean generated) {
+        if (!prepareParent(path, generated)) {
             return;
         }
         try {

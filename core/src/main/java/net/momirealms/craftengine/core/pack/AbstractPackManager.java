@@ -2509,6 +2509,12 @@ public abstract class AbstractPackManager implements PackManager {
             }
 
             ModernItemModel modernItemModel = entry.getValue();
+            String simpleJson = modernItemModel.simpleModelJson();
+            if (simpleJson != null) {
+                // A plain model reference has no version-specific overlays.
+                ResourcePackJsonUtils.writeGeneratedJsonTextSafely(simpleJson, itemPath);
+                continue;
+            }
             writeJsonSafely(modernItemModel.toJson(Config.packMinVersion()), itemPath);
 
             List<Revision> revisions = modernItemModel.revisions();
