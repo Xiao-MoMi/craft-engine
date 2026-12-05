@@ -7,11 +7,13 @@ import org.jetbrains.annotations.NotNull;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -193,6 +195,10 @@ public final class FileUtils {
     }
 
     public static void visitFiles(Path path, boolean followLinks, FileConsumer consumer) throws IOException {
+        if (followLinks && File.separatorChar == '\\' && path.getFileSystem() == FileSystems.getDefault()) {
+            visitWindowsFiles(path, consumer);
+            return;
+        }
         EnumSet<FileVisitOption> options = followLinks ? EnumSet.of(FileVisitOption.FOLLOW_LINKS) : EnumSet.noneOf(FileVisitOption.class);
         Files.walkFileTree(path, options, Integer.MAX_VALUE, new SimpleFileVisitor<>() {
             @Override
@@ -224,6 +230,76 @@ public final class FileUtils {
                     }
                 }
                 throw failure;
+            }
+        });
+    }
+
+    private static void visitWindowsFiles(Path root, FileConsumer consumer) throws IOException {
+        ArrayDeque<Path> ancestors = new ArrayDeque<>();
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @NotNull
+            @Override
+            public FileVisitResult preVisitDirectory(@NotNull Path dir, @NotNull BasicFileAttributes attrs) throws IOException {
+                // Windows junctions appear as directories with the reparse-point attribute.
+                if (attrs.isOther() || attrs.isSymbolicLink()) {
+                    followSubtree(dir);
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                ancestors.push(dir);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @NotNull
+            @Override
+            public FileVisitResult postVisitDirectory(@NotNull Path dir, IOException failure) throws IOException {
+                ancestors.pop();
+                return super.postVisitDirectory(dir, failure);
+            }
+
+            @NotNull
+            @Override
+            public FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
+                if (attrs.isSymbolicLink() || attrs.isOther()) {
+                    followSubtree(file);
+                } else {
+                    consumer.accept(file, attrs);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(@NotNull Path file, @NotNull IOException failure) throws IOException {
+                // A dangling junction may fail to open before preVisitDirectory.
+                followSubtree(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            private void followSubtree(Path link) throws IOException {
+                Files.walkFileTree(link, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+                    @NotNull
+                    @Override
+                    public FileVisitResult preVisitDirectory(@NotNull Path dir, @NotNull BasicFileAttributes attrs) throws IOException {
+                        // The JDK checks ancestors inside this walk. Include directories from the outer walk.
+                        for (Path ancestor : ancestors) {
+                            try {
+                                if (!Files.isSameFile(dir, ancestor)) {
+                                    continue;
+                                }
+                            } catch (IOException ignored) {
+                                continue;
+                            }
+                            throw new FileSystemLoopException(dir.toString());
+                        }
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @NotNull
+                    @Override
+                    public FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
+                        consumer.accept(file, attrs);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
             }
         });
     }
