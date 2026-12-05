@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.datafixers.util.Either;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
@@ -10,6 +11,7 @@ import net.momirealms.craftengine.core.pack.atlas.UnstitchSource;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedLayerCache;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel.Texture;
 import net.momirealms.craftengine.core.pack.mcmeta.PackVersion;
 import net.momirealms.craftengine.core.pack.model.definition.tint.*;
@@ -33,6 +35,7 @@ public final class JavaPackTextureSource {
     private static final Key BLOCKS = Key.minecraft("blocks");
     private final JavaResourcePack pack;
     private final Map<TextureData, BedrockGeneratedGeometry.Outline> outlines = new IdentityHashMap<>();
+    private final BedrockGeneratedLayerCache generatedLayers = new BedrockGeneratedLayerCache();
     private final Map<Key, Atlas> atlases = new HashMap<>();
     private final Map<Key, Map<Texture, TextureData>> textures = new HashMap<>();
     private final Map<Key, Map<Texture, String>> textureFailures = new HashMap<>();
@@ -50,6 +53,10 @@ public final class JavaPackTextureSource {
 
     public BedrockGeneratedGeometry.Outline outline(TextureData data) {
         return this.outlines.computeIfAbsent(data, BedrockGeneratedGeometry.Outline::new);
+    }
+
+    public void addGeneratedLayer(JsonArray cubes, TextureData data, @Nullable String material, int layer, int textureWidth, int textureHeight, BedrockGeneratedGeometry.EdgeMerging merging) {
+        this.generatedLayers.addLayer(cubes, this.outline(data), material, layer, textureWidth, textureHeight, merging);
     }
 
     public Integer resolveTint(Tint tint) throws IOException {

@@ -91,7 +91,7 @@ public final class BedrockItemGeometryBuilder {
             for (int layer = 0; layer < layers.size(); layer++) {
                 BedrockElementGeometry.Material material = this.material(layers.get(layer), target, layer, preserveDye);
                 TextureData data = this.textures.read(layers.get(layer), this.textureUsage);
-                BedrockGeneratedGeometry.addLayer(cubes, this.textures.outline(data), material.name(), layer, data.image().getWidth(), data.image().getHeight(), mergeEdges ? EdgeMerging.PER_PIXEL : EdgeMerging.NONE);
+                this.textures.addGeneratedLayer(cubes, data, material.name(), layer, data.image().getWidth(), data.image().getHeight(), mergeEdges ? EdgeMerging.PER_PIXEL : EdgeMerging.NONE);
             }
             return cubes;
         }

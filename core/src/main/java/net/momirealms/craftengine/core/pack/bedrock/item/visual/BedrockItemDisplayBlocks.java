@@ -101,7 +101,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                     BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color), bindings, images, textures);
                     TextureData data = textures.read(layers.get(layer), TextureUsage.ITEM);
                     int size = Math.max(data.image().getWidth(), data.image().getHeight());
-                    BedrockGeneratedGeometry.addLayer(part, textures.outline(data), material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
+                    textures.addGeneratedLayer(part, data, material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
                 }
             } else if (model.kind() == JavaModel.GeometryKind.ELEMENTS) {
                 Map<JavaModel.Face, BedrockElementGeometry.Material> faces = new LinkedHashMap<>();
