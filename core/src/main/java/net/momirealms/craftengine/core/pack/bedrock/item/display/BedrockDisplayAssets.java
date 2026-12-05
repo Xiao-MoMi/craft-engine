@@ -107,7 +107,7 @@ final class BedrockDisplayAssets {
                 && dye.maxLayers() > 0 ? DisplayDyeAtlas.merge(materials, partsCubes, parts, dye.maxLayers()) : Map.of();
         List<Map<String, JsonArray>> layersByPart = new ArrayList<>(partsCubes.size());
         for (BedrockItemGeometry geometry : partsCubes) {
-            layersByPart.add(geometry.splitMaterialFaces());
+            layersByPart.add(geometry.takeMaterialFaces());
         }
         int shape = ++this.shapes;
         if (BedrockTintSource.isDynamic(mesh.tintSource()) && mesh.tintSource() != BedrockTintSource.DYED_COLOR) {
