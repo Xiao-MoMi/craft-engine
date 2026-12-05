@@ -117,6 +117,10 @@ public final class BedrockElementGeometry {
         Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
         Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
         bounds(cubes, minimum, maximum);
+        return fittingScale(minimum, maximum);
+    }
+
+    public static float fittingScale(Vector3f minimum, Vector3f maximum) {
         return Math.min(horizontalScale(minimum, maximum), centeredScale(minimum.y, maximum.y));
     }
 
@@ -216,7 +220,7 @@ public final class BedrockElementGeometry {
                 && min <= 15 && max >= 1;
     }
 
-    private static void scaleCubes(JsonArray cubes, float scale, float pivotY) {
+    public static void scaleCubes(JsonArray cubes, float scale, float pivotY) {
         if (scale == 1) {
             return;
         }

@@ -40,7 +40,7 @@ final class BedrockDisplayCubes implements AutoCloseable {
         return result;
     }
 
-    private Part intern(JsonArray layer) throws IOException {
+    Part intern(JsonArray layer) throws IOException {
         return this.index.intern(layer, () -> this.writePart(layer));
     }
 
@@ -57,10 +57,14 @@ final class BedrockDisplayCubes implements AutoCloseable {
             this.channel.truncate(offset);
             throw e;
         }
-        return new Part(offset, bytes.length);
+        int multiplier = 1;
+        for (int i = 0; i < layer.size(); i++) {
+            multiplier *= 31;
+        }
+        return new Part(offset, bytes.length, multiplier, layer.hashCode());
     }
 
-    private JsonArray readPart(Part part) throws IOException {
+    JsonArray readPart(Part part) throws IOException {
         byte[] bytes = FileUtils.readRegion(this.channel, part.offset(), part.length());
         return GsonHelper.parseJson(new String(bytes, StandardCharsets.UTF_8)).getAsJsonArray();
     }
@@ -82,7 +86,11 @@ final class BedrockDisplayCubes implements AutoCloseable {
         }
     }
 
-    record Part(long offset, int length) {
+    record Part(long offset, int length, int multiplier, int arrayHash) {
+        int appendHash(int prefix) {
+            // 与把当前部件追加到同一个 JsonArray 后计算的列表哈希相同。
+            return (prefix - 1) * this.multiplier + this.arrayHash;
+        }
     }
 }
 

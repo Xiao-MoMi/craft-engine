@@ -39,6 +39,8 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private final Map<BedrockItemGeometry.Material, String> textureTiles = new HashMap<>();
     private final BedrockAffineFaces affineFaces = new BedrockAffineFaces();
     private final Map<Integer, List<Shape>> shapes = new LinkedHashMap<>();
+    private final LinkedHashMap<GeneratedPart, StoredShape> generatedParts = new LinkedHashMap<>(16, 0.75f, true);
+    private final BedrockCompositeParts composites = new BedrockCompositeParts();
     private final BedrockItemAssets assets;
     private BedrockDisplayCubes storedCubes;
 
@@ -62,7 +64,9 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         Map<String, BedrockItemGeometry.Material> images = new LinkedHashMap<>();
         JsonArray cubes = new JsonArray();
         List<JsonArray> parts = new ArrayList<>(models.size());
+        List<BedrockCompositeParts.Piece> composite = null;
         JavaModel displayModel = null;
+        GeneratedPart generatedPart = null;
         for (ItemBindingRule rule : models) {
             ItemRenderTarget.Model target = (ItemRenderTarget.Model) rule.target();
             JavaModel model = target.resolve(resolver);
@@ -95,13 +99,49 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 part = new JsonArray();
                 List<Texture> layers = resolver.resolveLayers(model);
                 // 复合模型最后会整体适配尺寸，变换或缩放前保留原边缘面的坐标。
-                boolean mergeEdges = models.size() == 1 && BedrockModelTransform.isIdentity(transformation);
+                boolean identity = BedrockModelTransform.isIdentity(transformation);
+                boolean mergeEdges = models.size() == 1 && identity;
+                List<GeneratedLayer> inputs = this.assets != null && identity && BedrockModelTransform.canBakeCubes(transformation) ? new ArrayList<>(layers.size()) : null;
                 for (int layer = 0; layer < layers.size(); layer++) {
                     int color = layer < target.tints().size() ? textures.resolveTint(target.tints().get(layer)) : WHITE;
                     BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color), bindings, images, textures);
-                    TextureData data = textures.read(layers.get(layer), TextureUsage.ITEM);
+                    TextureData data = images.get(material.name()).data();
                     int size = Math.max(data.image().getWidth(), data.image().getHeight());
-                    textures.addGeneratedLayer(part, data, material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
+                    if (inputs == null) {
+                        textures.addGeneratedLayer(part, data, material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
+                    } else {
+                        inputs.add(new GeneratedLayer(textures.outline(data), material.name(), size));
+                    }
+                }
+                if (inputs != null) {
+                    if (models.size() > 1) {
+                        if (composite == null) {
+                            composite = new ArrayList<>(models.size());
+                            for (JsonArray previous : parts) {
+                                composite.add(new BedrockCompositeParts.Piece(previous));
+                            }
+                        }
+                        composite.add(new BedrockCompositeParts.Piece(inputs));
+                        continue;
+                    }
+                    // 置物架的垂直中心取决于姿态，只有相同姿态才能复用已计算的 fixed 变换。
+                    JavaModel.Transform shelf = view == DisplayPosition.ON_SHELF ? displayModel.display().getOrDefault(view, JavaModel.Transform.IDENTITY) : null;
+                    generatedPart = new GeneratedPart(inputs, shelf);
+                    StoredShape stored = this.generatedParts.get(generatedPart);
+                    if (stored != null) {
+                        JsonObject transforms;
+                        if (shelf != null) {
+                            transforms = new JsonObject();
+                            transforms.add("fixed", stored.shelfTransform());
+                        } else {
+                            transforms = this.displayTransforms(displayModel, cubes, null, 1, view);
+                        }
+                        return this.registerAppearance(item, cubes, stored.shape(), transforms, this.writeMaterials(name, images, root), root);
+                    }
+                    for (int layer = 0; layer < inputs.size(); layer++) {
+                        GeneratedLayer input = inputs.get(layer);
+                        textures.addGeneratedLayer(part, images.get(input.material()).data(), input.material(), layer, input.size(), input.size(), EdgeMerging.SOLID_TEXTURE);
+                    }
                 }
             } else if (model.kind() == JavaModel.GeometryKind.ELEMENTS) {
                 Map<JavaModel.Face, BedrockElementGeometry.Material> faces = new LinkedHashMap<>();
@@ -116,12 +156,39 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
             }
             JsonArray transformed = this.affineFaces.transform(part, transformation, images);
-            parts.add(transformed);
-            cubes.addAll(transformed);
+            if (composite != null) {
+                composite.add(new BedrockCompositeParts.Piece(transformed));
+            } else {
+                parts.add(transformed);
+                cubes.addAll(transformed);
+            }
         }
         // 合并后统一缩小，避免各子模型分别适配尺寸而改变相对位置。
-        float geometryScale = BedrockElementGeometry.fit(cubes).scale();
-        JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, geometryScale, view);
+        float geometryScale = composite == null ? BedrockElementGeometry.fit(cubes).scale() : this.composites.fit(composite, textures, images);
+        JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, composite, geometryScale, view);
+        Map<String, String> materials = this.writeMaterials(name, images, root);
+        Shape shape;
+        if (composite == null) {
+            shape = this.findShape(name, cubes, parts, root);
+        } else {
+            List<BedrockDisplayCubes.Part> stored = this.composites.store(composite, this.storage(root));
+            int hash = 1;
+            for (BedrockDisplayCubes.Part part : stored) {
+                hash = part.appendHash(hash);
+            }
+            shape = this.findShape(name, null, hash, stored, root);
+        }
+        DisplayBlock display = this.registerAppearance(item, cubes, shape, transforms, materials, root);
+        if (generatedPart != null && geometryScale == 1) {
+            this.generatedParts.put(generatedPart, new StoredShape(shape, generatedPart.shelf() == null ? null : transforms.getAsJsonObject("fixed")));
+            if (this.generatedParts.size() > 256) {
+                this.generatedParts.pollFirstEntry();
+            }
+        }
+        return display;
+    }
+
+    private Map<String, String> writeMaterials(String name, Map<String, BedrockItemGeometry.Material> images, Path root) throws IOException {
         Map<String, String> materials = new LinkedHashMap<>();
         for (BedrockItemGeometry.Material material : images.values()) {
             if (material.data().animation() != null && !this.textureTiles.containsKey(material)) {
@@ -139,7 +206,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
             materials.put(entry.getKey(), tile);
             index++;
         }
-        return this.writeGeometry(item, cubes, parts, transforms, materials, root);
+        return materials;
     }
 
     private static BedrockElementGeometry.Material bindTexture(TextureKey key,
@@ -160,32 +227,50 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     }
 
     DisplayBlock writeGeometry(Key item, JsonArray cubes, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
-        return this.writeGeometry(item, cubes, List.of(cubes), transforms, materials, root);
+        Shape shape = this.findShape(item.namespace() + '/' + item.value(), cubes, List.of(cubes), root);
+        return this.registerAppearance(item, cubes, shape, transforms, materials, root);
     }
 
-    private DisplayBlock writeGeometry(Key item, JsonArray cubes, List<JsonArray> layers, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
+    private Shape findShape(String name, JsonArray cubes, List<JsonArray> layers, Path root) throws IOException {
         // fit 可能整体缩放几何。只登记缩放、变换及材质槽均已确定的部件，组合保留原来的层顺序。
         List<BedrockDisplayCubes.Part> parts = List.of();
         if (this.assets != null) {
-            if (this.storedCubes == null) {
-                this.storedCubes = new BedrockDisplayCubes(root);
-            }
-            parts = this.storedCubes.store(layers);
+            parts = this.storage(root).store(layers);
         }
-        List<Shape> candidates = this.shapes.computeIfAbsent(cubes.hashCode(), ignored -> new ArrayList<>(1));
+        return this.findShape(name, cubes, cubes.hashCode(), parts, root);
+    }
+
+    private BedrockDisplayCubes storage(Path root) throws IOException {
+        if (this.storedCubes == null) {
+            this.storedCubes = new BedrockDisplayCubes(root);
+        }
+        return this.storedCubes;
+    }
+
+    private Shape findShape(String name, @Nullable JsonArray cubes, int hash, List<BedrockDisplayCubes.Part> parts, Path root) throws IOException {
+        List<Shape> candidates = this.shapes.computeIfAbsent(hash, ignored -> new ArrayList<>(1));
         Shape shape = null;
         for (Shape candidate : candidates) {
-            if ((this.assets != null && candidate.parts().equals(parts)) || GsonHelper.equalsSerialized(cubes, this.readCubes(candidate))) {
+            if (this.assets != null && candidate.parts().equals(parts)) {
+                return candidate;
+            }
+            if (cubes == null) {
+                cubes = this.storedCubes.read(parts);
+            }
+            if (GsonHelper.equalsSerialized(cubes, this.readCubes(candidate))) {
                 shape = candidate;
                 break;
             }
         }
-        String name = item.namespace() + '/' + item.value();
         if (shape == null) {
             Path path = this.assets == null ? root.resolve("models/blocks/" + name + ".geo.json") : null;
             shape = new Shape(path, parts, new LinkedHashMap<>());
             candidates.add(shape);
         }
+        return shape;
+    }
+
+    private DisplayBlock registerAppearance(Key item, JsonArray cubes, Shape shape, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
         List<Geometry> appearances = shape.byMaterials().computeIfAbsent(materials, ignored -> new ArrayList<>(1));
         for (Geometry candidate : appearances) {
             if (compatibleTransforms(candidate.transforms(), transforms)) {
@@ -203,6 +288,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
             }
         }
         String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block";
+        String name = item.namespace() + '/' + item.value();
         DisplayBlock display = new DisplayBlock(name, identifier, materials);
         if (this.assets == null) {
             writeGeometryFile(root, display, cubes, transforms);
@@ -311,7 +397,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return geometry;
     }
 
-    private JsonObject displayTransforms(JavaModel model, JsonArray cubes, float geometryScale, DisplayPosition view) {
+    private JsonObject displayTransforms(JavaModel model, JsonArray cubes, @Nullable List<BedrockCompositeParts.Piece> composite, float geometryScale, DisplayPosition view) throws IOException {
         JsonObject transforms = new JsonObject();
         for (DisplayPosition position : DisplayPosition.values()) {
             if (view == null ? position == DisplayPosition.ON_SHELF : position != view) {
@@ -328,10 +414,16 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 Matrix4f displayMatrix = new Matrix4f().translation(translation)
                         .rotateXYZ(radians.x, radians.y, radians.z).scale(scale).translate(-8, -8, -8);
                 float centerY = 0;
-                if (!cubes.isEmpty()) {
-                    Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
-                    Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
+                Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
+                Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
+                if (composite == null) {
                     BedrockElementGeometry.bounds(cubes, minimum, maximum, displayMatrix);
+                } else {
+                    for (BedrockCompositeParts.Piece piece : composite) {
+                        piece.shelfBounds(minimum, maximum, displayMatrix, this.storedCubes);
+                    }
+                }
+                if (minimum.y <= maximum.y) {
                     centerY = (minimum.y + maximum.y) * 0.5f;
                 }
                 // 几何已转换为基岩坐标；补偿置物架朝向时，要连同公共 display 一起变换
@@ -359,6 +451,20 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     }
 
     private record TextureKey(Texture texture, int color) {
+    }
+
+    record GeneratedLayer(BedrockGeneratedGeometry.Outline outline, String material, int size) {
+    }
+
+    private record GeneratedPart(List<GeneratedLayer> layers, @Nullable JavaModel.Transform shelf) {
+        private GeneratedPart {
+            if (shelf != null) {
+                shelf = new JavaModel.Transform(new Vector3f(shelf.rotation()), new Vector3f(shelf.translation()), new Vector3f(shelf.scale()));
+            }
+        }
+    }
+
+    private record StoredShape(Shape shape, @Nullable JsonObject shelfTransform) {
     }
 
     private record Shape(Path path, List<BedrockDisplayCubes.Part> parts, Map<Map<String, String>, List<Geometry>> byMaterials) {
