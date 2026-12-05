@@ -2816,27 +2816,23 @@ public abstract class AbstractPackManager implements PackManager {
         if (Config.excludeFileExtensions().contains(FileUtils.getExtension(file))) {
             return;
         }
-        if (Config.isFileExcluded(sourceFolder, file)) {
+        boolean cache = Config.cacheResourceFiles();
+        CachedAssetFile cachedAsset = cache ? previousFiles.get(file) : null;
+        String cachedPath = cachedAsset == null ? null : cachedAsset.relativePath(sourceFolder, file);
+        String relativePath = cachedPath != null ? cachedPath : CharacterUtils.replaceBackslashWithSlash(sourceFolder.relativize(file).toString());
+        if (Config.isFileExcluded(relativePath)) {
             return;
         }
         long lastModified = attrs.lastModifiedTime().toMillis();
         long size = attrs.size();
-        byte[] data;
-        if (Config.cacheResourceFiles()) {
-            CachedAssetFile cachedAsset = previousFiles.get(file);
-            if (cachedAsset != null && cachedAsset.lastModified() == lastModified && cachedAsset.size() == size) {
-                this.cachedAssetFiles.put(file, cachedAsset);
-                data = cachedAsset.data();
-            } else {
-                data = Files.readAllBytes(file);
-                this.cachedAssetFiles.put(file, new CachedAssetFile(data, lastModified, size));
-            }
-        } else {
-            data = Files.readAllBytes(file);
+        boolean contentHit = cachedAsset != null && cachedAsset.lastModified() == lastModified && cachedAsset.size() == size;
+        byte[] data = contentHit ? cachedAsset.data() : Files.readAllBytes(file);
+        if (cache) {
+            this.cachedAssetFiles.put(file, contentHit && cachedPath != null ? cachedAsset : new CachedAssetFile(data, lastModified, size, sourceFolder, file.toString(), relativePath));
         }
-        if (fs == null) return;
-        Path relative = sourceFolder.relativize(file);
-        updateConflictChecker(fs, conflictChecker, file, file, relative, data, createdDirectories);
+        if (fs != null) {
+            this.updateConflictChecker(fs, conflictChecker, file, file, sourceFolder, relativePath, data, createdDirectories);
+        }
     }
 
     private void processZipFile(Path zipFile,
@@ -2857,10 +2853,11 @@ public abstract class AbstractPackManager implements PackManager {
                     if (Config.excludeFileExtensions().contains(FileUtils.getExtension(entry))) {
                         return FileVisitResult.CONTINUE;
                     }
-                    if (Config.isFileExcluded(zipRoot, entry)) {
+                    Path entryPathInZip = zipRoot.relativize(entry);
+                    String relativePath = CharacterUtils.replaceBackslashWithSlash(entryPathInZip.toString());
+                    if (Config.isFileExcluded(relativePath)) {
                         return FileVisitResult.CONTINUE;
                     }
-                    Path entryPathInZip = zipRoot.relativize(entry);
                     Path sourcePath = Path.of(zipFile + "!" + entryPathInZip);
                     byte[] data;
                     if (Config.cacheResourceFiles()) {
@@ -2877,7 +2874,7 @@ public abstract class AbstractPackManager implements PackManager {
                     }
                     if (fs != null) {
                         try {
-                            updateConflictChecker(fs, conflictChecker, entry, sourcePath, entryPathInZip, data, createdDirectories);
+                            updateConflictChecker(fs, conflictChecker, entry, sourcePath, zipRoot, relativePath, data, createdDirectories);
                         } catch (Exception e) {
                             AbstractPackManager.this.plugin.logger().warn("Failed to update conflict checker", e);
                         }
@@ -2891,8 +2888,7 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void updateConflictChecker(FileSystem fs, Map<String, List<Path>> conflictChecker, Path sourcePath,
-                                       Path namedSourcePath, Path relative, byte[] data, Set<Path> createdDirectories) throws IOException {
-        String relativePath = CharacterUtils.replaceBackslashWithSlash(relative.toString());
+                                       Path namedSourcePath, Path sourceRoot, String relativePath, byte[] data, Set<Path> createdDirectories) throws IOException {
         Path targetPath = fs.getPath("resource_pack/" + relativePath);
         List<Path> conflicts = conflictChecker.get(relativePath);
         if (conflicts == null) {
@@ -2904,7 +2900,7 @@ public abstract class AbstractPackManager implements PackManager {
             Files.write(targetPath, data);
             conflictChecker.put(relativePath, List.of(namedSourcePath));
         } else {
-            PathContext relativeCTX = PathContext.of(relative);
+            PathContext relativeCTX = PathContext.of(sourceRoot.relativize(sourcePath));
             PathContext targetCTX = PathContext.of(targetPath);
             PathContext sourceCTX = PathContext.of(sourcePath);
             for (ConditionalResolution resolution : Config.resolutions()) {

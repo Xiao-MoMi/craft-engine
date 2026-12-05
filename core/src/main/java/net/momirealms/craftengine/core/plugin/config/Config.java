@@ -1155,11 +1155,14 @@ public final class Config {
     }
 
     public static boolean isFileExcluded(Path root, Path file) {
-        List<Pattern> patterns = instance.resource_pack$exclude_files;
-        if (patterns.isEmpty()) {
+        if (instance.resource_pack$exclude_files.isEmpty()) {
             return false;
         }
-        String relativePath = CharacterUtils.replaceBackslashWithSlash(root.relativize(file).toString());
+        return isFileExcluded(CharacterUtils.replaceBackslashWithSlash(root.relativize(file).toString()));
+    }
+
+    public static boolean isFileExcluded(String relativePath) {
+        List<Pattern> patterns = instance.resource_pack$exclude_files;
         for (int i = 0; i < patterns.size(); i++) {
             if (patterns.get(i).matcher(relativePath).matches()) {
                 return true;
