@@ -2,9 +2,12 @@ package net.momirealms.craftengine.core.pack.bedrock.item.plan;
 
 import net.momirealms.craftengine.core.pack.model.definition.rangedisptach.CustomModelDataRangeDispatchProperty;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public record ItemModelDefinitionBinding(Key definitionId,
                                          boolean handAnimationOnSwap,
@@ -19,8 +22,31 @@ public record ItemModelDefinitionBinding(Key definitionId,
     }
 
     public ItemModelDefinitionBinding {
-        rules = List.copyOf(rules);
+        if (!(rules instanceof DeferredItemRules)) {
+            rules = List.copyOf(rules);
+        }
         identityConditions = List.copyOf(identityConditions);
+    }
+
+    public void prepareRules(int limit, Consumer<List<ItemBindingRule>> check) {
+        if (this.rules instanceof DeferredItemRules deferred) {
+            deferred.prepare(limit, check);
+        } else if (this.rules.size() > limit) {
+            check.accept(this.rules.subList(0, limit + 1));
+        }
+    }
+
+    @Nullable
+    public ItemBindingRule firstMatchingRule(Predicate<ItemBindingCondition> filter, Predicate<ItemBindingRule> accept) {
+        if (this.rules instanceof DeferredItemRules deferred) {
+            return deferred.first(filter, accept);
+        }
+        for (ItemBindingRule rule : this.rules) {
+            if (rule.conditions().stream().allMatch(filter) && accept.test(rule)) {
+                return rule;
+            }
+        }
+        return null;
     }
 
     public boolean hasPlayerHead() {
@@ -33,46 +59,68 @@ public record ItemModelDefinitionBinding(Key definitionId,
     }
 
     ItemModelDefinitionBinding withHeadSkin(Key skin) {
-        List<ItemBindingRule> updated = bindHeadSkin(this.rules, skin);
+        List<ItemBindingRule> updated = this.rules instanceof DeferredItemRules deferred
+                ? deferred.map(null, rule -> bindHeadSkin(rule, skin)) : bindHeadSkin(this.rules, skin);
         return updated == this.rules ? this : new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, updated, this.identityConditions);
     }
 
     ItemModelDefinitionBinding withModelDataId(int id) {
-        List<ItemBindingRule> reachable = new ArrayList<>();
-        for (ItemBindingRule rule : this.rules) {
-            if (rule.hasCondition(condition -> condition instanceof ItemBindingCondition.NumericRange range
-                    && MODEL_DATA_ID.equals(range.property()) && !range.matches(id))) {
-                continue;
+        List<ItemBindingRule> reachable;
+        if (this.rules instanceof DeferredItemRules deferred) {
+            reachable = deferred.map(condition -> acceptsModelDataId(condition, id), rule -> withModelDataId(rule, id));
+        } else {
+            reachable = new ArrayList<>();
+            for (ItemBindingRule rule : this.rules) {
+                ItemBindingRule bound = withModelDataId(rule, id);
+                if (bound != null) {
+                    reachable.add(bound);
+                }
             }
-            List<ItemBindingCondition> remaining = rule.conditions().stream()
-                    .filter(condition -> !(condition instanceof ItemBindingCondition.NumericRange range && MODEL_DATA_ID.equals(range.property())))
-                    .toList();
-            reachable.add(new ItemBindingRule(remaining, rule.target(), rule.transformations(), rule.sourcePath()));
         }
         // Geyser 的区间是左闭右开，相邻 float 之间没有其他可匹配的模型值。
         ItemBindingCondition exact = new ItemBindingCondition.NumericRange(MODEL_DATA_ID, 1F, (float) id, Math.nextUp((float) id));
         return new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, reachable, List.of(exact));
     }
 
+    private static boolean acceptsModelDataId(ItemBindingCondition condition, int id) {
+        return !(condition instanceof ItemBindingCondition.NumericRange range) || !MODEL_DATA_ID.equals(range.property()) || range.matches(id);
+    }
+
+    @Nullable
+    private static ItemBindingRule withModelDataId(ItemBindingRule rule, int id) {
+        if (rule.hasCondition(condition -> !acceptsModelDataId(condition, id))) {
+            return null;
+        }
+        List<ItemBindingCondition> remaining = rule.conditions().stream()
+                .filter(condition -> !(condition instanceof ItemBindingCondition.NumericRange range && MODEL_DATA_ID.equals(range.property())))
+                .toList();
+        return new ItemBindingRule(remaining, rule.target(), rule.transformations(), rule.sourcePath());
+    }
+
     @SuppressWarnings("DeconstructionCanBeUsed")
+    private static ItemBindingRule bindHeadSkin(ItemBindingRule rule, Key skin) {
+        ItemRenderTarget target = rule.target();
+        if (target instanceof ItemRenderTarget.Model model && model.headSkin() != null && !skin.equals(model.headSkin())) {
+            target = new ItemRenderTarget.Model(model.model(), model.tints(), skin);
+        } else if (target instanceof ItemRenderTarget.Composite composite) {
+            List<ItemBindingRule> parts = bindHeadSkin(composite.parts(), skin);
+            if (parts != composite.parts()) {
+                target = new ItemRenderTarget.Composite(parts);
+            }
+        }
+        return target == rule.target() ? rule : new ItemBindingRule(rule.conditions(), target, rule.transformations(), rule.sourcePath());
+    }
+
     private static List<ItemBindingRule> bindHeadSkin(List<ItemBindingRule> rules, Key skin) {
         List<ItemBindingRule> result = rules;
         for (int index = 0; index < rules.size(); index++) {
             ItemBindingRule rule = rules.get(index);
-            ItemRenderTarget target = rule.target();
-            if (target instanceof ItemRenderTarget.Model model && model.headSkin() != null && !skin.equals(model.headSkin())) {
-                target = new ItemRenderTarget.Model(model.model(), model.tints(), skin);
-            } else if (target instanceof ItemRenderTarget.Composite composite) {
-                List<ItemBindingRule> parts = bindHeadSkin(composite.parts(), skin);
-                if (parts != composite.parts()) {
-                    target = new ItemRenderTarget.Composite(parts);
-                }
-            }
-            if (target != rule.target()) {
+            ItemBindingRule bound = bindHeadSkin(rule, skin);
+            if (bound != rule) {
                 if (result == rules) {
                     result = new ArrayList<>(rules);
                 }
-                result.set(index, new ItemBindingRule(rule.conditions(), target, rule.transformations(), rule.sourcePath()));
+                result.set(index, bound);
             }
         }
         return result;

@@ -829,6 +829,9 @@ bedrock:
   item:
     # Generated icon width and height in pixels (currently for dyeable items).
     icon-size: 64
+    # Maximum item-stack condition combinations per Bedrock item, before world-view aliases
+    # Skip the entire Bedrock item if it exceeds this limit.
+    max-variants: 256
     # Send CraftEngine custom items to the Bedrock creative inventory.
     creative-inventory-packet:
       enable: true

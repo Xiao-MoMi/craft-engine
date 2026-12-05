@@ -14,6 +14,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconR
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
 
@@ -34,7 +35,11 @@ public final class BedrockItemWriter {
     }
 
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context) throws IOException {
-        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models());
+        return this.write(entry, context, Config.bedrockItemMaxVariants());
+    }
+
+    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
+        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
         if (plan.contextual()) {
             return this.contextWriter.write(entry, plan, context);
         }

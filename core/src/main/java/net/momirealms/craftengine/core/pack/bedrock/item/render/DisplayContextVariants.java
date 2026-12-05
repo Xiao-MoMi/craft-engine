@@ -18,8 +18,8 @@ final class DisplayContextVariants {
     private DisplayContextVariants() {
     }
 
-    static boolean usesDisplayContext(ResolvedItemBinding entry) {
-        for (ItemBindingRule rule : entry.definition().rules()) {
+    static boolean usesDisplayContext(List<ItemBindingRule> rules) {
+        for (ItemBindingRule rule : rules) {
             if (rule.hasCondition(DisplayContextVariants::isDisplayCondition)) {
                 return true;
             }
@@ -31,17 +31,18 @@ final class DisplayContextVariants {
      * 将 Java 模型规则按物品栈条件划分为基岩物品变体。每个变体保存各显示位置可用的模型规则
      * 例如，只有手持模型随耐久变化时，会按耐久划分变体，但这些变体仍共用同一个背包模型
      */
-    static List<Variant> collect(ResolvedItemBinding entry, BedrockItemRenderStrategy strategy, boolean explicitViews) {
-        List<PreparedRule> rules = prepareRules(entry.definition().rules(), strategy);
+    static List<Variant> collect(ResolvedItemBinding entry, List<ItemBindingRule> input, BedrockItemRenderStrategy strategy,
+                                 boolean explicitViews, int remaining, boolean prefix) {
+        List<PreparedRule> rules = prepareRules(input, strategy);
         Map<ViewBranches, List<ItemDisplayContext>> contextsByBranches = new LinkedHashMap<>();
         if (!explicitViews) {
             // Java 没有按显示位置分支时，只对公共规则做一次分组
-            ViewBranches shared = branchesForView(entry, rules, ItemDisplayContext.GUI);
+            ViewBranches shared = branchesForView(entry, rules, strategy, ItemDisplayContext.GUI, prefix, false);
             contextsByBranches.put(shared, DISPLAY_CONTEXTS);
         } else {
             // 分支内容相同的显示位置共用一组输入，避免重复参与后面的条件交集组合
             for (ItemDisplayContext context : DISPLAY_CONTEXTS) {
-                ViewBranches branches = branchesForView(entry, rules, context);
+                ViewBranches branches = branchesForView(entry, rules, strategy, context, prefix, true);
                 contextsByBranches.computeIfAbsent(branches, ignored -> new ObjectArrayList<>(1)).add(context);
             }
         }
@@ -51,10 +52,8 @@ final class DisplayContextVariants {
         if (initial == null) {
             return List.of();
         }
-        List<Variant> variants = List.of(new Variant(initial, new EnumMap<>(ItemDisplayContext.class)));
-        for (Map.Entry<ViewBranches, List<ItemDisplayContext>> group : contextsByBranches.entrySet()) {
-            variants = mergeVariants(variants, group.getKey(), group.getValue());
-        }
+        List<Variant> variants = new ObjectArrayList<>();
+        mergeVariants(new ArrayList<>(contextsByBranches.entrySet()), 0, initial, new EnumMap<>(ItemDisplayContext.class), remaining, variants);
         return variants;
     }
 
@@ -64,41 +63,46 @@ final class DisplayContextVariants {
             if (!strategy.accepts(rule)) {
                 continue;
             }
-            List<ItemBindingCondition> stackConditions = new ObjectArrayList<>();
-            List<String> unsupportedProperties = new ObjectArrayList<>();
-            boolean matchesFallback = true;
-            for (ItemBindingCondition condition : rule.conditions()) {
-                // 原规则保留完整条件。分组键只收集物品栈条件，显示位置用于筛选规则，使用状态留给渲染阶段
-                if (isDisplayCondition(condition) || strategy.isEquipmentCondition(condition)) {
-                    continue;
-                }
-                // 是否为不支持的 condition 类型
-                String property = unsupportedProperty(condition);
-                if (property == null) {
-                    stackConditions.add(condition);
-                } else {
-                    unsupportedProperties.add(property);
-                    matchesFallback &= fallback(condition);
-                }
-            }
-            prepared.add(new PreparedRule(rule, stackConditions, unsupportedProperties, matchesFallback));
+            prepared.add(prepareRule(rule, strategy));
         }
         return prepared;
     }
 
-    private static ViewBranches branchesForView(ResolvedItemBinding entry, List<PreparedRule> rules, ItemDisplayContext context) {
+    private static PreparedRule prepareRule(ItemBindingRule rule, BedrockItemRenderStrategy strategy) {
+        List<ItemBindingCondition> stackConditions = new ObjectArrayList<>();
+        List<String> unsupportedProperties = new ObjectArrayList<>();
+        boolean matchesFallback = true;
+        for (ItemBindingCondition condition : rule.conditions()) {
+            // 原规则保留完整条件。分组键只收集物品栈条件，显示位置用于筛选规则，使用状态留给渲染阶段
+            if (isDisplayCondition(condition) || strategy.isEquipmentCondition(condition)) {
+                continue;
+            }
+            // 是否为不支持的 condition 类型
+            String property = unsupportedProperty(condition);
+            if (property == null) {
+                stackConditions.add(condition);
+            } else {
+                unsupportedProperties.add(property);
+                matchesFallback &= fallback(condition);
+            }
+        }
+        return new PreparedRule(rule, stackConditions, unsupportedProperties, matchesFallback);
+    }
+
+    private static ViewBranches branchesForView(ResolvedItemBinding entry, List<PreparedRule> rules, BedrockItemRenderStrategy strategy,
+                                                ItemDisplayContext context, boolean prefix, boolean explicitViews) {
         // 例如右手模型在损耗低于 200 时的松弦、拉弦规则同属一组，按 Java 分支顺序交给阶段选择器
         Map<List<ItemBindingCondition>, List<ItemBindingRule>> branches = new LinkedHashMap<>();
         String viewName = context.serializedName();
         JsonPrimitive view = new JsonPrimitive(viewName);
-        Set<String> reported = new ObjectOpenHashSet<>();
+        Set<String> reported = prefix ? Set.of() : new ObjectOpenHashSet<>();
         for (PreparedRule rule : rules) {
             if (!matchesView(rule.binding(), view)) {
                 continue;
             }
             // 每种不支持的属性在当前显示位置只警告一次，即使触发警告的规则随后被跳过
             for (String property : rule.unsupportedProperties()) {
-                if (reported.add(property)) {
+                if (!prefix && reported.add(property)) {
                     TranslationManager.warn("resource_pack.bedrock.item.condition_fallback", entry.bedrockId().asString(), viewName, property);
                 }
             }
@@ -106,40 +110,55 @@ final class DisplayContextVariants {
                 branches.computeIfAbsent(rule.stackConditions(), ignored -> new ObjectArrayList<>(1)).add(rule.binding());
             }
         }
-        if (branches.isEmpty()) {
+        if (branches.isEmpty() && prefix && explicitViews) {
+            // 前缀可能只包含 GUI。按显示条件剪枝，找到其他位置的一条真实规则，避免把尚未读取的位置误当空模型。
+            ItemBindingRule witness = entry.definition().firstMatchingRule(condition -> matchesView(condition, view),
+                    rule -> strategy.accepts(rule) && prepareRule(rule, strategy).matchesFallback());
+            if (witness != null) {
+                branches.put(prepareRule(witness, strategy).stackConditions(), List.of(witness));
+            }
+        }
+        if (branches.isEmpty() && (!prefix || explicitViews)) {
             // 这个位置没有可用模型。保留空模型分支，让其他位置的模型仍能参与组合
             branches.put(List.of(), List.of(EMPTY));
         }
         return new ViewBranches(branches);
     }
 
-    private static List<Variant> mergeVariants(List<Variant> variants, ViewBranches branches, List<ItemDisplayContext> contexts) {
-        List<Variant> combined = new ObjectArrayList<>();
-        for (Variant variant : variants) {
-            for (Map.Entry<List<ItemBindingCondition>, List<ItemBindingRule>> branch : branches.byStackConditions().entrySet()) {
-                // 同一物品栈需要满足各位置的分支条件。背包分支要求损耗至少 100、手持分支要求低于 200，交集为 [100, 200)
-                // 背包分支要求低于 100、手持分支要求至少 200 时，交集为空，丢弃这组搭配
-                List<ItemBindingCondition> conditions = ItemConditionIntersection.intersect(variant.conditions(), branch.getKey());
-                if (conditions == null) {
-                    continue;
+    private static void mergeVariants(List<Map.Entry<ViewBranches, List<ItemDisplayContext>>> groups, int index,
+                                      List<ItemBindingCondition> conditions, EnumMap<ItemDisplayContext, List<ItemBindingRule>> views,
+                                      int remaining, List<Variant> output) {
+        if (index == groups.size()) {
+            if (output.size() >= remaining) {
+                throw new ItemVariantLimitException();
+            }
+            output.add(new Variant(conditions, new EnumMap<>(views)));
+            return;
+        }
+        Map.Entry<ViewBranches, List<ItemDisplayContext>> group = groups.get(index);
+        for (Map.Entry<List<ItemBindingCondition>, List<ItemBindingRule>> branch : group.getKey().byStackConditions().entrySet()) {
+            List<ItemBindingCondition> combined = ItemConditionIntersection.intersect(conditions, branch.getKey());
+            if (combined != null) {
+                for (ItemDisplayContext context : group.getValue()) {
+                    views.put(context, branch.getValue());
                 }
-                EnumMap<ItemDisplayContext, List<ItemBindingRule>> viewRules = new EnumMap<>(variant.rules());
-                for (ItemDisplayContext context : contexts) {
-                    viewRules.put(context, branch.getValue());
-                }
-                combined.add(new Variant(conditions, viewRules));
+                // 只对所有显示位置均可达的完整组合计数；中间交集可能被后续位置排除。
+                mergeVariants(groups, index + 1, combined, views, remaining, output);
             }
         }
-        return combined;
     }
 
     private static boolean matchesView(ItemBindingRule rule, JsonPrimitive view) {
         for (ItemBindingCondition condition : rule.conditions()) {
-            if (condition instanceof ItemBindingCondition.SelectMatch select && select.property() instanceof DisplayContextSelectProperty && !select.matches(view)) {
+            if (!matchesView(condition, view)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean matchesView(ItemBindingCondition condition, JsonPrimitive view) {
+        return !(condition instanceof ItemBindingCondition.SelectMatch select && select.property() instanceof DisplayContextSelectProperty) || select.matches(view);
     }
 
     static boolean isDisplayCondition(ItemBindingCondition condition) {

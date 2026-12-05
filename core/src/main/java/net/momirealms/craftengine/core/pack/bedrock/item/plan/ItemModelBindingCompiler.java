@@ -10,11 +10,14 @@ import net.momirealms.craftengine.core.pack.model.definition.special.HeadSpecial
 import net.momirealms.craftengine.core.pack.model.definition.special.PlayerHeadSpecialModel;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public final class ItemModelBindingCompiler {
     private static final Key DEFAULT_HEAD_TEXTURE = Key.minecraft("entity/player/wide/steve");
@@ -39,7 +42,7 @@ public final class ItemModelBindingCompiler {
                 return null;
             }
             try {
-                return compile(id, pack.readJson(path));
+                return defer(id, readDefinition(id, pack.readJson(path)), false);
             } catch (IOException exception) {
                 throw new UncheckedIOException(exception);
             }
@@ -59,25 +62,35 @@ public final class ItemModelBindingCompiler {
     }
 
     static ItemModelDefinitionBinding compile(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback) {
-        Builder builder = new Builder();
-        if (nativeRangeFallback) {
-            builder.range((RangeDispatchItemModel) definition.model(), "$.model", false);
-        } else {
-            builder.visit(definition.model(), "$.model");
-        }
-        return new ItemModelDefinitionBinding(
-                definitionId,
-                definition.handAnimationOnSwap(),
-                definition.oversizedInGui(),
-                definition.swapAnimationScale(),
-                builder.rules
-        );
+        return compile(definitionId, definition, nativeRangeFallback, false);
+    }
+
+    static ItemModelDefinitionBinding defer(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback) {
+        return compile(definitionId, definition, nativeRangeFallback, true);
+    }
+
+    private static ItemModelDefinitionBinding compile(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback, boolean deferred) {
+        DeferredItemRules rules = new DeferredItemRules((filter, output) -> {
+            Builder builder = new Builder(filter, output);
+            if (nativeRangeFallback) {
+                builder.range((RangeDispatchItemModel) definition.model(), "$.model", false);
+            } else {
+                builder.visit(definition.model(), "$.model");
+            }
+        });
+        return new ItemModelDefinitionBinding(definitionId, definition.handAnimationOnSwap(), definition.oversizedInGui(), definition.swapAnimationScale(), deferred ? rules : rules.list());
     }
 
     private static final class Builder {
         private final List<ItemBindingCondition> conditions = new ObjectArrayList<>();
         private final List<Transformation> transformations = new ObjectArrayList<>();
-        private final List<ItemBindingRule> rules = new ObjectArrayList<>();
+        private final Predicate<ItemBindingCondition> filter;
+        private final Consumer<ItemBindingRule> output;
+
+        private Builder(@Nullable Predicate<ItemBindingCondition> filter, Consumer<ItemBindingRule> output) {
+            this.filter = filter;
+            this.output = output;
+        }
 
         private void visit(ItemModel model, String path) {
             Transformation transformation = switch (model) {
@@ -119,14 +132,18 @@ public final class ItemModelBindingCompiler {
         }
 
         private void composite(CompositeItemModel composite, String path) {
-            List<List<ItemBindingRule>> layers = new ObjectArrayList<>(composite.models().size());
+            List<DeferredItemRules> layers = new ObjectArrayList<>(composite.models().size());
+            List<Transformation> inherited = List.copyOf(this.transformations);
             for (int i = 0; i < composite.models().size(); i++) {
-                Builder layer = new Builder();
-                layer.transformations.addAll(this.transformations);
-                layer.visit(composite.models().get(i), path + ".models[" + i + "]");
-                layers.add(layer.rules);
+                ItemModel model = composite.models().get(i);
+                String layerPath = path + ".models[" + i + "]";
+                layers.add(new DeferredItemRules((ignored, output) -> {
+                    Builder layer = new Builder(this.filter, output);
+                    layer.transformations.addAll(inherited);
+                    layer.visit(model, layerPath);
+                }));
             }
-            new CompositeItemVariants(layers, path, this.rules).expand(this.conditions);
+            new CompositeItemVariants(layers, path, this.output).expand(this.conditions);
         }
 
         private void select(SelectItemModel select, String path) {
@@ -189,6 +206,9 @@ public final class ItemModelBindingCompiler {
 
         private void branch(ItemBindingCondition condition, ItemModel model, String path) {
             // 沿 Java 条件树累积从根到当前分支的条件，供叶子规则记录。遍历兄弟分支前恢复父节点的条件
+            if (this.filter != null && !this.filter.test(condition)) {
+                return;
+            }
             this.conditions.add(condition);
             this.visitOrMissing(model, path);
             this.conditions.removeLast();
@@ -203,7 +223,7 @@ public final class ItemModelBindingCompiler {
         }
 
         private void emit(ItemRenderTarget target, String path) {
-            this.rules.add(new ItemBindingRule(this.conditions, target, this.transformations, path));
+            this.output.accept(new ItemBindingRule(this.conditions, target, this.transformations, path));
         }
     }
 

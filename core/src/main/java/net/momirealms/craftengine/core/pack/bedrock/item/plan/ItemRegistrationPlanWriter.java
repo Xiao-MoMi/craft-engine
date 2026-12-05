@@ -38,6 +38,9 @@ public final class ItemRegistrationPlanWriter {
 
     private static void appendEntries(JsonArray entries, List<ResolvedItemBinding> items, BedrockItemResourceGenerator.Result generatedItems, boolean vanillaModelOverride) {
         for (ResolvedItemBinding entry : items) {
+            if (generatedItems.skippedItems().contains(entry.bedrockId())) {
+                continue;
+            }
             List<GeneratedItemVariant> variants = generatedItems.variants().getOrDefault(entry.bedrockId(), List.of());
             JsonObject json = entryToJson(entry, variants);
             if (vanillaModelOverride) {

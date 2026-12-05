@@ -26,10 +26,26 @@ record BedrockItemPresentation(ResolvedItemBinding item,
                                boolean explicitViews,
                                boolean separateWorldViews) {
 
-    static Plan plan(ResolvedItemBinding item, JavaModelResolver models) throws IOException {
-        boolean explicitViews = DisplayContextVariants.usesDisplayContext(item);
-        boolean separateWorldViews = explicitViews || item.definition().hasPlayerHead() || hasDifferentPartTransforms(item, models);
+    static Plan plan(ResolvedItemBinding item, JavaModelResolver models, int limit) throws IOException {
         List<? extends BedrockItemRenderStrategy> strategies = BedrockItemRenderStrategy.forItem(item);
+        item.definition().prepareRules(limit, prefix -> {
+            boolean explicit = DisplayContextVariants.usesDisplayContext(prefix);
+            int remaining = limit;
+            for (BedrockItemRenderStrategy strategy : strategies) {
+                // 只用真实可达的注册组合证明超限，显示场景、使用阶段和受限模型数据仍按原规则求交。
+                remaining -= DisplayContextVariants.collect(item, prefix, strategy, explicit, remaining, true).size();
+            }
+        });
+        List<ItemBindingRule> rules = item.definition().rules();
+        boolean explicitViews = DisplayContextVariants.usesDisplayContext(rules);
+        List<List<DisplayContextVariants.Variant>> byStrategy = new ObjectArrayList<>(strategies.size());
+        int remaining = limit;
+        for (BedrockItemRenderStrategy strategy : strategies) {
+            List<DisplayContextVariants.Variant> variants = DisplayContextVariants.collect(item, rules, strategy, explicitViews, remaining, false);
+            byStrategy.add(variants);
+            remaining -= variants.size();
+        }
+        boolean separateWorldViews = explicitViews || item.definition().hasPlayerHead() || hasDifferentPartTransforms(item, models);
         ItemFeatures features = ItemFeatures.from(item);
         boolean contextual = separateWorldViews
                 || strategies.getFirst() != BedrockItemRenderStrategy.DEFAULT
@@ -40,13 +56,13 @@ record BedrockItemPresentation(ResolvedItemBinding item,
                 || requiresAffineBones(item.definition().rules());
 
         Key base = item.bedrockId();
-        List<BedrockItemPresentation> result = new ObjectArrayList<>();
+        List<BedrockItemPresentation> result = new ObjectArrayList<>(limit - remaining);
         // 大多数物品只有一个策略；弩按未装填、箭、烟花拆成三个策略，分别限定注册状态和渲染行为
         for (int i = 0, size1 = strategies.size(); i < size1; i++) {
             BedrockItemRenderStrategy strategy = strategies.get(i);
             // 将各显示位置的耐久、组件等物品栈条件求交，组合出可同时成立的注册变体
             // 一个变体包含所有显示位置的规则列表，拉弓等使用阶段仍保留在列表中，不在这里单独注册
-            List<DisplayContextVariants.Variant> variants = DisplayContextVariants.collect(item, strategy, explicitViews);
+            List<DisplayContextVariants.Variant> variants = byStrategy.get(i);
             for (int z = 0, size2 = variants.size(); z < size2; z++) {
                 Key id = strategy.variantId(size2 == 1 ? base : base.withSameNamespace(base.value() + "_variant_" + z));
                 DisplayContextVariants.Variant variant = variants.get(z);

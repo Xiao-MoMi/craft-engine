@@ -6,11 +6,13 @@ import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlan;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemVariantLimitException;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemWriter;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
@@ -19,9 +21,11 @@ import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.NAMESPACE;
 
@@ -39,17 +43,25 @@ public final class BedrockItemResourceGenerator {
         BedrockItemGenerationContext context = new BedrockItemGenerationContext(assets, atlas, blockDefinitions);
 
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
+            int limit = Config.bedrockItemMaxVariants();
+            Set<Key> skipped = new HashSet<>();
             Map<Key, List<GeneratedItemVariant>> items = LinkedHashMap.newLinkedHashMap(plan.size());
             for (ResolvedItemBinding entry : plan.explicitItems()) {
                 try {
-                    items.put(entry.bedrockId(), itemWriter.write(entry, context));
+                    items.put(entry.bedrockId(), itemWriter.write(entry, context, limit));
+                } catch (ItemVariantLimitException exception) {
+                    skipped.add(entry.bedrockId());
+                    TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(limit));
                 } catch (IOException | RuntimeException exception) {
                     throw new IOException("Failed to generate item resources for " + entry.itemModel() + " at " + ResourcePackUtils.itemDefinitionPath(entry.itemModel()) + ": " + exception.getMessage(), exception);
                 }
             }
             for (ResolvedItemBinding entry : plan.vanillaOverrides()) {
                 try {
-                    items.put(entry.bedrockId(), itemWriter.write(entry, context));
+                    items.put(entry.bedrockId(), itemWriter.write(entry, context, limit));
+                } catch (ItemVariantLimitException exception) {
+                    skipped.add(entry.bedrockId());
+                    TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(limit));
                 } catch (IOException | RuntimeException exception) {
                     TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", entry.bedrockId().asString(), entry.itemModel().asString(),
                             ResourcePackUtils.itemDefinitionPath(entry.itemModel()), exception.getLocalizedMessage());
@@ -57,7 +69,7 @@ public final class BedrockItemResourceGenerator {
             }
 
             writeSharedResources(context, items);
-            return new Result(items, context.elytraEquipment().variants(), displays.finish());
+            return new Result(items, context.elytraEquipment().variants(), displays.finish(), Set.copyOf(skipped));
         }
     }
 
@@ -95,7 +107,11 @@ public final class BedrockItemResourceGenerator {
         GsonHelper.writeJsonFile(GsonHelper.sortObjectKeys(atlas), output);
     }
 
-    public record Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants, Map<String, String> displayGeometryAliases) {
+    public record Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants, Map<String, String> displayGeometryAliases, Set<Key> skippedItems) {
+        public Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants, Map<String, String> displayGeometryAliases) {
+            this(variants, elytraVariants, displayGeometryAliases, Set.of());
+        }
+
         public Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants) {
             this(variants, elytraVariants, Map.of());
         }

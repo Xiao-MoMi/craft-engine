@@ -330,6 +330,7 @@ public final class Config {
     private Map<Key, List<GuiGlyphSelector>> bedrock$font$guiOnly = Map.of();
     private Map<Key, Integer> bedrock$font$verticalOffsets = Map.of();
     private int bedrock$item$icon_size;
+    private int bedrock$item$max_variants;
     private boolean bedrock$item$creative_inventory_packet$enable = true;
     private boolean bedrock$item$creative_inventory_packet$async = true;
     private BedrockEntityDye displayDye = new BedrockEntityDye(10, List.of());
@@ -847,6 +848,7 @@ public final class Config {
         this.bedrock$font$exclude = config.getPatterns("bedrock.font.exclude");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
+        this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
@@ -1659,6 +1661,10 @@ public final class Config {
 
     public static Map<Key, Integer> bedrockFontVerticalOffsets() {
         return instance.bedrock$font$verticalOffsets;
+    }
+
+    public static int bedrockItemMaxVariants() {
+        return instance.bedrock$item$max_variants;
     }
 
     public static int bedrockItemIconSize() {

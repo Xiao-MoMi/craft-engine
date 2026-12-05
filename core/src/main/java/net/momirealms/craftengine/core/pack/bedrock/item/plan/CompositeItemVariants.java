@@ -2,14 +2,15 @@ package net.momirealms.craftengine.core.pack.bedrock.item.plan;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 final class CompositeItemVariants {
-    private final List<List<ItemBindingRule>> layers;
+    private final List<DeferredItemRules> layers;
     private final String path;
-    private final List<ItemBindingRule> variants;
+    private final Consumer<ItemBindingRule> variants;
     private final List<ItemBindingRule> parts = new ArrayList<>();
 
-    CompositeItemVariants(List<List<ItemBindingRule>> layers, String path, List<ItemBindingRule> variants) {
+    CompositeItemVariants(List<DeferredItemRules> layers, String path, Consumer<ItemBindingRule> variants) {
         this.layers = layers;
         this.path = path;
         this.variants = variants;
@@ -25,14 +26,14 @@ final class CompositeItemVariants {
     @SuppressWarnings("DeconstructionCanBeUsed")
     private void expand(int index, List<ItemBindingCondition> conditions) {
         if (index == this.layers.size()) {
-            this.variants.add(new ItemBindingRule(conditions, new ItemRenderTarget.Composite(this.parts), List.of(), this.path));
+            this.variants.accept(new ItemBindingRule(conditions, new ItemRenderTarget.Composite(this.parts), List.of(), this.path));
             return;
         }
         // 每层选择一个分支；同时显示的模型按原始顺序保留，条件冲突的组合不再展开。
-        for (ItemBindingRule choice : this.layers.get(index)) {
+        this.layers.get(index).replay(choice -> {
             List<ItemBindingCondition> combined = ItemConditionIntersection.intersect(conditions, choice.conditions());
             if (combined == null) {
-                continue;
+                return;
             }
             int size = this.parts.size();
             if (choice.target() instanceof ItemRenderTarget.Composite composite) {
@@ -44,6 +45,6 @@ final class CompositeItemVariants {
             while (this.parts.size() > size) {
                 this.parts.removeLast();
             }
-        }
+        });
     }
 }
