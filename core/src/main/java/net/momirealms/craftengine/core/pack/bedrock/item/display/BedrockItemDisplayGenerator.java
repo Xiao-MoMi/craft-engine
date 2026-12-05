@@ -69,7 +69,6 @@ public final class BedrockItemDisplayGenerator {
                                    BedrockItemResourceGenerator.Result generated,
                                    ItemRegistrationPlan plan,
                                    BedrockItemAssets itemAssets) throws IOException {
-        Path root = itemAssets.root();
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
             BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());
@@ -78,7 +77,7 @@ public final class BedrockItemDisplayGenerator {
             }
         });
         String name = "item_display";
-        BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, root, name, itemAssets.textures());
+        BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, itemAssets, name);
         Map<BedrockEntityDye, DisplayCache> caches = new HashMap<>();
         JsonArray appearances = new JsonArray();
         appearances.add(new JsonArray());

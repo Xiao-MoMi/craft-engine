@@ -84,12 +84,16 @@ public final class BedrockItemAssets {
         }
     }
 
+    public String writeEntityGeometry(JsonObject geometry) throws IOException {
+        return this.entities.geometry(geometry);
+    }
+
     public void entityGeometries(JsonArray geometries, JsonObject references) throws IOException {
         Map<String, String> aliases = new HashMap<>();
         for (JsonElement element : geometries) {
             JsonObject geometry = element.getAsJsonObject();
             String id = geometry.getAsJsonObject("description").get("identifier").getAsString();
-            String shared = this.entities.geometry(geometry);
+            String shared = this.writeEntityGeometry(geometry);
             if (!shared.equals(id)) {
                 aliases.put(id, shared);
             }

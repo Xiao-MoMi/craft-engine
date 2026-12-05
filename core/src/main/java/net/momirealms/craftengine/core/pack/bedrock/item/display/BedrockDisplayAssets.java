@@ -8,10 +8,10 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.bedrock.BedrockHeldItemType;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockEntityDye;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemGeometryBuilder;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
@@ -33,7 +33,6 @@ import java.util.*;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.ANIMATION;
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.GEOMETRY;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 final class BedrockDisplayAssets {
@@ -48,7 +47,7 @@ final class BedrockDisplayAssets {
     private final Path root;
     private final String name;
     private final String texturePrefix;
-    private final BedrockItemTextures itemTextures;
+    private final BedrockItemAssets itemAssets;
     private final JsonObject textures = new JsonObject();
     private final JsonObject tintSources = new JsonObject();
     private final JsonObject geometryNames = new JsonObject();
@@ -63,12 +62,12 @@ final class BedrockDisplayAssets {
     private final Map<RenderPage, Map<Integer, Draw>> pages = new LinkedHashMap<>();
     private int shapes;
 
-    BedrockDisplayAssets(JavaModelResources resources, Path root, String name, BedrockItemTextures itemTextures) {
+    BedrockDisplayAssets(JavaModelResources resources, BedrockItemAssets itemAssets, String name) {
         this.resources = resources;
-        this.root = root;
+        this.itemAssets = itemAssets;
+        this.root = itemAssets.root();
         this.name = name;
         this.texturePrefix = CRAFTENGINE_TEXTURES + '/' + name + '/';
-        this.itemTextures = itemTextures;
     }
 
     JsonObject tintSources() {
@@ -116,7 +115,6 @@ final class BedrockDisplayAssets {
         }
         String condition = SHAPE_VARIABLE + " == " + shape;
         JsonObject channels = new JsonObject();
-        JsonArray geometries = new JsonArray(materials.size());
         for (int layer = 0; layer < materials.size(); layer++) {
             DisplayDyeAtlas.Layer prepared = dyeLayers.get(layer);
             DisplayDyeAtlas atlas = prepared == null ? null : prepared.atlas();
@@ -142,8 +140,6 @@ final class BedrockDisplayAssets {
             description.addProperty("texture_height", 16);
             JsonObject file = createObject("description", description);
             file.add("bones", bones);
-            geometries.add(file);
-            this.geometryNames.addProperty(alias, geometry);
             BedrockItemGeometry.Material material = materials.get(layer);
             if (atlas != null) {
                 this.addAtlas(shape, layer, alias, atlas, material.dyeColor(), dye);
@@ -158,8 +154,9 @@ final class BedrockDisplayAssets {
                     this.addDyeMasks(shape, layer, alias, material.data(), bones, dye, prepared);
                 }
             }
+            // 每层只登记定稿后的骨骼与 UV；材质、姿态及其选择条件继续使用各自的外观编号。
+            this.geometryNames.addProperty(alias, this.itemAssets.writeEntityGeometry(file));
         }
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", geometries, this.root.resolve("models/entity/" + this.name + "/s" + shape + ".geo.json"));
         if (!channels.isEmpty()) {
             String alias = "s" + shape;
             this.animation(alias, channels);
@@ -264,7 +261,7 @@ final class BedrockDisplayAssets {
     }
 
     private JsonArray writeFrames(TextureData data, int color, String name) throws IOException {
-        return this.itemTextures.writeFrames(data, color, name, this.textures);
+        return this.itemAssets.textures().writeFrames(data, color, name, this.textures);
     }
 
     private void addAtlas(int shape, int layer, String alias, DisplayDyeAtlas atlas, int defaultColor, BedrockEntityDye dye) throws IOException {
@@ -411,9 +408,7 @@ final class BedrockDisplayAssets {
     }
 
     void finish() throws IOException {
-        String emptyId = "geometry." + this.name + ".empty";
-        this.geometryNames.addProperty("empty", emptyId);
-        JsonObject empty = createObject("description", createObject("identifier", new JsonPrimitive(emptyId)));
+        JsonObject empty = createObject("description", createObject("identifier", new JsonPrimitive("geometry." + this.name + ".empty")));
         JsonObject emptyDescription = empty.getAsJsonObject("description");
         emptyDescription.addProperty("visible_bounds_width", 4);
         emptyDescription.addProperty("visible_bounds_height", 4);
@@ -424,9 +419,8 @@ final class BedrockDisplayAssets {
         emptyBones.add(bone("held_x", "held_y"));
         emptyBones.add(bone("rightitem", "held_x"));
         empty.add("bones", emptyBones);
-        JsonArray geometries = new JsonArray();
-        geometries.add(empty);
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", geometries, this.root.resolve("models/entity/" + this.name + "/empty.geo.json"));
+        String emptyId = this.itemAssets.writeEntityGeometry(empty);
+        this.geometryNames.addProperty("empty", emptyId);
         this.writeControllers();
         JsonObject held = new JsonObject();
         held.addProperty("geometry", "Geometry.empty");
