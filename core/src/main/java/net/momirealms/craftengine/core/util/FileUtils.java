@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -76,6 +77,18 @@ public final class FileUtils {
         try (SeekableByteChannel channel = Files.newByteChannel(file)) {
             return regionEquals(channel, offset, expected, buffer);
         }
+    }
+
+    public static byte[] readRegion(SeekableByteChannel channel, long offset, int length) throws IOException {
+        byte[] bytes = new byte[length];
+        ByteBuffer data = ByteBuffer.wrap(bytes);
+        channel.position(offset);
+        while (data.hasRemaining()) {
+            if (channel.read(data) < 0) {
+                throw new EOFException("Incomplete file region at " + offset + " (" + length + " bytes)");
+            }
+        }
+        return bytes;
     }
 
     public static boolean regionEquals(SeekableByteChannel channel, long offset, byte[] expected, byte[] buffer) throws IOException {

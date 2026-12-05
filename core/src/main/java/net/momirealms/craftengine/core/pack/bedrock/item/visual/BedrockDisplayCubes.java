@@ -3,8 +3,8 @@ package net.momirealms.craftengine.core.pack.bedrock.item.visual;
 import com.google.gson.JsonArray;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.JsonContentIndex;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -12,11 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 final class BedrockDisplayCubes implements AutoCloseable {
-    private final Map<Integer, List<Part>> byHash = new HashMap<>();
-    private final byte[] buffer = new byte[8192];
+    private final JsonContentIndex<Part> index = new JsonContentIndex<>(this::readPart);
     private final Path file;
     private final SeekableByteChannel channel;
 
@@ -41,13 +41,11 @@ final class BedrockDisplayCubes implements AutoCloseable {
     }
 
     private Part intern(JsonArray layer) throws IOException {
+        return this.index.intern(layer, () -> this.writePart(layer));
+    }
+
+    private Part writePart(JsonArray layer) throws IOException {
         byte[] bytes = GsonHelper.toString(layer).getBytes(StandardCharsets.UTF_8);
-        List<Part> matches = this.byHash.computeIfAbsent(Arrays.hashCode(bytes), ignored -> new ArrayList<>(1));
-        for (Part part : matches) {
-            if (part.length() == bytes.length && FileUtils.regionEquals(this.channel, part.offset(), bytes, this.buffer)) {
-                return part;
-            }
-        }
         long offset = this.channel.size();
         this.channel.position(offset);
         ByteBuffer data = ByteBuffer.wrap(bytes);
@@ -59,23 +57,18 @@ final class BedrockDisplayCubes implements AutoCloseable {
             this.channel.truncate(offset);
             throw e;
         }
-        Part part = new Part(offset, bytes.length);
-        matches.add(part);
-        return part;
+        return new Part(offset, bytes.length);
+    }
+
+    private JsonArray readPart(Part part) throws IOException {
+        byte[] bytes = FileUtils.readRegion(this.channel, part.offset(), part.length());
+        return GsonHelper.parseJson(new String(bytes, StandardCharsets.UTF_8)).getAsJsonArray();
     }
 
     JsonArray read(List<Part> parts) throws IOException {
         JsonArray cubes = new JsonArray();
         for (Part part : parts) {
-            byte[] bytes = new byte[part.length()];
-            this.channel.position(part.offset());
-            ByteBuffer data = ByteBuffer.wrap(bytes);
-            while (data.hasRemaining()) {
-                if (this.channel.read(data) < 0) {
-                    throw new EOFException("Incomplete display geometry");
-                }
-            }
-            cubes.addAll(GsonHelper.parseJson(new String(bytes, StandardCharsets.UTF_8)).getAsJsonArray());
+            cubes.addAll(this.readPart(part));
         }
         return cubes;
     }

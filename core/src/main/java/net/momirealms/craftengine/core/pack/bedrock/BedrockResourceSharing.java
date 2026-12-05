@@ -159,7 +159,7 @@ public final class BedrockResourceSharing {
         return header;
     }
 
-    private static JsonObject geometryShape(JsonObject geometry) {
+    static JsonObject geometryShape(JsonObject geometry) {
         JsonObject shape = new JsonObject();
         shape.asMap().putAll(geometry.asMap());
         JsonObject description = new JsonObject();

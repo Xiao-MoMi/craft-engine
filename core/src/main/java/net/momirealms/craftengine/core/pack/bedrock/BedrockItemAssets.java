@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.JsonContentIndex;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import org.jetbrains.annotations.Nullable;
@@ -26,6 +27,7 @@ public final class BedrockItemAssets {
     private final BedrockAttachableTemplates attachables;
     private final Definitions blocks;
     private final Definitions entities;
+    private final JsonContentIndex<Entry> entityGeometryIndex = new JsonContentIndex<>(Entry::geometryKey);
     private final Definitions animations;
     private final Definitions controllers;
 
@@ -85,7 +87,12 @@ public final class BedrockItemAssets {
     }
 
     public String writeEntityGeometry(JsonObject geometry) throws IOException {
-        return this.entities.geometry(geometry);
+        JsonObject description = geometry.getAsJsonObject("description");
+        // 保留已有几何文件的字段顺序；比较时只忽略顶层 description 中的 identifier。
+        String id = description.remove("identifier").getAsString();
+        description.addProperty("identifier", id);
+        JsonObject shape = BedrockResourceSharing.geometryShape(geometry);
+        return this.entityGeometryIndex.intern(shape, () -> this.entities.append(id, Definitions.encode(geometry), true)).id();
     }
 
     public void entityGeometries(JsonArray geometries, JsonObject references) throws IOException {
@@ -132,26 +139,6 @@ public final class BedrockItemAssets {
             boolean geometry = key.equals("minecraft:geometry");
             this.header = ("{\"format_version\":\"" + version + "\",\"" + key + "\":" + (geometry ? "[" : "{")).getBytes(StandardCharsets.UTF_8);
             this.footer = (geometry ? "]}" : "}}").getBytes(StandardCharsets.UTF_8);
-        }
-
-        private String geometry(JsonObject geometry) throws IOException {
-            JsonObject description = geometry.getAsJsonObject("description");
-            String id = description.remove("identifier").getAsString();
-            int hash = geometry.hashCode();
-            List<Entry> entries = this.byHash.computeIfAbsent(hash, ignored -> new ArrayList<>(1));
-            try {
-                for (Entry entry : entries) {
-                    description.addProperty("identifier", entry.id());
-                    if (entry.matches(encode(geometry), this.buffer)) {
-                        return entry.id();
-                    }
-                }
-                description.addProperty("identifier", id);
-                entries.add(this.append(id, encode(geometry), true));
-                return id;
-            } finally {
-                description.addProperty("identifier", id);
-            }
         }
 
         private Map<String, String> named(JsonObject definitions, boolean animation) throws IOException {
@@ -247,6 +234,15 @@ public final class BedrockItemAssets {
     }
 
     private record Entry(String id, Path file, long offset, int length) {
+        private JsonObject geometryKey() throws IOException {
+            try (SeekableByteChannel channel = Files.newByteChannel(this.file)) {
+                byte[] bytes = FileUtils.readRegion(channel, this.offset, this.length);
+                JsonObject geometry = GsonHelper.parseJson(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                geometry.getAsJsonObject("description").remove("identifier");
+                return geometry;
+            }
+        }
+
         private boolean matches(byte[] bytes, byte[] buffer) throws IOException {
             return this.length == bytes.length && FileUtils.regionEquals(this.file, this.offset, bytes, buffer);
         }
