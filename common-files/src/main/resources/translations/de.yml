@@ -98,6 +98,9 @@ command.pack_preset.no_permission: '<red>Du hast keine Berechtigung, die Ressour
 command.pack_preset.success: '<white>Ressourcenpaket-Voreinstellung <arg:0> angewendet</white>'
 command.pack_preset.unchanged: '<red>Deine Ressourcenpaket-Einstellungen entsprechen bereits der Voreinstellung <arg:0></red>'
 command.pack_preset.unknown: '<red>Unbekannte Ressourcenpaket-Voreinstellung: <arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> erhält die ursprünglichen Gegenstandsmodell-IDs.</white>
+command.item_model_obfuscation.on: <white>Für <arg:0> gilt wieder die Servereinstellung zur Verschleierung von Gegenstandsmodellen.</white>
+command.item_model_obfuscation.target_required: <red>Gib in der Konsole einen Spieler an, der online ist.</red>
 command.loot.input_disabled: '<red>Dieser Behälter nimmt keine Gegenstände an</red>'
 command.loot.inserted: '<white>Gegenstände aus <arg:0> Beutestapeln eingefügt</white>'
 command.loot.not_container: '<red>Der Zielblock ist kein Behälter</red>'

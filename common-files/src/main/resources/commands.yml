@@ -374,6 +374,13 @@ debug_item_data:
     - /craftengine item debug
     - /ce item debug
 
+debug_item_model_obfuscation:
+  enable: true
+  permission: ce.command.debug.item_model_obfuscation
+  usage:
+    - /craftengine debug item-model-obfuscation
+    - /ce debug item-model-obfuscation
+
 debug_item_component:
   enable: true
   permission: ce.command.debug.item_component

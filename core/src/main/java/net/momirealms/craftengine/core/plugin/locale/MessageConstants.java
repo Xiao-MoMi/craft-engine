@@ -96,6 +96,9 @@ public interface MessageConstants {
     TranslatableComponent.Builder COMMAND_DISPLAY_ENTITY_VIEW_DISTANCE_SCALE_SET_SUCCESS = Component.translatable().key("command.display_entity_view_distance_scale.set.success");
     TranslatableComponent.Builder COMMAND_ENTITY_CULLING_DISTANCE_SCALE_SET_SUCCESS = Component.translatable().key("command.entity_culling_distance_scale.set.success");
     TranslatableComponent.Builder COMMAND_TOGGLE_ENTITY_CULLING_SUCCESS = Component.translatable().key("command.entity_culling.toggle.success");
+    TranslatableComponent.Builder COMMAND_ITEM_MODEL_OBFUSCATION_ON = Component.translatable().key("command.item_model_obfuscation.on");
+    TranslatableComponent.Builder COMMAND_ITEM_MODEL_OBFUSCATION_OFF = Component.translatable().key("command.item_model_obfuscation.off");
+    TranslatableComponent.Builder COMMAND_ITEM_MODEL_OBFUSCATION_TARGET_REQUIRED = Component.translatable().key("command.item_model_obfuscation.target_required");
     TranslatableComponent.Builder COMMAND_SET_DAMAGE_VISIBILITY_SUCCESS = Component.translatable().key("command.damage_visibility.set.success");
     TranslatableComponent.Builder COMMAND_LOOT_INPUT_DISABLED = Component.translatable().key("command.loot.input_disabled");
     TranslatableComponent.Builder COMMAND_LOOT_INSERTED = Component.translatable().key("command.loot.inserted");

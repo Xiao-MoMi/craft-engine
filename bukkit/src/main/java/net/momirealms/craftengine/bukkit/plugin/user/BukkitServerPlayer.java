@@ -68,6 +68,7 @@ import net.momirealms.craftengine.core.plugin.network.ProtocolVersion;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacketType;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBedrockHandshakePacket;
+import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundCreativeModeTabItemsPacket;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.sound.SoundSource;
@@ -123,10 +124,12 @@ import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
 import net.momirealms.craftengine.proxy.paper.chunk.system.entity.RegionizedPlayerChunkLoaderProxy;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -144,12 +147,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
-    public static final Key SELECTED_LOCALE_KEY = Key.ce("locale");
-    public static final Key ENTITY_CULLING_DISTANCE_SCALE = Key.ce("entity_culling_distance_scale");
-    public static final Key DISPLAY_ENTITY_VIEW_DISTANCE_SCALE = Key.ce("display_entity_view_distance_scale");
-    public static final Key ENABLE_ENTITY_CULLING = Key.ce("enable_entity_culling");
-    public static final Key ENABLE_FURNITURE_DEBUG = Key.ce("enable_furniture_debug");
-    public static final Key DAMAGE_VISIBILITY = Key.ce("damage_visibility");
+    public static final NamespacedKey SELECTED_LOCALE_KEY = KeyUtils.toNamespacedKey(Key.ce("locale"));
+    public static final NamespacedKey ENTITY_CULLING_DISTANCE_SCALE = KeyUtils.toNamespacedKey(Key.ce("entity_culling_distance_scale"));
+    public static final NamespacedKey DISPLAY_ENTITY_VIEW_DISTANCE_SCALE = KeyUtils.toNamespacedKey(Key.ce("display_entity_view_distance_scale"));
+    public static final NamespacedKey ENABLE_ENTITY_CULLING = KeyUtils.toNamespacedKey(Key.ce("enable_entity_culling"));
+    public static final NamespacedKey ENABLE_FURNITURE_DEBUG = KeyUtils.toNamespacedKey(Key.ce("enable_furniture_debug"));
+    public static final NamespacedKey DAMAGE_VISIBILITY = KeyUtils.toNamespacedKey(Key.ce("damage_visibility"));
+    public static final NamespacedKey ITEM_MODEL_OBFUSCATION = KeyUtils.toNamespacedKey(Key.ce("item_model_obfuscation"));
     private static final int HIT_BLOCK_INTERVAL = 4;
     private final BukkitCraftEngine plugin;
     private volatile BukkitUiWindow uiWindow;
@@ -242,6 +246,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private Vec3d thirdPersonCameraVec3;
     // 是否启用实体剔除
     private boolean enableEntityCulling;
+    private boolean itemModelObfuscationEnabled = true;
     private int entityCullingTicks;
     // 玩家眼睛所在位置
     private Vec3d eyeLocation;
@@ -324,12 +329,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         this.initPlayStageFields();
         this.equipmentLod = VersionHelper.isOrAbove1_21_2 && Config.enableEquipmentLod() ? new EquipmentLodTracker(this) : null;
         byte[] bytes = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(CooldownData.COOLDOWN_KEY), PersistentDataType.BYTE_ARRAY);
-        String locale = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY), PersistentDataType.STRING);
-        Double scale = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENTITY_CULLING_DISTANCE_SCALE), PersistentDataType.DOUBLE);
-        this.displayEntityViewDistance = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE), PersistentDataType.DOUBLE)).orElse(1d);
-        this.enableEntityCulling = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENABLE_ENTITY_CULLING), PersistentDataType.BOOLEAN)).orElse(true);
-        this.enableFurnitureDebug = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENABLE_FURNITURE_DEBUG), PersistentDataType.BOOLEAN)).orElse(false);
-        this.damageVisibility = DamageVisibility.byName(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(DAMAGE_VISIBILITY), PersistentDataType.STRING), Config.damageIndicatorDefaultVisibility());
+        String locale = player.getPersistentDataContainer().get(SELECTED_LOCALE_KEY, PersistentDataType.STRING);
+        Double scale = player.getPersistentDataContainer().get(ENTITY_CULLING_DISTANCE_SCALE, PersistentDataType.DOUBLE);
+        this.displayEntityViewDistance = Optional.ofNullable(player.getPersistentDataContainer().get(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE, PersistentDataType.DOUBLE)).orElse(1d);
+        this.enableEntityCulling = Optional.ofNullable(player.getPersistentDataContainer().get(ENABLE_ENTITY_CULLING, PersistentDataType.BOOLEAN)).orElse(true);
+        this.itemModelObfuscationEnabled = !Boolean.FALSE.equals(player.getPersistentDataContainer().get(ITEM_MODEL_OBFUSCATION, PersistentDataType.BOOLEAN));
+        this.enableFurnitureDebug = Optional.ofNullable(player.getPersistentDataContainer().get(ENABLE_FURNITURE_DEBUG, PersistentDataType.BOOLEAN)).orElse(false);
+        this.damageVisibility = DamageVisibility.byName(player.getPersistentDataContainer().get(DAMAGE_VISIBILITY, PersistentDataType.STRING), Config.damageIndicatorDefaultVisibility());
         this.culling.setDistanceScale(Optional.ofNullable(scale).orElse(1.0));
         this.selectedLocale = TranslationManager.parseLocale(locale);
         this.eyeLocation = getEyePos();
@@ -1906,9 +1912,9 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setSelectedLocale(@Nullable Locale locale) {
         this.selectedLocale = locale;
         if (locale != null) {
-            platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY), PersistentDataType.STRING, TranslationManager.formatLocale(locale));
+            platformPlayer().getPersistentDataContainer().set(SELECTED_LOCALE_KEY, PersistentDataType.STRING, TranslationManager.formatLocale(locale));
         } else {
-            platformPlayer().getPersistentDataContainer().remove(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY));
+            platformPlayer().getPersistentDataContainer().remove(SELECTED_LOCALE_KEY);
         }
     }
 
@@ -1916,7 +1922,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setEntityCullingDistanceScale(double value) {
         value = Math.clamp(value, 0.125, 8);
         this.culling.setDistanceScale(value);
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENTITY_CULLING_DISTANCE_SCALE), PersistentDataType.DOUBLE, value);
+        platformPlayer().getPersistentDataContainer().set(ENTITY_CULLING_DISTANCE_SCALE, PersistentDataType.DOUBLE, value);
     }
 
     @Override
@@ -1928,7 +1934,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setDisplayEntityViewDistanceScale(double value) {
         value = Math.clamp(value, 0.125, 8);
         this.displayEntityViewDistance = value;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE), PersistentDataType.DOUBLE, value);
+        platformPlayer().getPersistentDataContainer().set(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE, PersistentDataType.DOUBLE, value);
     }
 
     @Override
@@ -1939,12 +1945,34 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void setEnableEntityCulling(boolean enable) {
         this.enableEntityCulling = enable;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENABLE_ENTITY_CULLING), PersistentDataType.BOOLEAN, enable);
+        platformPlayer().getPersistentDataContainer().set(ENABLE_ENTITY_CULLING, PersistentDataType.BOOLEAN, enable);
     }
 
     @Override
     public boolean enableEntityCulling() {
         return this.enableEntityCulling;
+    }
+
+    public boolean itemModelObfuscationEnabled() {
+        return this.itemModelObfuscationEnabled;
+    }
+
+    public void setItemModelObfuscationEnabled(boolean enabled) {
+        if (this.itemModelObfuscationEnabled == enabled) {
+            return;
+        }
+        org.bukkit.entity.Player player = this.platformPlayer();
+        PersistentDataContainer data = player.getPersistentDataContainer();
+        if (enabled) {
+            data.remove(ITEM_MODEL_OBFUSCATION);
+        } else {
+            data.set(ITEM_MODEL_OBFUSCATION, PersistentDataType.BOOLEAN, false);
+        }
+        this.itemModelObfuscationEnabled = enabled;
+        player.updateInventory();
+        if (this.hasClientMod()) {
+            this.sendCustomPackets(ClientboundCreativeModeTabItemsPacket.create(this));
+        }
     }
 
     @Override
@@ -1955,7 +1983,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void setDamageVisibility(DamageVisibility visibility) {
         this.damageVisibility = visibility;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(DAMAGE_VISIBILITY), PersistentDataType.STRING, visibility.name());
+        platformPlayer().getPersistentDataContainer().set(DAMAGE_VISIBILITY, PersistentDataType.STRING, visibility.name());
     }
 
     @Override
@@ -1965,7 +1993,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             this.lastHitFurniture = null;
             this.sendActionBar(Component.empty());
         }
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENABLE_FURNITURE_DEBUG), PersistentDataType.BOOLEAN, enable);
+        platformPlayer().getPersistentDataContainer().set(ENABLE_FURNITURE_DEBUG, PersistentDataType.BOOLEAN, enable);
     }
 
     @Override

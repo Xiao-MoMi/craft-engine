@@ -98,6 +98,9 @@ command.pack_preset.no_permission: '<red>No tienes permiso para usar el preajust
 command.pack_preset.success: '<white>Se ha aplicado el preajuste de paquetes de recursos <arg:0></white>'
 command.pack_preset.unchanged: '<red>Tus preferencias ya coinciden con el preajuste <arg:0></red>'
 command.pack_preset.unknown: '<red>Preajuste de paquetes de recursos desconocido: <arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> recibirá los identificadores originales de los modelos de objetos.</white>
+command.item_model_obfuscation.on: <white>La ofuscación de modelos de objetos de <arg:0> vuelve a usar la configuración del servidor.</white>
+command.item_model_obfuscation.target_required: <red>Indica un jugador en línea al ejecutar este comando desde la consola.</red>
 command.loot.input_disabled: '<red>Este contenedor no admite objetos</red>'
 command.loot.inserted: '<white>Se han insertado objetos de <arg:0> pilas de botín</white>'
 command.loot.not_container: '<red>El bloque de destino no es un contenedor</red>'

@@ -31,6 +31,13 @@ public interface PackWorkflowContext {
 
     void zip(String path, boolean protection, boolean storePng) throws Exception;
 
+    default void zip(String path, boolean protection, boolean storePng, boolean storeOgg) throws Exception {
+        if (storeOgg) {
+            throw new UnsupportedOperationException("This ZIP writer does not support store-ogg");
+        }
+        zip(path, protection, storePng);
+    }
+
     void upload(String pack, String path) throws Exception;
 
     void sendPack(String pack) throws Exception;

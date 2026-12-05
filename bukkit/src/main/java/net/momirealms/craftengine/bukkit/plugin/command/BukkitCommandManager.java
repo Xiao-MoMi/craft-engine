@@ -90,6 +90,7 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
                 new CleanCacheCommand(this, plugin),
                 new DebugCustomModelDataCommand(this, plugin),
                 new DebugItemModelCommand(this, plugin),
+                new DebugItemModelObfuscationCommand(this, plugin),
                 new DebugImageCommand(this, plugin),
                 new PlaceFeatureCommand(this, plugin),
                 new LootCommand(this, plugin),
