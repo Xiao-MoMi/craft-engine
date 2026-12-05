@@ -91,6 +91,7 @@ public final class Config {
     private List<String> resource_pack$merge_external_zips;
     private List<Pattern> resource_pack$exclude_files = List.of();
     private Set<String> resource_pack$exclude_file_extensions;
+    private boolean resource_pack$follow_symbolic_links;
     private boolean resource_pack$cache_resource_files;
     private String resource_pack$description;
 
@@ -492,6 +493,7 @@ public final class Config {
         this.resource_pack$merge_external_zips = config.getStringList("resource-pack.merge-external-zip-files");
         this.resource_pack$exclude_files = config.getPatterns("resource-pack.exclude-files");
         this.resource_pack$exclude_file_extensions = new HashSet<>(config.getStringList("resource-pack.exclude-file-extensions"));
+        this.resource_pack$follow_symbolic_links = config.getBoolean("resource-pack.follow-symbolic-links", true);
         this.resource_pack$cache_resource_files = config.getBoolean("resource-pack.cache-resource-files", true);
         this.resource_pack$delivery$send_on_join = config.getBoolean("resource-pack.delivery.send-on-join", true);
         this.resource_pack$delivery$kick_if_declined = config.getBoolean("resource-pack.delivery.kick-if-declined", true);
@@ -1168,6 +1170,10 @@ public final class Config {
 
     public static Set<String> excludeFileExtensions() {
         return instance.resource_pack$exclude_file_extensions;
+    }
+
+    public static boolean followResourcePackLinks() {
+        return instance.resource_pack$follow_symbolic_links;
     }
 
     public static boolean cacheResourceFiles() {

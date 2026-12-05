@@ -5,7 +5,13 @@ import com.google.gson.internal.LazilyParsedNumber;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonWriter;
 
-import java.io.*;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.StringReader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -141,12 +147,16 @@ public final class GsonHelper {
     }
 
     public static JsonElement readJsonFromFile(Path path) throws IOException, JsonParseException {
-        if (Files.size(path) <= 4096) {
-            return JsonParser.parseString(Files.readString(path));
-        }
-        try (Reader reader = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder())) {
+        try (Reader reader = openJsonFile(path)) {
             return JsonParser.parseReader(reader);
         }
+    }
+
+    static Reader openJsonFile(Path path) throws IOException {
+        if (Files.size(path) <= 4096) {
+            return new StringReader(Files.readString(path));
+        }
+        return new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder());
     }
 
     public static JsonElement readJsonFromResource(String path) {

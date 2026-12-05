@@ -2788,15 +2788,10 @@ public abstract class AbstractPackManager implements PackManager {
                 .flatMap(Arrays::stream)
                 .toList());
         folders.addAll(cacheData.externalFolders());
+        boolean followLinks = Config.followResourcePackLinks();
         for (Path sourceFolder : folders) {
-            if (Files.exists(sourceFolder)) {
-                Files.walkFileTree(sourceFolder, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
-                    @Override
-                    public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
-                        processRegularFile(file, attrs, sourceFolder, fs, conflictChecker, previousFiles, createdDirectories);
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
+            if (followLinks ? Files.exists(sourceFolder) : Files.exists(sourceFolder, LinkOption.NOFOLLOW_LINKS)) {
+                FileUtils.visitFiles(sourceFolder, followLinks, (file, attrs) -> this.processRegularFile(file, attrs, sourceFolder, fs, conflictChecker, previousFiles, createdDirectories));
             }
         }
         for (Path zip : cacheData.externalZips()) {

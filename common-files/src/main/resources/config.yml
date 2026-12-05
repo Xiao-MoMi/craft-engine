@@ -102,6 +102,9 @@ resource-pack:
   # Example: exclude-files: [ 'assets/minecraft/textures/block/.*[.]png' ]
   exclude-files: []
   exclude-file-extensions: [ "md", "psd", "bbmodel", "db", "ini", "DS_Store", "zip", "gz", "tar", "jar" ]
+  # Follow symbolic links in resource pack source folders.
+  # If your assets do not use links, disabling this can speed up resource pack generation.
+  follow-symbolic-links: true
   # Cache the resource files in memory to speed up pack generation.
   cache-resource-files: true
 

@@ -9,7 +9,6 @@ import com.google.gson.stream.JsonToken;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 
-import java.io.BufferedWriter;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +35,7 @@ public final class ResourcePackJsonUtils {
     @SuppressWarnings("deprecation")
     public static <T> T readJsonObjectOrWarn(Path path, ObjectReader<T> objectReader) {
         boolean empty = true;
-        try (JsonReader reader = new JsonReader(Files.newBufferedReader(path))) {
+        try (JsonReader reader = new JsonReader(GsonHelper.openJsonFile(path))) {
             // Match JsonParser: lenient document parsing, followed by a strict trailing-content check.
             reader.setLenient(true);
             JsonToken token = reader.peek();
@@ -77,8 +76,8 @@ public final class ResourcePackJsonUtils {
             CraftEngine.instance().logger().error("Error creating " + path.toAbsolutePath(), e);
             return;
         }
-        try (BufferedWriter writer = Files.newBufferedWriter(path)) {
-            GsonHelper.get().toJson(json, writer);
+        try {
+            GsonHelper.writeJsonFile(json, path);
         } catch (IOException e) {
             CraftEngine.instance().logger().warn("Failed to write json file " + json.toString() + " to " + path, e);
         }

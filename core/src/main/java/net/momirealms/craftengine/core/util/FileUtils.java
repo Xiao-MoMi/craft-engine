@@ -179,16 +179,53 @@ public final class FileUtils {
 
     public static List<Path> getFilesDeeply(Path path) throws IOException {
         List<Path> files = new ObjectArrayList<>();
-        Files.walkFileTree(path, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
-            @Override
-            public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) {
-                if (attrs.isRegularFile()) {
-                    files.add(file);
-                }
-                return FileVisitResult.CONTINUE;
+        visitFiles(path, true, (file, attrs) -> {
+            if (attrs.isRegularFile()) {
+                files.add(file);
             }
         });
         return files;
+    }
+
+    @FunctionalInterface
+    public interface FileConsumer {
+        void accept(Path file, BasicFileAttributes attrs) throws IOException;
+    }
+
+    public static void visitFiles(Path path, boolean followLinks, FileConsumer consumer) throws IOException {
+        EnumSet<FileVisitOption> options = followLinks ? EnumSet.of(FileVisitOption.FOLLOW_LINKS) : EnumSet.noneOf(FileVisitOption.class);
+        Files.walkFileTree(path, options, Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public @NotNull FileVisitResult preVisitDirectory(@NotNull Path dir, @NotNull BasicFileAttributes attrs) {
+                // Windows reports junctions as directories with the reparse-point (isOther) attribute.
+                return !followLinks && (attrs.isSymbolicLink() || attrs.isOther()) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
+                if (followLinks || !attrs.isSymbolicLink()) {
+                    consumer.accept(file, attrs);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public @NotNull FileVisitResult visitFileFailed(@NotNull Path file, @NotNull IOException failure) throws IOException {
+                // A dangling junction can fail to open before preVisitDirectory is called.
+                if (!followLinks) {
+                    BasicFileAttributes attrs;
+                    try {
+                        attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    } catch (IOException ignored) {
+                        throw failure;
+                    }
+                    if (attrs.isSymbolicLink() || (attrs.isDirectory() && attrs.isOther())) {
+                        return FileVisitResult.CONTINUE;
+                    }
+                }
+                throw failure;
+            }
+        });
     }
 
     public static void deleteEmptyParentDirectories(Path dir, Path stopPath) {
