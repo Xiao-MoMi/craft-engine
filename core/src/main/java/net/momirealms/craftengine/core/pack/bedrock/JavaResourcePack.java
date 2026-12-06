@@ -38,8 +38,12 @@ public final class JavaResourcePack implements AutoCloseable {
     private final BiPredicate<String, String> vanillaFilter;
     private final FileSystem ownedFileSystem;
 
-    private JavaResourcePack(Layer custom, Layer vanilla, MinecraftVersion version, @Nullable BiPredicate<String, String> filter,
-                             Path vanillaDirectory, FileSystem ownedFileSystem) {
+    private JavaResourcePack(Layer custom,
+                             Layer vanilla,
+                             MinecraftVersion version,
+                             @Nullable BiPredicate<String, String> filter,
+                             Path vanillaDirectory,
+                             FileSystem ownedFileSystem) {
         this.custom = custom;
         this.vanilla = vanilla;
         this.version = version;

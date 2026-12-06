@@ -20,9 +20,19 @@ public interface TeamPacketProxy {
 
     @MethodInvoker(name = "getPlayerSuffix")
     Object suffix(Object packet);
+
     @ConstructorInvoker
-    ClientboundSetPlayerTeamPacket create(String name, @Type(clazz = AdventureComponentProxy.class) Object display,
-            @Type(clazz = AdventureComponentProxy.class) Object prefix, @Type(clazz = AdventureComponentProxy.class) Object suffix,
-            boolean friendlyFire, boolean seeInvisible, NameTagVisibility visibility, CollisionRule collision, TeamColor color, String[] players);
+    ClientboundSetPlayerTeamPacket create(
+            String name,
+            @Type(clazz = AdventureComponentProxy.class) Object display,
+            @Type(clazz = AdventureComponentProxy.class) Object prefix,
+            @Type(clazz = AdventureComponentProxy.class) Object suffix,
+            boolean friendlyFire,
+            boolean seeInvisible,
+            NameTagVisibility visibility,
+            CollisionRule collision,
+            TeamColor color,
+            String[] players
+    );
 }
 

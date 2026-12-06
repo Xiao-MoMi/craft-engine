@@ -32,8 +32,11 @@ import net.momirealms.craftengine.core.world.chunk.storage.CompressionMethod;
 import net.momirealms.craftengine.core.world.chunk.storage.StorageType;
 import net.momirealms.sparrow.yaml.SparrowYaml;
 import net.momirealms.sparrow.yaml.YamlDocument;
+import net.momirealms.sparrow.yaml.route.Route;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradeBuilder;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradePipeline;
+import net.momirealms.sparrow.yaml.upgrade.version.NumberVersionMatcher;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -42,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -328,11 +332,14 @@ public final class Config {
     private String bedrock$main_pack$description;
     private BedrockPlayerPack bedrock$player_pack;
     private boolean bedrock$ui$convert_java_textures;
-    private List<Pattern> bedrock$font$exclude = List.of();
+    private Set<Key> bedrock$font$exclude_fonts = Set.of();
+    private List<Pattern> bedrock$font$exclude_font_patterns = List.of();
     private Map<Key, List<GuiGlyphSelector>> bedrock$font$guiOnly = Map.of();
     private Map<Key, Integer> bedrock$font$verticalOffsets = Map.of();
     private int bedrock$item$icon_size;
     private int bedrock$item$max_variants;
+    private Set<Key> bedrock$item$exclude_items = Set.of();
+    private List<Pattern> bedrock$item$exclude_item_patterns = List.of();
     private BedrockFlipbookSettings bedrock$flipbook = BedrockFlipbookSettings.DEFAULT;
     private boolean bedrock$item$creative_inventory_packet$enable = true;
     private boolean bedrock$item$creative_inventory_packet$async = true;
@@ -427,7 +434,20 @@ public final class Config {
     }
 
     static YamlUpgradePipeline mainConfigUpgradePipeline() {
+        Route legacy = YamlUtils.route("bedrock.font.exclude");
+        Route patterns = YamlUtils.route("bedrock.font.exclude-font-patterns");
         return yamlUpgradeBuilder()
+                .addPatch(NumberVersionMatcher.of(157), patch -> patch
+                        .patch((defaults, local, context) -> {
+                            if (local.getValue(legacy) instanceof List<?> previous && local.getValue(patterns) instanceof List<?> current) {
+                                Set<Object> merged = new LinkedHashSet<>(current);
+                                merged.addAll(previous);
+                                local.set(patterns, new ArrayList<>(merged));
+                                local.removeNode(legacy);
+                            }
+                            return local;
+                        })
+                        .relocate(legacy, patterns))
                 .updateComments(true)
                 .deleteRemovedNodes(true)
                 .build();
@@ -849,7 +869,8 @@ public final class Config {
                 config.getString("bedrock.player-pack.name", BedrockPlayerPack.DEFAULT.name()),
                 config.getString("bedrock.player-pack.description", BedrockPlayerPack.DEFAULT.description()));
         this.bedrock$ui$convert_java_textures = config.getBoolean("bedrock.ui.convert-java-textures", false);
-        this.bedrock$font$exclude = config.getPatterns("bedrock.font.exclude");
+        this.bedrock$font$exclude_fonts = Set.copyOf(config.getList("bedrock.font.exclude-fonts", CollectingConfigReader::identifier));
+        this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
         this.bedrock$flipbook = new BedrockFlipbookSettings(
@@ -857,6 +878,8 @@ public final class Config {
                 config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
         );
         this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
+        this.bedrock$item$exclude_items = Set.copyOf(config.getList("bedrock.item.exclude-items", CollectingConfigReader::identifier));
+        this.bedrock$item$exclude_item_patterns = config.getPatterns("bedrock.item.exclude-item-patterns");
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
@@ -1667,7 +1690,19 @@ public final class Config {
     }
 
     public static List<Pattern> bedrockExcludedFonts() {
-        return instance.bedrock$font$exclude;
+        if (instance.bedrock$font$exclude_fonts.isEmpty()) {
+            return instance.bedrock$font$exclude_font_patterns;
+        }
+        List<Pattern> all = new ArrayList<>(instance.bedrock$font$exclude_font_patterns);
+        for (Key id : instance.bedrock$font$exclude_fonts) {
+            all.add(Pattern.compile(id.asString(), Pattern.LITERAL));
+        }
+        return List.copyOf(all);
+    }
+
+    @Nullable
+    public static Predicate<Key> createBedrockFontExclusionFilter() {
+        return KeyMatcher.create(instance.bedrock$font$exclude_fonts, instance.bedrock$font$exclude_font_patterns);
     }
 
     public static Map<Key, List<GuiGlyphSelector>> bedrockGuiOnlyGlyphs() {
@@ -1684,6 +1719,11 @@ public final class Config {
 
     public static int bedrockItemMaxVariants() {
         return instance.bedrock$item$max_variants;
+    }
+
+    @Nullable
+    public static Predicate<Key> createBedrockItemExclusionFilter() {
+        return KeyMatcher.create(instance.bedrock$item$exclude_items, instance.bedrock$item$exclude_item_patterns);
     }
 
     public static int bedrockItemIconSize() {

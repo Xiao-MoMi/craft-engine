@@ -9,10 +9,12 @@ import net.momirealms.craftengine.core.pack.ExternalItemModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public final class ItemRegistrationPlanGenerator {
 
@@ -25,13 +27,17 @@ public final class ItemRegistrationPlanGenerator {
                                                 ItemBehaviorReader behaviorReader,
                                                 ItemRegistrationReader registrationReader,
                                                 Map<String, List<ExternalItemModel>> externalModels,
-                                                Function<Key, Item> itemFactory) throws IOException {
+                                                Function<Key, Item> itemFactory,
+                                                @Nullable Predicate<Key> excluded) throws IOException {
         Function<Key, ItemModelDefinitionBinding> definitions = ItemModelBindingCompiler.lazy(resources.pack());
         ItemBindingResolver resolver = new ItemBindingResolver(definitions, behaviorReader, registrationReader);
 
         // 保一下注册顺序
-        List<ResolvedItemBinding> entries = new ObjectArrayList<>(items.size());
         List<ItemDefinition> orderedItems = new ObjectArrayList<>(items);
+        if (excluded != null) {
+            orderedItems.removeIf(item -> excluded.test(item.id()));
+        }
+        List<ResolvedItemBinding> entries = new ObjectArrayList<>(orderedItems.size());
         orderedItems.sort(Comparator.comparing(item -> item.id().asString()));
 
         for (int i = 0, size = orderedItems.size(); i < size; i++) {
@@ -51,7 +57,7 @@ public final class ItemRegistrationPlanGenerator {
             return new ItemRegistrationPlan(entries);
         }
         ItemRegistrationIndex index = new ItemRegistrationIndex(entries);
-        Map<Key, Set<Key>> entityModels = ExternalItemModelBindings.append(entries, index, definitions, externalModels, itemFactory, behaviorReader, registrationReader);
-        return new ItemRegistrationPlan(entries, VanillaItemOverrides.plan(vanillaItems, itemFactory, resolver, resources, index), entityModels);
+        Map<Key, Set<Key>> entityModels = ExternalItemModelBindings.append(entries, index, definitions, externalModels, itemFactory, behaviorReader, registrationReader, excluded);
+        return new ItemRegistrationPlan(entries, VanillaItemOverrides.plan(vanillaItems, itemFactory, resolver, resources, index, excluded), entityModels);
     }
 }

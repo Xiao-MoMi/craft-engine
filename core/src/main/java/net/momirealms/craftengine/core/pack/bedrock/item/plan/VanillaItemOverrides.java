@@ -24,19 +24,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 final class VanillaItemOverrides {
     private VanillaItemOverrides() {
     }
 
-    static List<ResolvedItemBinding> plan(List<Key> vanillaItems, Function<Key, Item> itemFactory,
-                                          ItemBindingResolver resolver, JavaModelResources resources, ItemRegistrationIndex index) {
+    static List<ResolvedItemBinding> plan(List<Key> vanillaItems,
+                                          Function<Key, Item> itemFactory,
+                                          ItemBindingResolver resolver,
+                                          JavaModelResources resources,
+                                          ItemRegistrationIndex index,
+                                          @Nullable Predicate<Key> excluded) {
         if (vanillaItems.isEmpty()) {
             return List.of();
         }
         List<ResolvedItemBinding> overrides = new ArrayList<>();
         Map<Key, Key> mappedModels = ItemModelMappings.getMappings();
         for (Key itemId : vanillaItems) {
+            if (excluded != null && excluded.test(itemId)) {
+                continue;
+            }
             try {
                 Item item = itemFactory.apply(itemId);
                 if (item == null) {

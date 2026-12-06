@@ -11,12 +11,14 @@ import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.util.KeyMatcher;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public final class JavaFontResolver {
@@ -35,7 +37,7 @@ public final class JavaFontResolver {
     private static final Glyph MISSING = Glyph.space(FontData.MISSING_ADVANCE);
     private final FontOptions options;
     private final JavaFontSources sources;
-    private final List<Pattern> excludedFonts;
+    private final @Nullable Predicate<Key> excludedFonts;
     private final Map<Lookup, Int2ObjectMap<Glyph>> resolved = new HashMap<>();
     private final Set<Key> resolving = new HashSet<>();
     private int circularReferences;
@@ -45,6 +47,10 @@ public final class JavaFontResolver {
     }
 
     public JavaFontResolver(JavaResourcePack resources, List<Pattern> excludedFonts, FontOptions options) throws IOException {
+        this(resources, options, KeyMatcher.create(Set.of(), excludedFonts));
+    }
+
+    JavaFontResolver(JavaResourcePack resources, FontOptions options, @Nullable Predicate<Key> excludedFonts) throws IOException {
         this.sources = new JavaFontSources(resources);
         this.options = options;
         this.excludedFonts = excludedFonts;
@@ -96,13 +102,7 @@ public final class JavaFontResolver {
     }
 
     boolean isExcluded(Key font) {
-        String id = font.asString();
-        for (Pattern pattern : this.excludedFonts) {
-            if (pattern.matcher(id).matches()) {
-                return true;
-            }
-        }
-        return false;
+        return this.excludedFonts != null && this.excludedFonts.test(font);
     }
 
     public Int2ObjectMap<Glyph> resolve(Key font) throws IOException {

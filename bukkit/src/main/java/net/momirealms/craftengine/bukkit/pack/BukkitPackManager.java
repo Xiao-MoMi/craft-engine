@@ -77,7 +77,8 @@ public final class BukkitPackManager extends AbstractPackManager implements List
                 new BukkitItemBehaviorReader(),
                 new BukkitItemRegistrationReader(),
                 externalModels,
-                key -> this.plugin.itemManager().getVanillaItem(key).map(item -> item.buildItem(ItemBuildContext.empty(), 1)).orElse(null)
+                key -> this.plugin.itemManager().getVanillaItem(key).map(item -> item.buildItem(ItemBuildContext.empty(), 1)).orElse(null),
+                Config.createBedrockItemExclusionFilter()
         );
     }
 

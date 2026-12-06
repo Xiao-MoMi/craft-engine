@@ -843,6 +843,10 @@ bedrock:
     # Maximum item-stack condition combinations per Bedrock item, before world-view aliases
     # Skip the entire Bedrock item if it exceeds this limit.
     max-variants: 128
+    # Skip these exact item IDs during Bedrock generation.
+    exclude-items: []
+    # Java regular expressions matched against the entire item ID.
+    exclude-item-patterns: []
     # Send CraftEngine custom items to the Bedrock creative inventory.
     creative-inventory-packet:
       enable: true
@@ -859,9 +863,10 @@ bedrock:
     #     item_model: myplugin:example
     external: []
   font:
-    # Fonts matching these full-ID regexes use native Bedrock glyphs, including through font references.
-    # Layout keeps Java advances, including positive and negative spacing.
-    exclude: []
+    # Excluded fonts use native Bedrock glyphs, including through font references.
+    exclude-fonts: []
+    # Java regular expressions matched against the entire font ID.
+    exclude-font-patterns: []
     # Bitmap glyphs drawn in their source colors as standalone images in CraftEngine container titles and HUDs.
     # Select only backgrounds/icons used exclusively in these layouts. Chat, books, text displays
     # and native UI cannot draw the image. Use the original font for glyphs also needed there.

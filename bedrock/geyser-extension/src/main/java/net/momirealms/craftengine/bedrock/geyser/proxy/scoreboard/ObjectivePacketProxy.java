@@ -17,6 +17,7 @@ public interface ObjectivePacketProxy {
 
     @MethodInvoker(name = "getDisplayName")
     Object displayName(Object packet);
+
     @ConstructorInvoker
     ClientboundSetObjectivePacket create(String name, ObjectiveAction action, @Type(clazz = AdventureComponentProxy.class) Object title, ScoreType type, NumberFormat format);
 }

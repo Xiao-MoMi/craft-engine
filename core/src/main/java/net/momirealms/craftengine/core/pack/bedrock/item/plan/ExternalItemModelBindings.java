@@ -4,11 +4,13 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 final class ExternalItemModelBindings {
 
@@ -21,7 +23,7 @@ final class ExternalItemModelBindings {
                                      Map<String, List<ExternalItemModel>> contributions,
                                      Function<Key, Item> itemFactory,
                                      ItemBehaviorReader behaviorReader,
-                                     ItemRegistrationReader registrationReader) throws IOException {
+                                     ItemRegistrationReader registrationReader, @Nullable Predicate<Key> excluded) throws IOException {
         if (contributions.isEmpty()) {
             return Map.of();
         }
@@ -41,6 +43,13 @@ final class ExternalItemModelBindings {
         for (Map.Entry<ExternalItemModel, String> entry : ordered.entrySet()) {
             ExternalItemModel model = entry.getKey();
             try {
+                Key id = null;
+                if (excluded != null) {
+                    id = externalId(model);
+                    if (excluded.test(id)) {
+                        continue;
+                    }
+                }
                 Item item = itemFactory.apply(model.baseItem());
                 if (item == null || !item.vanillaId().equals(model.baseItem())) {
                     throw new IllegalArgumentException("Unknown vanilla base item: " + model.baseItem());
@@ -64,8 +73,9 @@ final class ExternalItemModelBindings {
                 }
                 ItemBehaviorDescription behavior = behaviorReader.read(item, clientItem);
                 ItemRegistrationProperties properties = registrationReader.read(clientItem, behavior);
-                String identity = model.baseItem().asString() + '\n' + model.itemModel().asString();
-                Key id = Key.of("external", UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString());
+                if (id == null) {
+                    id = externalId(model);
+                }
                 ResolvedItemBinding binding = new ResolvedItemBinding(id, model.baseItem(), clientItem.vanillaId(), clientModel, definition, behavior, properties, false);
                 if (!index.add(binding)) {
                     throw new IllegalArgumentException("Conflicting generated identifier: " + binding.bedrockId());
@@ -79,5 +89,10 @@ final class ExternalItemModelBindings {
             }
         }
         return entityModels;
+    }
+
+    private static Key externalId(ExternalItemModel model) {
+        String identity = model.baseItem().asString() + '\n' + model.itemModel().asString();
+        return Key.of("external", UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString());
     }
 }
