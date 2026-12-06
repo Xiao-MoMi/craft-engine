@@ -2688,7 +2688,7 @@ public abstract class AbstractPackManager implements PackManager {
             } else {
                 originalItemModel = PRESET_LEGACY_MODELS_ITEM.get(vanillaLegacyModel);
                 if (originalItemModel == null) {
-                    this.plugin.logger().warn("Failed to load item model for " + vanillaLegacyModel + " (legacy)");
+                    // 说明太新了，老版本根本没有这玩意
                     continue;
                 }
                 originalItemModel = originalItemModel.deepCopy();
