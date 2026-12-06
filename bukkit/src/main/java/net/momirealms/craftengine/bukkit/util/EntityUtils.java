@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.entity.BukkitItemEntity;
 import net.momirealms.craftengine.bukkit.entity.BukkitLivingEntity;
+import net.momirealms.craftengine.bukkit.entity.BukkitMob;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.core.entity.data.EntityData;
 import net.momirealms.craftengine.core.util.Key;
@@ -28,6 +29,7 @@ import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerProxy
 import net.momirealms.craftengine.proxy.minecraft.server.network.ServerPlayerConnectionProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.PoseProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.PositionMoveRotationProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.item.ItemEntityProxy;
@@ -59,6 +61,7 @@ public final class EntityUtils {
         m.put(ServerPlayerProxy.CLASS, e -> BukkitNetworkManager.instance().getOnlineUser(EntityProxy.INSTANCE.getUUID(e)));
         m.put(PlayerProxy.CLASS, e -> BukkitNetworkManager.instance().getOnlineUser(EntityProxy.INSTANCE.getUUID(e)));
         m.put(LivingEntityProxy.CLASS, BukkitLivingEntity::new);
+        m.put(MobProxy.CLASS, BukkitMob::new);
         m.put(ItemEntityProxy.CLASS, BukkitItemEntity::new);
         m.put(EntityProxy.CLASS, BukkitEntity::new);
     });

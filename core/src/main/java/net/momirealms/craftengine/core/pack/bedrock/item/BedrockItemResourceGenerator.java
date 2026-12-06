@@ -1,15 +1,15 @@
 package net.momirealms.craftengine.core.pack.bedrock.item;
 
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlan;
-import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemVariantLimitException;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemWriter;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
+import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
@@ -22,11 +22,7 @@ import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.NAMESPACE;
 

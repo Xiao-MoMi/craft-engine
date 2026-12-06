@@ -27,6 +27,13 @@ send_resource_pack:
     - /craftengine feature send-pack
     - /ce feature send-pack
 
+spawn_entity:
+  enable: true
+  permission: ce.command.admin.spawn_entity
+  usage:
+    - /craftengine entity spawn
+    - /ce entity spawn
+
 get_item:
   enable: true
   permission: ce.command.admin.get_item

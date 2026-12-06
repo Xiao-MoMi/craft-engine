@@ -93,6 +93,7 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
                 new DebugItemModelObfuscationCommand(this, plugin),
                 new DebugImageCommand(this, plugin),
                 new PlaceFeatureCommand(this, plugin),
+                new SpawnEntityCommand(this, plugin),
                 new LootCommand(this, plugin),
                 new ItemComponentCommand(this, plugin, ItemComponentCommand.Action.ADD),
                 new ItemComponentCommand(this, plugin, ItemComponentCommand.Action.REMOVE),

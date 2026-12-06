@@ -13,6 +13,7 @@ import net.momirealms.craftengine.bukkit.block.entity.renderer.constant.BukkitBl
 import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
 import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager;
 import net.momirealms.craftengine.bukkit.entity.furniture.behavior.BukkitFurnitureBehaviors;
+import net.momirealms.craftengine.bukkit.entity.goal.BukkitGoals;
 import net.momirealms.craftengine.bukkit.entity.furniture.element.BukkitFurnitureElementConfigs;
 import net.momirealms.craftengine.bukkit.entity.furniture.hitbox.BukkitFurnitureHitboxTypes;
 import net.momirealms.craftengine.bukkit.entity.projectile.BukkitProjectileManager;
@@ -184,6 +185,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         NBTComponentSerializer.setClickEventFactory(RelocatedClickEventProxy.INSTANCE::newInstance);
         BukkitBlockBehaviors.init();
         BukkitItemBehaviors.init();
+        BukkitGoals.init();
         BukkitFurnitureBehaviors.init();
         BukkitFurnitureHitboxTypes.init();
         BukkitDamageIndicators.init();
@@ -225,6 +227,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.attributeManager = new BukkitAttributeManager(this);
         // 初始化实体管理器
         super.entityManager = new BukkitEntityManager(this);
+        RuntimePatcher.installCustomMobHook();
         // 阻止无物品谓词的原版商人交易接受 CE 物品
         RuntimePatcher.installMerchantItemMatchHook(this);
         // 重定义 LivingEntity
@@ -301,6 +304,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     public void onPluginDisable() {
         if (super.isDisabled) return;
         RuntimePatcher.clearEntityWorldCallbacks(this);
+        RuntimePatcher.clearCustomMobHook();
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();

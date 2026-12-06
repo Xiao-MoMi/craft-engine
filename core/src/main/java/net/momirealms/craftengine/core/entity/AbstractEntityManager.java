@@ -1,5 +1,7 @@
 package net.momirealms.craftengine.core.entity;
 
+import net.momirealms.craftengine.core.entity.goal.Goal;
+import net.momirealms.craftengine.core.entity.goal.GoalSelectorConfig;
 import net.momirealms.craftengine.core.entity.setting.EntitySettings;
 import net.momirealms.craftengine.core.entity.tick.EntityTickScheduler;
 import net.momirealms.craftengine.core.pack.Pack;
@@ -151,6 +153,9 @@ public abstract class AbstractEntityManager implements EntityManager {
         return this.livingEntities.get(uuid);
     }
 
+    protected void validateEntityBase(Key id, Key base, ConfigSection section) {
+    }
+
     private final class EntityParser extends IdSectionConfigParser {
         public static final String[] CONFIG_SECTION_NAME = ConfigKeys.of("entit(y|ies)");
 
@@ -181,7 +186,17 @@ public abstract class AbstractEntityManager implements EntityManager {
 
         @Override
         protected void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, EntitySettings.fromConfig(section.getSection("settings"))));
+            Key base = section.getKey("base");
+            GoalSelectorConfig goals = GoalSelectorConfig.EMPTY;
+            GoalSelectorConfig targets = GoalSelectorConfig.EMPTY;
+            if (base != null) {
+                validateEntityBase(id, base, section);
+                ConfigSection selectors = section.getSection("selector");
+                goals = GoalSelectorConfig.parse(selectors, Goal.Selector.GOAL, base, path, this::error);
+                targets = GoalSelectorConfig.parse(selectors, Goal.Selector.TARGET, base, path, this::error);
+            }
+            EntitySettings settings = EntitySettings.fromConfig(section.getSection("settings"));
+            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, base, settings, goals, targets));
         }
 
         @Override

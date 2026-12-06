@@ -105,6 +105,9 @@ public interface MessageConstants {
     TranslatableComponent.Builder COMMAND_LOOT_NOT_CONTAINER = Component.translatable().key("command.loot.not_container");
     TranslatableComponent.Builder COMMAND_LOOT_UNKNOWN_TABLE = Component.translatable().key("command.loot.unknown_table");
     TranslatableComponent.Builder COMMAND_PLACE_FEATURE_FAILED = Component.translatable().key("command.place_feature.failed");
+    TranslatableComponent.Builder COMMAND_ENTITY_SPAWN_UNKNOWN = Component.translatable().key("command.entity.spawn.unknown");
+    TranslatableComponent.Builder COMMAND_ENTITY_SPAWN_FAILED = Component.translatable().key("command.entity.spawn.failed");
+    TranslatableComponent.Builder COMMAND_ENTITY_SPAWN_SUCCESS = Component.translatable().key("command.entity.spawn.success");
     TranslatableComponent.Builder COMMAND_PLACE_FEATURE_SUCCESS = Component.translatable().key("command.place_feature.success");
     TranslatableComponent.Builder COMMAND_PLACE_FEATURE_INVALID = Component.translatable().key("command.place_feature.invalid");
     TranslatableComponent.Builder COMMAND_CHUNK_NOT_LOADED = Component.translatable().key("command.chunk.not_loaded");

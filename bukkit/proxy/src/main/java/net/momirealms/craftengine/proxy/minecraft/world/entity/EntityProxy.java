@@ -179,6 +179,9 @@ public interface EntityProxy {
     @MethodInvoker(name = "isRemoved")
     boolean isRemoved(Object target);
 
+    @FieldGetter(name = "inWorld", activeIf = "min_version=1.20.3")
+    boolean isInWorld(Object target);
+
     @FieldGetter(name = "blocksBuilding")
     boolean getBlocksBuilding(Object target);
 

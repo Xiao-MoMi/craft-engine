@@ -4,6 +4,7 @@ import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Set;
 import java.util.function.*;
 
 public final class AgentBridge {
@@ -33,12 +34,69 @@ public final class AgentBridge {
     /** 世界实体追踪开始/结束回调（server level, entity），仅在 Spigot 织入。 */
     public static volatile BiConsumer<Object, Object> ENTITY_ADDED_TO_WORLD;
     public static volatile BiConsumer<Object, Object> ENTITY_REMOVED_FROM_WORLD;
+    private static final ThreadLocal<Object> ENTITY_CREATION_SOURCE = new ThreadLocal<>();
+    public static volatile BiFunction<Object, Object, Object> CUSTOM_ENTITY_FACTORY;
+    public static volatile Predicate<Object> MOB_GOALS_ALLOWED;
+    public static volatile UnaryOperator<Set<?>> VANILLA_GOALS;
     /** 商人交易物品匹配回调（requirement, offered stack），返回 false 时拒绝原版匹配 */
     public static volatile BiPredicate<Object, Object> MERCHANT_ITEM_MATCH;
     /** 旧版商人交易匹配回调（{offer, first stack, second stack}），返回 false 时拒绝原版匹配 */
     public static volatile Predicate<Object[]> MERCHANT_OFFER_MATCH;
 
     private AgentBridge() {}
+
+    public static boolean canTickMobGoals(Object mob) {
+        Predicate<Object> callback = MOB_GOALS_ALLOWED;
+        return callback == null || callback.test(mob);
+    }
+
+    public static Set<?> vanillaGoals(Set<?> goals) {
+        UnaryOperator<Set<?>> callback = VANILLA_GOALS;
+        return callback == null ? goals : callback.apply(goals);
+    }
+
+    public static Object selectEntityFactory(Object original, Object type) {
+        Object source = ENTITY_CREATION_SOURCE.get();
+        if (source != null) {
+            // Consume the source before construction: nested spawns and passengers have their own identity.
+            ENTITY_CREATION_SOURCE.remove();
+            BiFunction<Object, Object, Object> callback = CUSTOM_ENTITY_FACTORY;
+            if (callback != null) {
+                Object replacement = callback.apply(type, source);
+                if (replacement != null) {
+                    return replacement;
+                }
+            }
+        }
+        return original;
+    }
+
+    public static Object enterEntityCreation(Object source) {
+        Object previous = ENTITY_CREATION_SOURCE.get();
+        ENTITY_CREATION_SOURCE.set(source);
+        return previous;
+    }
+
+    public static Object createTeleportEntity(Object type, Object level, Object reason, Object source, MethodHandle create) throws Throwable {
+        Object previous = enterEntityCreation(source);
+        try {
+            // Older versions take only the destination level. Keep the original factory checks in both cases.
+            if (create.type().parameterCount() == 2) {
+                return create.invoke(type, level);
+            }
+            return create.invoke(type, level, reason);
+        } finally {
+            exitEntityCreation(previous);
+        }
+    }
+
+    public static void exitEntityCreation(Object previous) {
+        if (previous == null) {
+            ENTITY_CREATION_SOURCE.remove();
+        } else {
+            ENTITY_CREATION_SOURCE.set(previous);
+        }
+    }
 
     public static boolean resolvePistonStructure(Object resolver) throws Throwable {
         MethodHandle[] callbacks = PISTON_CALLBACKS;

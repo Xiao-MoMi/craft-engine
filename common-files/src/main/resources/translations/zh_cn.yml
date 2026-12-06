@@ -67,6 +67,9 @@ command.enchant.failure.no_target: '<red>无法应用任何魔咒</red>'
 command.enchant.failure.not_exist: '<red>未知的魔咒''<arg:0>''</red>'
 command.enchant.success.multiple: '<white>已将<arg:0>应用于<arg:1>个实体</white>'
 command.enchant.success.single: '<white>已将<arg:0>应用于<arg:1></white>'
+command.entity.spawn.failed: "<red>未能生成实体“<arg:0>”</red>"
+command.entity.spawn.success: "<white>已生成实体“<arg:0>”</white>"
+command.entity.spawn.unknown: "<red>未找到可生成的实体“<arg:0>”</red>"
 command.entity_culling.toggle.success: <white>已将<arg:1>的实体剔除状态设为<arg:0></white>
 command.entity_culling_distance_scale.set.success: <white>已将<arg:1>的实体剔除距离百分比设为<arg:0></white>
 command.item.browser.missing_element: <red>由于缺少GUI元素“<arg:0>”，无法打开物品浏览器</red><gray><i><newline>如果你不清楚自己做了什么导致了此错误，请点击<red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'释放插件内部资源'>这里</hover></click></u></b></red>释放插件的内部资源</i></gray>
@@ -247,6 +250,11 @@ resource.configured_feature.invalid_feature: 无效的已配置的地物。输�
 resource.duplicated_id: 另一个文件（“<arg:0>”）包含一个具有相同ID的部分
 resource.emoji.invalid_image_format: 无效的图像格式“<arg:0>”
 resource.emoji.unknown_image: 未知的图像“<arg:0>”
+resource.entity.unsupported_base: "暂不支持自定义实体基类“<arg:0>”"
+resource.entity.vanilla_id: "自定义实体 ID“<arg:0>”已被原版实体类型使用"
+resource.entity.goal.unknown_type: "未注册的 Goal 类型“<arg:0>”"
+resource.entity.goal.unsupported_selector: "Goal“<arg:0>”不支持选择器“<arg:1>”"
+resource.entity.goal.unsupported_base: "Goal“<arg:0>”不支持基础实体“<arg:1>”"
 resource.equipment.invalid_sacrificed_armor: 无效的原版盔甲类型“<arg:0>”
 resource.equipment.unknown_type: 未知的装备类型“<arg:0>”
 resource.equipment_set.invalid_slot_name: 无效的套装槽位名称“<arg:0>”

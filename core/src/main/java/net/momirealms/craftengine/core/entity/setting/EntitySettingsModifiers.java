@@ -24,6 +24,10 @@ public final class EntitySettingsModifiers {
     public static final EntitySettingsModifierType<EntitySettingsModifier> TAGS = register(Key.ce("tags"), value -> {
         return settings -> settings.tags(Set.copyOf(value.getAsList(ConfigValue::getAsIdentifier)));
     });
+    public static final EntitySettingsModifierType<EntitySettingsModifier> PREVENT_TRANSFORMATION = register(Key.ce("prevent_transformation"), value -> {
+        boolean preventTransformation = value.getAsBoolean();
+        return settings -> settings.preventTransformation(preventTransformation);
+    });
 
     private EntitySettingsModifiers() {}
 

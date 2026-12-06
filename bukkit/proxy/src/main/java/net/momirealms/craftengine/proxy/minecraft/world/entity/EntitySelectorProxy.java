@@ -13,4 +13,7 @@ public interface EntitySelectorProxy {
 
     @FieldGetter(name = "NO_SPECTATORS", isStatic = true)
     Predicate<Object> getNoSpectators();
+
+    @FieldGetter(name = "NO_CREATIVE_OR_SPECTATOR", isStatic = true)
+    Predicate<Object> getNoCreativeOrSpectator();
 }

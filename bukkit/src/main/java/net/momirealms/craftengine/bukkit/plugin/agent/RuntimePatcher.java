@@ -4,6 +4,8 @@ import cn.gtemc.reflection.ImplLookupGetter;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
+import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
+import net.momirealms.craftengine.bukkit.entity.ConfiguredGoalSet;
 import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager;
 import net.momirealms.craftengine.bukkit.entity.projectile.BukkitProjectileManager;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
@@ -18,6 +20,7 @@ import net.momirealms.craftengine.proxy.minecraft.core.component.DataComponentEx
 import net.momirealms.craftengine.proxy.minecraft.nbt.CompoundTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.trading.ItemCostProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.trading.MerchantOfferProxy;
@@ -31,6 +34,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.*;
 
 public final class RuntimePatcher {
@@ -128,6 +132,32 @@ public final class RuntimePatcher {
             instrumentation = ReflectionUtils.JNI_IS_AVAILABLE ? ImplLookupGetter.INSTRUMENTATION : ByteBuddyAgent.install();
         }
         return instrumentation;
+    }
+
+    public static void installCustomMobHook() {
+        try {
+            Class<?> bridge = injectBridge();
+            CustomMobAgent.install(instrumentation(), EntityTypeProxy.EntityFactoryProxy.CLASS);
+            bridge.getField("MOB_GOALS_ALLOWED").set(null, (Predicate<Object>) BukkitEntityManager.instance()::updateMobDefinition);
+            bridge.getField("VANILLA_GOALS").set(null, (UnaryOperator<Set<?>>) ConfiguredGoalSet::vanillaGoals);
+            bridge.getField("CUSTOM_ENTITY_FACTORY")
+                    .set(null, (BiFunction<Object, Object, Object>) BukkitEntityManager::selectCustomFactory);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not install the custom entity construction hook", e);
+        }
+    }
+
+    public static void clearCustomMobHook() {
+        if (injectedBridge == null) {
+            return;
+        }
+        try {
+            injectedBridge.getField("CUSTOM_ENTITY_FACTORY").set(null, null);
+            injectedBridge.getField("MOB_GOALS_ALLOWED").set(null, null);
+            injectedBridge.getField("VANILLA_GOALS").set(null, null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not detach the custom entity factory", e);
+        }
     }
 
     public static void installEquipmentChangeHook(BukkitCraftEngine plugin) {

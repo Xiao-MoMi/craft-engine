@@ -67,6 +67,9 @@ command.enchant.failure.no_target: <red>No enchantments could be applied</red>
 command.enchant.failure.not_exist: <red>Unknown enchantment '<arg:0>'</red>
 command.enchant.success.multiple: <white>Applied <arg:0> to <arg:1> entities</white>
 command.enchant.success.single: <white>Applied <arg:0> to <arg:1></white>
+command.entity.spawn.failed: "<red>Could not spawn '<arg:0>'</red>"
+command.entity.spawn.success: "<white>Spawned '<arg:0>'</white>"
+command.entity.spawn.unknown: "<red>Unknown spawnable entity '<arg:0>'</red>"
 command.entity_culling.toggle.success: <white>Entity culling status updated to <arg:0> for <arg:1></white>
 command.entity_culling_distance_scale.set.success: <white>Entity culling distance scale updated to <arg:0> for <arg:1></white>
 command.item.browser.missing_element: <red>Cannot open item browser due to missing gui element '<arg:0>'</red><gray><i><newline>If you don't know what you did that caused this error, please click <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Release plugin internal assets'>HERE</hover></click></u></b></red> to release the plugin's internal assets</i></gray>
@@ -247,6 +250,11 @@ resource.configured_feature.invalid_feature: 'Invalid configured feature. Input:
 resource.duplicated_id: Another file ('<arg:0>') contains a section with the same ID
 resource.emoji.invalid_image_format: Invalid image format '<arg:0>'
 resource.emoji.unknown_image: Unknown image '<arg:0>'
+resource.entity.unsupported_base: "Unsupported custom entity base '<arg:0>'"
+resource.entity.vanilla_id: "Custom entity ID '<arg:0>' is already a vanilla entity type"
+resource.entity.goal.unknown_type: "Unknown goal type '<arg:0>'"
+resource.entity.goal.unsupported_selector: "Goal '<arg:0>' does not support selector '<arg:1>'"
+resource.entity.goal.unsupported_base: "Goal '<arg:0>' does not support entity base '<arg:1>'"
 resource.equipment.invalid_sacrificed_armor: Invalid vanilla armor type '<arg:0>'
 resource.equipment.unknown_type: Unknown equipment type '<arg:0>'
 resource.equipment_set.invalid_slot_name: Invalid equipment set slot name '<arg:0>'
