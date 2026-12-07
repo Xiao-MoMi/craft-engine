@@ -134,7 +134,10 @@ public final class EntityUtils {
     }
 
     public static Key getEntityType(Entity entity) {
-        Object nmsEntity = CraftEntityProxy.INSTANCE.getEntity(entity);
+        return getEntityType(CraftEntityProxy.INSTANCE.getEntity(entity));
+    }
+
+    public static Key getEntityType(Object nmsEntity) {
         Object entityType = EntityProxy.INSTANCE.getType(nmsEntity);
         Object id = RegistryProxy.INSTANCE.getKey(BuiltInRegistriesProxy.ENTITY_TYPE, entityType);
         return KeyUtils.identifierToKey(id);

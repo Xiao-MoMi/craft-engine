@@ -30,6 +30,10 @@ public abstract class FurnitureController {
         return this.furniture;
     }
 
+    public void forEach(Consumer<? super FurnitureController> action) {
+        action.accept(this);
+    }
+
     @SuppressWarnings("unchecked")
     public <C extends FurnitureController> void let(@NotNull Class<C> controllerClass, int index, @NotNull Consumer<C> consumer) {
         if (controllerClass.isInstance(this)) {
@@ -220,6 +224,12 @@ public abstract class FurnitureController {
         }
 
         @Override
+        public void forEach(Consumer<? super FurnitureController> action) {
+            this.first.forEach(action);
+            this.second.forEach(action);
+        }
+
+        @Override
         @Nullable
         public FurnitureTicker createFurnitureTicker() {
             return combineTickers(this.first.createFurnitureTicker(), this.second.createFurnitureTicker());
@@ -381,6 +391,13 @@ public abstract class FurnitureController {
         private CompositeController(Furniture furniture, FurnitureController[] controllers) {
             super(furniture);
             this.controllers = controllers;
+        }
+
+        @Override
+        public void forEach(Consumer<? super FurnitureController> action) {
+            for (FurnitureController controller : this.controllers) {
+                controller.forEach(action);
+            }
         }
 
         @Override

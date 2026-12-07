@@ -14,8 +14,6 @@ import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityProxy;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.persistence.CraftPersistentDataContainerProxy;
-import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
-import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.syncher.SynchedEntityDataProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.MoverTypeProxy;
@@ -169,9 +167,7 @@ public class BukkitEntity implements net.momirealms.craftengine.core.entity.Enti
 
     @Override
     public Key type() {
-        Object entityType = EntityProxy.INSTANCE.getType(minecraftEntity());
-        Object id = RegistryProxy.INSTANCE.getKey(BuiltInRegistriesProxy.ENTITY_TYPE, entityType);
-        return KeyUtils.identifierToKey(id);
+        return EntityUtils.getEntityType(this.minecraftEntity());
     }
 
     @Override

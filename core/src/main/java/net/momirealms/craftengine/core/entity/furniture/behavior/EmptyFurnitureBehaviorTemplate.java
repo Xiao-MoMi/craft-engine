@@ -5,6 +5,8 @@ import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureDefinition;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Consumer;
+
 public final class EmptyFurnitureBehaviorTemplate extends FurnitureBehaviorTemplate {
     public static final EmptyFurnitureBehaviorTemplate INSTANCE = new EmptyFurnitureBehaviorTemplate(EmptyFurnitureDefinition.INSTANCE);
 
@@ -21,6 +23,10 @@ public final class EmptyFurnitureBehaviorTemplate extends FurnitureBehaviorTempl
 
         public EmptyFurnitureController(@NotNull Furniture furniture) {
             super(furniture);
+        }
+
+        @Override
+        public void forEach(Consumer<? super FurnitureController> action) {
         }
     }
 }

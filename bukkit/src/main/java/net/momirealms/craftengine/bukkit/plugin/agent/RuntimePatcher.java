@@ -2,14 +2,9 @@ package net.momirealms.craftengine.bukkit.plugin.agent;
 
 import cn.gtemc.reflection.ImplLookupGetter;
 import net.bytebuddy.agent.ByteBuddyAgent;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
 import net.momirealms.craftengine.bukkit.entity.ConfiguredGoalSet;
-import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager;
-import net.momirealms.craftengine.bukkit.entity.projectile.BukkitProjectileManager;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
-import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitChunkLifecycle;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
@@ -27,7 +22,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.item.trading.MerchantOff
 import net.momirealms.sparrow.reflection.SReflection;
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.*;
 
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Field;
@@ -204,8 +198,11 @@ public final class RuntimePatcher {
         }
     }
 
+    public static boolean isEntityWorldHookInstalled() {
+        return entityWorldHookInstalled;
+    }
+
     public static synchronized void installEntityWorldHook(BukkitCraftEngine plugin) {
-        if (VersionHelper.hasPaperPatch) return;
         try {
             Class<?> bridge = injectBridge();
             if (!entityWorldHookInstalled) {
@@ -216,58 +213,33 @@ public final class RuntimePatcher {
                 String addMethod = SReflection.getRemapper().remapMethodName(callbacks, "onTrackingStart", EntityProxy.CLASS);
                 String removeMethod = SReflection.getRemapper().remapMethodName(callbacks, "onTrackingEnd", EntityProxy.CLASS);
                 if (!EntityWorldAgent.install(instrumentation(), callbacks, EntityProxy.CLASS, worldField, addMethod, removeMethod)) {
-                    plugin.logger().warn("Could not hook entity world tracking; Spigot entity add/remove callbacks are unavailable");
-                    return;
+                    throw new IllegalStateException("Could not instrument the entity tracking callbacks");
                 }
-                entityWorldHookInstalled = true;
             }
-            bridge.getField("ENTITY_ADDED_TO_WORLD").set(null, (BiConsumer<Object, Object>) (world, entity) ->
-                    handleEntityWorldChange(plugin, entity, true));
-            bridge.getField("ENTITY_REMOVED_FROM_WORLD").set(null, (BiConsumer<Object, Object>) (world, entity) ->
-                    handleEntityWorldChange(plugin, entity, false));
+            Field add = bridge.getField("ENTITY_ADDED_TO_WORLD");
+            Field remove = bridge.getField("ENTITY_REMOVED_FROM_WORLD");
+            add.set(null, (BiConsumer<Object, Object>) (world, entity) -> handleEntityWorldChange(plugin, entity, true));
+            remove.set(null, (BiConsumer<Object, Object>) (world, entity) -> handleEntityWorldChange(plugin, entity, false));
+            entityWorldHookInstalled = true;
         } catch (Throwable t) {
-            plugin.logger().warn("Failed to hook entity world tracking; Spigot entity add/remove callbacks are unavailable", t);
+            clearEntityWorldCallbacks(plugin);
+            plugin.logger().warn("Failed to install the entity world tracking hook", t);
         }
     }
 
     private static void handleEntityWorldChange(BukkitCraftEngine plugin, Object entity, boolean added) {
         try {
-            Entity bukkitEntity = EntityProxy.INSTANCE.getBukkitEntity(entity);
-            if (bukkitEntity instanceof LivingEntity livingEntity && !(livingEntity instanceof Player)) {
-                if (Config.enableEntityTracking()) {
-                    if (added) {
-                        if (Config.shouldTrackEntity(EntityUtils.getEntityType(livingEntity))) {
-                            plugin.entityManager().trackLivingEntity((net.momirealms.craftengine.core.entity.LivingEntity) BukkitAdaptor.adapt(livingEntity));
-                        }
-                    } else {
-                        plugin.entityManager().untrackLivingEntity(livingEntity.getUniqueId(), false);
-                    }
-                }
-            } else if (bukkitEntity instanceof ItemDisplay itemDisplay) {
-                if (added) {
-                    plugin.furnitureManager().handleFurnitureEntityAdded(itemDisplay);
-                } else if (EntityProxy.INSTANCE.isRemoved(entity)) {
-                    // 仅处理 /kill
-                    plugin.furnitureManager().unloadFurnitureFromEntity(itemDisplay, false);
-                }
-            } else if (bukkitEntity instanceof Projectile projectile) {
-                BukkitProjectileManager manager = (BukkitProjectileManager) plugin.projectileManager();
-                if (added) manager.handleProjectileLoad(projectile, false);
-                else manager.handleProjectileUnload(projectile);
-            } else if (added) {
-                if (BukkitFurnitureManager.COLLISION_ENTITY_CLASS.isInstance(bukkitEntity)) {
-                    plugin.furnitureManager().removeCopiedColliderEntity(bukkitEntity);
-                }
-            } else if (CraftEngineFurniture.isCollisionEntity(bukkitEntity)) {
-                plugin.furnitureManager().unregisterColliderEntity(bukkitEntity);
-            }
+            plugin.entityManager().handleEntityWorldChange(entity, added);
         } catch (Throwable t) {
             plugin.logger().warn("Failed to handle entity world change", t);
         }
     }
 
     public static void clearEntityWorldCallbacks(BukkitCraftEngine plugin) {
-        if (injectedBridge == null || !entityWorldHookInstalled) return;
+        entityWorldHookInstalled = false;
+        if (injectedBridge == null) {
+            return;
+        }
         try {
             injectedBridge.getField("ENTITY_ADDED_TO_WORLD").set(null, null);
             injectedBridge.getField("ENTITY_REMOVED_FROM_WORLD").set(null, null);

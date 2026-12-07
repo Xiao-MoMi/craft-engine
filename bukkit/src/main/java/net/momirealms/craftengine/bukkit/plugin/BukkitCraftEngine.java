@@ -232,7 +232,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         RuntimePatcher.installMerchantItemMatchHook(this);
         // 重定义 LivingEntity
         RuntimePatcher.installEquipmentChangeHook(this);
-        // 为 Spigot 补上世界实体加入/移除回调；Paper 使用原生事件。
+        // 补上世界实体加入/移除回调
         RuntimePatcher.installEntityWorldHook(this);
         // 注册默认的parser
         this.registerDefaultParsers();

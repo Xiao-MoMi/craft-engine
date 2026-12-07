@@ -2,13 +2,17 @@ package net.momirealms.craftengine.bukkit.entity;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
+import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager;
 import net.momirealms.craftengine.bukkit.entity.listener.*;
+import net.momirealms.craftengine.bukkit.entity.projectile.BukkitProjectileManager;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
+import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.bukkit.plugin.injector.CustomEntityGenerator;
 import net.momirealms.craftengine.bukkit.plugin.listener.AbstractListener;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.EquipmentSlotUtils;
+import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.attribute.equipment.EquipmentSetSlot;
@@ -35,8 +39,12 @@ import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import net.momirealms.craftengine.proxy.minecraft.nbt.CompoundTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.nbt.StringTagProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.DisplayProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.projectile.ProjectileProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.storage.ValueInputProxy;
 import org.bukkit.*;
 import org.bukkit.entity.EntityType;
@@ -63,8 +71,9 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     private final AbstractListener paperEntityAttackListener;
     private final LegacyMobInteractListener legacyMobInteractListener;
     private final BukkitEntityListener bukkitEntityListener;
-    private final PaperEntityListener paperEntityListener;
+    private volatile boolean trackLivingEntities;
     private final AbstractListener paperEquipmentListener;
+    private AbstractListener worldTrackingFallback;
 
     public BukkitEntityManager(BukkitCraftEngine plugin) {
         super(plugin);
@@ -73,7 +82,6 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         this.paperEntityAttackListener = VersionHelper.hasPaperPatch ? new PaperEntityAttackListener(this) : null;
         this.legacyMobInteractListener = VersionHelper.isOrAbove1_21_11 ? null : new LegacyMobInteractListener(this);
         this.bukkitEntityListener = new BukkitEntityListener(this);
-        this.paperEntityListener = VersionHelper.hasPaperPatch ? new PaperEntityListener(this) : null;
         this.paperEquipmentListener = VersionHelper.hasPaperPatch && VersionHelper.isOrAbove1_21_4 ? new PaperEquipmentListener(this) : null;
         instance = this;
     }
@@ -85,6 +93,10 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     @Override
     public void delayedInit() {
         this.entityListener.register();
+        if (VersionHelper.hasPaperPatch && !RuntimePatcher.isEntityWorldHookInstalled()) {
+            this.worldTrackingFallback = new PaperEntityLifecycleListener(this);
+            this.worldTrackingFallback.register();
+        }
         if (this.paperEntityAttackListener != null) {
             this.paperEntityAttackListener.register();
         }
@@ -159,6 +171,67 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     public List<Suggestion> spawnSuggestions() {
         PublishedDefinitions published = this.publishedDefinitions;
         return published == null ? List.of() : published.spawnSuggestions();
+    }
+
+    public void handleEntityWorldChange(Object handle, boolean added) {
+        if (handle instanceof CustomEntity custom) {
+            if (added) {
+                this.onEntityAdded(custom);
+            } else {
+                this.onEntityRemoved(custom);
+            }
+        }
+        if (LivingEntityProxy.CLASS.isInstance(handle)) {
+            if (this.trackLivingEntities) {
+                this.handleLivingEntityWorldChange(handle, added);
+            }
+        } else if (ProjectileProxy.CLASS.isInstance(handle)) {
+            BukkitProjectileManager manager = BukkitProjectileManager.instance();
+            if (added) {
+                manager.handleProjectileAdded(handle);
+            } else {
+                manager.handleProjectileUnload(EntityProxy.INSTANCE.getId(handle));
+            }
+        } else if (DisplayProxy.ItemDisplayProxy.CLASS.isInstance(handle)) {
+            if (added) {
+                this.plugin.furnitureManager().handleFurnitureEntityAdded(handle);
+            } else if (VersionHelper.hasPaperPatch || EntityProxy.INSTANCE.isRemoved(handle)) {
+                this.plugin.furnitureManager().unloadFurnitureFromEntity(EntityProxy.INSTANCE.getId(handle), false);
+            }
+        } else if (added && BukkitFurnitureManager.NMS_COLLISION_ENTITY_CLASS.isInstance(handle)) {
+            this.plugin.furnitureManager().removeCopiedColliderEntity(handle);
+        } else if (!added && handle instanceof CollisionEntity) {
+            this.plugin.furnitureManager().unregisterColliderEntity(EntityProxy.INSTANCE.getId(handle));
+        }
+    }
+
+    private void handleLivingEntityWorldChange(Object handle, boolean added) {
+        if (PlayerProxy.CLASS.isInstance(handle)) {
+            if (added && VersionHelper.hasFoliaPatch && Config.shouldTrackEntity(EntityTypeKeys.PLAYER)) {
+                BukkitServerPlayer serverPlayer = this.plugin.networkManager().getOnlineUser(EntityProxy.INSTANCE.getUUID(handle));
+                if (serverPlayer != null && serverPlayer.isAlive()) {
+                    this.trackLivingEntity(serverPlayer);
+                }
+            }
+        } else if (!added) {
+            this.untrackLivingEntity(EntityProxy.INSTANCE.getUUID(handle), false);
+        } else if (Config.shouldTrackEntity(EntityUtils.getEntityType(handle))) {
+            this.trackLivingEntity((LivingEntity) EntityUtils.adaptNMS(handle));
+        }
+    }
+
+    private void onEntityAdded(CustomEntity entity) {
+        EntityDefinitionBinding binding = this.binding(entity);
+        if (binding != null) {
+            binding.addedToWorld(entity);
+        }
+    }
+
+    private void onEntityRemoved(CustomEntity entity) {
+        EntityDefinitionBinding binding = entity.binding();
+        if (binding != null) {
+            binding.removedFromWorld();
+        }
     }
 
     public void tickBehaviors(CustomEntity custom) {
@@ -368,9 +441,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     public void runDelayedSyncTasks() {
         boolean active = Config.enableEntityTracking();
         this.bukkitEntityListener.setActive(active);
-        if (this.paperEntityListener != null) {
-            this.paperEntityListener.setActive(active);
-        }
+        this.trackLivingEntities = active;
         if (this.paperEquipmentListener != null) {
             this.paperEquipmentListener.setActive(active);
         }
@@ -387,9 +458,10 @@ public final class BukkitEntityManager extends AbstractEntityManager {
             this.legacyMobInteractListener.unregister();
         }
         this.bukkitEntityListener.setActive(false);
-        if (this.paperEntityListener != null) {
-            this.paperEntityListener.setActive(false);
+        if (this.worldTrackingFallback != null) {
+            this.worldTrackingFallback.unregister();
         }
+        this.trackLivingEntities = false;
         if (this.paperEquipmentListener != null) {
             this.paperEquipmentListener.setActive(false);
         }

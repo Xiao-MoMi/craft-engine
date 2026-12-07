@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.entity;
 
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
+import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.core.entity.EntityDefinition;
 import net.momirealms.craftengine.core.entity.behavior.EntityController;
 import net.momirealms.craftengine.core.entity.behavior.EntityTicker;
@@ -41,6 +42,17 @@ public class EntityDefinitionBinding {
     EntityController controller(CustomEntity entity) {
         this.initializeBehaviors(entity);
         return this.controller;
+    }
+
+    void addedToWorld(CustomEntity entity) {
+        this.controller(entity).forEach(EntityController::onAddedToWorld);
+    }
+
+    void removedFromWorld() {
+        if (this.controller == null) {
+            return;
+        }
+        this.controller.forEach(EntityController::onRemovedFromWorld);
     }
 
     boolean handleTravel(CustomEntity entity) {

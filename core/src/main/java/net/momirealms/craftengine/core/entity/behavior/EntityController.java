@@ -7,9 +7,20 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public abstract class EntityController {
     public static final EntityController EMPTY_CONTROLLER = new EmptyController();
+
+    public void forEach(Consumer<? super EntityController> action) {
+        action.accept(this);
+    }
+
+    public void onAddedToWorld() {
+    }
+
+    public void onRemovedFromWorld() {
+    }
 
     public boolean handlePlayerAttack(Player player) {
         return false;
@@ -89,6 +100,10 @@ public abstract class EntityController {
     private static final class EmptyController extends EntityController {
 
         @Override
+        public void forEach(Consumer<? super EntityController> action) {
+        }
+
+        @Override
         @Nullable
         public <T extends EntityController> T get(Class<T> type, int index) {
             return null;
@@ -102,6 +117,12 @@ public abstract class EntityController {
         private DualController(EntityController first, EntityController second) {
             this.first = first;
             this.second = second;
+        }
+
+        @Override
+        public void forEach(Consumer<? super EntityController> action) {
+            this.first.forEach(action);
+            this.second.forEach(action);
         }
 
         @Override
@@ -144,6 +165,13 @@ public abstract class EntityController {
 
         private CompositeController(EntityController[] controllers) {
             this.controllers = controllers;
+        }
+
+        @Override
+        public void forEach(Consumer<? super EntityController> action) {
+            for (EntityController controller : this.controllers) {
+                controller.forEach(action);
+            }
         }
 
         @Override

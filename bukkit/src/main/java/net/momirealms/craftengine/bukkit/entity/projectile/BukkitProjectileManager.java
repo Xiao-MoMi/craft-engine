@@ -39,10 +39,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
-import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
@@ -131,21 +129,6 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
         handleProjectileLoad(event.getEntity(), true);
     }
 
-    // 穿过传送门需要销毁
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
-    public void onEntityPortal(EntityPortalEvent event) {
-        this.projectiles.remove(event.getEntity().getEntityId());
-    }
-
-    @EventHandler(ignoreCancelled = true,  priority = EventPriority.HIGHEST)
-    public void onEntitiesLoad(EntitiesLoadEvent event) {
-        for (Entity entity : event.getEntities()) {
-            if (entity instanceof Projectile projectile) {
-                handleProjectileLoad(projectile, false);
-            }
-        }
-    }
-
     @SuppressWarnings("DuplicatedCode")
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void onProjectileHit(ProjectileHitEvent event) {
@@ -185,8 +168,14 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
         }
     }
 
-    public void handleProjectileUnload(Projectile projectile) {
-        this.projectiles.remove(projectile.getEntityId());
+    public void handleProjectileUnload(int entityId) {
+        this.projectiles.remove(entityId);
+    }
+
+    public void handleProjectileAdded(Object handle) {
+        if (EntityProxy.INSTANCE.getBukkitEntity(handle) instanceof Projectile projectile) {
+            this.handleProjectileLoad(projectile, false);
+        }
     }
 
     public void handleProjectileLoad(Projectile projectile, boolean launch) {
@@ -250,6 +239,8 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
 
     public class ProjectileInjectTask implements Runnable {
         private final Projectile projectile;
+        private final int entityId;
+        private final BukkitCustomProjectile registration;
         private final SchedulerTask task;
         private final boolean checkInGround;
         private Object cachedServerEntity;
@@ -257,15 +248,17 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
 
         public ProjectileInjectTask(Projectile projectile, boolean checkInGround) {
             this.projectile = projectile;
+            this.entityId = projectile.getEntityId();
+            this.registration = BukkitProjectileManager.this.projectiles.get(this.entityId);
             this.checkInGround = checkInGround;
             this.task = plugin.scheduler().platform().runRepeating(this, null, 1, 1, projectile);
         }
 
         @Override
         public void run() {
-            if (!this.projectile.isValid()) {
+            if (BukkitProjectileManager.this.projectiles.get(this.entityId) != this.registration || !this.projectile.isValid() || this.projectile.getEntityId() != this.entityId) {
                 this.task.cancel();
-                BukkitProjectileManager.this.projectiles.remove(this.projectile.getEntityId());
+                BukkitProjectileManager.this.projectiles.remove(this.entityId, this.registration);
                 return;
             }
 

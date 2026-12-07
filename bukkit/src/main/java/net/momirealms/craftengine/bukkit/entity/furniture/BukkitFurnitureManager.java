@@ -34,6 +34,8 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityPro
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundAddEntityPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityTypesProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.InteractionProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.vehicle.boat.BoatProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
 import net.momirealms.craftengine.proxy.paper.chunk.system.entity.EntityLookupProxy;
 import net.momirealms.craftengine.proxy.paper.world.ChunkEntitySlicesProxy;
@@ -56,6 +58,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
     private static BukkitFurnitureManager instance;
 
     public static Class<?> COLLISION_ENTITY_CLASS = Interaction.class;
+    public static Class<?> NMS_COLLISION_ENTITY_CLASS = InteractionProxy.CLASS;
     public static Object NMS_COLLISION_ENTITY_TYPE = EntityTypesProxy.INTERACTION;
     public static ColliderType COLLISION_ENTITY_TYPE = ColliderType.INTERACTION;
 
@@ -80,7 +83,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         instance = this;
         this.plugin = plugin;
         this.furnitureEventListener = new FurnitureEventListener(this, plugin.worldManager());
-        this.paperFurnitureEventListener = VersionHelper.hasPaperPatch ? new PaperFurnitureEventListener(this) : null;
+        this.paperFurnitureEventListener = VersionHelper.hasPaperPatch ? new PaperFurnitureEventListener() : null;
     }
 
     @Override
@@ -123,6 +126,12 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         // 确定碰撞箱实体类型
         COLLISION_ENTITY_TYPE = Config.colliderType();
         COLLISION_ENTITY_CLASS = Config.colliderType() == ColliderType.INTERACTION ? Interaction.class : Boat.class;
+        if (COLLISION_ENTITY_TYPE == ColliderType.INTERACTION) {
+            NMS_COLLISION_ENTITY_CLASS = InteractionProxy.CLASS;
+        } else {
+            // Since 1.21.2 normal boats, chest boats and rafts share AbstractBoat.
+            NMS_COLLISION_ENTITY_CLASS = VersionHelper.isOrAbove1_21_2 ? BoatProxy.CLASS.getSuperclass() : BoatProxy.CLASS;
+        }
         NMS_COLLISION_ENTITY_TYPE = Config.colliderType() == ColliderType.INTERACTION ? EntityTypesProxy.INTERACTION : EntityTypesProxy.OAK_BOAT;
 
         // 注册事件
@@ -238,7 +247,10 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
      * 不要增加 isValid() 判断：已核对版本的单实体移除事件触发时 valid 已被设为 false。
      */
     public void unloadFurnitureFromEntity(ItemDisplay entity, boolean isStopping) {
-        int id = entity.getEntityId();
+        this.unloadFurnitureFromEntity(entity.getEntityId(), isStopping);
+    }
+
+    public void unloadFurnitureFromEntity(int id, boolean isStopping) {
         BukkitFurniture furniture = this.byMetaEntityId.get(id);
         if (furniture != null) {
             this.unloadFurniture(furniture, isStopping);
@@ -259,7 +271,10 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
 
     // 单个 Collider 离开世界只清理反向映射，不递归卸载整个家具，也不自动重建这个 Collider。
     public void unregisterColliderEntity(Entity entity) {
-        int id = entity.getEntityId();
+        this.unregisterColliderEntity(entity.getEntityId());
+    }
+
+    public void unregisterColliderEntity(int id) {
         this.byColliderEntityId.remove(id);
     }
 
@@ -340,11 +355,11 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
      * 但 EntityLookup 的状态切换尚未退出。因此既需要补包，又可能需要推迟 Collider 入世界。
      * 普通区块恢复时它同样触发，各版本均通过 CE 阶段标记交给后面的批量入口处理。
      */
-    public void handleFurnitureEntityAdded(ItemDisplay entity) {
+    public void handleFurnitureEntityAdded(Object handle) {
         // 实体可能不是持久的
         // 这里不要检查是否持久化，因为这里通常是后加的
-
         // 获取家具pdc
+        ItemDisplay entity = (ItemDisplay) EntityProxy.INSTANCE.getBukkitEntity(handle);
         String id = entity.getPersistentDataContainer().get(FURNITURE_KEY, PersistentDataType.STRING);
         if (id == null) return;
 
@@ -386,12 +401,13 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
     }
 
     /** 单实体事件：保留正常创建的自定义 Collider，只清理带碰撞标记的普通 NMS 实体副本。 */
-    public void removeCopiedColliderEntity(Entity entity) {
+    public void removeCopiedColliderEntity(Object handle) {
         // 正常 addCollidersToWorld 同样触发 EntityAddToWorldEvent，不能在这里删除它。
-        if (CraftEntityProxy.INSTANCE.getEntity(entity) instanceof CollisionEntity) {
+        if (handle instanceof CollisionEntity) {
             return;
         }
         // 看看有没有碰撞实体的pdc
+        Entity entity = EntityProxy.INSTANCE.getBukkitEntity(handle);
         Byte flag = entity.getPersistentDataContainer().get(FURNITURE_COLLISION, PersistentDataType.BYTE);
         if (flag == null || flag != 1) {
             return;
