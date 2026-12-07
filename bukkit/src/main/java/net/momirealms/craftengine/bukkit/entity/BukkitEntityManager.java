@@ -1,11 +1,7 @@
 package net.momirealms.craftengine.bukkit.entity;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
-import net.momirealms.craftengine.bukkit.entity.listener.BukkitEntityListener;
-import net.momirealms.craftengine.bukkit.entity.listener.EntityListener;
-import net.momirealms.craftengine.bukkit.entity.listener.EquipmentSetClientSlotUpdater;
-import net.momirealms.craftengine.bukkit.entity.listener.PaperEntityListener;
-import net.momirealms.craftengine.bukkit.entity.listener.PaperEquipmentListener;
+import net.momirealms.craftengine.bukkit.entity.listener.*;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.injector.CustomMobGenerator;
@@ -18,7 +14,6 @@ import net.momirealms.craftengine.core.entity.AbstractEntityManager;
 import net.momirealms.craftengine.core.entity.Entity;
 import net.momirealms.craftengine.core.entity.EntityDefinition;
 import net.momirealms.craftengine.core.entity.LivingEntityHolder;
-import net.momirealms.craftengine.core.entity.goal.GoalSelectorConfig;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
@@ -34,9 +29,6 @@ import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistr
 import net.momirealms.craftengine.proxy.minecraft.nbt.CompoundTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.nbt.StringTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.GoalSelectorProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.WrappedGoalProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.storage.ValueInputProxy;
 import org.bukkit.*;
 import org.bukkit.entity.EntityType;
@@ -55,6 +47,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     private static final NamespacedKey ENTITY_ID = KeyUtils.toNamespacedKey(Key.ce("entity_id"));
     private static final String SAVED_ID = ENTITY_ID.toString();
     private static BukkitEntityManager instance;
+    private volatile Map<Key, EntityDefinition> publishedDefinitions = Map.of();
     private final BukkitCraftEngine plugin;
     private final EntityListener entityListener;
     private final BukkitEntityListener bukkitEntityListener;
@@ -88,7 +81,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     public static boolean hasSavedCustomId(Object source) {
         Object id;
         if (EntityProxy.CLASS.isInstance(source)) {
-            String saved = savedCustomId(source);
+            String saved = getSavedCustomIdOrNull(source);
             return saved != null && !saved.isEmpty();
         } else if (VersionHelper.isOrAbove1_21_6) {
             Object values = ValueInputProxy.INSTANCE.child(source, "BukkitValues").orElse(null);
@@ -103,7 +96,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         return StringTagProxy.CLASS.isInstance(id) && !StringTagProxy.INSTANCE.getData(id).isEmpty();
     }
 
-    public static String savedCustomId(Object entity) {
+    public static String getSavedCustomIdOrNull(Object entity) {
         Object container = CraftEntityProxy.INSTANCE.getPersistentDataContainer(EntityProxy.INSTANCE.getBukkitEntity(entity));
         Object tag = CraftPersistentDataContainerProxy.INSTANCE.getRaw(container).get(SAVED_ID);
         return StringTagProxy.CLASS.isInstance(tag) ? StringTagProxy.INSTANCE.getData(tag) : null;
@@ -122,59 +115,110 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     }
 
     public List<Suggestion> spawnSuggestions() {
-        return super.entityDefinitions.values().stream().filter(definition -> definition.base() != null)
-                .map(definition -> Suggestion.suggestion(definition.id().asString())).toList();
+        Map<Key, EntityDefinition> definitions = this.publishedDefinitions;
+        if (definitions == null) {
+            return List.of();
+        }
+        return definitions.values()
+                .stream()
+                .filter(definition -> definition.base() != null)
+                .map(definition -> Suggestion.suggestion(definition.id().asString()))
+                .toList();
     }
 
-    public boolean updateMobDefinition(Object entity) {
+    public void tickBehaviors(CustomMob mob) {
+        if (EntityProxy.INSTANCE.isRemoved(mob)) {
+            return;
+        }
+        MobDefinitionBinding binding = binding(mob);
+        if (binding != null) {
+            binding.tickBehaviors(mob);
+        }
+    }
+
+    public boolean canTickMobGoals(Object entity) {
         if (!(entity instanceof CustomMob mob)) {
             return true;
         }
-        if (this.plugin.isReloading() || this.plugin.isEnabling()) {
-            return mob.boundDefinition() != null;
-        }
-        EntityDefinition next = currentDefinition(mob);
-        if (mob.boundDefinition() != next) {
-            Object goals = MobProxy.INSTANCE.getGoalSelector(entity);
-            Object targets = MobProxy.INSTANCE.getTargetSelector(entity);
-            if (next == null) {
-                stopGoals(targets);
-                stopGoals(goals);
-            }
-            BukkitMob owner = new BukkitMob(entity);
-            ConfiguredGoalSet.apply(goals, owner, next == null ? GoalSelectorConfig.EMPTY : next.goalSelector());
-            ConfiguredGoalSet.apply(targets, owner, next == null ? GoalSelectorConfig.EMPTY : next.targetSelector());
-            mob.boundDefinition(next);
-        }
-        return next != null;
+        MobDefinitionBinding binding = binding(mob);
+        return binding != null && binding.canTickGoals(mob);
     }
 
     @Nullable
-    public EntityDefinition currentDefinition(CustomMob mob) {
-        String rawId = savedCustomId(mob);
-        EntityDefinition definition = rawId == null || rawId.isEmpty() ? null : entityDefinition(Key.ofCached(rawId));
-        return definition != null && mob.baseType().equals(definition.base()) ? definition : null;
+    public EntityDefinition getDefinitionOrNull(CustomMob mob) {
+        MobDefinitionBinding binding = binding(mob);
+        return binding == null ? null : binding.definition;
     }
 
-    private static void stopGoals(Object selector) {
-        // stop() is idempotent on WrappedGoal. A stop callback can itself modify the selector.
-        for (Object goal : GoalSelectorProxy.INSTANCE.getAvailableGoals(selector).toArray()) {
-            WrappedGoalProxy.INSTANCE.stop(goal);
+    @Override
+    @Nullable
+    public EntityDefinition getDefinitionOrNull(Key id) {
+        Map<Key, EntityDefinition> definitions = this.publishedDefinitions;
+        return definitions == null ? null : definitions.get(id);
+    }
+
+    @Override
+    @Nullable
+    public EntityDefinition getDefinitionOrNull(Entity entity) {
+        return entity.minecraftEntity() instanceof CustomMob mob ? getDefinitionOrNull(mob) : this.getDefinitionOrNull(entity.id());
+    }
+
+    public void publishDefinitions() {
+        this.publishedDefinitions = Map.copyOf(super.entityDefinitions);
+    }
+
+    @Nullable
+    private MobDefinitionBinding binding(CustomMob mob) {
+        MobDefinitionBinding cached = mob.binding();
+        if (cached != null) {
+            return cached;
         }
+        cached = mob.binding();
+        if (cached != null) {
+            return cached;
+        }
+        // Saved entities can arrive before the first complete configuration is available.
+        Map<Key, EntityDefinition> definitions = this.publishedDefinitions;
+        String id = getSavedCustomIdOrNull(mob);
+        if (definitions == null || id == null || id.isEmpty()) {
+            return null;
+        }
+        EntityDefinition definition = definitions.get(Key.ofCached(id));
+        if (definition != null && !mob.baseType().equals(definition.base())) {
+            definition = null;
+        }
+        cached = new MobDefinitionBinding(id, definition);
+        mob.binding(cached);
+        return cached;
+    }
+
+    @Nullable
+    public String getCustomIdOrNull(Object entity) {
+        if (entity instanceof CustomMob mob) {
+            MobDefinitionBinding binding = mob.binding();
+            if (binding != null) {
+                return binding.id;
+            }
+        }
+        return getSavedCustomIdOrNull(entity);
     }
 
     @Override
     public Key getEntityId(Entity entity) {
-        if (entity.minecraftEntity() instanceof CustomMob) {
-            String id = ((org.bukkit.entity.Entity) entity.platformEntity()).getPersistentDataContainer().get(ENTITY_ID, PersistentDataType.STRING);
+        if (entity.minecraftEntity() instanceof CustomMob mob) {
+            String id = getCustomIdOrNull(mob);
             if (id != null && !id.isEmpty()) {
-                return Key.of(id);
+                return Key.ofCached(id);
             }
         }
         return super.getEntityId(entity);
     }
 
     public boolean spawn(EntityDefinition definition, Location location) {
+        definition = this.getDefinitionOrNull(definition.id());
+        if (definition == null || definition.base() == null) {
+            return false;
+        }
         CustomMobGenerator generator = CustomMobGenerator.byBase(definition.base());
         if (generator == null) {
             return false;
@@ -185,6 +229,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         EntityProxy.INSTANCE.setRot(mob, location.getYaw(), location.getPitch());
         org.bukkit.entity.Entity entity = EntityProxy.INSTANCE.getBukkitEntity(mob);
         entity.getPersistentDataContainer().set(ENTITY_ID, PersistentDataType.STRING, definition.id().asString());
+        ((CustomMob) mob).binding(new MobDefinitionBinding(definition.id().asString(), definition));
         CraftRegionAccessorProxy.INSTANCE.addEntity(world, mob, CreatureSpawnEvent.SpawnReason.CUSTOM);
         boolean inWorld = VersionHelper.isOrAbove1_20_3 ? EntityProxy.INSTANCE.isInWorld(mob) : entity.isValid();
         return inWorld && !EntityProxy.INSTANCE.isRemoved(mob);
@@ -233,6 +278,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         if (this.paperEquipmentListener != null) {
             this.paperEquipmentListener.setActive(active);
         }
+        this.publishDefinitions();
     }
 
     @Override

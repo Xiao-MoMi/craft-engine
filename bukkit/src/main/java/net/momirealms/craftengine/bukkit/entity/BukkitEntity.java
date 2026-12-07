@@ -5,7 +5,6 @@ import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.core.customdata.CustomDataKey;
 import net.momirealms.craftengine.core.entity.data.EntityData;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
@@ -142,7 +141,7 @@ public class BukkitEntity implements net.momirealms.craftengine.core.entity.Enti
     @Override
     public Key id() {
         if (this.id == null) {
-            this.id = CraftEngine.instance().entityManager().getEntityId(this);
+            this.id = BukkitEntityManager.instance().getEntityId(this);
         }
         return this.id;
     }

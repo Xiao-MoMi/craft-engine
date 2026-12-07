@@ -215,7 +215,7 @@ public abstract class AbstractAttributeManager implements AttributeManager {
 
     @Override
     public double vanillaAttributeDefaultBaseValue(Entity living, Key attribute, double fallback) {
-        EntityDefinition definition = this.plugin.entityManager().entityDefinition(living.id());
+        EntityDefinition definition = this.plugin.entityManager().getDefinitionOrNull(living);
         if (definition != null) {
             Double value = definition.settings().attributeValue(attribute);
             if (value != null) return value;

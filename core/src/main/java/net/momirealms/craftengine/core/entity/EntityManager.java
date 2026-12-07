@@ -18,7 +18,12 @@ public interface EntityManager extends Manageable {
     List<Key> customEntityIdsByTag(Key tag);
 
     @Nullable
-    EntityDefinition entityDefinition(Key entityType);
+    EntityDefinition getDefinitionOrNull(Key entityType);
+
+    @Nullable
+    default EntityDefinition getDefinitionOrNull(Entity entity) {
+        return getDefinitionOrNull(entity.id());
+    }
 
     void resetEntityProviders();
 

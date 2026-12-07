@@ -252,6 +252,7 @@ resource.emoji.invalid_image_format: 无效的图像格式“<arg:0>”
 resource.emoji.unknown_image: 未知的图像“<arg:0>”
 resource.entity.unsupported_base: "暂不支持自定义实体基类“<arg:0>”"
 resource.entity.vanilla_id: "自定义实体 ID“<arg:0>”已被原版实体类型使用"
+resource.entity.behavior.unknown_type: "未注册的实体行为类型“<arg:0>”"
 resource.entity.goal.unknown_type: "未注册的 Goal 类型“<arg:0>”"
 resource.entity.goal.unsupported_selector: "Goal“<arg:0>”不支持选择器“<arg:1>”"
 resource.entity.goal.unsupported_base: "Goal“<arg:0>”不支持基础实体“<arg:1>”"

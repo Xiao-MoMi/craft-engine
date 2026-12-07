@@ -28,8 +28,7 @@ public final class SpawnEntityCommand extends BukkitCommandFeature<CommandSender
     @Override
     public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
         return builder.senderType(Player.class)
-                .required("id", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider((context, input) ->
-                        CompletableFuture.completedFuture(plugin().entityManager().spawnSuggestions())))
+                .required("id", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider((context, input) -> CompletableFuture.completedFuture(plugin().entityManager().spawnSuggestions())))
                 .optional("location", LocationParser.locationParser())
                 .handler(context -> {
                     Player sender = context.sender();
@@ -37,7 +36,7 @@ public final class SpawnEntityCommand extends BukkitCommandFeature<CommandSender
                     Location location = context.contains("location") ? context.get("location") : sender.getLocation();
                     plugin().scheduler().platform().run(() -> {
                         BukkitEntityManager entities = plugin().entityManager();
-                        EntityDefinition definition = entities.entityDefinition(id);
+                        EntityDefinition definition = entities.getDefinitionOrNull(id);
                         if (definition == null || definition.base() == null) {
                             handleFeedback(sender, MessageConstants.COMMAND_ENTITY_SPAWN_UNKNOWN, Component.text(id.asString()));
                             return;

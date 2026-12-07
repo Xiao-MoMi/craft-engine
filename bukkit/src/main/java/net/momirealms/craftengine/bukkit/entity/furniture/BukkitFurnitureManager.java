@@ -14,7 +14,6 @@ import net.momirealms.craftengine.bukkit.util.LevelUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.entity.CollisionEntity;
 import net.momirealms.craftengine.core.entity.furniture.*;
-import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureController;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfig;
@@ -482,9 +481,9 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
             this.byColliderEntityId.put(collisionEntity.entityId(), furniture);
         }
         if (!this.syncTickers.containsKey(entityId)) {
-            FurnitureTicker<FurnitureController> ticker = furniture.controller.createFurnitureTicker();
+            FurnitureTicker ticker = furniture.controller.createFurnitureTicker();
             if (ticker != null) {
-                TickingFurnitureImpl<FurnitureController> tickingFurniture = new TickingFurnitureImpl<>(furniture, ticker);
+                TickingFurnitureImpl tickingFurniture = new TickingFurnitureImpl(furniture, ticker);
                 this.syncTickers.put(entityId, tickingFurniture);
                 if (VersionHelper.hasFoliaPatch) {
                     furniture.bukkitEntity().getScheduler().runAtFixedRate(this.plugin.javaPlugin(), (t) -> {
@@ -507,9 +506,9 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         if (!furniture.isValid() || this.asyncTickers.containsKey(entityId)) {
             return;
         }
-        FurnitureTicker<FurnitureController> ticker = furniture.controller.createAsyncFurnitureTicker();
+        FurnitureTicker ticker = furniture.controller.createAsyncFurnitureTicker();
         if (ticker != null) {
-            TickingFurnitureImpl<FurnitureController> tickingFurniture = new TickingFurnitureImpl<>(furniture, ticker);
+            TickingFurnitureImpl tickingFurniture = new TickingFurnitureImpl(furniture, ticker);
             if (this.asyncTickers.putIfAbsent(entityId, tickingFurniture) == null) {
                 this.addAsyncFurnitureTicker(tickingFurniture);
             }

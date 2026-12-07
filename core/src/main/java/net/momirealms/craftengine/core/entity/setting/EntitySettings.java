@@ -37,11 +37,8 @@ public final class EntitySettings {
             ConfigValue value = section.getValue(type);
             if (value == null) continue;
             String key = StringUtils.normalizeSettingsType(type);
-            collector.runCatching(() -> {
-                Optional.ofNullable(BuiltInRegistries.ENTITY_SETTINGS_TYPE.getValue(Key.ce(key)))
-                        .ifPresent(modifierType ->
-                                modifierType.factory().create(value).apply(settings));
-            });
+            collector.runCatching(() -> Optional.ofNullable(BuiltInRegistries.ENTITY_SETTINGS_TYPE.getValue(Key.ce(key)))
+                    .ifPresent(modifierType -> modifierType.factory().create(value).apply(settings)));
         }
         collector.throwIfPresent();
     }

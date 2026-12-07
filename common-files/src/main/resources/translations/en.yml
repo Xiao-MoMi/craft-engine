@@ -252,6 +252,7 @@ resource.emoji.invalid_image_format: Invalid image format '<arg:0>'
 resource.emoji.unknown_image: Unknown image '<arg:0>'
 resource.entity.unsupported_base: "Unsupported custom entity base '<arg:0>'"
 resource.entity.vanilla_id: "Custom entity ID '<arg:0>' is already a vanilla entity type"
+resource.entity.behavior.unknown_type: "Unknown entity behavior type '<arg:0>'"
 resource.entity.goal.unknown_type: "Unknown goal type '<arg:0>'"
 resource.entity.goal.unsupported_selector: "Goal '<arg:0>' does not support selector '<arg:1>'"
 resource.entity.goal.unsupported_base: "Goal '<arg:0>' does not support entity base '<arg:1>'"

@@ -43,8 +43,7 @@ public final class SimpleParticleFurnitureBehaviorTemplate extends FurnitureBeha
     private record Playback(Emitter[] particles, int generation) {
     }
 
-    private static final class Controller extends FurnitureController {
-        private static final FurnitureTicker<Controller> TICKER = (furniture, controller) -> controller.tick();
+    private static final class Controller extends FurnitureController implements FurnitureTicker {
         private final SimpleParticleFurnitureBehaviorTemplate behavior;
         private volatile @Nullable Playback playback;
         private int publishedGeneration;
@@ -59,8 +58,8 @@ public final class SimpleParticleFurnitureBehaviorTemplate extends FurnitureBeha
         }
 
         @Override
-        public <T extends FurnitureController> FurnitureTicker<T> createAsyncFurnitureTicker() {
-            return createTickerHelper(TICKER);
+        public FurnitureTicker createAsyncFurnitureTicker() {
+            return this;
         }
 
         @Override
@@ -104,7 +103,8 @@ public final class SimpleParticleFurnitureBehaviorTemplate extends FurnitureBeha
             }
         }
 
-        private void tick() {
+        @Override
+        public void tick() {
             Playback current = this.playback;
             if (current == null) {
                 return;

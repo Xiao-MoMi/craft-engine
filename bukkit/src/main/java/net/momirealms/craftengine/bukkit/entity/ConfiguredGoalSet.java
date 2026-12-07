@@ -33,22 +33,12 @@ public final class ConfiguredGoalSet extends AbstractSet<Object> {
     }
 
     public static void apply(Object selector, Mob mob, GoalSelectorConfig config) {
-        Set<Object> current = GoalSelectorProxy.INSTANCE.getAvailableGoals(selector);
-        Set<Object> vanilla = current;
         boolean replacing = config.mode() == GoalSelectorConfig.Mode.REPLACE;
-        boolean wasReplacing = false;
-        if (current instanceof ConfiguredGoalSet previous) {
-            vanilla = previous.vanilla;
-            wasReplacing = previous.replace;
-            stop(previous.configured);
-        }
         if (!replacing && config.entries().isEmpty()) {
-            if (current != vanilla) {
-                GoalSelectorProxy.INSTANCE.setAvailableGoals(selector, vanilla);
-            }
             return;
         }
-        if (replacing && !wasReplacing) {
+        Set<Object> vanilla = GoalSelectorProxy.INSTANCE.getAvailableGoals(selector);
+        if (replacing) {
             stop(vanilla);
         }
         Set<Object> configured = new LinkedHashSet<>();

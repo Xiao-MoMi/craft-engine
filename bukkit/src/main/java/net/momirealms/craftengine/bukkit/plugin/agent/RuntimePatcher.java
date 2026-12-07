@@ -138,7 +138,7 @@ public final class RuntimePatcher {
         try {
             Class<?> bridge = injectBridge();
             CustomMobAgent.install(instrumentation(), EntityTypeProxy.EntityFactoryProxy.CLASS);
-            bridge.getField("MOB_GOALS_ALLOWED").set(null, (Predicate<Object>) BukkitEntityManager.instance()::updateMobDefinition);
+            bridge.getField("MOB_GOALS_ALLOWED").set(null, (Predicate<Object>) BukkitEntityManager.instance()::canTickMobGoals);
             bridge.getField("VANILLA_GOALS").set(null, (UnaryOperator<Set<?>>) ConfiguredGoalSet::vanillaGoals);
             bridge.getField("CUSTOM_ENTITY_FACTORY")
                     .set(null, (BiFunction<Object, Object, Object>) BukkitEntityManager::selectCustomFactory);

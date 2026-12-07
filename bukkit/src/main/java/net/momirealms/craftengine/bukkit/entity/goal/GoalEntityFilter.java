@@ -28,7 +28,7 @@ record GoalEntityFilter(Class<?> searchType, Predicate<Object> matches) {
             return new GoalEntityFilter(PLAYER.equals(id) ? PlayerProxy.CLASS : LivingEntityProxy.CLASS, entity -> EntityProxy.INSTANCE.getType(entity) == type);
         }
         String savedId = id.asString();
-        return new GoalEntityFilter(LivingEntityProxy.CLASS, entity -> savedId.equals(BukkitEntityManager.savedCustomId(entity)));
+        return new GoalEntityFilter(LivingEntityProxy.CLASS, entity -> savedId.equals(BukkitEntityManager.instance().getCustomIdOrNull(entity)));
     }
 
     Object modernSelector() {

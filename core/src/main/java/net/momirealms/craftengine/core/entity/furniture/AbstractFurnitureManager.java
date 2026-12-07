@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.entity.furniture;
 
+import ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ObjectHashTable;
 import net.momirealms.craftengine.core.entity.culling.CullingData;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorTemplate;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviors;
@@ -48,8 +49,8 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
     // Cached command suggestions
     protected final List<Suggestion> cachedSuggestions = new ArrayList<>();
 
-    protected final Map<Integer, TickingFurniture> syncTickers = new ConcurrentHashMap<>(256, 0.5f);
-    protected final Map<Integer, TickingFurniture> asyncTickers = new ConcurrentHashMap<>(256, 0.5f);
+    protected final ConcurrentChainedInt2ObjectHashTable<TickingFurniture> syncTickers = ConcurrentChainedInt2ObjectHashTable.createWithCapacity(256, 0.5f);
+    protected final ConcurrentChainedInt2ObjectHashTable<TickingFurniture> asyncTickers = ConcurrentChainedInt2ObjectHashTable.createWithCapacity(256, 0.5f);
     protected final TickersList<TickingFurniture> syncTickingFurniture = new TickersList<>();
     protected final List<TickingFurniture> pendingSyncTickingFurniture = new ArrayList<>();
     protected final TickersList<TickingFurniture> asyncTickingFurniture = new TickersList<>();

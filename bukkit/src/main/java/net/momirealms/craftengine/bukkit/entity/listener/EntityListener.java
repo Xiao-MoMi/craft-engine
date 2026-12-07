@@ -19,7 +19,7 @@ public final class EntityListener extends AbstractListener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityTransform(EntityTransformEvent event) {
         if (CraftEntityProxy.INSTANCE.getEntity(event.getEntity()) instanceof CustomMob mob) {
-            EntityDefinition definition = this.manager.currentDefinition(mob);
+            EntityDefinition definition = this.manager.getDefinitionOrNull(mob);
             if (definition == null || definition.settings().preventTransformation()) {
                 event.setCancelled(true);
             }

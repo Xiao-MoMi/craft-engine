@@ -1,5 +1,7 @@
 package net.momirealms.craftengine.core.entity;
 
+import net.momirealms.craftengine.core.entity.behavior.EntityBehaviorTemplate;
+import net.momirealms.craftengine.core.entity.behavior.EntityBehaviors;
 import net.momirealms.craftengine.core.entity.goal.Goal;
 import net.momirealms.craftengine.core.entity.goal.GoalSelectorConfig;
 import net.momirealms.craftengine.core.entity.setting.EntitySettings;
@@ -47,7 +49,7 @@ public abstract class AbstractEntityManager implements EntityManager {
 
     @Override
     @Nullable
-    public EntityDefinition entityDefinition(Key entityType) {
+    public EntityDefinition getDefinitionOrNull(Key entityType) {
         return this.entityDefinitions.get(entityType);
     }
 
@@ -189,14 +191,16 @@ public abstract class AbstractEntityManager implements EntityManager {
             Key base = section.getKey("base");
             GoalSelectorConfig goals = GoalSelectorConfig.EMPTY;
             GoalSelectorConfig targets = GoalSelectorConfig.EMPTY;
+            List<EntityBehaviorTemplate> behaviors = List.of();
             if (base != null) {
                 validateEntityBase(id, base, section);
                 ConfigSection selectors = section.getSection("selector");
                 goals = GoalSelectorConfig.parse(selectors, Goal.Selector.GOAL, base, path, this::error);
                 targets = GoalSelectorConfig.parse(selectors, Goal.Selector.TARGET, base, path, this::error);
+                behaviors = EntityBehaviors.parse(section, path, this::error);
             }
             EntitySettings settings = EntitySettings.fromConfig(section.getSection("settings"));
-            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, base, settings, goals, targets));
+            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, base, settings, goals, targets, behaviors));
         }
 
         @Override
