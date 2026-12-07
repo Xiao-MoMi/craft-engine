@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bukkit.font;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
@@ -12,7 +11,6 @@ import net.momirealms.craftengine.bukkit.util.InventoryUtils;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.util.LegacyInventoryUtils;
 import net.momirealms.craftengine.core.font.AbstractFontManager;
-import net.momirealms.craftengine.core.font.EmojiComponentProcessResult;
 import net.momirealms.craftengine.core.font.EmojiUseCase;
 import net.momirealms.craftengine.core.font.FontManager;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -117,7 +115,7 @@ public final class BukkitFontManager extends AbstractFontManager implements List
     @SuppressWarnings("UnstableApiUsage")
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onAnvilRename(PrepareAnvilEvent event) {
-        if (!Config.allowEmojiAnvil() || super.emojiKeywordTrie == null) {
+        if (!Config.allowEmojiAnvil()) {
             return;
         }
         ItemStack result = event.getResult();
@@ -133,10 +131,10 @@ public final class BukkitFontManager extends AbstractFontManager implements List
 
         if (renameText == null || renameText.isEmpty()) return;
         Component itemName = Component.text(renameText);
-        EmojiComponentProcessResult replaceProcessResult = replaceComponentEmoji(itemName, BukkitAdaptor.adapt(player), renameText, EmojiUseCase.ANVIL);
-        if (replaceProcessResult.changed()) {
+        Component rendered = this.processPlayerText(itemName, BukkitAdaptor.adapt(player), Config.maxEmojisPerParse(), EmojiUseCase.ANVIL, false);
+        if (rendered != itemName) {
             BukkitItem wrapped = this.plugin.itemManager().wrap(result);
-            wrapped.customNameJson(AdventureHelper.componentToJsonElement(replaceProcessResult.newText()));
+            wrapped.customNameJson(AdventureHelper.componentToJsonElement(rendered));
             event.setResult(wrapped.getBukkitItem());
         }
     }
@@ -145,20 +143,16 @@ public final class BukkitFontManager extends AbstractFontManager implements List
     public void onSignChange(SignChangeEvent event) {
         if (!Config.allowEmojiSign()) return;
         if (!VersionHelper.hasPaperPatch) return; // TODO Add a delayed task in future
-        Player player = event.getPlayer();
+        BukkitServerPlayer player = BukkitAdaptor.adapt(event.getPlayer());
+        int limit = Config.maxEmojisPerParse();
         List<Object> lines = SignChangeEventProxy.INSTANCE.getAdventure$lines(event);
         for (int i = 0; i < lines.size(); i++) {
             JsonElement json = ComponentUtils.paperAdventureToJsonElement(lines.get(i));
             if (json == null) continue;
             Component line = AdventureHelper.jsonElementToComponent(json);
-            EmojiComponentProcessResult result = replaceComponentEmoji(line, BukkitAdaptor.adapt(player), EmojiUseCase.SIGN);
-            if (result.changed()) {
-                SignChangeEventProxy.INSTANCE.line(event, i, ComponentUtils.jsonElementToPaperAdventure(AdventureHelper.componentToJsonElement(result.newText())));
-            } else if (AdventureHelper.isPureTextComponent(line)) {
-                String plainText = AdventureHelper.plainTextContent(line);
-                JsonObject jo = new JsonObject();
-                jo.addProperty("text", plainText);
-                SignChangeEventProxy.INSTANCE.line(event, i, ComponentUtils.jsonElementToPaperAdventure(jo));
+            Component rendered = this.processPlayerText(line, player, limit, EmojiUseCase.SIGN, false);
+            if (rendered != line) {
+                SignChangeEventProxy.INSTANCE.line(event, i, ComponentUtils.adventureToPaperAdventure(rendered));
             }
         }
     }
@@ -168,17 +162,18 @@ public final class BukkitFontManager extends AbstractFontManager implements List
         if (!event.isSigning()) return;
         if (!Config.allowEmojiBook()) return;
         if (!VersionHelper.hasPaperPatch) return; // TODO Add a delayed task in future
-        Player player = event.getPlayer();
+        BukkitServerPlayer player = BukkitAdaptor.adapt(event.getPlayer());
+        int limit = Config.maxEmojisPerParse();
         BookMeta newBookMeta = event.getNewBookMeta();
         List<?> pages = newBookMeta.pages();
         boolean changed = false;
         for (int i = 0; i < pages.size(); i++) {
             JsonElement json = ComponentUtils.paperAdventureToJsonElement(pages.get(i));
             Component page = AdventureHelper.jsonElementToComponent(json);
-            EmojiComponentProcessResult result = replaceComponentEmoji(page, BukkitAdaptor.adapt(player), EmojiUseCase.BOOK);
-            if (result.changed()) {
+            Component rendered = this.processPlayerText(page, player, limit, EmojiUseCase.BOOK, false);
+            if (rendered != page) {
                 changed = true;
-                BookMetaProxy.INSTANCE.page(newBookMeta, i + 1, ComponentUtils.jsonElementToPaperAdventure(AdventureHelper.componentToJsonElement(result.newText())));
+                BookMetaProxy.INSTANCE.page(newBookMeta, i + 1, ComponentUtils.adventureToPaperAdventure(rendered));
             }
         }
         if (changed) {

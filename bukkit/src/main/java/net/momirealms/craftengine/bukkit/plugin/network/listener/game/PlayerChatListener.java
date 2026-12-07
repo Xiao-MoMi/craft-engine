@@ -11,7 +11,7 @@ import net.momirealms.craftengine.bukkit.util.PacketUtils;
 import net.momirealms.craftengine.bukkit.util.RegistryOps;
 import net.momirealms.craftengine.bukkit.util.RegistryUtils;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.font.EmojiTextProcessResult;
+import net.momirealms.craftengine.core.font.FontManager;
 import net.momirealms.craftengine.core.font.EmojiUseCase;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -269,17 +269,20 @@ public final class PlayerChatListener {
                     RegistryUtils.getRegistryAccess()
             ).orElseThrow();
         }
-        // 过滤非法字符在 BukkitFontManager#processChatEvent 完成
-        Object content = unsignedContent != null ? ComponentUtils.adventureToMinecraft(unsignedContent) : ComponentProxy.INSTANCE.literal(bodyContent);
-        Object decorate = ChatTypeProxy.BoundProxy.INSTANCE.decorate(chatType, content);
-        if (unsignedContent == null && Config.allowEmojiChat()) { // 如果不为 null 表明已经在 BukkitFontManager#processChatEvent 处理完成
-            String rawJsonMessage = ComponentUtils.minecraftToJson(decorate);
-            @javax.annotation.Nullable Player chatSender = CraftEngine.instance().platform().getPlayer(sender);
-            EmojiTextProcessResult result = BukkitFontManager.instance().replaceJsonEmoji(rawJsonMessage, chatSender, EmojiUseCase.CHAT);
-            if (result.replaced()) {
-                decorate = ComponentUtils.jsonToMinecraft(result.text());
-            }
+        Object content;
+        if (unsignedContent != null) {
+            content = ComponentUtils.adventureToMinecraft(unsignedContent);
+        } else if (!VersionHelper.hasPaperPatch && (Config.allowEmojiChat() || Config.filterChat())) {
+            Player senderPlayer = CraftEngine.instance().platform().getPlayer(sender);
+            boolean filter = Config.filterChat() && (senderPlayer == null || !senderPlayer.hasPermission(FontManager.BYPASS_CHAT));
+            int limit = Config.allowEmojiChat() ? Config.maxEmojisPerParse() : 0;
+            Component original = Component.text(bodyContent);
+            Component rendered = BukkitFontManager.instance().processPlayerText(original, senderPlayer, limit, EmojiUseCase.CHAT, filter);
+            content = rendered == original ? ComponentProxy.INSTANCE.literal(bodyContent) : ComponentUtils.adventureToMinecraft(rendered);
+        } else {
+            content = ComponentProxy.INSTANCE.literal(bodyContent);
         }
+        Object decorate = ChatTypeProxy.BoundProxy.INSTANCE.decorate(chatType, content);
         Object systemChatPacket = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(decorate, false);
         user.sendPacket(systemChatPacket, false);
     }

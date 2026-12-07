@@ -8,7 +8,6 @@ import net.momirealms.craftengine.core.font.OffsetFont;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.network.mod.CustomPackets;
 import net.momirealms.craftengine.core.plugin.text.component.ComponentProvider;
-import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.sparrow.message.internal.parser.Token;
@@ -208,38 +207,26 @@ public abstract class AbstractNetworkManager implements NetworkManager {
 
     @Override
     public IllegalCharacterProcessResult processIllegalCharacters(String raw, char replacement) {
-        boolean hasIllegal = false;
-        // replace illegal image usage
-        Map<String, ComponentProvider> tokens = matchNetworkTags(raw);
-        if (!tokens.isEmpty()) {
-            for (Map.Entry<String, ComponentProvider> entry : tokens.entrySet()) {
-                raw = raw.replace(entry.getKey(), String.valueOf(replacement));
-                hasIllegal = true;
-            }
-        }
-
+        String filtered = this.filterNetworkTags(raw, replacement);
         if (this.plugin.fontManager().isDefaultFontInUse()) {
-            // replace illegal codepoint
-            char[] chars = raw.toCharArray();
-            int[] codepoints = CharacterUtils.charsToCodePoints(chars);
-            int[] newCodepoints = new int[codepoints.length];
-
-            for (int i = 0; i < codepoints.length; i++) {
-                int codepoint = codepoints[i];
-                if (!this.plugin.fontManager().isIllegalCodepoint(codepoint)) {
-                    newCodepoints[i] = codepoint;
-                } else {
-                    newCodepoints[i] = replacement;
-                    hasIllegal = true;
+            StringBuilder result = null;
+            int copied = 0;
+            for (int index = 0; index < filtered.length();) {
+                int codepoint = filtered.codePointAt(index);
+                int next = index + Character.charCount(codepoint);
+                if (this.plugin.fontManager().isIllegalCodepoint(codepoint)) {
+                    if (result == null) {
+                        result = new StringBuilder(filtered.length());
+                    }
+                    result.append(filtered, copied, index).append(replacement);
+                    copied = next;
                 }
+                index = next;
             }
-
-            if (hasIllegal) {
-                return IllegalCharacterProcessResult.has(new String(newCodepoints, 0, newCodepoints.length));
+            if (result != null) {
+                return IllegalCharacterProcessResult.has(result.append(filtered, copied, filtered.length()).toString());
             }
-        } else if (hasIllegal) {
-            return IllegalCharacterProcessResult.has(raw);
         }
-        return IllegalCharacterProcessResult.not();
+        return filtered.equals(raw) ? IllegalCharacterProcessResult.not() : IllegalCharacterProcessResult.has(filtered);
     }
 }

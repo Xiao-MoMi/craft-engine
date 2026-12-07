@@ -14,8 +14,8 @@ import net.momirealms.craftengine.core.plugin.context.ContextHolder;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.plugin.context.parameter.DirectContextParameters;
 import net.momirealms.craftengine.core.util.*;
-import org.ahocorasick.trie.Token;
-import org.ahocorasick.trie.Trie;
+import org.ahocorasick.trie.PayloadEmit;
+import org.ahocorasick.trie.PayloadTrie;
 import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -46,13 +46,12 @@ public abstract class AbstractFontManager implements FontManager {
     private final Map<Key, Image> images = new ConcurrentHashMap<>();
     private final Map<String, Image> imagesByValue = new ConcurrentHashMap<>();
     private final Map<Key, Image> bedrockUiImages = new ConcurrentHashMap<>();
-    private final Set<Integer> illegalChars = new HashSet<>();
+    private volatile Set<Integer> illegalChars = Set.of();
     private final ConfigParser imageParser;
     private final ConfigParser emojiParser;
     private OffsetFont offsetFont;
 
-    protected Trie emojiKeywordTrie;
-    protected Map<String, Emoji> emojiMapper;
+    private volatile PayloadTrie<Emoji> emojiKeywordTrie;
     protected List<Emoji> emojiList;
     protected List<String> allEmojiSuggestions;
     // Cached command suggestions
@@ -142,12 +141,9 @@ public abstract class AbstractFontManager implements FontManager {
         this.imagesByValue.clear();
         this.bedrockUiImages.clear();
         this.cachedImagesSuggestions.clear();
-        this.illegalChars.clear();
+        this.illegalChars = Set.of();
         this.emojis.clear();
         this.emojiKeywordTrie = null;
-        if (this.emojiMapper != null) {
-            this.emojiMapper.clear();
-        }
     }
 
     @Override
@@ -166,7 +162,8 @@ public abstract class AbstractFontManager implements FontManager {
         for (Player player : players) {
             this.removeEmojiSuggestions(player);
         }
-        Optional.ofNullable(this.fonts.get(DEFAULT_FONT)).ifPresent(font -> this.illegalChars.addAll(font.codepointsInUse()));
+        Font defaultFont = this.fonts.get(DEFAULT_FONT);
+        this.illegalChars = defaultFont == null ? Set.of() : Set.copyOf(defaultFont.codepointsInUse());
         // global shift l10n image
         this.buildEmojiKeywordsTrie();
         this.emojiList = new ArrayList<>(this.emojis.values());
@@ -180,27 +177,21 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public EmojiTextProcessResult replaceMiniMessageEmoji(@NotNull String miniMessage, Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
-        if (this.emojiKeywordTrie == null || maxTimes <= 0) {
+        PayloadTrie<Emoji> trie = this.emojiKeywordTrie;
+        if (trie == null || maxTimes <= 0) {
             return EmojiTextProcessResult.notReplaced(miniMessage);
         }
         Map<String, String> replacements = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(miniMessage)) {
-            if (!token.isMatch())
+        for (PayloadEmit<Emoji> match : trie.parseText(miniMessage)) {
+            String fragment = match.getKeyword();
+            if (replacements.containsKey(fragment)) {
                 continue;
-            String fragment = token.getFragment();
-            if (replacements.containsKey(fragment))
+            }
+            Emoji emoji = match.getPayload();
+            if (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())) {
                 continue;
-            Emoji emoji = this.emojiMapper.get(fragment);
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())))
-                continue;
-            Component content = AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().get(0))
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()
-                    )
-            );
+            }
+            Component content = this.renderEmoji(emoji, player, useCase);
             replacements.put(fragment, AdventureHelper.componentToMiniMessage(content));
         }
         if (replacements.isEmpty()) return EmojiTextProcessResult.notReplaced(miniMessage);
@@ -228,81 +219,62 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public EmojiTextProcessResult replaceJsonEmoji(@NotNull String jsonText, Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
-        if (this.emojiKeywordTrie == null) {
+        if (this.emojiKeywordTrie == null || maxTimes <= 0) {
             return EmojiTextProcessResult.notReplaced(jsonText);
         }
-        Map<String, Component> emojis = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(jsonText)) {
-            if (!token.isMatch())
-                continue;
-            String fragment = token.getFragment();
-            if (emojis.containsKey(fragment)) continue;
-            Emoji emoji = this.emojiMapper.get(fragment);
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())))
-                continue;
-            emojis.put(fragment, AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()))
-            );
-            if (emojis.size() >= maxTimes) break;
-        }
-        if (emojis.isEmpty()) return EmojiTextProcessResult.notReplaced(jsonText);
-        Component component = AdventureHelper.jsonToComponent(jsonText);
-        String patternString = emojis.keySet().stream()
-                .map(Pattern::quote)
-                .collect(Collectors.joining("|"));
-        component = component.replaceText(builder -> builder.times(maxTimes)
-                .match(Pattern.compile(patternString))
-                .replacement((result, b) -> emojis.get(result.group())));
-        return EmojiTextProcessResult.replaced(AdventureHelper.componentToJson(component));
+        Component original = AdventureHelper.jsonToComponent(jsonText);
+        EmojiComponentProcessResult result = this.replaceComponentEmoji(original, player, maxTimes, useCase);
+        return result.changed() ? EmojiTextProcessResult.replaced(AdventureHelper.componentToJson(result.newText())) : EmojiTextProcessResult.notReplaced(jsonText);
     }
 
     @Override
-    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, Player player, @NotNull String raw, int maxTimes, @Nullable EmojiUseCase useCase) {
-        Map<String, Component> emojis = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(raw)) {
-            if (!token.isMatch())
-                continue;
-            String fragment = token.getFragment();
-            if (emojis.containsKey(fragment))
-                continue;
-            Emoji emoji = this.emojiMapper.get(token.getFragment());
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(Objects.requireNonNull(emoji.permission()))))
-                continue;
-            emojis.put(fragment, AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()
-                    )
-            ));
-            if (emojis.size() >= maxTimes) break;
+    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, @Nullable Player player, @NotNull String raw, int maxTimes, @Nullable EmojiUseCase useCase) {
+        return this.replaceComponentEmoji(text, player, maxTimes, useCase);
+    }
+
+    @Override
+    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, @Nullable Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
+        Component rendered = this.processText(text, player, maxTimes, useCase, false, true);
+        return rendered == text ? EmojiComponentProcessResult.failed() : EmojiComponentProcessResult.success(rendered);
+    }
+
+    public Component processPlayerText(Component text, @Nullable Player player, int maxTimes, EmojiUseCase useCase, boolean filter) {
+        return this.processText(text, player, maxTimes, useCase, filter, false);
+    }
+
+    private Component processText(Component text, @Nullable Player player, int maxTimes, @Nullable EmojiUseCase useCase, boolean filter, boolean trustedCaller) {
+        PayloadTrie<Emoji> trie = this.emojiKeywordTrie;
+        if (!filter && (trie == null || maxTimes <= 0)) {
+            return text;
         }
-        if (emojis.isEmpty()) return EmojiComponentProcessResult.failed();
-        String patternString = emojis.keySet().stream()
-                .map(Pattern::quote)
-                .collect(Collectors.joining("|"));
-        text = text.replaceText(builder -> builder.times(maxTimes)
-                .match(Pattern.compile(patternString))
-                .replacement((result, b) -> emojis.get(result.group())));
-        return EmojiComponentProcessResult.success(text);
+        EmojiTextRenderer renderer = new EmojiTextRenderer(trie, maxTimes, emoji -> {
+            String permission = emoji.permission();
+            if (permission != null && (player == null ? !trustedCaller : !player.hasPermission(permission))) {
+                return null;
+            }
+            return this.renderEmoji(emoji, player, useCase);
+        }, filter ? this.plugin.networkManager() : null);
+        return renderer.render(text, true);
+    }
+
+    private Component renderEmoji(Emoji emoji, @Nullable Player player, @Nullable EmojiUseCase useCase) {
+        return AdventureHelper.deserialize(emoji.content(useCase),
+                PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
+                        .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
+                        .withOptionalParameter(DirectContextParameters.PLAYER, player)
+                        .build()));
     }
 
     private void buildEmojiKeywordsTrie() {
-        this.emojiMapper = new HashMap<>();
+        Map<String, Emoji> keywords = new HashMap<>();
         for (Emoji emoji : this.emojis.values()) {
             for (String keyword : emoji.keywords()) {
-                this.emojiMapper.put(keyword, emoji);
+                keywords.put(keyword, emoji);
             }
         }
-        this.emojiKeywordTrie = Trie.builder()
-                .ignoreOverlaps()
-                .addKeywords(this.emojiMapper.keySet())
-                .build();
+        PayloadTrie.PayloadTrieBuilder<Emoji> builder = PayloadTrie.<Emoji>builder().ignoreOverlaps();
+        keywords.forEach(builder::addKeyword);
+        this.emojiKeywordTrie = keywords.isEmpty() ? null : builder.build();
     }
 
     @Override
