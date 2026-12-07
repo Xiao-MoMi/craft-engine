@@ -1,9 +1,10 @@
 package net.momirealms.craftengine.core.entity.behavior;
 
+import net.momirealms.craftengine.core.entity.Entity;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 
 @FunctionalInterface
-public interface EntityBehaviorFactory {
+public interface EntityBehaviorFactory<E extends Entity> {
 
-    EntityBehaviorTemplate parse(ConfigSection entry);
+    EntityBehaviorTemplate<E> parse(ConfigSection entry);
 }

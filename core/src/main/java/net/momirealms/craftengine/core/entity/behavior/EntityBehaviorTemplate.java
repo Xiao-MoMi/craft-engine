@@ -1,9 +1,9 @@
 package net.momirealms.craftengine.core.entity.behavior;
 
-import net.momirealms.craftengine.core.entity.Mob;
+import net.momirealms.craftengine.core.entity.Entity;
 
 @FunctionalInterface
-public interface EntityBehaviorTemplate {
+public interface EntityBehaviorTemplate<E extends Entity> {
 
-    EntityController createController(Mob mob);
+    EntityController createController(E owner);
 }

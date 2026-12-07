@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.entity;
 
+import net.momirealms.craftengine.core.entity.behavior.EntityController;
 import net.momirealms.craftengine.core.plugin.Manageable;
 import net.momirealms.craftengine.core.plugin.config.ConfigParser;
 import net.momirealms.craftengine.core.util.Key;
@@ -24,6 +25,9 @@ public interface EntityManager extends Manageable {
     default EntityDefinition getDefinitionOrNull(Entity entity) {
         return getDefinitionOrNull(entity.id());
     }
+
+    @Nullable
+    <T extends EntityController> T getControllerOrNull(Entity entity, Class<T> type);
 
     void resetEntityProviders();
 

@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bukkit.entity;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.momirealms.craftengine.bukkit.attribute.BukkitVanillaAttributeInstance;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -31,7 +30,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 public class BukkitLivingEntity extends BukkitEntity implements net.momirealms.craftengine.core.entity.LivingEntity {
-    private Object2ObjectOpenHashMap<Key, BukkitVanillaAttributeInstance> vanillaAttributes;
 
     protected BukkitLivingEntity() {
         super();

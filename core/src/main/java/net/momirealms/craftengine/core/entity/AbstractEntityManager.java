@@ -1,10 +1,5 @@
 package net.momirealms.craftengine.core.entity;
 
-import net.momirealms.craftengine.core.entity.behavior.EntityBehaviorTemplate;
-import net.momirealms.craftengine.core.entity.behavior.EntityBehaviors;
-import net.momirealms.craftengine.core.entity.goal.Goal;
-import net.momirealms.craftengine.core.entity.goal.GoalSelectorConfig;
-import net.momirealms.craftengine.core.entity.setting.EntitySettings;
 import net.momirealms.craftengine.core.entity.tick.EntityTickScheduler;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -22,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 public abstract class AbstractEntityManager implements EntityManager {
     protected final CraftEngine plugin;
@@ -155,8 +151,7 @@ public abstract class AbstractEntityManager implements EntityManager {
         return this.livingEntities.get(uuid);
     }
 
-    protected void validateEntityBase(Key id, Key base, ConfigSection section) {
-    }
+    protected abstract EntityDefinition parseEntityDefinition(Key id, ConfigSection section, Path path, Consumer<ResourceException> errors);
 
     private final class EntityParser extends IdSectionConfigParser {
         public static final String[] CONFIG_SECTION_NAME = ConfigKeys.of("entit(y|ies)");
@@ -188,19 +183,7 @@ public abstract class AbstractEntityManager implements EntityManager {
 
         @Override
         protected void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            Key base = section.getKey("base");
-            GoalSelectorConfig goals = GoalSelectorConfig.EMPTY;
-            GoalSelectorConfig targets = GoalSelectorConfig.EMPTY;
-            List<EntityBehaviorTemplate> behaviors = List.of();
-            if (base != null) {
-                validateEntityBase(id, base, section);
-                ConfigSection selectors = section.getSection("selector");
-                goals = GoalSelectorConfig.parse(selectors, Goal.Selector.GOAL, base, path, this::error);
-                targets = GoalSelectorConfig.parse(selectors, Goal.Selector.TARGET, base, path, this::error);
-                behaviors = EntityBehaviors.parse(section, path, this::error);
-            }
-            EntitySettings settings = EntitySettings.fromConfig(section.getSection("settings"));
-            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, base, settings, goals, targets, behaviors));
+            AbstractEntityManager.this.entityDefinitions.put(id, parseEntityDefinition(id, section, path, this::error));
         }
 
         @Override

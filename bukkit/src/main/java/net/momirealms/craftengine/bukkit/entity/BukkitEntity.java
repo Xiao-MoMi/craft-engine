@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bukkit.entity;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.core.customdata.CustomDataKey;
+import net.momirealms.craftengine.core.entity.MovementResult;
 import net.momirealms.craftengine.core.entity.data.EntityData;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.util.Direction;
@@ -17,7 +18,9 @@ import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.syncher.SynchedEntityDataProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.MoverTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
 import net.momirealms.sparrow.nbt.Tag;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -47,6 +50,39 @@ public class BukkitEntity implements net.momirealms.craftengine.core.entity.Enti
     }
 
     @Nullable
+    @Override
+    public MovementResult moveWithCollisions(Vec3d displacement) {
+        Object entity = minecraftEntity();
+        if (displacement.equals(Vec3d.ZERO)) {
+            return new MovementResult(Vec3d.ZERO, false, false, false, EntityProxy.INSTANCE.onGround(entity));
+        }
+
+        double startX = x();
+        double startY = y();
+        double startZ = z();
+        Object multiplier = EntityProxy.INSTANCE.getStuckSpeedMultiplier(entity);
+        EntityProxy.INSTANCE.move(entity, MoverTypeProxy.SELF, LocationUtils.toVec(displacement));
+        Vec3d actual = new Vec3d(x() - startX, y() - startY, z() - startZ);
+        boolean blockedX = false;
+        boolean blockedZ = false;
+        if (EntityProxy.INSTANCE.horizontalCollision(entity)) {
+            double expectedX = displacement.x;
+            double expectedZ = displacement.z;
+            // Vanilla applies the stuck multiplier before clipping either horizontal axis.
+            if (multiplier != Vec3Proxy.ZERO) {
+                Vec3d scale = LocationUtils.fromVec(multiplier);
+                if (scale.lengthSqr() > 1.0E-7) {
+                    expectedX *= scale.x;
+                    expectedZ *= scale.z;
+                }
+            }
+            blockedX = Math.abs(expectedX - actual.x) >= 1.0E-5;
+            blockedZ = Math.abs(expectedZ - actual.z) >= 1.0E-5;
+        }
+        boolean blockedY = EntityProxy.INSTANCE.verticalCollision(entity) && (displacement.y != 0 || actual.y != 0);
+        return new MovementResult(actual, blockedX, blockedY, blockedZ, EntityProxy.INSTANCE.onGround(entity));
+    }
+
     @Override
     public <T> T getCustomData(CustomDataKey<T> key) {
         Object minecraftTag = CraftPersistentDataContainerProxy.INSTANCE.getRaw(persistentDataContainer()).get(key.id().asString());

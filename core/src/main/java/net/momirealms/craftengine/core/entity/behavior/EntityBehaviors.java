@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.entity.behavior;
 
+import net.momirealms.craftengine.core.entity.Entity;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.config.ConfigValue;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
@@ -22,27 +23,30 @@ public final class EntityBehaviors {
     private EntityBehaviors() {
     }
 
-    public static EntityBehaviorType register(Key id, EntityBehaviorFactory factory) {
-        EntityBehaviorType type = new EntityBehaviorType(id, Objects.requireNonNull(factory));
-        ((WritableRegistry<EntityBehaviorType>) BuiltInRegistries.ENTITY_BEHAVIOR_TYPE).register(ResourceKey.create(Registries.ENTITY_BEHAVIOR_TYPE.location(), id), type);
+    public static <E extends Entity> EntityBehaviorType<E> register(Key id, Class<E> ownerType, EntityBehaviorFactory<E> factory) {
+        EntityBehaviorType<E> type = new EntityBehaviorType<>(id, Objects.requireNonNull(ownerType), Objects.requireNonNull(factory));
+        ((WritableRegistry<EntityBehaviorType<?>>) BuiltInRegistries.ENTITY_BEHAVIOR_TYPE).register(ResourceKey.create(Registries.ENTITY_BEHAVIOR_TYPE.location(), id), type);
         return type;
     }
 
-    public static List<EntityBehaviorTemplate> parse(ConfigSection section, Path path, Consumer<ResourceException> errors) {
+    public static List<ConfiguredEntityBehavior<?>> parse(ConfigSection section, Key base, Class<? extends Entity> ownerType, Path path, Consumer<ResourceException> errors) {
         List<ConfigValue> values = section.getValue("behaviors", ConfigValue::getAsValueList, List.of());
         if (values.isEmpty()) {
             return List.of();
         }
-        List<EntityBehaviorTemplate> templates = new ArrayList<>(values.size());
+        List<ConfiguredEntityBehavior<?>> templates = new ArrayList<>(values.size());
         for (ConfigValue value : values) {
             ResourceConfigUtils.runCatching(path, value.path(), () -> {
                 ConfigSection entry = value.getAsSection();
                 Key id = Key.ce(entry.getNonEmptyString("type"));
-                EntityBehaviorType type = BuiltInRegistries.ENTITY_BEHAVIOR_TYPE.getValue(id);
+                EntityBehaviorType<?> type = BuiltInRegistries.ENTITY_BEHAVIOR_TYPE.getValue(id);
                 if (type == null) {
                     throw new KnownResourceException("resource.entity.behavior.unknown_type", entry.assemblePath("type"), id.asString());
                 }
-                templates.add(Objects.requireNonNull(type.factory().parse(entry)));
+                if (!type.ownerType().isAssignableFrom(ownerType)) {
+                    throw new KnownResourceException("resource.entity.behavior.unsupported_base", entry.assemblePath("type"), id.asString(), base.asString());
+                }
+                templates.add(type.parse(entry));
             }, errors);
         }
         return templates;

@@ -250,6 +250,8 @@ resource.configured_feature.invalid_feature: 无效的已配置的地物。输�
 resource.duplicated_id: 另一个文件（“<arg:0>”）包含一个具有相同ID的部分
 resource.emoji.invalid_image_format: 无效的图像格式“<arg:0>”
 resource.emoji.unknown_image: 未知的图像“<arg:0>”
+resource.entity.behavior.unsupported_base: "行为“<arg:0>”不支持基础实体“<arg:1>”"
+resource.entity.selector.requires_mob: "Goal 选择器需要 Mob，当前基础实体为“<arg:0>”"
 resource.entity.unsupported_base: "暂不支持自定义实体基类“<arg:0>”"
 resource.entity.vanilla_id: "自定义实体 ID“<arg:0>”已被原版实体类型使用"
 resource.entity.behavior.unknown_type: "未注册的实体行为类型“<arg:0>”"

@@ -30,9 +30,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static net.bytebuddy.matcher.ElementMatchers.*;
 
-public final class CustomMobAgent {
+public final class CustomEntityAgent {
 
-    private CustomMobAgent() {
+    private CustomEntityAgent() {
     }
 
     public static void install(Instrumentation instrumentation, Class<?> factoryInterface) {

@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.entity.behavior;
 
-import net.momirealms.craftengine.core.entity.Mob;
+import net.momirealms.craftengine.core.entity.Entity;
+import net.momirealms.craftengine.core.entity.player.InteractionHand;
+import net.momirealms.craftengine.core.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -8,6 +10,14 @@ import java.util.List;
 
 public abstract class EntityController {
     public static final EntityController EMPTY_CONTROLLER = new EmptyController();
+
+    public boolean handlePlayerAttack(Player player) {
+        return false;
+    }
+
+    public boolean handlePlayerInteract(Player player, InteractionHand hand) {
+        return false;
+    }
 
     @Nullable
     public EntityTicker createTicker() {
@@ -19,7 +29,7 @@ public abstract class EntityController {
         return index == 0 && type.isInstance(this) ? type.cast(this) : null;
     }
 
-    public static EntityController createController(Mob owner, List<EntityBehaviorTemplate> templates) {
+    public static EntityController createController(Entity owner, List<ConfiguredEntityBehavior<?>> templates) {
         return switch (templates.size()) {
             case 0 -> EMPTY_CONTROLLER;
             case 1 -> templates.getFirst().createController(owner);
@@ -85,13 +95,28 @@ public abstract class EntityController {
         }
     }
 
-    private static final class DualController extends EntityController {
+    private static final class DualController extends LivingEntityController {
         private final EntityController first;
         private final EntityController second;
 
         private DualController(EntityController first, EntityController second) {
             this.first = first;
             this.second = second;
+        }
+
+        @Override
+        public boolean handlePlayerAttack(Player player) {
+            return this.first.handlePlayerAttack(player) || this.second.handlePlayerAttack(player);
+        }
+
+        @Override
+        public boolean handlePlayerInteract(Player player, InteractionHand hand) {
+            return this.first.handlePlayerInteract(player, hand) || this.second.handlePlayerInteract(player, hand);
+        }
+
+        @Override
+        public boolean handleTravel() {
+            return dispatchTravel(this.first) || dispatchTravel(this.second);
         }
 
         @Override
@@ -114,11 +139,41 @@ public abstract class EntityController {
         }
     }
 
-    private static final class CompositeController extends EntityController {
+    private static final class CompositeController extends LivingEntityController {
         private final EntityController[] controllers;
 
         private CompositeController(EntityController[] controllers) {
             this.controllers = controllers;
+        }
+
+        @Override
+        public boolean handlePlayerAttack(Player player) {
+            for (EntityController controller : this.controllers) {
+                if (controller.handlePlayerAttack(player)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean handlePlayerInteract(Player player, InteractionHand hand) {
+            for (EntityController controller : this.controllers) {
+                if (controller.handlePlayerInteract(player, hand)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean handleTravel() {
+            for (EntityController controller : this.controllers) {
+                if (dispatchTravel(controller)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override

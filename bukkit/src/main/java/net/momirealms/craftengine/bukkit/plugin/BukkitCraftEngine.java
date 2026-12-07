@@ -227,7 +227,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.attributeManager = new BukkitAttributeManager(this);
         // 初始化实体管理器
         super.entityManager = new BukkitEntityManager(this);
-        RuntimePatcher.installCustomMobHook();
+        RuntimePatcher.installCustomEntityHook();
         // 阻止无物品谓词的原版商人交易接受 CE 物品
         RuntimePatcher.installMerchantItemMatchHook(this);
         // 重定义 LivingEntity
@@ -304,7 +304,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     public void onPluginDisable() {
         if (super.isDisabled) return;
         RuntimePatcher.clearEntityWorldCallbacks(this);
-        RuntimePatcher.clearCustomMobHook();
+        RuntimePatcher.clearCustomEntityHook();
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();

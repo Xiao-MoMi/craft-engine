@@ -22,6 +22,8 @@ public interface Entity extends ChainParameterSource {
 
     Key id();
 
+    MovementResult moveWithCollisions(Vec3d displacement);
+
     boolean isValid();
 
     boolean isAlive();

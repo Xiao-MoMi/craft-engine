@@ -167,7 +167,7 @@ public final class Registries {
     public static final ResourceKey<Registry<ItemSettingsModifierType<? extends ItemSettingsModifier>>> ITEM_SETTINGS_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("item_settings_type"));
     public static final ResourceKey<Registry<EntitySettingsModifierType<? extends EntitySettingsModifier>>> ENTITY_SETTINGS_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("entity_settings_type"));
     public static final ResourceKey<Registry<GoalType>> GOAL_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("goal_type"));
-    public static final ResourceKey<Registry<EntityBehaviorType>> ENTITY_BEHAVIOR_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("entity_behavior_type"));
+    public static final ResourceKey<Registry<EntityBehaviorType<?>>> ENTITY_BEHAVIOR_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("entity_behavior_type"));
     public static final ResourceKey<Registry<LootFunctionType<? extends LootFunction>>> LOOT_FUNCTION_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("loot_function_type"));
     public static final ResourceKey<Registry<LootEntryContainerType<? extends LootEntryContainer>>> LOOT_ENTRY_CONTAINER_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("loot_entry_container_type"));
     public static final ResourceKey<Registry<LootSourceType<? extends LootSource>>> LOOT_SOURCE_TYPE = ResourceKey.create(ROOT_REGISTRY, Key.withCraftEngineNamespace("loot_source_type"));

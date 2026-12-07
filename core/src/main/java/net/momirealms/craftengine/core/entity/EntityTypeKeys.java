@@ -53,6 +53,7 @@ public class EntityTypeKeys {
     public static final Key CAMEL = Key.of("minecraft:camel");
     public static final Key ITEM_FRAME = Key.of("minecraft:item_frame");
     public static final Key GLOW_ITEM_FRAME = Key.of("minecraft:glow_item_frame");
+    public static final Key ITEM_DISPLAY = Key.of("minecraft:item_display");
     public static final Key INTERACTION = Key.of("minecraft:interaction");
 
     public static final Key BOAT = Key.of("minecraft:boat");

@@ -1,6 +1,6 @@
 package net.momirealms.craftengine.bukkit.entity.goal;
 
-import net.momirealms.craftengine.bukkit.plugin.injector.CustomMobGenerator;
+import net.momirealms.craftengine.bukkit.plugin.injector.CustomEntityGenerator;
 import net.momirealms.craftengine.core.entity.goal.Goal;
 import net.momirealms.craftengine.core.entity.goal.GoalFactory;
 import net.momirealms.craftengine.core.entity.goal.GoalTemplate;
@@ -11,6 +11,7 @@ import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntitySelectorProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.PathfinderMobProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.*;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.target.HurtByTargetGoalProxy;
@@ -54,8 +55,8 @@ public enum VanillaGoals implements GoalFactory {
 
     @Override
     public boolean supportsBase(Key base) {
-        CustomMobGenerator generator = CustomMobGenerator.byBase(base);
-        if (generator == null) {
+        CustomEntityGenerator generator = CustomEntityGenerator.byBase(base);
+        if (generator == null || !MobProxy.CLASS.isAssignableFrom(generator.baseClass())) {
             return false;
         }
         Class<?> type = generator.baseClass();

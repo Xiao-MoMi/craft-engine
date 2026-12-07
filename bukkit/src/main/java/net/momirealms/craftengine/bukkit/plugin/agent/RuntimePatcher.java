@@ -134,10 +134,10 @@ public final class RuntimePatcher {
         return instrumentation;
     }
 
-    public static void installCustomMobHook() {
+    public static void installCustomEntityHook() {
         try {
             Class<?> bridge = injectBridge();
-            CustomMobAgent.install(instrumentation(), EntityTypeProxy.EntityFactoryProxy.CLASS);
+            CustomEntityAgent.install(instrumentation(), EntityTypeProxy.EntityFactoryProxy.CLASS);
             bridge.getField("MOB_GOALS_ALLOWED").set(null, (Predicate<Object>) BukkitEntityManager.instance()::canTickMobGoals);
             bridge.getField("VANILLA_GOALS").set(null, (UnaryOperator<Set<?>>) ConfiguredGoalSet::vanillaGoals);
             bridge.getField("CUSTOM_ENTITY_FACTORY")
@@ -147,7 +147,7 @@ public final class RuntimePatcher {
         }
     }
 
-    public static void clearCustomMobHook() {
+    public static void clearCustomEntityHook() {
         if (injectedBridge == null) {
             return;
         }

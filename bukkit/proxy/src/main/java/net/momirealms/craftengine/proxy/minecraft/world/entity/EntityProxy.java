@@ -149,6 +149,21 @@ public interface EntityProxy {
     @MethodInvoker(name = "getDeltaMovement")
     Object getDeltaMovement(Object target);
 
+    @MethodInvoker(name = "move")
+    void move(Object target, @Type(clazz = MoverTypeProxy.class) Object type, @Type(clazz = Vec3Proxy.class) Object displacement);
+
+    @MethodInvoker(name = "onGround")
+    boolean onGround(Object target);
+
+    @FieldGetter(name = "horizontalCollision")
+    boolean horizontalCollision(Object target);
+
+    @FieldGetter(name = "verticalCollision")
+    boolean verticalCollision(Object target);
+
+    @FieldGetter(name = "stuckSpeedMultiplier")
+    Object getStuckSpeedMultiplier(Object target);
+
     @MethodInvoker(name = "getBbWidth")
     float getBbWidth(Object target);
 

@@ -110,7 +110,7 @@ public abstract class FurnitureController {
     public void onPlayerUntrack(Player player) {
     }
 
-    public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
+    public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
         return InteractionResult.PASS;
     }
 
@@ -289,9 +289,9 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
-            InteractionResult result = this.first.onPlayerHit(player, hitBox);
-            return result == InteractionResult.PASS ? this.second.onPlayerHit(player, hitBox) : result;
+        public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
+            InteractionResult result = this.first.handlePlayerHit(player, hitBox);
+            return result == InteractionResult.PASS ? this.second.handlePlayerHit(player, hitBox) : result;
         }
 
         @Override
@@ -499,9 +499,9 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
+        public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
             for (FurnitureController controller : this.controllers) {
-                InteractionResult result = controller.onPlayerHit(player, hitBox);
+                InteractionResult result = controller.handlePlayerHit(player, hitBox);
                 if (InteractionResult.PASS != result) {
                     return result;
                 }

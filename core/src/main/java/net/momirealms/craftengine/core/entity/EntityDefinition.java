@@ -1,6 +1,6 @@
 package net.momirealms.craftengine.core.entity;
 
-import net.momirealms.craftengine.core.entity.behavior.EntityBehaviorTemplate;
+import net.momirealms.craftengine.core.entity.behavior.ConfiguredEntityBehavior;
 import net.momirealms.craftengine.core.entity.goal.GoalSelectorConfig;
 import net.momirealms.craftengine.core.entity.setting.EntitySettings;
 import net.momirealms.craftengine.core.util.Key;
@@ -8,20 +8,21 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-public final class EntityDefinition {
+public class EntityDefinition {
     private final Key id;
-    private final @Nullable Key base;
+    @Nullable
+    private final Key base;
     private final EntitySettings settings;
     private final GoalSelectorConfig goalSelector;
     private final GoalSelectorConfig targetSelector;
-    private final List<EntityBehaviorTemplate> behaviors;
+    private final List<ConfiguredEntityBehavior<?>> behaviors;
 
     public EntityDefinition(Key id,
                             @Nullable Key base,
                             EntitySettings settings,
                             GoalSelectorConfig goalSelector,
                             GoalSelectorConfig targetSelector,
-                            List<EntityBehaviorTemplate> behaviors) {
+                            List<ConfiguredEntityBehavior<?>> behaviors) {
         this.id = id;
         this.base = base;
         this.settings = settings;
@@ -51,7 +52,7 @@ public final class EntityDefinition {
         return this.targetSelector;
     }
 
-    public List<EntityBehaviorTemplate> behaviors() {
+    public List<ConfiguredEntityBehavior<?>> behaviors() {
         return this.behaviors;
     }
 }
