@@ -16,10 +16,11 @@ import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.context.BlockPlaceContext;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelAccessorProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.block.StairBlockProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.StateHolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidsProxy;
-
-import java.util.Optional;
+import org.jetbrains.annotations.Nullable;
 
 @SuppressWarnings("DuplicatedCode")
 public final class StairsBlockBehavior extends WaterloggedBlockBehavior {
@@ -50,7 +51,7 @@ public final class StairsBlockBehavior extends WaterloggedBlockBehavior {
             Object fluidState = BlockGetterProxy.INSTANCE.getFluidState(context.getLevel().minecraftWorld(), LocationUtils.toBlockPos(clickedPos));
             blockState = blockState.with(this.waterloggedProperty, FluidStateProxy.INSTANCE.getType(fluidState) == FluidsProxy.WATER);
         }
-        return blockState.with(this.shapeProperty, getStairsShape(blockState, context.getLevel().minecraftWorld(), clickedPos));
+        return blockState.with(this.shapeProperty, this.getStairsShape(blockState, context.getLevel().minecraftWorld(), clickedPos));
     }
 
     @Override
@@ -58,66 +59,59 @@ public final class StairsBlockBehavior extends WaterloggedBlockBehavior {
         Object level = args[updateShape$level];
         Object blockPos = args[updateShape$blockPos];
         Object blockState = args[0];
-        Optional<ImmutableBlockState> optionalCustomState = BlockStateUtils.getOptionalCustomBlockState(blockState);
-        if (optionalCustomState.isEmpty()) return blockState;
-        ImmutableBlockState customState = optionalCustomState.get();
+        ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(blockState);
+        if (customState == null) {
+            return blockState;
+        }
         if (super.waterloggedProperty != null && customState.get(this.waterloggedProperty)) {
             LevelAccessorProxy.INSTANCE.scheduleTick$1(args[updateShape$level], args[updateShape$blockPos], FluidsProxy.WATER, 5);
         }
         Direction direction = DirectionUtils.fromNMSDirection(VersionHelper.isOrAbove1_21_2 ? args[4] : args[1]);
-        StairsShape stairsShape = getStairsShape(customState, level, LocationUtils.fromBlockPos(blockPos));
-        return direction.axis().isHorizontal()
-                ? customState.with(this.shapeProperty, stairsShape).customBlockState().minecraftState()
-                : blockState;
+        if (!direction.axis().isHorizontal()) {
+            return blockState;
+        }
+        StairsShape shape = this.getStairsShape(customState, level, LocationUtils.fromBlockPos(blockPos));
+        return customState.with(this.shapeProperty, shape).customBlockState().minecraftState();
     }
 
     private StairsShape getStairsShape(ImmutableBlockState state, Object level, BlockPos pos) {
-        Direction direction = state.get(this.facingProperty);
-        Object relativeBlockState1 = BlockGetterProxy.INSTANCE.getBlockState(level, LocationUtils.toBlockPos(pos.relative(direction)));
-        Optional<ImmutableBlockState> optionalCustomState1 = BlockStateUtils.getOptionalCustomBlockState(relativeBlockState1);
-        if (optionalCustomState1.isPresent()) {
-            ImmutableBlockState anotherCustomState = optionalCustomState1.get();
-            StairsBlockBehavior stairsBlockBehavior = anotherCustomState.behavior().getFirst(StairsBlockBehavior.class);
-            if (stairsBlockBehavior != null && state.get(this.halfProperty) == anotherCustomState.get(stairsBlockBehavior.halfProperty)) {
-                Direction direction1 = anotherCustomState.get(stairsBlockBehavior.facingProperty);
-                if (direction1.axis() != state.get(this.facingProperty).axis() && canTakeShape(state, level, pos, direction1.opposite())) {
-                    if (direction1 == direction.counterClockWise()) {
-                        return StairsShape.OUTER_LEFT;
-                    }
-                    return StairsShape.OUTER_RIGHT;
-                }
-            }
+        Direction facing = state.get(this.facingProperty);
+        SingleBlockHalf half = state.get(this.halfProperty);
+        Direction front = this.getStairFacing(level, pos.relative(facing), half);
+        if (front != null && front.axis() != facing.axis()
+                && this.getStairFacing(level, pos.relative(front.opposite()), half) != facing) {
+            return front == facing.counterClockWise() ? StairsShape.OUTER_LEFT : StairsShape.OUTER_RIGHT;
         }
-        Object relativeBlockState2 = BlockGetterProxy.INSTANCE.getBlockState(level, LocationUtils.toBlockPos(pos.relative(direction.opposite())));
-        Optional<ImmutableBlockState> optionalCustomState2 = BlockStateUtils.getOptionalCustomBlockState(relativeBlockState2);
-        if (optionalCustomState2.isPresent()) {
-            ImmutableBlockState anotherCustomState = optionalCustomState2.get();
-            StairsBlockBehavior stairsBlockBehavior = anotherCustomState.behavior().getFirst(StairsBlockBehavior.class);
-            if (stairsBlockBehavior != null && state.get(this.halfProperty) == anotherCustomState.get(stairsBlockBehavior.halfProperty)) {
-                Direction direction2 = anotherCustomState.get(stairsBlockBehavior.facingProperty);
-                if (direction2.axis() != state.get(this.facingProperty).axis() && canTakeShape(state, level, pos, direction2)) {
-                    if (direction2 == direction.counterClockWise()) {
-                        return StairsShape.INNER_LEFT;
-                    }
-                    return StairsShape.INNER_RIGHT;
-                }
-            }
+
+        Direction back = this.getStairFacing(level, pos.relative(facing.opposite()), half);
+        if (back != null && back.axis() != facing.axis()
+                && this.getStairFacing(level, pos.relative(back), half) != facing) {
+            return back == facing.counterClockWise() ? StairsShape.INNER_LEFT : StairsShape.INNER_RIGHT;
         }
         return StairsShape.STRAIGHT;
     }
 
-    private boolean canTakeShape(ImmutableBlockState state, Object level, BlockPos pos, Direction face) {
-        Object blockState = BlockGetterProxy.INSTANCE.getBlockState(level, LocationUtils.toBlockPos(pos.relative(face)));
-        Optional<ImmutableBlockState> optionalAnotherState = BlockStateUtils.getOptionalCustomBlockState(blockState);
-        if (optionalAnotherState.isEmpty()) {
-            return true;
+    @Nullable
+    private Direction getStairFacing(Object level, BlockPos pos, SingleBlockHalf half) {
+        Object state = BlockGetterProxy.INSTANCE.getBlockState(level, LocationUtils.toBlockPos(pos));
+        ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(state);
+        if (customState != null) {
+            StairsBlockBehavior stairs = customState.behavior().getFirst(StairsBlockBehavior.class);
+            if (stairs == null || customState.get(stairs.halfProperty) != half) {
+                return null;
+            }
+            return customState.get(stairs.facingProperty);
         }
-        ImmutableBlockState anotherState = optionalAnotherState.get();
-        StairsBlockBehavior anotherBehavior = anotherState.behavior().getFirst(StairsBlockBehavior.class);
-        if (anotherBehavior == null) {
-            return true;
+
+        if (!StairBlockProxy.CLASS.isInstance(BlockStateUtils.getBlockOwner(state))) {
+            return null;
         }
-        return anotherState.get(anotherBehavior.facingProperty) != state.get(this.facingProperty) || anotherState.get(anotherBehavior.halfProperty) != state.get(this.halfProperty);
+        Object nativeHalf = StateHolderProxy.INSTANCE.getValue(state, StairBlockProxy.HALF);
+        SingleBlockHalf neighborHalf = nativeHalf == StairBlockProxy.TOP_HALF ? SingleBlockHalf.TOP : SingleBlockHalf.BOTTOM;
+        if (neighborHalf != half) {
+            return null;
+        }
+        return DirectionUtils.fromNMSDirection(StateHolderProxy.INSTANCE.getValue(state, StairBlockProxy.FACING));
     }
 
     private static class Factory implements BlockBehaviorFactory<StairsBlockBehavior> {
