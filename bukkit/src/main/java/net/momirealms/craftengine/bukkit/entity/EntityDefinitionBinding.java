@@ -28,7 +28,7 @@ public class EntityDefinitionBinding {
         return this.controller;
     }
 
-    private void initializeBehaviors(CustomEntity entity) {
+    void initializeBehaviors(CustomEntity entity) {
         if (this.controller == null) {
             if (this.definition == null || this.definition.behaviors().isEmpty()) {
                 this.controller = EntityController.EMPTY_CONTROLLER;

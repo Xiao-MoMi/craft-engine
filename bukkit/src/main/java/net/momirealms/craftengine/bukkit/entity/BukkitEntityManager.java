@@ -363,10 +363,12 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         EntityProxy.INSTANCE.setRot(custom, location.getYaw(), location.getPitch());
         org.bukkit.entity.Entity entity = EntityProxy.INSTANCE.getBukkitEntity(custom);
         entity.getPersistentDataContainer().set(ENTITY_ID, PersistentDataType.STRING, definition.id().asString());
-        custom.binding(createBinding(custom, definition.id().asString(), definition));
+        EntityDefinitionBinding binding = createBinding(custom, definition.id().asString(), definition);
+        custom.binding(binding);
         if (initializer != null) {
             initializer.accept(entity);
         }
+        binding.initializeBehaviors(custom);
         CraftRegionAccessorProxy.INSTANCE.addEntity(world, custom, CreatureSpawnEvent.SpawnReason.CUSTOM);
         boolean inWorld = VersionHelper.isOrAbove1_20_3 ? EntityProxy.INSTANCE.isInWorld(custom) : entity.isValid();
         return inWorld && !EntityProxy.INSTANCE.isRemoved(custom) ? entity : null;
