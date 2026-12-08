@@ -31,7 +31,9 @@ public final class AgentBridge {
     public static volatile Consumer<Object[]> CHUNK_LIFECYCLE_RELEASE;
     /** 实体装备变化回调（entity, changed equipment map），由原版装备变化收集方法触发 */
     public static volatile BiConsumer<Object, Object> EQUIPMENT_CHANGE;
-    /** 世界实体追踪开始/结束回调（server level, entity），仅在 Spigot 织入。 */
+    /** 物品使用回调 */
+    public static volatile ObjIntConsumer<Object> ITEM_USE;
+    /** 世界实体追踪开始/结束回调（server level, entity） */
     public static volatile BiConsumer<Object, Object> ENTITY_ADDED_TO_WORLD;
     public static volatile BiConsumer<Object, Object> ENTITY_REMOVED_FROM_WORLD;
     private static final ThreadLocal<Object> ENTITY_CREATION_SOURCE = new ThreadLocal<>();
@@ -44,6 +46,13 @@ public final class AgentBridge {
     public static volatile Predicate<Object[]> MERCHANT_OFFER_MATCH;
 
     private AgentBridge() {}
+
+    public static void itemUse(Object entity, int action) {
+        ObjIntConsumer<Object> callback = ITEM_USE;
+        if (callback != null) {
+            callback.accept(entity, action);
+        }
+    }
 
     public static boolean canTickMobGoals(Object mob) {
         Predicate<Object> callback = MOB_GOALS_ALLOWED;
@@ -110,9 +119,7 @@ public final class AgentBridge {
         try (InputStream input = AgentBridge.class.getResourceAsStream("/" + AgentBridge.class.getName().replace('.', '/') + ".class")) {
             if (input == null) throw new IllegalStateException("Missing agent bridge bytecode");
             byte[] bytes = input.readAllBytes();
-            return (Class<?>) lookup.findVirtual(ClassLoader.class, "defineClass",
-                            MethodType.methodType(Class.class, String.class, byte[].class, int.class, int.class))
-                    .invoke(serverClassLoader, AgentBridge.class.getName(), bytes, 0, bytes.length);
+            return (Class<?>) lookup.findVirtual(ClassLoader.class, "defineClass", MethodType.methodType(Class.class, String.class, byte[].class, int.class, int.class)).invoke(serverClassLoader, AgentBridge.class.getName(), bytes, 0, bytes.length);
         } catch (Throwable t) {
             throw new IllegalStateException("Failed to inject agent bridge", t);
         }

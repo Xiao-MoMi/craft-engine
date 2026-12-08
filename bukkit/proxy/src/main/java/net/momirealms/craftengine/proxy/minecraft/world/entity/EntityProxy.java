@@ -17,6 +17,9 @@ public interface EntityProxy {
     EntityProxy INSTANCE = ASMProxyFactory.create(EntityProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.entity.Entity");
 
+    @FieldGetter(name = "tickCount")
+    int tickCount(Object target);
+
     @FieldGetter(name = "ENTITY_COUNTER", isStatic = true, activeIf = "max_version=26.1.2")
     AtomicInteger getEntityCounter();
 

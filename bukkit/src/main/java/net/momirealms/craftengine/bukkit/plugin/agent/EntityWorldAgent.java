@@ -23,8 +23,12 @@ public final class EntityWorldAgent {
 
     private EntityWorldAgent() {}
 
-    public static boolean install(Instrumentation instrumentation, Class<?> targetClass, Class<?> entityClass,
-                                  Field worldField, String addMethod, String removeMethod) {
+    public static boolean install(Instrumentation instrumentation,
+                                  Class<?> targetClass,
+                                  Class<?> entityClass,
+                                  Field worldField,
+                                  String addMethod,
+                                  String removeMethod) {
         AtomicBoolean transformed = new AtomicBoolean();
         AtomicBoolean failed = new AtomicBoolean();
         ClassFileTransformer transformer = new AgentBuilder.Default()

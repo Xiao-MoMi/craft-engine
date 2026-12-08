@@ -106,7 +106,6 @@ public final class BukkitBlockManager extends AbstractBlockManager {
         this.findViewBlockingVanillaBlocks();
         Arrays.fill(this.immutableBlockStates, EmptyBlockDefinition.INSTANCE.defaultState());
         this.registerBlockStatePacketListener(); // 一定要预先初始化一次，预防id超出上限
-        RuntimePatcher.enablePistonMovementCallbacks(this.plugin);
         TagUtils.blockTagNesting();
     }
 
