@@ -11,8 +11,6 @@ import net.momirealms.craftengine.core.plugin.context.Condition;
 import net.momirealms.craftengine.core.plugin.context.Context;
 import net.momirealms.craftengine.core.plugin.context.ContextHolder;
 import net.momirealms.craftengine.core.plugin.context.parameter.DirectContextParameters;
-import net.momirealms.craftengine.core.sound.SoundData;
-import net.momirealms.craftengine.core.sound.SoundSource;
 import net.momirealms.craftengine.core.util.ItemUtils;
 import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.WorldPosition;
@@ -60,8 +58,7 @@ public final class RemoveFurnitureFunction<CTX extends Context> extends Abstract
             }
         }
         if (playSound) {
-            SoundData breakSound = furniture.config().settings().sounds().breakSound();
-            world.playSound(position, breakSound.id(), breakSound.volume().get(), breakSound.pitch().get(), SoundSource.BLOCK);
+            world.playBlockSound(position, furniture.config().settings().sounds().breakSound());
         }
     }
 

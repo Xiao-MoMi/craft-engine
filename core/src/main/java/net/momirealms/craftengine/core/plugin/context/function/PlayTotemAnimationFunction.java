@@ -39,10 +39,11 @@ public final class PlayTotemAnimationFunction<CTX extends Context> extends Abstr
         super(predicates);
         this.selector = selector;
         this.item = item;
-        this.sound = sound;
+        boolean emptySound = SoundData.LEGACY_EMPTY_ID.equals(sound);
+        this.sound = emptySound ? null : sound;
         this.volume = volume;
         this.pitch = pitch;
-        this.silent = silent;
+        this.silent = silent || emptySound;
     }
 
     @Override

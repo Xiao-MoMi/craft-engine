@@ -1,8 +1,8 @@
 package net.momirealms.craftengine.proxy.minecraft.resources;
 
 import com.mojang.serialization.DynamicOps;
-import net.momirealms.craftengine.proxy.minecraft.core.HolderLookupProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.HolderGetterProxy;
+import net.momirealms.craftengine.proxy.minecraft.core.HolderLookupProxy;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;

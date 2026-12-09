@@ -1266,14 +1266,16 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             if (!BukkitItemUtils.isDebugStick(item) && !canInstabuild()) {
                 Object soundType = SoundUtils.getSoundType(destroyedState);
                 Object soundEvent = SoundUtils.getHitSound(soundType);
-                Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
-                        HolderProxy.INSTANCE.direct(soundEvent),
-                        SoundSourceProxy.BLOCKS,
-                        hitPos.x(), hitPos.y(), hitPos.z(),
-                        0.5F, 0.5F,
-                        RandomUtils.generateRandomLong()
-                );
-                sendPacket(soundPacket, true);
+                if (soundEvent != null) {
+                    Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
+                            HolderProxy.INSTANCE.direct(soundEvent),
+                            SoundSourceProxy.BLOCKS,
+                            hitPos.x(), hitPos.y(), hitPos.z(),
+                            0.5F, 0.5F,
+                            RandomUtils.generateRandomLong()
+                    );
+                    sendPacket(soundPacket, true);
+                }
                 if (this.serverControlledMining && customState != null) {
                     ParticleConfig hitParticle = customState.settings().particles().hitParticle();
                     if (hitParticle != null) {

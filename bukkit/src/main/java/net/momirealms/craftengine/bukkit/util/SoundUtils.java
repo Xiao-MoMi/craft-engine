@@ -16,17 +16,12 @@ import net.momirealms.craftengine.proxy.minecraft.tags.TagKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockSoundSetProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
+import org.bukkit.Location;
 import org.bukkit.SoundCategory;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 public final class SoundUtils {
     private SoundUtils() {}
@@ -35,6 +30,13 @@ public final class SoundUtils {
             .maximumSize(256)
             .build();
     private static final Map<String, BlockSounds> BLOCK_SOUNDS_CACHE = Collections.synchronizedMap(new HashMap<>());
+
+    public static void playBlockSound(Location location, Optional<SoundData> sound) {
+        if (sound.isPresent()) {
+            SoundData data = sound.get();
+            location.getWorld().playSound(location, data.id().toString(), SoundCategory.BLOCKS, data.volume().get(), data.pitch().get());
+        }
+    }
 
     public static BlockSounds blockSoundsByName(String name) {
         return BLOCK_SOUNDS_CACHE.computeIfAbsent(name.toUpperCase(Locale.ROOT), key -> {
@@ -57,9 +59,15 @@ public final class SoundUtils {
         );
     }
 
-    public static SoundData fromNMSSoundEvent(Object soundEvent, float volume, float pitch) {
-        return new SoundData(KeyUtils.identifierToKey(SoundEventProxy.INSTANCE.getLocation(soundEvent)),
-                SoundData.SoundValue.fixed(volume), SoundData.SoundValue.fixed(pitch));
+    public static Optional<SoundData> fromNMSSoundEvent(@Nullable Object soundEvent, float volume, float pitch) {
+        if (soundEvent == null) {
+            return Optional.empty();
+        }
+        Key id = KeyUtils.identifierToKey(SoundEventProxy.INSTANCE.getLocation(soundEvent));
+        if (!VersionHelper.isOrAbove26_4 && SoundData.LEGACY_EMPTY_ID.equals(id)) {
+            return Optional.empty();
+        }
+        return Optional.of(new SoundData(id, SoundData.SoundValue.fixed(volume), SoundData.SoundValue.fixed(pitch)));
     }
 
     // 高频发包路径用，避免每次 parse/create SoundEvent
@@ -101,38 +109,46 @@ public final class SoundUtils {
         return BlockSoundSetProxy.INSTANCE.empty();
     }
 
+    private static Optional<Object> soundHolder(Optional<SoundData> sound) {
+        return sound.isPresent() ? Optional.of(getOrCreateSoundHolder(sound.get().id())) : Optional.empty();
+    }
+
+    private static Object legacySoundEvent(Optional<SoundData> sound) {
+        return createSoundEvent(sound.isPresent() ? sound.get().id() : SoundData.LEGACY_EMPTY_ID);
+    }
+
+    private static String soundId(Optional<SoundData> sound) {
+        return sound.isPresent() ? sound.get().id().asString() : "";
+    }
+
+    @Nullable
     private static Object soundEvent(Optional<Object> holder) {
-        return HolderProxy.INSTANCE.value(holder.orElseGet(() -> getOrCreateSoundHolder(BlockSounds.EMPTY_SOUND.id())));
+        return holder.isPresent() ? HolderProxy.INSTANCE.value(holder.get()) : null;
     }
 
+    @Nullable
     public static Object getBreakSound(Object soundType) {
-        return VersionHelper.isOrAbove26_4 ?
-                soundEvent(BlockSoundSetProxy.INSTANCE.getBreakSound(soundType)) :
-                SoundTypeProxy.INSTANCE.getBreakSound(soundType);
+        return VersionHelper.isOrAbove26_4 ? soundEvent(BlockSoundSetProxy.INSTANCE.getBreakSound(soundType)) : SoundTypeProxy.INSTANCE.getBreakSound(soundType);
     }
 
+    @Nullable
     public static Object getStepSound(Object soundType) {
-        return VersionHelper.isOrAbove26_4 ?
-                soundEvent(BlockSoundSetProxy.INSTANCE.getStepSound(soundType)) :
-                SoundTypeProxy.INSTANCE.getStepSound(soundType);
+        return VersionHelper.isOrAbove26_4 ? soundEvent(BlockSoundSetProxy.INSTANCE.getStepSound(soundType)) : SoundTypeProxy.INSTANCE.getStepSound(soundType);
     }
 
+    @Nullable
     public static Object getPlaceSound(Object soundType) {
-        return VersionHelper.isOrAbove26_4 ?
-                soundEvent(BlockSoundSetProxy.INSTANCE.getPlaceSound(soundType)) :
-                SoundTypeProxy.INSTANCE.getPlaceSound(soundType);
+        return VersionHelper.isOrAbove26_4 ? soundEvent(BlockSoundSetProxy.INSTANCE.getPlaceSound(soundType)) : SoundTypeProxy.INSTANCE.getPlaceSound(soundType);
     }
 
+    @Nullable
     public static Object getHitSound(Object soundType) {
-        return VersionHelper.isOrAbove26_4 ?
-                soundEvent(BlockSoundSetProxy.INSTANCE.getHitSound(soundType)) :
-                SoundTypeProxy.INSTANCE.getHitSound(soundType);
+        return VersionHelper.isOrAbove26_4 ? soundEvent(BlockSoundSetProxy.INSTANCE.getHitSound(soundType)) : SoundTypeProxy.INSTANCE.getHitSound(soundType);
     }
 
+    @Nullable
     public static Object getFallSound(Object soundType) {
-        return VersionHelper.isOrAbove26_4 ?
-                soundEvent(BlockSoundSetProxy.INSTANCE.getFallSound(soundType)) :
-                SoundTypeProxy.INSTANCE.getFallSound(soundType);
+        return VersionHelper.isOrAbove26_4 ? soundEvent(BlockSoundSetProxy.INSTANCE.getFallSound(soundType)) : SoundTypeProxy.INSTANCE.getFallSound(soundType);
     }
 
     public static void setBlockSounds(Object block, BlockSounds sounds) {
@@ -141,7 +157,7 @@ public final class SoundUtils {
             return;
         }
         // Tags belong to the sound set holder, so two sets with the same sounds can have different tags.
-        String ids = sounds.breakSound().id() + "|" + sounds.stepSound().id() + "|" + sounds.placeSound().id() + "|" + sounds.hitSound().id() + "|" + sounds.fallSound().id();
+        String ids = soundId(sounds.breakSound()) + "|" + soundId(sounds.stepSound()) + "|" + soundId(sounds.placeSound()) + "|" + soundId(sounds.hitSound()) + "|" + soundId(sounds.fallSound());
         if (!sounds.tags().isEmpty()) {
             ids += "|" + sounds.tags();
         }
@@ -166,19 +182,19 @@ public final class SoundUtils {
     public static Object toNMSSoundType(BlockSounds sounds) {
         if (VersionHelper.isOrAbove26_4) {
             return BlockSoundSetProxy.INSTANCE.newInstance(1f, 1f,
-                    Optional.of(getOrCreateSoundHolder(sounds.breakSound().id())),
-                    Optional.of(getOrCreateSoundHolder(sounds.stepSound().id())),
-                    Optional.of(getOrCreateSoundHolder(sounds.placeSound().id())),
-                    Optional.of(getOrCreateSoundHolder(sounds.hitSound().id())),
-                    Optional.of(getOrCreateSoundHolder(sounds.fallSound().id())));
+                    soundHolder(sounds.breakSound()),
+                    soundHolder(sounds.stepSound()),
+                    soundHolder(sounds.placeSound()),
+                    soundHolder(sounds.hitSound()),
+                    soundHolder(sounds.fallSound()));
         }
         return SoundTypeProxy.INSTANCE.newInstance(
                 1f, 1f,
-                createSoundEvent(sounds.breakSound().id()),
-                createSoundEvent(sounds.stepSound().id()),
-                createSoundEvent(sounds.placeSound().id()),
-                createSoundEvent(sounds.hitSound().id()),
-                createSoundEvent(sounds.fallSound().id())
+                legacySoundEvent(sounds.breakSound()),
+                legacySoundEvent(sounds.stepSound()),
+                legacySoundEvent(sounds.placeSound()),
+                legacySoundEvent(sounds.hitSound()),
+                legacySoundEvent(sounds.fallSound())
         );
     }
 

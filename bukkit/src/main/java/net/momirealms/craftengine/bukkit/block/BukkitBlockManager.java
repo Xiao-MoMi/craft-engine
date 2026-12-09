@@ -592,6 +592,12 @@ public final class BukkitBlockManager extends AbstractBlockManager {
         return RegistryUtils.currentBlockRegistrySize();
     }
 
+    private static void addSoundId(Set<Object> ids, @Nullable Object sound) {
+        if (sound != null) {
+            ids.add(SoundEventProxy.INSTANCE.getLocation(sound));
+        }
+    }
+
     @SuppressWarnings("DuplicatedCode")
     @Override
     protected void processSounds() {
@@ -606,10 +612,10 @@ public final class BukkitBlockManager extends AbstractBlockManager {
         Set<Object> hitSounds = new HashSet<>();
 
         for (Object soundType : affectedBlockSoundTypes) {
-            placeSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getPlaceSound(soundType)));
-            breakSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getBreakSound(soundType)));
-            stepSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getStepSound(soundType)));
-            hitSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getHitSound(soundType)));
+            addSoundId(placeSounds, SoundUtils.getPlaceSound(soundType));
+            addSoundId(breakSounds, SoundUtils.getBreakSound(soundType));
+            addSoundId(stepSounds, SoundUtils.getStepSound(soundType));
+            addSoundId(hitSounds, SoundUtils.getHitSound(soundType));
         }
 
         ImmutableMap.Builder<Key, Key> soundReplacementBuilder = ImmutableMap.builder();

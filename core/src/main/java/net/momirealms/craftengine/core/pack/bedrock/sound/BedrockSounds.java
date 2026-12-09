@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.block.BlockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
+import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.HashUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -51,15 +52,19 @@ public final class BedrockSounds {
 
     public Group resolve(BlockSounds sounds, Key block) throws IOException {
         return new Group(
-                this.event(sounds.breakSound().id(), block, "break"),
-                this.event(sounds.stepSound().id(), block, "step"),
-                this.event(sounds.placeSound().id(), block, "place"),
-                this.event(sounds.hitSound().id(), block, "hit"),
-                this.event(sounds.fallSound().id(), block, "fall")
+                this.event(sounds.breakSound(), block, "break"),
+                this.event(sounds.stepSound(), block, "step"),
+                this.event(sounds.placeSound(), block, "place"),
+                this.event(sounds.hitSound(), block, "hit"),
+                this.event(sounds.fallSound(), block, "fall")
         );
     }
 
-    private String event(Key id, Key block, String action) throws IOException {
+    private String event(Optional<SoundData> sound, Key block, String action) throws IOException {
+        if (sound.isEmpty()) {
+            return "";
+        }
+        Key id = sound.get().id();
         JavaSoundEvents.Event event = this.events.resolve(id);
         if (event == JavaSoundEvents.MISSING) {
             this.missing.computeIfAbsent(id.asString(), ignored -> new TreeSet<>()).add(block.asString() + "/" + action);

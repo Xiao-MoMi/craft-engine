@@ -8,10 +8,7 @@ import net.momirealms.craftengine.bukkit.entity.furniture.listener.FurnitureEven
 import net.momirealms.craftengine.bukkit.entity.furniture.listener.PaperFurnitureEventListener;
 import net.momirealms.craftengine.bukkit.entity.seat.BukkitSeat;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
-import net.momirealms.craftengine.bukkit.util.EntityUtils;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
-import net.momirealms.craftengine.bukkit.util.LevelUtils;
-import net.momirealms.craftengine.bukkit.util.LocationUtils;
+import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.core.entity.CollisionEntity;
 import net.momirealms.craftengine.core.entity.furniture.*;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
@@ -23,7 +20,6 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.entity.seat.Seat;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.logger.Debugger;
-import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.CEWorld;
@@ -107,8 +103,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
             createFurnitureAndLoadBehavior(display, furniture, placedData, null);
         });
         if (playSound) {
-            SoundData sound = furniture.settings().sounds().placeSound();
-            location.getWorld().playSound(location, sound.id().toString(), SoundCategory.BLOCKS, sound.volume().get(), sound.pitch().get());
+            SoundUtils.playBlockSound(location, furniture.settings().sounds().placeSound());
         }
         BukkitFurniture furnitureInstance = loadedFurnitureByMetaEntityId(furnitureEntity.getEntityId());
         if (furnitureInstance != null) {

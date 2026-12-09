@@ -34,7 +34,6 @@ import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.util.random.RandomUtils;
 import net.momirealms.craftengine.core.world.BlockPos;
-import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.particle.ParticleConfig;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.CraftWorldProxy;
@@ -120,6 +119,9 @@ public final class BlockEventListener implements Listener {
             if (BlockStateUtils.isVanillaBlock(blockState)) {
                 Object soundType = SoundUtils.getSoundType(blockState);
                 Object soundEvent = SoundUtils.getPlaceSound(soundType);
+                if (soundEvent == null) {
+                    return;
+                }
                 Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
                 if (this.manager.isPlaceSoundMissing(soundId)) {
                     // 概率出现放置空气
@@ -144,6 +146,9 @@ public final class BlockEventListener implements Listener {
             Object blockState = BlockStateUtils.getBlockState(block);
             Object soundType = SoundUtils.getSoundType(blockState);
             Object soundEvent = SoundUtils.getPlaceSound(soundType);
+            if (soundEvent == null) {
+                return;
+            }
             Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
             player.playSound(block.getLocation().add(0.5, 0.5, 0.5), soundId.toString(), SoundCategory.BLOCKS, 1f, 0.8f);
         }
@@ -239,6 +244,9 @@ public final class BlockEventListener implements Listener {
                 if (BukkitItemUtils.isDebugStick(itemInHand)) return;
                 Object soundType = SoundUtils.getSoundType(blockState);
                 Object soundEvent = SoundUtils.getBreakSound(soundType);
+                if (soundEvent == null) {
+                    return;
+                }
                 Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
                 if (this.manager.isBreakSoundMissing(soundId)) {
                     // creative mode + invalid item in hand
@@ -330,13 +338,19 @@ public final class BlockEventListener implements Listener {
                     return;
                 }
             }
-            serverPlayer.playSound(new Vec3d(serverPlayer.x(), serverPlayer.y(), serverPlayer.z()), state.settings().sounds().stepSound(), SoundSource.BLOCK);
+            SoundData sound = state.settings().sounds().stepSound().orElse(null);
+            if (sound != null) {
+                serverPlayer.playSound(sound.id(), SoundSource.BLOCK, sound.volume().get(), sound.pitch().get());
+            }
         } else if (Config.enableSoundSystem()) {
             if (event.isCancelled() && !Config.processCancelledStep()) {
                 return;
             }
             Object soundType = SoundUtils.getSoundType(blockState);
             Object soundEvent = SoundUtils.getStepSound(soundType);
+            if (soundEvent == null) {
+                return;
+            }
             Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
             if (this.manager.isStepSoundMissing(soundId)) {
                 BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
@@ -413,16 +427,19 @@ public final class BlockEventListener implements Listener {
         Object blockState = BlockGetterProxy.INSTANCE.getBlockState(CraftWorldProxy.INSTANCE.getWorld(player.getWorld()), LocationUtils.toBlockPos(pos));
         Optional<ImmutableBlockState> optionalCustomState = BlockStateUtils.getOptionalCustomBlockState(blockState);
         if (optionalCustomState.isPresent()) {
-            Location location = player.getLocation();
-            ImmutableBlockState state = optionalCustomState.get();
-            SoundData soundData = state.settings().sounds().fallSound();
-            player.playSound(location, soundData.id().toString(), SoundCategory.BLOCKS, soundData.volume().get(), soundData.pitch().get());
+            SoundData sound = optionalCustomState.get().settings().sounds().fallSound().orElse(null);
+            if (sound != null) {
+                player.playSound(player.getLocation(), sound.id().toString(), SoundCategory.BLOCKS, sound.volume().get(), sound.pitch().get());
+            }
         } else if (Config.enableSoundSystem()) {
             if (event.isCancelled() && !Config.processCancelledStep()) {
                 return;
             }
             Object soundType = SoundUtils.getSoundType(blockState);
             Object soundEvent = SoundUtils.getFallSound(soundType);
+            if (soundEvent == null) {
+                return;
+            }
             Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
             if (this.manager.isStepSoundMissing(soundId)) {
                 player.playSound(player.getLocation(), soundId.toString(), SoundCategory.BLOCKS, 0.15f, 1f);

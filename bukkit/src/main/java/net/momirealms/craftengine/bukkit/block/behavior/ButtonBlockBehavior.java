@@ -192,7 +192,9 @@ public final class ButtonBlockBehavior extends BukkitBlockBehavior {
 
     private void playSound(Object level, Object pos, boolean on) {
         SoundData soundData = getSound(on);
-        if (soundData == null) return;
+        if (soundData == null) {
+            return;
+        }
         Object sound = SoundEventProxy.INSTANCE.create(KeyUtils.toIdentifier(soundData.id()), Optional.empty());
         if (VersionHelper.isOrAbove1_21_5) {
             LevelAccessorProxy.INSTANCE.playSound$0(level, null, pos, sound, SoundSourceProxy.BLOCKS, soundData.volume().get(), soundData.pitch().get());

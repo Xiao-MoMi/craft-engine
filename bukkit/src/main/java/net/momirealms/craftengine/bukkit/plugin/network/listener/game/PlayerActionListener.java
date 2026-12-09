@@ -64,8 +64,7 @@ public final class PlayerActionListener implements ByteBufferPacketListener {
                 if (Config.enableSoundSystem()) {
                     Object soundType = SoundUtils.getSoundType(blockState);
                     Object soundEvent = SoundUtils.getHitSound(soundType);
-                    Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
-                    if (BukkitBlockManager.instance().isHitSoundMissing(soundId)) {
+                    if (soundEvent != null && BukkitBlockManager.instance().isHitSoundMissing(SoundEventProxy.INSTANCE.getLocation(soundEvent))) {
                         player.startMiningBlock(pos, blockState, null);
                         return;
                     }
