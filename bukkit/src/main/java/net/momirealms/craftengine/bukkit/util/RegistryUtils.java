@@ -29,9 +29,25 @@ public final class RegistryUtils {
     }
 
     public static void registerBoundValue(Object registry, Key id, Object value) {
+        registerBoundValue(registry, id, value, Set.of());
+    }
+
+    public static void registerBoundValue(Object registry, Key id, Object value, Set<?> tags) {
         Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, KeyUtils.toIdentifier(id), value);
         HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, value);
-        HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+        setHolderTags(holder, tags);
+    }
+
+    public static Set<Object> getHolderTags(Object holder) {
+        return VersionHelper.isOrAbove26_4 ? HolderProxy.ReferenceProxy.INSTANCE.boundTags(holder) : HolderProxy.ReferenceProxy.INSTANCE.getTags(holder);
+    }
+
+    public static void setHolderTags(Object holder, Set<?> tags) {
+        if (VersionHelper.isOrAbove26_4) {
+            HolderProxy.ReferenceProxy.INSTANCE.bindTags(holder, tags);
+        } else {
+            HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, tags);
+        }
     }
 
     public static int currentBlockRegistrySize() {

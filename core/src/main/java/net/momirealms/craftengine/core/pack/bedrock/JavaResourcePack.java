@@ -103,8 +103,7 @@ public final class JavaResourcePack implements AutoCloseable {
                 }
                 custom.groupFiles();
                 original.groupFiles();
-                return new JavaResourcePack(custom, original, version, meta.filter() == null ? null : meta.filter().compile(),
-                        directory, fileSystem);
+                return new JavaResourcePack(custom, original, version, meta.filter() == null ? null : meta.filter().compile(), directory, fileSystem);
             } catch (Throwable exception) {
                 vanillaArchive.close();
                 throw exception;

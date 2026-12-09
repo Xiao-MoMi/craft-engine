@@ -153,6 +153,12 @@ public interface Player extends NetWorkUser, LivingEntity {
         this.playSound(pos, data.id(), source, data.volume().get(), data.pitch().get());
     }
 
+    default void playSound(Position pos, Optional<SoundData> sound, SoundSource source) {
+        if (sound.isPresent()) {
+            this.playSound(pos, sound.get(), source);
+        }
+    }
+
     default void playSound(Position pos, SoundData data, SoundSource source) {
         this.playSound(pos, data.id(), source, data.volume().get(), data.pitch().get());
     }

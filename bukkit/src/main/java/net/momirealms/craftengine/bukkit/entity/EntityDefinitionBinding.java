@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bukkit.entity;
 
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
-import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.core.entity.EntityDefinition;
 import net.momirealms.craftengine.core.entity.behavior.EntityController;
 import net.momirealms.craftengine.core.entity.behavior.EntityTicker;

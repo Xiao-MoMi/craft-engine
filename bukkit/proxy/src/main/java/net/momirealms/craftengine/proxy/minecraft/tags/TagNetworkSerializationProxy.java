@@ -2,7 +2,6 @@ package net.momirealms.craftengine.proxy.minecraft.tags;
 
 import net.momirealms.craftengine.proxy.minecraft.core.LayeredRegistryAccessProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.FriendlyByteBufProxy;
-import net.momirealms.craftengine.proxy.minecraft.network.codec.StreamCodecProxy;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
@@ -23,14 +22,10 @@ public interface TagNetworkSerializationProxy {
         NetworkPayloadProxy INSTANCE = ASMProxyFactory.create(NetworkPayloadProxy.class);
 
         @MethodInvoker(name = "write", activeIf = "max_version=26.2")
-        default void write(Object target, @Type(clazz = FriendlyByteBufProxy.class) Object buf) {
-            StreamCodecProxy.INSTANCE.encode(getStreamCodec(), buf, target);
-        }
+        void write(Object target, @Type(clazz = FriendlyByteBufProxy.class) Object buf);
 
         @MethodInvoker(name = "read", isStatic = true, activeIf = "max_version=26.2")
-        default Object read(@Type(clazz = FriendlyByteBufProxy.class) Object buf) {
-            return StreamCodecProxy.INSTANCE.decode(getStreamCodec(), buf);
-        }
+        Object read(@Type(clazz = FriendlyByteBufProxy.class) Object buf);
 
         @FieldGetter(name = "STREAM_CODEC", isStatic = true, activeIf = "min_version=26.3")
         Object getStreamCodec();

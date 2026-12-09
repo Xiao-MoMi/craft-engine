@@ -107,16 +107,15 @@ import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributeInstanceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributesProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.AbilitiesProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.player.InventoryProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.AbstractContainerMenuProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.InventoryMenuProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.SlotProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemCooldownsProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockAndLightGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.ClipContextProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.BlockHitResultProxy;
@@ -516,7 +515,12 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     @Override
     public void swingHand(InteractionHand hand) {
-        LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), hand == InteractionHand.MAIN_HAND ? InteractionHandProxy.MAIN_HAND : InteractionHandProxy.OFF_HAND, true);
+        Object nmsHand = hand == InteractionHand.MAIN_HAND ? InteractionHandProxy.MAIN_HAND : InteractionHandProxy.OFF_HAND;
+        if (VersionHelper.isOrAbove26_3) {
+            LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), nmsHand, SwingAnimationProxy.DEFAULT, true);
+        } else {
+            LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), nmsHand, true);
+        }
     }
 
     @Override
@@ -1260,16 +1264,18 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (currentTick - this.lastHitBlockTime >= HIT_BLOCK_INTERVAL) {
             // 手上物品不是debug棒
             if (!BukkitItemUtils.isDebugStick(item) && !canInstabuild()) {
-                Object soundType = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getSoundType(destroyedState);
-                Object soundEvent = SoundTypeProxy.INSTANCE.getHitSound(soundType);
-                Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
-                        HolderProxy.INSTANCE.direct(soundEvent),
-                        SoundSourceProxy.BLOCKS,
-                        hitPos.x(), hitPos.y(), hitPos.z(),
-                        0.5F, 0.5F,
-                        RandomUtils.generateRandomLong()
-                );
-                sendPacket(soundPacket, true);
+                Object soundType = SoundUtils.getSoundType(destroyedState);
+                Object soundEvent = SoundUtils.getHitSound(soundType);
+                if (soundEvent != null) {
+                    Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
+                            HolderProxy.INSTANCE.direct(soundEvent),
+                            SoundSourceProxy.BLOCKS,
+                            hitPos.x(), hitPos.y(), hitPos.z(),
+                            0.5F, 0.5F,
+                            RandomUtils.generateRandomLong()
+                    );
+                    sendPacket(soundPacket, true);
+                }
                 if (this.serverControlledMining && customState != null) {
                     ParticleConfig hitParticle = customState.settings().particles().hitParticle();
                     if (hitParticle != null) {
@@ -2117,7 +2123,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         Object inventory = PlayerProxy.INSTANCE.getInventory(minecraftPlayer());
         Object inventoryMenu = PlayerProxy.INSTANCE.getInventoryMenu(minecraftPlayer());
         Object craftSlots = InventoryMenuProxy.INSTANCE.getCraftSlots(inventoryMenu);
-        return InventoryProxy.INSTANCE.clearOrCountMatchingItems(inventory, nmsPredicate, count, craftSlots);
+        return InventoryUtils.clearOrCountMatchingItems(inventory, nmsPredicate, count, craftSlots);
     }
 
     public void setGameEdition(GameEdition gameEdition) {

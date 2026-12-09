@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import net.momirealms.craftengine.bukkit.world.DelegatingContainer;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.inventory.CraftInventoryProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.player.InventoryProxy;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryEvent;
@@ -12,8 +13,16 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
+import java.util.function.Predicate;
+
 public final class InventoryUtils {
     private InventoryUtils() {}
+
+    public static int clearOrCountMatchingItems(Object inventory, Predicate<Object> predicate, int count, Object craftSlots) {
+        return VersionHelper.isOrAbove26_3
+                ? InventoryProxy.INSTANCE.clearOrCountMatchingItems(inventory, predicate, count == 0, count, craftSlots)
+                : InventoryProxy.INSTANCE.clearOrCountMatchingItems(inventory, predicate, count, craftSlots);
+    }
 
     public static Player getPlayerFromInventoryEvent(InventoryEvent event) {
         if (VersionHelper.isOrAbove1_21) {

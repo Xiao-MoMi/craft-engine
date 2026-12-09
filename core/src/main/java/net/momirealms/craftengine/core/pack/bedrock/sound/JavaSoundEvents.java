@@ -18,7 +18,6 @@ import java.util.*;
 final class JavaSoundEvents {
     static final Event MISSING = new Event("", List.of(), false);
     private static final Event SILENT = new Event("", List.of(), true);
-    private static final Key EMPTY_SOUND_ID = SoundData.EMPTY.id();
     private static final JsonArray NO_SOUNDS = new JsonArray(0);
     private final JavaResourcePack resources;
     private final JsonObject mappings;
@@ -58,7 +57,7 @@ final class JavaSoundEvents {
 
     // 确定事件最终使用的声音条目，以及是否还能沿用基岩原版事件
     private Event read(Key id) throws IOException {
-        if (EMPTY_SOUND_ID.equals(id)) {
+        if (SoundData.LEGACY_EMPTY_ID.equals(id)) {
             return SILENT;
         }
         Key original = this.originals.getOrDefault(id, id);

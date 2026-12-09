@@ -26,7 +26,9 @@ public class RandomTickSoundBlockBehavior extends BukkitBlockBehavior {
 
     @Override
     public void randomTick(Object thisBlock, Object[] args) {
-        if (this.randomSound == null) return;
+        if (this.randomSound == null) {
+            return;
+        }
 
         if (this.chance < 1.0f && RandomSourceProxy.INSTANCE.nextInt(args[3], 1000) >= this.chance * 1000) return;
 

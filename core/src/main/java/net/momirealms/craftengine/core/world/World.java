@@ -68,6 +68,12 @@ public interface World extends WorldAccessor, ChainParameterSource {
 
     void playBlockSound(Position location, Key sound, float volume, float pitch);
 
+    default void playBlockSound(Position location, Optional<SoundData> sound) {
+        if (sound.isPresent()) {
+            playBlockSound(location, sound.get());
+        }
+    }
+
     default void playBlockSound(Position location, SoundData data) {
         playBlockSound(location, data.id(), data.volume().get(), data.pitch().get());
     }

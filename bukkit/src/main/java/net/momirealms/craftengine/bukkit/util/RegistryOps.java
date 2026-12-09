@@ -13,8 +13,13 @@ import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 public final class RegistryOps {
     private RegistryOps() {}
 
-    public static final DynamicOps<Object> NBT = RegistryOpsProxy.INSTANCE.create(NbtOpsProxy.NBT_OPS_INSTANCE, RegistryUtils.getRegistryAccess());
-    public static final DynamicOps<Tag> SPARROW_NBT = RegistryOpsProxy.INSTANCE.create(VersionHelper.isOrAbove1_20_5 ? NBTOps.INSTANCE : LegacyNBTOps.INSTANCE, RegistryUtils.getRegistryAccess());
-    public static final DynamicOps<Object> JAVA = RegistryOpsProxy.INSTANCE.create(SparrowClass.existsNoRemap("com.mojang.serialization.JavaOps") ? JavaOps.INSTANCE : LegacyJavaOps.INSTANCE, RegistryUtils.getRegistryAccess());
-    public static final DynamicOps<JsonElement> JSON = RegistryOpsProxy.INSTANCE.create(VersionHelper.isOrAbove1_20_5 ? JsonOps.INSTANCE : LegacyJsonOps.INSTANCE, RegistryUtils.getRegistryAccess());
+    private static <T> DynamicOps<T> create(DynamicOps<T> ops) {
+        Object access = RegistryUtils.getRegistryAccess();
+        return VersionHelper.isOrAbove26_4 ? RegistryOpsProxy.INSTANCE.create$1(ops, access) : RegistryOpsProxy.INSTANCE.create(ops, access);
+    }
+
+    public static final DynamicOps<Object> NBT = create(NbtOpsProxy.NBT_OPS_INSTANCE);
+    public static final DynamicOps<Tag> SPARROW_NBT = create(VersionHelper.isOrAbove1_20_5 ? NBTOps.INSTANCE : LegacyNBTOps.INSTANCE);
+    public static final DynamicOps<Object> JAVA = create(SparrowClass.existsNoRemap("com.mojang.serialization.JavaOps") ? JavaOps.INSTANCE : LegacyJavaOps.INSTANCE);
+    public static final DynamicOps<JsonElement> JSON = create(VersionHelper.isOrAbove1_20_5 ? JsonOps.INSTANCE : LegacyJsonOps.INSTANCE);
 }

@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bukkit.item.behavior;
 
 import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager;
 import net.momirealms.craftengine.bukkit.util.DirectionUtils;
+import net.momirealms.craftengine.bukkit.util.FluidUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.entity.furniture.AlignmentRule;
 import net.momirealms.craftengine.core.entity.furniture.RotationRule;
@@ -28,7 +29,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.item.ItemProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.ClipContextProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidsProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.BlockHitResultProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.HitResultProxy;
 import org.jetbrains.annotations.Nullable;
@@ -64,21 +64,18 @@ public final class LiquidCollisionFurnitureItemBehavior extends FurnitureItemBeh
         Direction direction = DirectionUtils.fromNMSDirection(BlockHitResultProxy.INSTANCE.getDirection(blockHitResult));
         boolean miss = BlockHitResultProxy.INSTANCE.isMiss(blockHitResult);
         Vec3d hitPos = LocationUtils.fromVec(HitResultProxy.INSTANCE.getLocation(blockHitResult));
-        Object fluidType = FluidStateProxy.INSTANCE.getType(BlockGetterProxy.INSTANCE.getFluidState(world.minecraftWorld(), blockPos));
-        if (fluidType == FluidsProxy.EMPTY) {
+        Object fluidState = BlockGetterProxy.INSTANCE.getFluidState(world.minecraftWorld(), blockPos);
+        if (this.sourceOnly && !FluidStateProxy.INSTANCE.isSource(fluidState)) {
             return InteractionResult.PASS;
         }
-        String liquid = null;
-        if (fluidType == FluidsProxy.LAVA) {
+        Object fluidType = FluidStateProxy.INSTANCE.getType(fluidState);
+        String liquid;
+        if (FluidUtils.isLava(fluidType)) {
             liquid = "lava";
-        } else if (fluidType == FluidsProxy.WATER) {
+        } else if (FluidUtils.isWater(fluidType)) {
             liquid = "water";
-        } else if (fluidType == FluidsProxy.FLOWING_LAVA) {
-            if (this.sourceOnly) return InteractionResult.PASS;
-            liquid = "lava";
-        } else if (fluidType == FluidsProxy.FLOWING_WATER) {
-            if (this.sourceOnly) return InteractionResult.PASS;
-            liquid = "water";
+        } else {
+            return InteractionResult.PASS;
         }
         if (!this.liquidTypes.contains(liquid)) {
             return InteractionResult.PASS;

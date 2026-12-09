@@ -104,7 +104,9 @@ public final class PlayerUtils {
             AbstractContainerMenuProxy.INSTANCE.broadcastChanges(PlayerProxy.INSTANCE.getContainerMenu(serverPlayer));
         } else {
             Object droppedItem;
-            if (VersionHelper.isOrAbove1_21_4 && VersionHelper.hasPaperPatch) {
+            if (VersionHelper.isOrAbove26_3 && VersionHelper.hasPaperPatch) {
+                droppedItem = ServerPlayerProxy.INSTANCE.drop(serverPlayer, item.minecraftItem(), false, PredictionProxy.SERVER_ONLY, false, false, null);
+            } else if (VersionHelper.isOrAbove1_21_4 && VersionHelper.hasPaperPatch) {
                 droppedItem = ServerPlayerProxy.INSTANCE.drop(serverPlayer, item.minecraftItem(), false, false, !VersionHelper.isOrAbove1_21_5, null);
             } else if (VersionHelper.isOrAbove26_3) {
                 droppedItem = ServerPlayerProxy.INSTANCE.drop$2(serverPlayer, item.minecraftItem(), false, PredictionProxy.SERVER_ONLY, true);
@@ -117,6 +119,14 @@ public final class PlayerUtils {
                 ItemEntityProxy.INSTANCE.setNoPickUpDelay(droppedItem);
                 ItemEntityProxy.INSTANCE.setTarget$1(droppedItem, player.uuid());
             }
+        }
+    }
+
+    public static void dropItem(Object player, Object stack, boolean retainOwnership) {
+        if (VersionHelper.isOrAbove26_3) {
+            PlayerProxy.INSTANCE.drop(player, stack, retainOwnership, PredictionProxy.SERVER_ONLY);
+        } else {
+            PlayerProxy.INSTANCE.drop(player, stack, retainOwnership);
         }
     }
 

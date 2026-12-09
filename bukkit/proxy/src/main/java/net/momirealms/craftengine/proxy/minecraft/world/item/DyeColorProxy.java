@@ -8,10 +8,10 @@ import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 public interface DyeColorProxy {
     DyeColorProxy INSTANCE = ASMProxyFactory.create(DyeColorProxy.class);
 
-    @FieldGetter(name = "fireworkColor")
+    @FieldGetter(name = "fireworkColor", activeIf = "max_version=26.3")
     int getFireworkColor(Object target);
 
-    @FieldGetter(name = "textureDiffuseColor", activeIf = "min_version=1.21")
+    @FieldGetter(name = "textureDiffuseColor", activeIf = "min_version=1.21 && max_version=26.3")
     int getTextureDiffuseColor(Object target);
 
     @FieldGetter(name = "textureDiffuseColors", activeIf = "max_version=1.20.6")

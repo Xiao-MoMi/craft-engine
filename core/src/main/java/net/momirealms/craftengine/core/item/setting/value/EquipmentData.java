@@ -5,6 +5,7 @@ import net.momirealms.craftengine.core.entity.EquipmentSlot;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.config.ConfigValue;
+import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.HolderSetUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.Pair;
@@ -70,8 +71,8 @@ public final class EquipmentData {
         this.equipOnInteract = equipOnInteract;
         this.canBeSheared = canBeSheared;
         this.cameraOverlay = cameraOverlay;
-        this.equipSound = equipSound;
-        this.shearingSound = shearingSound;
+        this.equipSound = normalizeSound(equipSound);
+        this.shearingSound = normalizeSound(shearingSound);
         this.allowedEntities = allowedEntities;
     }
 
@@ -98,6 +99,11 @@ public final class EquipmentData {
         Pair<Key, Float> shearingSound = section.getValue(SHEARING_SOUND, EquipmentData::parseSound);
         Either<List<Key>, Key> allowedEntities = section.getValue(ALLOWED_ENTITIES, HolderSetUtils::fromConfig);
         return new EquipmentData(slot, assetId, dispensable, swappable, damageOnHurt, equipOnInteract, canBeSheared, cameraOverlay, equipSound, shearingSound, allowedEntities);
+    }
+
+    @Nullable
+    private static Pair<Key, @Nullable Float> normalizeSound(@Nullable Pair<Key, Float> sound) {
+        return VersionHelper.isOrAbove26_4 && sound != null && SoundData.LEGACY_EMPTY_ID.equals(sound.left()) ? null : sound;
     }
 
     private static Pair<Key, @Nullable Float> parseSound(ConfigValue value) {
@@ -193,11 +199,11 @@ public final class EquipmentData {
     }
 
     public void setEquipSound(@Nullable Pair<Key, @Nullable Float> equipSound) {
-        this.equipSound = equipSound;
+        this.equipSound = normalizeSound(equipSound);
     }
 
     public void setShearingSound(@Nullable Pair<Key, @Nullable Float> shearingSound) {
-        this.shearingSound = shearingSound;
+        this.shearingSound = normalizeSound(shearingSound);
     }
 
     public void setAllowedEntities(@Nullable Either<List<Key>, Key> allowedEntities) {

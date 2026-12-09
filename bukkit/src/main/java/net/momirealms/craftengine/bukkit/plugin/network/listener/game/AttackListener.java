@@ -146,8 +146,10 @@ public final class AttackListener implements ByteBufferPacketListener {
                 }
 
                 if (alreadyHit < hitTimes) {
-                    SoundData soundData = config.settings().sounds().hitSound();
-                    serverPlayer.world().playSound(furniture.position(), soundData.id(), soundData.volume().get(), soundData.pitch().get(), SoundSource.PLAYER);
+                    SoundData sound = config.settings().sounds().hitSound().orElse(null);
+                    if (sound != null) {
+                        serverPlayer.world().playSound(furniture.position(), sound.id(), sound.volume().get(), sound.pitch().get(), SoundSource.PLAYER);
+                    }
                     return;
                 } else {
                     serverPlayer.furnitureHitData().reset();

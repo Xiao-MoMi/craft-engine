@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
+import net.momirealms.craftengine.bukkit.util.SoundUtils;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
@@ -18,8 +19,6 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.CraftWorldProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.MinecraftServerProxy;
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundEventProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -63,10 +62,9 @@ public final class PlayerActionListener implements ByteBufferPacketListener {
                     return;
                 }
                 if (Config.enableSoundSystem()) {
-                    Object soundType = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getSoundType(blockState);
-                    Object soundEvent = SoundTypeProxy.INSTANCE.getHitSound(soundType);
-                    Object soundId = SoundEventProxy.INSTANCE.getLocation(soundEvent);
-                    if (BukkitBlockManager.instance().isHitSoundMissing(soundId)) {
+                    Object soundType = SoundUtils.getSoundType(blockState);
+                    Object soundEvent = SoundUtils.getHitSound(soundType);
+                    if (soundEvent != null && BukkitBlockManager.instance().isHitSoundMissing(SoundEventProxy.INSTANCE.getLocation(soundEvent))) {
                         player.startMiningBlock(pos, blockState, null);
                         return;
                     }

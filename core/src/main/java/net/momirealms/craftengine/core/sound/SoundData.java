@@ -5,13 +5,20 @@ import net.momirealms.craftengine.core.plugin.config.ConfigValue;
 import net.momirealms.craftengine.core.plugin.context.number.NumberProvider;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.random.RandomUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 public record SoundData(Key id, SoundValue volume, SoundValue pitch) {
-    public static final SoundData EMPTY = new SoundData(Key.of("minecraft:intentionally_empty"), SoundData.SoundValue.FIXED_1, SoundData.SoundValue.FIXED_1);
+    public static final Key LEGACY_EMPTY_ID = Key.minecraft("intentionally_empty");
+
+    public static Optional<SoundData> optional(ConfigSection section, String field, SoundValue volume, SoundValue pitch) {
+        ConfigValue value = section.getValue(field);
+        return value == null ? Optional.empty() : Optional.ofNullable(fromConfig(value, volume, pitch));
+    }
 
     public static SoundData of(Key id, SoundValue volume, SoundValue pitch) {
         return new SoundData(id, volume, pitch);
@@ -21,6 +28,7 @@ public record SoundData(Key id, SoundValue volume, SoundValue pitch) {
         return new SoundData(id, SoundData.SoundValue.FIXED_1, SoundData.SoundValue.FIXED_1);
     }
 
+    @Nullable
     public static SoundData fromConfig(ConfigValue value, SoundData.SoundValue volume, SoundData.SoundValue pitch) {
         Key soundId;
         if (value.is(Map.class)) {
@@ -31,7 +39,7 @@ public record SoundData(Key id, SoundValue volume, SoundValue pitch) {
         } else {
             soundId = value.getAsAssetPath();
         }
-        return new SoundData(soundId, volume, pitch);
+        return LEGACY_EMPTY_ID.equals(soundId) ? null : new SoundData(soundId, volume, pitch);
     }
 
     public interface SoundValue {

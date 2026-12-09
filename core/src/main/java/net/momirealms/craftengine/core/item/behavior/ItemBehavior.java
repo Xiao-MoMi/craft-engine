@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.entity.item.ItemEntity;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
 import net.momirealms.craftengine.core.entity.player.Player;
+import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.context.InteractEntityContext;
@@ -26,6 +27,12 @@ public abstract class ItemBehavior {
 
     public InteractionResult use(World world, @Nullable Player player, InteractionHand hand) {
         return InteractionResult.PASS;
+    }
+
+    public void onUseStart(Player player, InteractionHand hand, Item item) {
+    }
+
+    public void onUseEnd(Player player, InteractionHand hand, Item item, int usedTicks, ItemUseEndReason reason) {
     }
 
     public BlockBreakResult onBreakBlock(World world, Player player, BlockPos pos) {

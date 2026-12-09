@@ -141,7 +141,7 @@ public final class VineCropBodyBlockBehavior extends AbstractCanSurviveBlockBeha
             if (BonemealableBlockProxy.CLASS.isInstance(headBlock)) {
                 return VersionHelper.isOrAbove26_3
                         ? BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(headBlock, level, headBlockPos, headBlockState, args[3])
-                        : BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(headBlock, level, headBlockPos, headBlockState);
+                        : BlockStateUtils.isValidBonemealTarget(headBlock, level, headBlockPos, headBlockState);
             }
             return false;
         }

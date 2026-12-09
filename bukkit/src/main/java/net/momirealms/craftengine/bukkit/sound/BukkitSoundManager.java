@@ -147,7 +147,7 @@ public final class BukkitSoundManager extends AbstractSoundManager {
                     song = JukeboxSongProxy.INSTANCE.newInstance(soundHolder, ComponentUtils.adventureToMinecraft(jukeboxSong.description()), jukeboxSong.lengthInSeconds(), jukeboxSong.comparatorOutput());
                     Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, song);
                     HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, song);
-                    HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+                    RegistryUtils.setHolderTags(holder, Set.of());
                 } else {
                     JukeboxSongProxy.INSTANCE.setLengthInSeconds(song, jukeboxSong.lengthInSeconds());
                     JukeboxSongProxy.INSTANCE.setDescription(song, ComponentUtils.adventureToMinecraft(jukeboxSong.description()));

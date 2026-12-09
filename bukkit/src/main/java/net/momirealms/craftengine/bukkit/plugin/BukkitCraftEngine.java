@@ -227,13 +227,8 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.attributeManager = new BukkitAttributeManager(this);
         // 初始化实体管理器
         super.entityManager = new BukkitEntityManager(this);
-        RuntimePatcher.installCustomEntityHook();
-        // 阻止无物品谓词的原版商人交易接受 CE 物品
-        RuntimePatcher.installMerchantItemMatchHook(this);
-        // 重定义 LivingEntity
-        RuntimePatcher.installEquipmentChangeHook(this);
-        // 补上世界实体加入/移除回调
-        RuntimePatcher.installEntityWorldHook(this);
+        // 安装运行时 agent
+        RuntimePatcher.installRuntimeHooks(this);
         // 注册默认的parser
         this.registerDefaultParsers();
         // 脚本事件订阅挂到 Bukkit 事件总线
@@ -304,6 +299,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     public void onPluginDisable() {
         if (super.isDisabled) return;
         RuntimePatcher.clearEntityWorldCallbacks(this);
+        RuntimePatcher.clearItemUseHook(this);
         RuntimePatcher.clearCustomEntityHook();
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();

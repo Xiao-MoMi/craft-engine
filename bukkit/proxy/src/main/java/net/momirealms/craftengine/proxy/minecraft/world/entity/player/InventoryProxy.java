@@ -14,9 +14,7 @@ public interface InventoryProxy {
     InventoryProxy INSTANCE = ASMProxyFactory.create(InventoryProxy.class);
 
     @MethodInvoker(name = "clearOrCountMatchingItems", activeIf = "max_version=26.2")
-    default int clearOrCountMatchingItems(Object target, Predicate<Object> shouldRemove, int maxCount, @Type(clazz = ContainerProxy.class) Object craftingInventory) {
-        return clearOrCountMatchingItems(target, shouldRemove, maxCount == 0, maxCount, craftingInventory);
-    }
+    int clearOrCountMatchingItems(Object target, Predicate<Object> shouldRemove, int maxCount, @Type(clazz = ContainerProxy.class) Object craftingInventory);
 
     @MethodInvoker(name = "clearOrCountMatchingItems", activeIf = "min_version=26.3")
     int clearOrCountMatchingItems(Object target, Predicate<Object> shouldRemove, boolean countOnly, int maxCount, @Type(clazz = ContainerProxy.class) Object craftingInventory);

@@ -13,6 +13,12 @@ public interface FluidStateProxy extends TypedInstanceProxy {
     FluidStateProxy INSTANCE = ASMProxyFactory.create(FluidStateProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.level.material.FluidState");
 
+    @MethodInvoker(name = "isSource")
+    boolean isSource(Object target);
+
+    @MethodInvoker(name = "isSourceOfType", activeIf = "min_version=26.4")
+    boolean isSourceOfType(Object target, @Type(clazz = FluidProxy.class) Object fluid);
+
     @MethodInvoker(name = "getAmount")
     int getAmount(Object target);
 

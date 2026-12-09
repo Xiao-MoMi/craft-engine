@@ -118,6 +118,8 @@ public final class ItemStackUtils {
     public static ItemStack ensureCraftItemStack(ItemStack itemStack) {
         if (CraftItemStackProxy.CLASS.isInstance(itemStack)) {
             return itemStack;
+        } else if (VersionHelper.isOrAbove26_3) {
+            return asCraftMirror(CraftItemStackProxy.INSTANCE.asNMSCopy(itemStack));
         } else {
             return CraftItemStackProxy.INSTANCE.asCraftCopy(itemStack);
         }
@@ -132,7 +134,7 @@ public final class ItemStackUtils {
     }
 
     public static ItemStack getBukkitStack(Object itemStack) {
-        if (VersionHelper.hasPaperPatch) {
+        if (VersionHelper.hasPaperPatch && !VersionHelper.isOrAbove26_3) {
             return ItemStackProxy.INSTANCE.getBukkitStack(itemStack);
         } else {
             return asCraftMirror(itemStack);

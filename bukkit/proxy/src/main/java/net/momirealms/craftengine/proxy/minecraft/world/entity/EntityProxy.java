@@ -17,6 +17,9 @@ public interface EntityProxy {
     EntityProxy INSTANCE = ASMProxyFactory.create(EntityProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.entity.Entity");
 
+    @FieldGetter(name = "tickCount")
+    int tickCount(Object target);
+
     @FieldGetter(name = "ENTITY_COUNTER", isStatic = true, activeIf = "max_version=26.1.2")
     AtomicInteger getEntityCounter();
 
@@ -80,10 +83,13 @@ public interface EntityProxy {
     @FieldSetter(name = {"trackedEntity", "tracker"}, activeIf = "has_patch=paper")
     void setTrackedEntity(Object target, Object trackedEntity);
 
-    @FieldGetter(name = "wasTouchingWater")
+    @MethodInvoker(name = "isInWater", activeIf = "min_version=26.4")
+    boolean isInWater(Object target);
+
+    @FieldGetter(name = "wasTouchingWater", activeIf = "max_version=26.3")
     boolean isWasTouchingWater(Object target);
 
-    @FieldSetter(name = "wasTouchingWater")
+    @FieldSetter(name = "wasTouchingWater", activeIf = "max_version=26.3")
     void setWasTouchingWater(Object target, boolean wasTouchingWater);
 
     @MethodInvoker(name = "getOnPos")

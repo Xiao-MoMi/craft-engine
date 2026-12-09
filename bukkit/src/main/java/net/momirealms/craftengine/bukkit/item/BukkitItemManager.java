@@ -375,7 +375,7 @@ public final class BukkitItemManager extends AbstractItemManager {
                 Object trimPattern = createTrimPattern(assetId);
                 Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, trimPattern);
                 HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, trimPattern);
-                HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+                RegistryUtils.setHolderTags(holder, Set.of());
             }
         }
         MappedRegistryProxy.INSTANCE.setFrozen(registry, true);
@@ -476,7 +476,7 @@ public final class BukkitItemManager extends AbstractItemManager {
             Object trimMaterial = createTrimMaterial();
             Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, trimMaterial);
             HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, trimMaterial);
-            HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+            RegistryUtils.setHolderTags(holder, Set.of());
             MappedRegistryProxy.INSTANCE.setFrozen(registry, true);
         }
     }
@@ -626,7 +626,7 @@ public final class BukkitItemManager extends AbstractItemManager {
 
             UniqueKey uniqueKey = UniqueKey.create(itemKey);
             Object mcHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, identifier)));
-            Set<Object> tags = HolderProxy.ReferenceProxy.INSTANCE.getTags(mcHolder);
+            Set<Object> tags = RegistryUtils.getHolderTags(mcHolder);
             Set<Key> tagKeys = new HashSet<>();
             for (Object tag : tags) {
                 Key tagId = KeyUtils.identifierToKey(TagKeyProxy.INSTANCE.getLocation(tag));

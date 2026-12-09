@@ -20,6 +20,8 @@ import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
 import org.bukkit.block.data.BlockData;
 
+import java.util.Optional;
+
 @ReflectionProxy(name = "net.minecraft.world.level.block.state.BlockBehaviour")
 public interface BlockBehaviourProxy {
     BlockBehaviourProxy INSTANCE = ASMProxyFactory.create(BlockBehaviourProxy.class);
@@ -43,11 +45,14 @@ public interface BlockBehaviourProxy {
     @FieldSetter(name = "explosionResistance")
     void setExplosionResistance(Object target, float resistance);
 
-    @FieldGetter(name = "soundType")
+    @FieldGetter(name = "soundType", activeIf = "max_version=26.3")
     Object getSoundType(Object target);
 
-    @FieldSetter(name = "soundType")
+    @FieldSetter(name = "soundType", activeIf = "max_version=26.3")
     void setSoundType(Object target, Object soundType);
+
+    @FieldSetter(name = "blockSoundSet", activeIf = "min_version=26.4")
+    void setBlockSoundSet(Object target, Optional<Object> key);
 
     @FieldGetter(name = "friction")
     float getFriction(Object target);
@@ -279,7 +284,10 @@ public interface BlockBehaviourProxy {
         @MethodInvoker(name = "randomTick")
         void randomTick(Object target, @Type(clazz = ServerLevelProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = RandomSourceProxy.class) Object random);
 
-        @MethodInvoker(name = "getSoundType")
+        @MethodInvoker(name = "getSounds", activeIf = "min_version=26.4")
+        Optional<Object> getSounds(Object target);
+
+        @MethodInvoker(name = "getSoundType", activeIf = "max_version=26.3")
         Object getSoundType(Object target);
 
         @MethodInvoker(name = "is", activeIf = "max_version=1.21.11")
