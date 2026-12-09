@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bukkit.block.behavior;
 import net.momirealms.craftengine.bukkit.block.LiquidSolidification;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.util.EventUtils;
+import net.momirealms.craftengine.bukkit.util.FluidUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
@@ -17,7 +18,6 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.block.CraftBlockState
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidsProxy;
 import org.bukkit.block.BlockState;
 import org.bukkit.event.block.BlockFormEvent;
 import org.jetbrains.annotations.Nullable;
@@ -34,7 +34,7 @@ public final class ConcretePowderBlockBehavior extends BukkitBlockBehavior imple
     @Override
     public boolean canSolidifyWith(Object fluidState) {
         Object fluidType = FluidStateProxy.INSTANCE.getType(fluidState);
-        return fluidType == FluidsProxy.WATER || fluidType == FluidsProxy.FLOWING_WATER;
+        return FluidUtils.isWater(fluidType);
     }
 
     @Override

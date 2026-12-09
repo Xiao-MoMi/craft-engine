@@ -58,6 +58,13 @@ public final class LoginListener implements ByteBufferPacketListener {
                     player.setClientSideWorld(BukkitAdaptor.adapt(world));
                 }
                 if (Config.disableChatReport()) {
+                    if (VersionHelper.isOrAbove26_4) {
+                        // 26.4 changed CommonPlayerSpawnInfo but kept enforcesSecureChat as the last byte.
+                        buf.setBoolean(buf.writerIndex() - 1, true);
+                        buf.readerIndex(0);
+                        event.setChanged(true);
+                        return;
+                    }
                     // 去除弹窗警告
                     long seed = buf.readLong();
                     byte gameType = buf.readByte();

@@ -18,21 +18,13 @@ public interface CraftItemStackProxy {
     Object getHandle(ItemStack target);
 
     @MethodInvoker(name = "asCraftCopy", isStatic = true, activeIf = "max_version=26.2")
-    default ItemStack asCraftCopy(ItemStack original) {
-        return asCraftMirror(asNMSCopy(original));
-    }
+    ItemStack asCraftCopy(ItemStack original);
 
     @MethodInvoker(name = "asNMSCopy", isStatic = true)
     Object asNMSCopy(ItemStack original);
 
     @MethodInvoker(name = "unwrap", isStatic = true, activeIf = "has_patch=paper && min_version=1.20.5")
-    default Object unwrap(ItemStack original) {
-        if (CLASS.isInstance(original)) {
-            Object handle = this.getHandle(original);
-            return handle == null ? ItemStackProxy.EMPTY : handle;
-        }
-        return this.asNMSCopy(original);
-    }
+    Object unwrap(ItemStack original);
 
     @MethodInvoker(name = {"asBukkitMirror", "asCraftMirror"}, isStatic = true)
     ItemStack asCraftMirror(@Type(clazz = ItemStackProxy.class) Object original);

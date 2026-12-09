@@ -65,9 +65,20 @@ public final class EntityUtils {
 
     private EntityUtils() {}
 
+    public static boolean isInWater(Object entity) {
+        return VersionHelper.isOrAbove26_4 ? EntityProxy.INSTANCE.isInWater(entity) : EntityProxy.INSTANCE.isWasTouchingWater(entity);
+    }
+
     public static Object createUpdatePosPacket(int entityId, double x, double y, double z, float yRot, float xRot, boolean onGround) {
         if (VersionHelper.isOrAbove1_21_2) {
             Object position = Vec3Proxy.INSTANCE.newInstance(x, y, z);
+            if (VersionHelper.isOrAbove26_3) {
+                Object path = PositionPathProxy.INSTANCE.of(position);
+                if (VersionHelper.isOrAbove26_4) {
+                    return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, path, yRot, xRot, yRot, onGround);
+                }
+                return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, path, yRot, xRot, onGround);
+            }
             Object values = PositionMoveRotationProxy.INSTANCE.newInstance(position, Vec3Proxy.ZERO, yRot, xRot);
             return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, values, onGround);
         } else {

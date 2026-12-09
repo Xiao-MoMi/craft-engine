@@ -42,7 +42,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.EmptyBlockGetterPr
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlocksProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.FireBlockProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.StateDefinitionProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.properties.NoteBlockInstrumentProxy;
@@ -269,7 +268,9 @@ public final class BukkitBlockManager extends AbstractBlockManager {
             if (!VersionHelper.isOrAbove1_21_2) {
                 registryOrLookUp = RegistryProxy.INSTANCE.asLookup(registryOrLookUp);
             }
-            Object result = BlockStateParserProxy.INSTANCE.parseForBlock(registryOrLookUp, state, false);
+            Object result = VersionHelper.isOrAbove26_4
+                    ? BlockStateParserProxy.INSTANCE.parseForBlock$1(registryOrLookUp, state, false)
+                    : BlockStateParserProxy.INSTANCE.parseForBlock(registryOrLookUp, state, false);
             return BlockStateParserProxy.BlockResultProxy.INSTANCE.getBlockState(result);
         } catch (Exception e) {
             Debugger.BLOCK.warn(() -> "Failed to create block state: " + state, e);
@@ -351,7 +352,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
             BlockBehaviourProxy.INSTANCE.setFriction(nmsBlock, settings.friction());
             BlockBehaviourProxy.INSTANCE.setSpeedFactor(nmsBlock, settings.speedFactor());
             BlockBehaviourProxy.INSTANCE.setJumpFactor(nmsBlock, settings.jumpFactor());
-            BlockBehaviourProxy.INSTANCE.setSoundType(nmsBlock, SoundUtils.toNMSSoundType(settings.sounds()));
+            SoundUtils.setBlockSounds(nmsBlock, settings.sounds());
             if (VersionHelper.isOrAbove26_2) {
                 BlockBehaviourProxy.INSTANCE.setBounceRestitution(nmsBlock, settings.bounceRestitution());
             }
@@ -390,7 +391,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
             for (Key tag : TagUtils.expandBlockTags(settings.tags())) {
                 tags.add(TagKeyProxy.INSTANCE.create(RegistriesProxy.BLOCK, KeyUtils.toIdentifier(tag)));
             }
-            HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, tags);
+            RegistryUtils.setHolderTags(holder, tags);
             if (settings.burnable()) {
                 this.igniteOdds.put(nmsBlock, settings.burnChance());
                 this.burnOdds.put(nmsBlock, settings.fireSpreadChance());
@@ -442,7 +443,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
                 Object blockHolder = RegistryProxy.INSTANCE.registerForHolder$1(BuiltInRegistriesProxy.BLOCK, identifier, customBlock);
                 this.customBlockHolders[i] = blockHolder;
                 HolderProxy.ReferenceProxy.INSTANCE.bindValue(blockHolder, customBlock);
-                HolderProxy.ReferenceProxy.INSTANCE.setTags(blockHolder, Set.of());
+                RegistryUtils.setHolderTags(blockHolder, Set.of());
                 DelegatingBlockState newBlockState = (DelegatingBlockState) BlockProxy.INSTANCE.getDefaultBlockState(customBlock);
                 this.customBlockStates[i] = newBlockState;
                 BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.initCache(newBlockState);
@@ -596,7 +597,7 @@ public final class BukkitBlockManager extends AbstractBlockManager {
     protected void processSounds() {
         Set<Object> affectedBlockSoundTypes = new HashSet<>();
         for (BlockStateWrapper vanillaBlockState : super.tempVisualBlockStatesInUse) {
-            affectedBlockSoundTypes.add(BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getSoundType(vanillaBlockState.minecraftState()));
+            affectedBlockSoundTypes.add(SoundUtils.getSoundType(vanillaBlockState.minecraftState()));
         }
 
         Set<Object> placeSounds = new HashSet<>();
@@ -605,10 +606,10 @@ public final class BukkitBlockManager extends AbstractBlockManager {
         Set<Object> hitSounds = new HashSet<>();
 
         for (Object soundType : affectedBlockSoundTypes) {
-            placeSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundTypeProxy.INSTANCE.getPlaceSound(soundType)));
-            breakSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundTypeProxy.INSTANCE.getBreakSound(soundType)));
-            stepSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundTypeProxy.INSTANCE.getStepSound(soundType)));
-            hitSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundTypeProxy.INSTANCE.getHitSound(soundType)));
+            placeSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getPlaceSound(soundType)));
+            breakSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getBreakSound(soundType)));
+            stepSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getStepSound(soundType)));
+            hitSounds.add(SoundEventProxy.INSTANCE.getLocation(SoundUtils.getHitSound(soundType)));
         }
 
         ImmutableMap.Builder<Key, Key> soundReplacementBuilder = ImmutableMap.builder();

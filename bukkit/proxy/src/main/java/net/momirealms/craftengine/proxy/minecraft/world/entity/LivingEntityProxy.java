@@ -67,9 +67,7 @@ public interface LivingEntityProxy extends EntityProxy {
     Object getLastHurtByPlayer(Object target);
 
     @MethodInvoker(name = "swing", activeIf = "max_version=26.2")
-    default void swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, boolean updateSelf) {
-        swing(target, hand, net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy.DEFAULT, updateSelf);
-    }
+    void swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, boolean updateSelf);
 
     @MethodInvoker(name = "swing", activeIf = "min_version=26.3")
     boolean swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, @Type(clazz = net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy.class) Object animation, boolean updateSelf);

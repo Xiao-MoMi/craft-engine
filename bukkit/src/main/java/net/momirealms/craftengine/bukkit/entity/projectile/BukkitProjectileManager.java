@@ -30,6 +30,7 @@ import net.momirealms.craftengine.proxy.minecraft.server.level.ServerChunkCacheP
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerEntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.UpdateIntervalProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.projectile.AbstractArrowProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.projectile.FireworkRocketEntityProxy;
 import org.bukkit.*;
@@ -285,7 +286,7 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
                 updateProjectileUpdateInterval(1);
             } else if (!this.checkInGround) {
                 updateProjectileUpdateInterval(1);
-                if (EntityProxy.INSTANCE.isWasTouchingWater(nmsEntity)) {
+                if (EntityUtils.isInWater(nmsEntity)) {
                     this.spawnBubbleParticles(nmsEntity);
                 }
             } else {
@@ -311,13 +312,21 @@ public final class BukkitProjectileManager implements Listener, ProjectileManage
         }
 
         private void updateProjectileUpdateInterval(int updateInterval) {
-            if (this.lastInjectedInterval == updateInterval || this.cachedServerEntity == null) return;
-            ServerEntityProxy.INSTANCE.setUpdateInterval(this.cachedServerEntity, updateInterval);
+            if (this.lastInjectedInterval == updateInterval || this.cachedServerEntity == null) {
+                return;
+            }
+            if (VersionHelper.isOrAbove26_3) {
+                ServerEntityProxy.INSTANCE.setUpdateIntervalValue(this.cachedServerEntity, UpdateIntervalProxy.INSTANCE.periodic(updateInterval));
+            } else {
+                ServerEntityProxy.INSTANCE.setUpdateInterval(this.cachedServerEntity, updateInterval);
+            }
             this.lastInjectedInterval = updateInterval;
         }
 
         private static boolean canSpawnParticle(Object nmsEntity, boolean inGround) {
-            if (!EntityProxy.INSTANCE.isWasTouchingWater(nmsEntity)) return false;
+            if (!EntityUtils.isInWater(nmsEntity)) {
+                return false;
+            }
             if (AbstractArrowProxy.CLASS.isInstance(nmsEntity)) {
                 return !inGround;
             }

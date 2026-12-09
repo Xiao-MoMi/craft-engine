@@ -68,7 +68,7 @@ public final class BukkitWorldBlockSources {
                 collisionBoxes(minecraftState, collisionContext),
                 selectionBox(minecraftState, collisionContext)
         );
-        BlockSounds blockSounds = sounds.computeIfAbsent(proxy.getSoundType(minecraftState), SoundUtils::fromNMSSoundType);
+        BlockSounds blockSounds = sounds.computeIfAbsent(SoundUtils.getSoundType(minecraftState), SoundUtils::fromNMSSoundType);
         return new WorldBlockPlan.VanillaProperties(properties, blockSounds);
     }
 

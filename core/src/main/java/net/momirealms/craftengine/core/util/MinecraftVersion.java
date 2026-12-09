@@ -50,6 +50,7 @@ public final class MinecraftVersion implements Comparable<MinecraftVersion> {
         PACK_FORMATS.put(26_01_02, new PackVersion(84, 0));
         PACK_FORMATS.put(26_02_00, new PackVersion(88, 0));
         PACK_FORMATS.put(26_03_00, new PackVersion(97, 1));
+        PACK_FORMATS.put(26_04_00, new PackVersion(104, 0));
         PACK_FORMATS.put(99_99_99, new PackVersion(1000, 0));
     }
 
@@ -95,6 +96,7 @@ public final class MinecraftVersion implements Comparable<MinecraftVersion> {
     public static final MinecraftVersion V26_1_2 = new MinecraftVersion("26.1.2");
     public static final MinecraftVersion V26_2 = new MinecraftVersion("26.2");
     public static final MinecraftVersion V26_3 = new MinecraftVersion("26.3");
+    public static final MinecraftVersion V26_4 = new MinecraftVersion("26.4");
     public static final MinecraftVersion FUTURE = new MinecraftVersion("99.99.99");
 
     private final int version;

@@ -72,9 +72,7 @@ public interface ClientboundMoveEntityPacketProxy extends PacketProxy {
         Class<?> CLASS = SparrowClass.find("net.minecraft.network.protocol.game.ClientboundMoveEntityPacket$PosRot");
 
         @ConstructorInvoker(activeIf = "max_version=26.2")
-        default Object newInstance(int entityId, short xa, short ya, short za, byte yRot, byte xRot, boolean onGround) {
-            return newInstance(entityId, VecDeltaProxy.LinearProxy.INSTANCE.newInstance(xa, ya, za), yRot, xRot, onGround);
-        }
+        Object newInstance(int entityId, short xa, short ya, short za, byte yRot, byte xRot, boolean onGround);
 
         @ConstructorInvoker(activeIf = "min_version=26.3")
         Object newInstance(int entityId, @net.momirealms.sparrow.reflection.proxy.annotation.Type(clazz = VecDeltaProxy.class) Object delta, byte yRot, byte xRot, boolean onGround);
@@ -86,9 +84,7 @@ public interface ClientboundMoveEntityPacketProxy extends PacketProxy {
         Class<?> CLASS = SparrowClass.find("net.minecraft.network.protocol.game.ClientboundMoveEntityPacket$Pos");
 
         @ConstructorInvoker(activeIf = "max_version=26.2")
-        default Object newInstance(int entityId, short deltaX, short deltaY, short deltaZ, boolean onGround) {
-            return newInstance(entityId, VecDeltaProxy.LinearProxy.INSTANCE.newInstance(deltaX, deltaY, deltaZ), onGround);
-        }
+        Object newInstance(int entityId, short deltaX, short deltaY, short deltaZ, boolean onGround);
 
         @ConstructorInvoker(activeIf = "min_version=26.3")
         Object newInstance(int entityId, @net.momirealms.sparrow.reflection.proxy.annotation.Type(clazz = VecDeltaProxy.class) Object delta, boolean onGround);

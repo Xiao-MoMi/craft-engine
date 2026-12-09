@@ -78,12 +78,19 @@ public final class ChunkGeneratorAdapter {
         builder = forward(builder, "getGenDepth", 0);
         builder = forward(builder, "getSeaLevel", 0);
         builder = forward(builder, "getMinY", 0);
-        builder = forward(builder, "getBaseHeight", 5);
+        if (!VersionHelper.isOrAbove26_4) {
+            builder = forward(builder, "getBaseHeight", 5);
+        }
         builder = forward(builder, "getBaseColumn", 4);
         builder = forward(builder, "addDebugScreenInfo", VersionHelper.isOrAbove26_3 ? 4 : 3);
         builder = forward(builder, "createState", 4);
         builder = forward(builder, "getTypeNameForDataFixer", 0);
-        builder = forward(builder, "createBiomes", VersionHelper.isOrAbove1_21 ? 4 : 5);
+        if (VersionHelper.isOrAbove26_4) {
+            builder = forward(builder, "createNoiseBiomes", 4);
+            builder = forward(builder, "createBiomes", 3);
+        } else {
+            builder = forward(builder, "createBiomes", VersionHelper.isOrAbove1_21 ? 4 : 5);
+        }
         builder = forward(builder, "findNearestMapStructure", 5);
         builder = forward(builder, "addVanillaDecorations", 3);
         builder = forward(builder, "applyBiomeDecoration", 4);
@@ -107,7 +114,7 @@ public final class ChunkGeneratorAdapter {
         builder = builder.method(is(decoration)).intercept(Advice.to(DecorationAdvice.class).wrap(forward(decoration)));
         builder = stage(builder, method("createStructures", VersionHelper.isOrAbove1_21_4 ? 6 : 5), 3, ChunkGenerationStage.STRUCTURE);
         if (VersionHelper.isOrAbove26_3) {
-            return terrain(builder, method("buildTerrain", 7), 0);
+            return terrain(builder, method("buildTerrain", VersionHelper.isOrAbove26_4 ? 6 : 7), 0);
         }
         builder = stage(builder, method("applyCarvers", VersionHelper.isOrAbove1_21_2 ? 6 : 7), 5, ChunkGenerationStage.CARVER);
         builder = stage(builder, method("buildSurface", 4), 3, ChunkGenerationStage.SURFACE);
@@ -116,7 +123,8 @@ public final class ChunkGeneratorAdapter {
     }
 
     private static DynamicType.Builder<?> stage(DynamicType.Builder<?> builder, Method method, int chunkIndex, ChunkGenerationStage stage) {
-        Advice advice = chunkArgument(method, chunkIndex).bind(Stage.class, stage).to(StageAdvice.class);
+        Class<?> adviceType = method.getReturnType() == CompletableFuture.class ? AsyncStageAdvice.class : StageAdvice.class;
+        Advice advice = chunkArgument(method, chunkIndex).bind(Stage.class, stage).to(adviceType);
         return builder.method(is(method)).intercept(advice.wrap(forward(method)));
     }
 
@@ -167,6 +175,20 @@ public final class ChunkGeneratorAdapter {
         @Advice.OnMethodExit
         private static void finish(@Advice.Enter Runnable save) {
             InjectedCustomChunkGenerator.finishStage(save);
+        }
+    }
+
+    private static final class AsyncStageAdvice {
+        @Advice.OnMethodEnter
+        private static Runnable begin(@Advice.FieldValue("logic") InjectedCustomChunkGenerator logic,
+                                      @ChunkArgument Object chunk,
+                                      @Stage ChunkGenerationStage stage) {
+            return logic.beginStage(chunk, stage);
+        }
+
+        @Advice.OnMethodExit
+        private static void finish(@Advice.Enter Runnable save, @Advice.Return(readOnly = false) CompletableFuture<?> result) {
+            result = InjectedCustomChunkGenerator.finishTerrain(result, save);
         }
     }
 

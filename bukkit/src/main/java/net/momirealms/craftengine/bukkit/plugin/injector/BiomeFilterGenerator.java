@@ -16,6 +16,7 @@ import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
+import net.momirealms.craftengine.proxy.minecraft.core.Vec3iProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.resources.ResourceKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.util.RandomSourceProxy;
@@ -87,8 +88,10 @@ public final class BiomeFilterGenerator {
         public static boolean intercept(@FieldValue("filter") Predicate<Key> filter,
                                         @Argument(0) Object context,
                                         @Argument(2) Object pos) {
-            Object level = PlacementContextProxy.INSTANCE.getLevel(context);
-            Object biomeHolder = LevelReaderProxy.INSTANCE.getBiome(level, pos);
+            Object level = VersionHelper.isOrAbove26_4 ? PlacementContextProxy.INSTANCE.level(context) : PlacementContextProxy.INSTANCE.getLevel(context);
+            Object biomeHolder = VersionHelper.isOrAbove26_4
+                    ? LevelReaderProxy.INSTANCE.getBiome(level, Vec3iProxy.INSTANCE.getX(pos), Vec3iProxy.INSTANCE.getY(pos), Vec3iProxy.INSTANCE.getZ(pos))
+                    : LevelReaderProxy.INSTANCE.getBiome(level, pos);
             Object resourceKey = HolderProxy.ReferenceProxy.INSTANCE.getKey(biomeHolder);
             Object identifier = ResourceKeyProxy.INSTANCE.getIdentifier(resourceKey);
             Key biomeId = KeyUtils.identifierToKey(identifier);

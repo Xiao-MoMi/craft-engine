@@ -173,12 +173,7 @@ public final class CropBlockBehavior extends BukkitBlockBehavior implements Bone
         Object visualState = state.visualBlockState().minecraftState();
         Object visualStateBlock = BlockStateUtils.getBlockOwner(visualState);
         if (BonemealableBlockProxy.CLASS.isInstance(visualStateBlock)) {
-            boolean is;
-            if (VersionHelper.isOrAbove1_20_2) {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState);
-            } else {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState, true);
-            }
+            boolean is = BlockStateUtils.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState);
             if (!is) {
                 sendSwing = true;
             }
@@ -201,12 +196,7 @@ public final class CropBlockBehavior extends BukkitBlockBehavior implements Bone
         Object visualState = customState.visualBlockState().minecraftState();
         Object visualStateBlock = BlockStateUtils.getBlockOwner(visualState);
         if (BonemealableBlockProxy.CLASS.isInstance(visualStateBlock)) {
-            boolean is;
-            if (VersionHelper.isOrAbove1_20_2) {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, level, pos, visualState);
-            } else {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, level, pos, visualState, true);
-            }
+            boolean is = BlockStateUtils.isValidBonemealTarget(visualStateBlock, level, pos, visualState);
             if (!is) {
                 sendParticles = true;
             }

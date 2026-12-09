@@ -12,7 +12,7 @@ import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 
 import java.util.Map;
 
-@ReflectionProxy(name = "net.minecraft.world.level.block.DispenserBlock")
+@ReflectionProxy(name = "net.minecraft.world.level.block.DispenserBlock", activeIf = "max_version=26.3")
 public interface DispenserBlockProxy {
     DispenserBlockProxy INSTANCE = ASMProxyFactory.create(DispenserBlockProxy.class);
 
