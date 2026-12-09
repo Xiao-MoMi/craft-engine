@@ -885,11 +885,14 @@ public final class Config {
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
         this.displayDye = config.read("bedrock.display-entity", value -> BedrockEntityDye.readDisplay(value.getAsSection(), false), new BedrockEntityDye(10, List.of()));
         Map<Key, BedrockEntityDye> displayOverrides = new HashMap<>();
-        for (Map.Entry<Key, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
+        for (Map.Entry<List<Key>, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
             ConfigSection section = value.getAsSection();
-            return Map.entry(section.getNonNullIdentifier(ITEM_MODEL), BedrockEntityDye.readDisplay(section, true));
+            List<Key> models = section.getNonNullValue(ITEM_MODEL, ConfigConstants.ARGUMENT_IDENTIFIER, model -> model.getAsNonEmptyList(ConfigValue::getAsIdentifier));
+            return Map.entry(models, BedrockEntityDye.readDisplay(section, true));
         })) {
-            displayOverrides.put(override.getKey(), override.getValue());
+            for (Key model : override.getKey()) {
+                displayOverrides.put(model, override.getValue());
+            }
         }
         this.displayDyeOverrides = Map.copyOf(displayOverrides);
         this.bedrock$additional_identification$name_prefix = config.getString("bedrock.additional-identification.name-prefix", "");

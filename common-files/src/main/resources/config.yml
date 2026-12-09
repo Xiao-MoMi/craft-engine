@@ -910,10 +910,14 @@ bedrock:
   display-entity:
     # Dyeable materials on item displays and furniture. -1 disables dynamic dye.
     dye-max-layers: 6
-    # Match the original Java minecraft:item_model ID
+    # Match one or more original Java minecraft:item_model IDs.
     # overrides:
-    #   - item_model: "myserver:sofa"
+    #   - item_model:
+    #       - "myserver:sofa"
+    #       - "myserver:chair"
     #     dye_max_layers: 4
+    #   - item_model: "myserver:table"
+    #     dye_max_layers: 2
     overrides: []
     # Vanilla item IDs whose Java models are converted for item display entities.
     # These items more closely match their Java Edition appearance than their Bedrock Edition counterparts.
