@@ -12,6 +12,7 @@ import net.momirealms.craftengine.proxy.minecraft.core.registries.RegistriesProx
 import net.momirealms.craftengine.proxy.minecraft.resources.ResourceKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundEventProxy;
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundSourceProxy;
+import net.momirealms.craftengine.proxy.minecraft.tags.TagKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockSoundSetProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
@@ -20,9 +21,11 @@ import org.bukkit.SoundCategory;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public final class SoundUtils {
@@ -137,18 +140,26 @@ public final class SoundUtils {
             BlockBehaviourProxy.INSTANCE.setSoundType(block, toNMSSoundType(sounds));
             return;
         }
-        // Reuse the registry entry across reloads when the five sound IDs are unchanged.
+        // Tags belong to the sound set holder, so two sets with the same sounds can have different tags.
         String ids = sounds.breakSound().id() + "|" + sounds.stepSound().id() + "|" + sounds.placeSound().id() + "|" + sounds.hitSound().id() + "|" + sounds.fallSound().id();
+        if (!sounds.tags().isEmpty()) {
+            ids += "|" + sounds.tags();
+        }
         Key id = Key.ce("block_sound/" + UUID.nameUUIDFromBytes(ids.getBytes(StandardCharsets.UTF_8)));
-        Object registry = blockSoundRegistry();
+        Object registryKey = RegistriesProxy.INSTANCE.getBlockSoundSet();
+        Object registry = RegistryUtils.lookupOrThrow(registryKey);
         Object identifier = KeyUtils.toIdentifier(id);
         synchronized (registry) {
             if (RegistryUtils.getRegistryValue(registry, identifier) == null) {
                 Object value = toNMSSoundType(sounds);
-                RegistryUtils.registerAndFreeze(registry, () -> RegistryUtils.registerBoundValue(registry, id, value));
+                Set<Object> tags = sounds.tags().isEmpty() ? Set.of() : new HashSet<>();
+                for (Key tag : sounds.tags()) {
+                    tags.add(TagKeyProxy.INSTANCE.create(registryKey, KeyUtils.toIdentifier(tag)));
+                }
+                RegistryUtils.registerAndFreeze(registry, () -> RegistryUtils.registerBoundValue(registry, id, value, tags));
             }
         }
-        Object key = ResourceKeyProxy.INSTANCE.create(RegistriesProxy.INSTANCE.getBlockSoundSet(), identifier);
+        Object key = ResourceKeyProxy.INSTANCE.create(registryKey, identifier);
         BlockBehaviourProxy.INSTANCE.setBlockSoundSet(block, Optional.of(key));
     }
 

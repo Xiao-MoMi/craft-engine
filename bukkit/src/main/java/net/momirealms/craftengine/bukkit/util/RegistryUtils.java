@@ -29,9 +29,13 @@ public final class RegistryUtils {
     }
 
     public static void registerBoundValue(Object registry, Key id, Object value) {
+        registerBoundValue(registry, id, value, Set.of());
+    }
+
+    public static void registerBoundValue(Object registry, Key id, Object value, Set<?> tags) {
         Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, KeyUtils.toIdentifier(id), value);
         HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, value);
-        setHolderTags(holder, Set.of());
+        setHolderTags(holder, tags);
     }
 
     public static Set<Object> getHolderTags(Object holder) {
