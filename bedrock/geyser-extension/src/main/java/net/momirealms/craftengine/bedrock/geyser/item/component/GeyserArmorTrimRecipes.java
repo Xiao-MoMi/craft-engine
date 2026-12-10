@@ -36,7 +36,7 @@ final class GeyserArmorTrimRecipes {
                 continue;
             }
             for (ItemDefinition variant : variants.values()) {
-                ItemDescriptorWithCount ingredient = new ItemDescriptorWithCount(new DefaultDescriptor(variant, 0), recipe.getBase().getCount());
+                ItemDescriptorWithCount ingredient = new ItemDescriptorWithCount(new DefaultDescriptor(variant, 0, variant.getIdentifier()), recipe.getBase().getCount());
                 int netId = nextId.getAsInt();
                 packet.getSmithingTrimData().add(SmithingTrimRecipeData.of("ce:trim/" + netId, ingredient, recipe.getAddition(), recipe.getTemplate(), recipe.getTag(), netId));
             }

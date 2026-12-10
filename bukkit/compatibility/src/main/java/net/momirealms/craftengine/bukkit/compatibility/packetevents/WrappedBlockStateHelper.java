@@ -53,7 +53,8 @@ public final class WrappedBlockStateHelper {
         init(packageName);
         byte mappingsIndex = (byte) methodHandle$WrappedBlockState$loadMappings.invoke(clientVersion);
         Map<String, Object>[] BY_STRING = (Map<String, Object>[]) methodHandle$WrappedBlockState$BY_STRING$getter.invoke();
-        MethodHandle putById = bindIdWriter(methodHandle$WrappedBlockState$BY_ID$getter.invoke(), mappingsIndex);
+        Object byId = methodHandle$WrappedBlockState$BY_ID$getter.invoke();
+        MethodHandle putById = bindIdWriter(byId, mappingsIndex);
         Map<Object, String>[] INTO_STRING = (Map<Object, String>[]) methodHandle$WrappedBlockState$INTO_STRING$getter.invoke();
         Map<Object, Integer>[] INTO_ID = (Map<Object, Integer>[]) methodHandle$WrappedBlockState$INTO_ID$getter.invoke();
         Map<Object, Object>[] DEFAULT_STATES = (Map<Object, Object>[]) methodHandle$WrappedBlockState$DEFAULT_STATES$getter.invoke();
@@ -61,29 +62,52 @@ public final class WrappedBlockStateHelper {
         Map<Object, String> wrappedBlockStateStringMap = INTO_STRING[mappingsIndex];
         Map<Object, Integer> wrappedBlockStateIntegerMap = INTO_ID[mappingsIndex];
         Map<Object, Object> stateTypeWrappedBlockStateMap = DEFAULT_STATES[mappingsIndex];
-        Object typesBuilder = methodHandle$StateTypes$REGISTRY$getTypesBuilder.invoke(methodHandle$StateTypes$REGISTRY$getter.invoke());
+        Object registry = methodHandle$StateTypes$REGISTRY$getter.invoke();
+        Object typesBuilder = methodHandle$StateTypes$REGISTRY$getTypesBuilder.invoke(registry);
         methodHandle$StateTypes$REGISTRY$load.invoke(typesBuilder);
-        for (int i = 0; i < Config.serverSideBlocks(); i++) {
-            String blockId = "craftengine:custom_" + i;
-            int id = BlockStateUtils.vanillaBlockStateCount() + i;
-            Object stateType = methodHandle$StateTypes$builder$build.invoke(
-                    methodHandle$StateTypes$builder$setMaterial.invoke(
-                            methodHandle$StateTypes$builder$isBlocking.invoke(
-                                    methodHandle$StateTypes$builder$name.invoke(
-                                            methodHandle$StateTypes$builder.invoke(),
-                                            blockId
-                                    ), true
-                            ), instance$MaterialType$STONE
-                    )
-            );
-            Object wrappedBlockState = methodHandle$WrappedBlockState$constructor.invoke(stateType, Collections.emptyMap(), id, mappingsIndex);
-            stringWrappedBlockStateMap.put(blockId, wrappedBlockState);
-            putById.invoke(id, wrappedBlockState);
-            wrappedBlockStateStringMap.put(wrappedBlockState, blockId);
-            wrappedBlockStateIntegerMap.put(wrappedBlockState, id);
-            stateTypeWrappedBlockStateMap.put(stateType, wrappedBlockState);
+        try {
+            MethodHandle refreeze = byId instanceof Map<?, ?>[] ? null : thawTypeIdTable(registry);
+            try {
+                for (int i = 0; i < Config.serverSideBlocks(); i++) {
+                    String blockId = "craftengine:custom_" + i;
+                    int id = BlockStateUtils.vanillaBlockStateCount() + i;
+                    Object stateType = methodHandle$StateTypes$builder$build.invoke(
+                            methodHandle$StateTypes$builder$setMaterial.invoke(
+                                    methodHandle$StateTypes$builder$isBlocking.invoke(
+                                            methodHandle$StateTypes$builder$name.invoke(
+                                                    methodHandle$StateTypes$builder.invoke(),
+                                                    blockId
+                                            ), true
+                                    ), instance$MaterialType$STONE
+                            )
+                    );
+                    Object wrappedBlockState = methodHandle$WrappedBlockState$constructor.invoke(stateType, Collections.emptyMap(), id, mappingsIndex);
+                    stringWrappedBlockStateMap.put(blockId, wrappedBlockState);
+                    putById.invoke(id, wrappedBlockState);
+                    wrappedBlockStateStringMap.put(wrappedBlockState, blockId);
+                    wrappedBlockStateIntegerMap.put(wrappedBlockState, id);
+                    stateTypeWrappedBlockStateMap.put(stateType, wrappedBlockState);
+                }
+            } finally {
+                if (refreeze != null) {
+                    refreeze.invoke();
+                }
+            }
+        } finally {
+            methodHandle$StateTypes$REGISTRY$unloadFileMappings.invoke(typesBuilder);
         }
-        methodHandle$StateTypes$REGISTRY$unloadFileMappings.invoke(typesBuilder);
+    }
+
+    @Nullable
+    private static MethodHandle thawTypeIdTable(Object registry) throws Throwable {
+        Object table = SReflection.unreflectGetter(registry.getClass().getDeclaredField("typeIdTable")).invoke(registry);
+        Class<?> tableType = table.getClass();
+        if ((boolean) tableType.getMethod("isMutable").invoke(table)) {
+            return null;
+        }
+        MethodHandle refreeze = MethodHandles.publicLookup().unreflect(tableType.getMethod("immutable")).bindTo(table);
+        tableType.getMethod("mutable").invoke(table);
+        return refreeze;
     }
 
     private static MethodHandle bindIdWriter(Object byId, int mappingsIndex) throws ReflectiveOperationException {
