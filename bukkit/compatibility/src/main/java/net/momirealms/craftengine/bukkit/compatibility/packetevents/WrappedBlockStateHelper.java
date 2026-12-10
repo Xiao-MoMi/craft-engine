@@ -6,6 +6,7 @@ import net.momirealms.sparrow.reflection.SReflection;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.util.Collections;
 import java.util.Map;
 
@@ -52,12 +53,11 @@ public final class WrappedBlockStateHelper {
         init(packageName);
         byte mappingsIndex = (byte) methodHandle$WrappedBlockState$loadMappings.invoke(clientVersion);
         Map<String, Object>[] BY_STRING = (Map<String, Object>[]) methodHandle$WrappedBlockState$BY_STRING$getter.invoke();
-        Map<Integer, Object>[] BY_ID = (Map<Integer, Object>[]) methodHandle$WrappedBlockState$BY_ID$getter.invoke();
+        MethodHandle putById = bindIdWriter(methodHandle$WrappedBlockState$BY_ID$getter.invoke(), mappingsIndex);
         Map<Object, String>[] INTO_STRING = (Map<Object, String>[]) methodHandle$WrappedBlockState$INTO_STRING$getter.invoke();
         Map<Object, Integer>[] INTO_ID = (Map<Object, Integer>[]) methodHandle$WrappedBlockState$INTO_ID$getter.invoke();
         Map<Object, Object>[] DEFAULT_STATES = (Map<Object, Object>[]) methodHandle$WrappedBlockState$DEFAULT_STATES$getter.invoke();
         Map<String, Object> stringWrappedBlockStateMap = BY_STRING[mappingsIndex];
-        Map<Integer, Object> integerWrappedBlockStateMap = BY_ID[mappingsIndex];
         Map<Object, String> wrappedBlockStateStringMap = INTO_STRING[mappingsIndex];
         Map<Object, Integer> wrappedBlockStateIntegerMap = INTO_ID[mappingsIndex];
         Map<Object, Object> stateTypeWrappedBlockStateMap = DEFAULT_STATES[mappingsIndex];
@@ -78,12 +78,20 @@ public final class WrappedBlockStateHelper {
             );
             Object wrappedBlockState = methodHandle$WrappedBlockState$constructor.invoke(stateType, Collections.emptyMap(), id, mappingsIndex);
             stringWrappedBlockStateMap.put(blockId, wrappedBlockState);
-            integerWrappedBlockStateMap.put(id, wrappedBlockState);
+            putById.invoke(id, wrappedBlockState);
             wrappedBlockStateStringMap.put(wrappedBlockState, blockId);
             wrappedBlockStateIntegerMap.put(wrappedBlockState, id);
             stateTypeWrappedBlockStateMap.put(stateType, wrappedBlockState);
         }
         methodHandle$StateTypes$REGISTRY$unloadFileMappings.invoke(typesBuilder);
+    }
+
+    private static MethodHandle bindIdWriter(Object byId, int mappingsIndex) throws ReflectiveOperationException {
+        if (byId instanceof Map<?, ?>[] maps) {
+            return MethodHandles.publicLookup().unreflect(Map.class.getMethod("put", Object.class, Object.class)).bindTo(maps[mappingsIndex]);
+        }
+        MethodHandle put = MethodHandles.publicLookup().unreflect(byId.getClass().getMethod("put", int.class, int.class, Object.class));
+        return MethodHandles.insertArguments(put.bindTo(byId), 0, mappingsIndex);
     }
 
     private static void init(@Nullable String packageName) throws Throwable {
