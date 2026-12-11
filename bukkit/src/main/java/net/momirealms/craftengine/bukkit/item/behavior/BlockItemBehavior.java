@@ -112,12 +112,6 @@ public class BlockItemBehavior extends ItemBehavior implements BlockItem {
         Block againstBlock = world.getBlockAt(againstPos.x(), againstPos.y(), againstPos.z());
         org.bukkit.entity.Player bukkitPlayer = player != null ? (org.bukkit.entity.Player) player.platformPlayer() : null;
 
-        // TODO 检测多方块行为??? 或许应该在 canPlace里实现？
-//        BlockBehavior behavior = blockStateToPlace.behavior();
-//        if (behavior.hasMultiState(blockStateToPlace) && !behavior.canPlaceMultiState(context.getLevel(), pos, blockStateToPlace)) {
-//            return InteractionResult.FAIL;
-//        }
-
         if (player != null) {
 
             if (player.isAdventureMode()) {

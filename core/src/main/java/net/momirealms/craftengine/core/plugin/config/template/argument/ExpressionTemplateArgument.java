@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 
-// TODO 存在设计缺陷
 public final class ExpressionTemplateArgument implements TemplateArgument {
     public static final TemplateArgumentFactory<ExpressionTemplateArgument> FACTORY = new Factory();
     private final String node;

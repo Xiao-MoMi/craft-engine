@@ -396,7 +396,6 @@ public final class ItemEventListener implements Listener {
                 // 检测是否可交互应当只判断原版方块，因为自定义方块早就判断过了，如果可交互不可能到这一步
                 boolean interactable = immutableBlockState == null && InteractUtils.isInteractable(player, blockData, hitResult, itemInHand);
                 // 如果方块可交互但是玩家没shift，那么原版的方块交互优先，取消自定义物品的behavior
-                // todo 如果我的物品行为允许某些交互呢？是否值得进一步处理？
                 if (!serverPlayer.isSecondaryUseActive() && interactable) {
                     return;
                 }

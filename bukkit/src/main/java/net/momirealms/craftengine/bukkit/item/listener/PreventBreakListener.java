@@ -121,6 +121,4 @@ public final class PreventBreakListener implements Listener {
             event.setCancelled(true);
         }
     }
-
-    // TODO 物品栏点击装备
 }
