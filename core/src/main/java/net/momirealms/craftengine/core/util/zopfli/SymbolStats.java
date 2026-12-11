@@ -64,7 +64,7 @@ final class SymbolStats {
   }
 
   private void calculateLens() {
-    int sum = 0;
+    long sum = 0;
     int[] litLens = this.litLens;
     for (int i = 0; i < 288; ++i) {
       sum += litLens[i];
@@ -75,8 +75,8 @@ final class SymbolStats {
       if (litLens[i] == 0) {
         lLiterals[i] = (long) log2sum;
       } else {
-        // TODO(eustas): prove that we don't need clamping.
-        lLiterals[i] = Math.max((long) (log2sum - Math.log(litLens[i]) * INV_LOG_2), 0L);
+        // The sum includes this frequency, so the difference of the scaled logs is nonnegative.
+        lLiterals[i] = (long) (log2sum - Math.log(litLens[i]) * INV_LOG_2);
       }
     }
     long[] lLengths = this.lLengths;
@@ -88,7 +88,7 @@ final class SymbolStats {
   }
 
   private void calculateDists() {
-    int sum = 0;
+    long sum = 0;
     int[] dists = this.dists;
     for (int i = 0; i < 32; ++i) {
       sum += dists[i];
@@ -99,8 +99,7 @@ final class SymbolStats {
       if (dists[i] == 0) {
         dSymbols[i] = (long) log2sum;
       } else {
-        // TODO(eustas): prove that we don't need clamping.
-        dSymbols[i] = Math.max((long) (log2sum - Math.log(dists[i]) * INV_LOG_2), 0L);
+        dSymbols[i] = (long) (log2sum - Math.log(dists[i]) * INV_LOG_2);
       }
     }
     for (int i = 4; i < 30; ++i) {

@@ -78,13 +78,13 @@ final class Cookie {
 
 
   final int[] p = new int[SPLIT_PARTITIONS];
-  final int[] vp = new int[SPLIT_PARTITIONS];
+  final long[] vp = new long[SPLIT_PARTITIONS];
 
   final char[] lengthArray; // unsigned short, but really values are 0..258 == MAX_MATCH
   final long[] costs;
   final char[] path;
   final int[] splitPoints;
-  final int[] splitSize;
+  final long[] splitSize;
 
 
   final SymbolStats stats = new SymbolStats();
@@ -148,14 +148,22 @@ final class Cookie {
    */
   final int blockSplittingMax = 15;
 
-  Cookie(int masterBlockSize) { // TODO: + maxBlockSize?
+  static Cookie create(int masterBlockSize) {
+    if (masterBlockSize <= 0 || masterBlockSize > LongestMatchCache.MAX_BLOCK_SIZE) {
+      throw new IllegalArgumentException("masterBlockSize must be between 1 and "
+          + LongestMatchCache.MAX_BLOCK_SIZE + ": " + masterBlockSize);
+    }
+    return new Cookie(masterBlockSize);
+  }
+
+  private Cookie(int masterBlockSize) {
     this.masterBlockSize = masterBlockSize;
 
     for (int i = 0; i < POOL_MAX; i++) {
       nodes[i] = new Node();
     }
     splitPoints = new int[blockSplittingMax + 1];
-    splitSize = new int[blockSplittingMax + 1];
+    this.splitSize = new long[this.blockSplittingMax + 1];
 
     lengthArray = new char[masterBlockSize + 1];  //  2
     costs = new long[masterBlockSize + 1];      //  8

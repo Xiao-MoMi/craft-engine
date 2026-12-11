@@ -134,7 +134,7 @@ final class Deflate {
           || lmcLength[offset] <= limit
           || (subLen != null && lmc.maxCachedSubLen(offset) >= limit))) {
       if (subLen == null || lmcLength[offset] <= lmc.maxCachedSubLen(offset)) {
-        // TODO(eustas): prove that we don't need clamping.
+        // A cached sublength can satisfy a shorter request than the full cached match.
         cookie.lenVal = Math.min(lmcLength[offset], limit);
         if (subLen != null) {
           lmc.cacheToSubLen(offset, cookie.lenVal, subLen);
@@ -153,7 +153,7 @@ final class Deflate {
       return;
     }
 
-    if (pos + limit > size) {
+    if (limit > size - pos) {
       limit = size - pos;
     }
 
@@ -269,8 +269,8 @@ final class Deflate {
       fixedStore.reset();
       Squeeze.bestFixedLengths(cookie, lmc, input, from, to, cookie.lengthArray, cookie.costs);
       Squeeze.optimalRun(cookie, lmc, input, from, to, cookie.lengthArray, fixedStore);
-      int dynCost = calculateBlockSize(cookie, store.litLens, store.dists, 0, store.size);
-      int fixedCost = calculateFixedBlockSize(cookie, fixedStore.litLens,
+      long dynCost = calculateBlockSize(cookie, store.litLens, store.dists, 0, store.size);
+      long fixedCost = calculateFixedBlockSize(cookie, fixedStore.litLens,
           fixedStore.dists, fixedStore.size);
       if (fixedCost < dynCost) {
         type = BlockType.FIXED;
@@ -311,13 +311,13 @@ final class Deflate {
     }
   }
 
-  static int calculateBlockSize(Cookie cookie, char[] litLens, char[] dists, int lStart, int lEnd) {
+  static long calculateBlockSize(Cookie cookie, char[] litLens, char[] dists, int lStart, int lEnd) {
     int[] llLengths = cookie.i288a;
     System.arraycopy(Cookie.intZeroes, 0, llLengths, 0, 288);
     int[] dLengths = cookie.i32a;
     System.arraycopy(Cookie.intZeroes, 0, dLengths, 0, 32);
 
-    int result = 3;
+    long result = 3;
 
     int[] llCounts = cookie.i288b;
     System.arraycopy(Cookie.intZeroes, 0, llCounts, 0, 288);
@@ -359,21 +359,21 @@ final class Deflate {
     result += simulateAddDynamicTree(cookie, llLengths, dLengths);
 
     for (int i = 0; i < 288; ++i) {
-      result += llCounts[i] * llLengths[i];
+      result += (long) llCounts[i] * llLengths[i];
     }
     for (int i = 0; i < 32; ++i) {
-      result += dCounts[i] * dLengths[i];
+      result += (long) dCounts[i] * dLengths[i];
     }
     return result;
   }
 
-  private static int calculateFixedBlockSize(Cookie cookie, char[] litLens, char[] dists,
+  private static long calculateFixedBlockSize(Cookie cookie, char[] litLens, char[] dists,
       int size) {
     int[] llLengths = cookie.i288a;
     int[] dLengths = cookie.i32a;
     getFixedTree(llLengths, dLengths);
 
-    int result = 3;
+    long result = 3;
 
     int[] cachedDistExtraBits = Util.CACHED_DIST_EXTRA_BITS;
     int[] lengthExtraBits = Util.LENGTH_EXTRA_BITS;
@@ -578,7 +578,6 @@ final class Deflate {
     return bestSize;
   }
 
-  // TODO: GetRid of RLE
   private static int simulateEncodeTree(Cookie cookie, int[] llLengths, int[] dLengths,
       boolean use16, boolean use17, boolean use18) {
     int hLit = 29;
@@ -596,8 +595,8 @@ final class Deflate {
     System.arraycopy(llLengths, 0, lldLengths, 0, 257 + hLit);
     System.arraycopy(dLengths, 0, lldLengths, 257 + hLit, hDist + 1);
 
-    int[] rle = cookie.i320a;
-    int rleSize = 0;
+    int[] clCounts = cookie.i19a;
+    System.arraycopy(Cookie.intZeroes, 0, clCounts, 0, 19);
 
     for (int i = 0; i < lldTotal; i++) {
       int count = 1;
@@ -612,13 +611,13 @@ final class Deflate {
       if (symbol == 0 && count > 2) {
         if (use18) {
           while (count > 10) {
-            rle[rleSize++] = 18;
+            clCounts[18]++;
             count -= count > 138 ? 138 : count;
           }
         }
         if (use17) {
           while (count > 2) {
-            rle[rleSize++] = 17;
+            clCounts[17]++;
             count -= count > 10 ? 10 : count;
           }
         }
@@ -626,23 +625,14 @@ final class Deflate {
 
       if (use16 && count > 3) {
         count--;
-        rle[rleSize++] = symbol;
+        clCounts[symbol]++;
         while (count > 2) {
-          rle[rleSize++] = 16;
+          clCounts[16]++;
           count -= count > 6 ? 6 : count;
         }
       }
 
-      while (count != 0) {
-        rle[rleSize++] = symbol;
-        count--;
-      }
-    }
-
-    int[] clCounts = cookie.i19a;
-    System.arraycopy(Cookie.intZeroes, 0, clCounts, 0, 19);
-    for (int i = 0; i < rleSize; ++i) {
-      clCounts[rle[i]]++;
+      clCounts[symbol] += count;
     }
 
     int[] clCl = cookie.i19b;

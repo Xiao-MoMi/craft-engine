@@ -44,10 +44,9 @@ final class BlockSplitter {
     return nPoints;
   }
 
-  // TODO(eustas): May be use some kind of SORTED data-structure for splitPoints?
   static int splitLz(Cookie cookie, char[] litLens, char[] dists, int llSize) {
     int[] splitPoints = cookie.splitPoints;
-    int[] splitSize = cookie.splitSize;
+    long[] splitSize = cookie.splitSize;
     splitPoints[0] = 0;
     splitSize[0] = Deflate.calculateBlockSize(cookie, litLens, dists, 0, llSize);
     splitPoints[1] = llSize;
@@ -65,8 +64,8 @@ final class BlockSplitter {
     while (numBlocks < maxBlocks) {
       int llPos = findMinimum(cookie, litLens, dists, lStart, lEnd);
 
-      int splitL = Deflate.calculateBlockSize(cookie, litLens, dists, lStart, llPos);
-      int splitR = Deflate.calculateBlockSize(cookie, litLens, dists, llPos, lEnd);
+      long splitL = Deflate.calculateBlockSize(cookie, litLens, dists, lStart, llPos);
+      long splitR = Deflate.calculateBlockSize(cookie, litLens, dists, llPos, lEnd);
 
       if (splitL + splitR > splitSize[blockN] || llPos == lStart + 1 || llPos == lEnd) {
         splitSize[blockN] = -1;
@@ -74,6 +73,7 @@ final class BlockSplitter {
         splitSize[blockN] = splitL;
         numBlocks++;
         blockN++;
+        // The split belongs immediately after its block. Shift the bounded, sorted arrays together.
         System.arraycopy(splitPoints, blockN, splitPoints, blockN + 1, numBlocks - blockN);
         System.arraycopy(splitSize, blockN, splitSize, blockN + 1, numBlocks - blockN);
         splitPoints[blockN] = llPos;
@@ -109,10 +109,10 @@ final class BlockSplitter {
     int start = from + 1;
     int end = to;
     if (end - start < 1024) {
-      int best = Integer.MAX_VALUE;
+      long best = Long.MAX_VALUE;
       int result = start;
       for (int i = start; i < end; i++) {
-        int v = Deflate.calculateBlockSize(cookie, litLens, dists, from, i)
+        long v = Deflate.calculateBlockSize(cookie, litLens, dists, from, i)
             + Deflate.calculateBlockSize(cookie, litLens, dists, i, to);
         if (v < best) {
           best = v;
@@ -123,8 +123,8 @@ final class BlockSplitter {
     } else {
       int n = Cookie.SPLIT_PARTITIONS;
       int[] p = cookie.p;
-      int[] vp = cookie.vp;
-      int lastBest = Integer.MAX_VALUE;
+      long[] vp = cookie.vp;
+      long lastBest = Long.MAX_VALUE;
       int pos = start;
 
       while (true) {
@@ -138,7 +138,7 @@ final class BlockSplitter {
               + Deflate.calculateBlockSize(cookie, litLens, dists, p[i], to);
         }
         int bestI = 0;
-        int best = vp[0];
+        long best = vp[0];
         for (int i = 1; i < n; i++) {
           if (vp[i] < best) {
             best = vp[i];

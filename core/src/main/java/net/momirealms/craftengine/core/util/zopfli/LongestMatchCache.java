@@ -20,6 +20,7 @@ package net.momirealms.craftengine.core.util.zopfli;
 final class LongestMatchCache {
 
   private static final int CACHE_LENGTH = 8;
+  static final int MAX_BLOCK_SIZE = Integer.MAX_VALUE / CACHE_LENGTH;
 
   public final char[] length;
   public final char[] dist;
@@ -35,7 +36,7 @@ final class LongestMatchCache {
 
   void init(int blockSize) {
     Cookie.fill0(dist, blockSize);
-    int n = blockSize << 3; // * CACHE_LENGTH
+    int n = blockSize * CACHE_LENGTH;
     char[] subLenPos = this.subLenPos;
     byte[] subLenLen = this.subLenLen;
     char[] length = this.length;
@@ -46,14 +47,10 @@ final class LongestMatchCache {
 
     int i = 0;
     while (i < n) {
-      int j = i + 65536;
-      if (j > n) {
-        j = n;
-      }
-      int l = j - i;
+      int l = Math.min(n - i, charZeroes.length);
       System.arraycopy(byteZeroes, 0, subLenLen, i, l);
       System.arraycopy(charZeroes, 0, subLenPos, i, l);
-      i = j;
+      i += l;
     }
 
     i = 0;

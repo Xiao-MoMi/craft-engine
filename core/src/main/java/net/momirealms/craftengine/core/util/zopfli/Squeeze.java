@@ -39,16 +39,15 @@ final class Squeeze {
     char[] lengthArray = cookie.lengthArray;
     long[] costs = cookie.costs;
 
-    int cost;
-    int bestCost = Integer.MAX_VALUE;
-    int lastCost = 0;
+    long bestCost = Long.MAX_VALUE;
+    long lastCost = 0;
     int lastRandomStep = -1;
 
     for (int i = 0; i < numIterations; i++) {
       currentStore.reset();
       bestLengths(cookie, lmc, from, input, from, to, stats.minCost(), stats, lengthArray, costs);
       optimalRun(cookie, lmc, input, from, to, lengthArray, currentStore);
-      cost = Deflate.calculateBlockSize(cookie, currentStore.litLens,
+      long cost = Deflate.calculateBlockSize(cookie, currentStore.litLens,
           currentStore.dists, 0, currentStore.size);
       if (cost < bestCost) {
         store.copy(currentStore);
@@ -153,7 +152,7 @@ final class Squeeze {
     while (i < to) {
       h.updateHash(input, i, to);
 
-      if (same[i & WINDOW_MASK] > 516 && i > from + 259 && i + 517 < to
+      if (same[i & WINDOW_MASK] > 516 && i - from > 259 && to - i > 517
           && same[(i - 258) & WINDOW_MASK] > 258) {
         for (int k = 0; k < 258; ++k) {
           costs[j + 258] = costs[j] + stepCost;
@@ -174,8 +173,8 @@ final class Squeeze {
           lengthArray[j + 1] = 1;
         }
       }
-      // TODO(eustas): prove that we don't need clamping.
-      int lenValue = Math.min(cookie.lenVal, to - i);
+      // Both the search and its per-block cache are bounded by the same block end.
+      int lenValue = cookie.lenVal;
       long baseCost = minCost + costsJ;
 
       int jpk = j + 3;
@@ -209,8 +208,8 @@ final class Squeeze {
       h.updateHash(input, i, to);
 
       if (h.same[i & WINDOW_MASK] > 258 * 2
-          && i > from + 258 + 1
-          && i + 258 * 2 + 1 < to
+          && i - from > 259
+          && to - i > 517
           && h.same[(i - 258) & WINDOW_MASK]
           > 258) {
         long symbolCost = fixedCost(258, 1);

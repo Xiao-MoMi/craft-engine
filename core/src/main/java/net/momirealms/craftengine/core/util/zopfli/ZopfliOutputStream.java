@@ -60,7 +60,7 @@ public class ZopfliOutputStream extends OutputStream {
   }
 
   public ZopfliOutputStream(OutputStream destination, Options options) throws IOException {
-    this(destination, options, new Cookie(DEFAULT_MASTER_BLOCK_SIZE));
+    this(destination, options, Cookie.create(DEFAULT_MASTER_BLOCK_SIZE));
   }
 
   public ZopfliOutputStream(OutputStream destination) throws IOException {
