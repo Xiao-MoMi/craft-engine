@@ -181,7 +181,7 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
                 short y = buf.readShort();
                 int typeId = buf.readVarInt();
                 CompoundTag tag = (CompoundTag) buf.readNbt(named);
-                if (BlockEntityDataListener.processItemsTag(player, tag)) {
+                if (BlockEntityDataListener.processItemsTag(player, typeId, tag)) {
                     blockEntityChanged = true;
                 }
                 blockEntities.add(new ParsedBlockEntity(packedXZ, y, typeId, tag));
