@@ -1,7 +1,9 @@
 package net.momirealms.craftengine.bukkit.plugin.agent;
 
 import net.bytebuddy.asm.AsmVisitorWrapper;
+import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.jar.asm.*;
+import net.bytebuddy.matcher.ElementMatcher;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.GoalProxy;
@@ -19,7 +21,9 @@ final class MobGoalScheduling {
     private final String selector = Type.getInternalName(GoalSelectorProxy.CLASS);
     private int activeCalls;
     private int inactiveCalls;
-    private int mutationReads;
+    private boolean addGoalHooked;
+    private boolean removeGoalHooked;
+    private boolean removeAllGoalsHooked;
 
     AsmVisitorWrapper visitor() {
         return new AsmVisitorWrapper.ForDeclaredMethods().writerFlags(ClassWriter.COMPUTE_FRAMES)
@@ -32,8 +36,8 @@ final class MobGoalScheduling {
         if (this.activeCalls == 0 || (VersionHelper.hasPaperPatch && this.inactiveCalls == 0)) {
             throw new IllegalStateException("Could not locate Mob's goal selector scheduling");
         }
-        if (this.mutationReads < 3) {
-            throw new IllegalStateException("Could not locate GoalSelector mutations");
+        if (!this.addGoalHooked || !this.removeGoalHooked || !this.removeAllGoalsHooked) {
+            throw new IllegalStateException("Could not locate GoalSelector mutations: addGoal=" + this.addGoalHooked + ", removeGoal=" + this.removeGoalHooked + ", removeAllGoals=" + this.removeAllGoalsHooked);
         }
     }
 
@@ -44,16 +48,32 @@ final class MobGoalScheduling {
         String remove = SReflection.getRemapper().remapMethodName(type, "removeGoal", goal);
         String clear = SReflection.getRemapper().remapMethodName(type, "removeAllGoals", Predicate.class);
         String available = SReflection.getRemapper().remapFieldName(type, "availableGoals");
-        return new AsmVisitorWrapper.ForDeclaredMethods().method(
-                named(add).and(takesArguments(int.class, goal)).or(named(remove).and(takesArguments(goal)))
-                        .or(named(clear).and(takesArguments(Predicate.class))),
+        ElementMatcher.Junction<MethodDescription> addGoal = named(add).and(takesArguments(int.class, goal));
+        ElementMatcher.Junction<MethodDescription> removeGoal = named(remove).and(takesArguments(goal));
+        ElementMatcher.Junction<MethodDescription> removeAllGoals = named(clear).and(takesArguments(Predicate.class));
+        return new AsmVisitorWrapper.ForDeclaredMethods().method(addGoal.or(removeGoal).or(removeAllGoals),
                 (owner, method, visitor, context, pool, writerFlags, readerFlags) -> new MethodVisitor(Opcodes.ASM9, visitor) {
                     @Override
                     public void visitFieldInsn(int opcode, String ownerName, String name, String descriptor) {
                         super.visitFieldInsn(opcode, ownerName, name, descriptor);
                         if (opcode == Opcodes.GETFIELD && ownerName.equals(MobGoalScheduling.this.selector) && name.equals(available)) {
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, Type.getInternalName(AgentBridge.class), "vanillaGoals", "(Ljava/util/Set;)Ljava/util/Set;", false);
-                            MobGoalScheduling.this.mutationReads++;
+                            if (addGoal.matches(method)) {
+                                MobGoalScheduling.this.addGoalHooked = true;
+                            } else if (removeGoal.matches(method)) {
+                                MobGoalScheduling.this.removeGoalHooked = true;
+                            } else {
+                                MobGoalScheduling.this.removeAllGoalsHooked = true;
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void visitMethodInsn(int opcode, String target, String name, String descriptor, boolean isInterface) {
+                        super.visitMethodInsn(opcode, target, name, descriptor, isInterface);
+                        // Newer selectors delegate removal to removeAllGoals, whose hook is verified separately.
+                        if (opcode == Opcodes.INVOKEVIRTUAL && target.equals(MobGoalScheduling.this.selector) && name.equals(clear) && descriptor.equals("(Ljava/util/function/Predicate;)V") && removeGoal.matches(method)) {
+                            MobGoalScheduling.this.removeGoalHooked = true;
                         }
                     }
                 });
