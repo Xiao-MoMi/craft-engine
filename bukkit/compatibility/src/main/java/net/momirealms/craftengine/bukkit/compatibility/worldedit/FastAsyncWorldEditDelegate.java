@@ -1,337 +1,468 @@
 package net.momirealms.craftengine.bukkit.compatibility.worldedit;
 
-import ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable;
+import com.fastasyncworldedit.bukkit.adapter.BukkitBlockMaterial;
 import com.fastasyncworldedit.bukkit.adapter.CachedBukkitAdapter;
 import com.fastasyncworldedit.bukkit.adapter.FaweAdapter;
+import com.fastasyncworldedit.core.Fawe;
+import com.fastasyncworldedit.core.FaweVersion;
 import com.fastasyncworldedit.core.configuration.Settings;
-import com.fastasyncworldedit.core.extent.processor.ExtentBatchProcessorHolder;
+import com.fastasyncworldedit.core.extent.HistoryExtent;
+import com.fastasyncworldedit.core.history.changeset.AbstractChangeSet;
+import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
+import com.fastasyncworldedit.core.queue.IQueueExtent;
 import com.fastasyncworldedit.core.util.ExtentTraverser;
-import com.fastasyncworldedit.core.util.ProcessorTraverser;
+import com.fastasyncworldedit.core.util.TaskManager;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.WorldEditPlugin;
 import com.sk89q.worldedit.event.extent.EditSessionEvent;
 import com.sk89q.worldedit.extent.AbstractDelegateExtent;
 import com.sk89q.worldedit.extent.Extent;
-import com.sk89q.worldedit.extent.MaskingExtent;
-import com.sk89q.worldedit.function.RegionMaskingFilter;
-import com.sk89q.worldedit.function.block.BlockReplace;
-import com.sk89q.worldedit.function.mask.BlockMask;
-import com.sk89q.worldedit.function.mask.ExistingBlockMask;
-import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.operation.Operation;
 import com.sk89q.worldedit.function.operation.Operations;
-import com.sk89q.worldedit.function.pattern.BlockPattern;
 import com.sk89q.worldedit.function.pattern.Pattern;
-import com.sk89q.worldedit.function.visitor.RegionVisitor;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.util.eventbus.Subscribe;
-import com.sk89q.worldedit.world.World;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockStateHolder;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
+import com.sk89q.worldedit.world.block.BlockTypesCache;
+import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
+import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.injector.WorldStorageInjector;
-import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
+import net.momirealms.craftengine.bukkit.world.BukkitWorld;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
+import net.momirealms.craftengine.core.block.DelegatingBlockState;
 import net.momirealms.craftengine.core.block.EmptyBlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.entity.BlockEntity;
-import net.momirealms.craftengine.core.block.entity.render.ConstantBlockEntityRenderer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
-import net.momirealms.craftengine.core.util.LazyReference;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.CEWorld;
-import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.SectionPos;
 import net.momirealms.craftengine.core.world.chunk.CEChunk;
 import net.momirealms.craftengine.core.world.chunk.CESection;
-import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkAccessProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkSourceProxy;
+import net.momirealms.craftengine.core.world.chunk.InjectedStorage;
+import net.momirealms.craftengine.core.world.chunk.storage.WorldDataStorage;
+import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.LevelChunkSectionProxy;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.enginehub.linbus.tree.LinCompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
-import static java.util.Objects.requireNonNull;
+class FastAsyncWorldEditDelegate extends AbstractDelegateExtent {
+    private static final int MAX_FAWE_STATES = Character.MAX_VALUE + 1;
+    private static int[] stateIds;
+    @Nullable
+    private static volatile ImmutableBlockState[] sectionStates;
+    private static boolean trimLastChunk;
+    final BukkitWorld world;
+    @Nullable
+    private final FaweChunkProcessor processor;
+    @Nullable
+    private RuntimeException failure;
 
-@SuppressWarnings("deprecation")
-final class FastAsyncWorldEditDelegate extends AbstractDelegateExtent {
-    private static int[] ordinalToIbdID;
-    // 兼任"本区块的 CEChunk 缓存"与"提交时需要落盘的区块集合"，避免对未加载区块逐块重复 readChunkAt
-    private final ConcurrentChainedLong2ReferenceHashTable<CEChunk> chunksToSave;
-    private final LazyReference<CEWorld> ceWorld;
-    private final Set<ChunkPos> brokenChunks = Collections.synchronizedSet(new HashSet<>());
-
-    private FastAsyncWorldEditDelegate(EditSessionEvent event, Extent extent) {
+    FastAsyncWorldEditDelegate(Extent extent, BukkitWorld world, @Nullable IQueueExtent<?> queue) {
         super(extent);
-        this.chunksToSave = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(16);
-        this.ceWorld = LazyReference.untilNotNull(() -> {
-            World weWorld = event.getWorld();
-            requireNonNull(weWorld, "WorldEdit world is null");
-            org.bukkit.World world = Bukkit.getWorld(weWorld.getName());
-            requireNonNull(world, () -> "WorldEdit world " + weWorld.getName() + " is not a Bukkit world");
-            // 有的插件可能刚开服就使用we操作，这时候ce还没对世界完成注入。就会无法拿到存储世界实例。
-            CEWorld ceWorld = BukkitAdaptor.adapt(world).storageWorld();
-            requireNonNull(ceWorld, () -> "WorldEdit world " + world.getName() + " is not a CraftEngine world");
-            return ceWorld;
-        });
+        this.world = world;
+        if (queue == null) {
+            this.processor = null;
+        } else {
+            this.processor = new FaweChunkProcessor(this, trimLastChunk ? queue : null);
+            queue.addProcessor(this.processor);
+            queue.addPostProcessor(this.processor);
+        }
     }
 
+    @SuppressWarnings("UnstableApiUsage")
     static void init() {
-        Settings.settings().EXTENT.ALLOWED_PLUGINS.add(FastAsyncWorldEditDelegate.class.getCanonicalName());
-        try {
-            Method ordinalToIbdIDMethod = CachedBukkitAdapter.class.getDeclaredMethod("getOrdinalToIbdID"); // 这样获取有代码提示
-            ordinalToIbdIDMethod.setAccessible(true);
-            if (WorldEditPlugin.getInstance().getBukkitImplAdapter() instanceof FaweAdapter<?, ?> faweAdapter) { // 确保是 paper 服务器的才调用这个
-                ordinalToIbdID = (int[]) ordinalToIbdIDMethod.invoke(faweAdapter);
-            } else { // 应该在 spigot 的服务器上用不了这个
-                CraftEngine.instance().logger().warn("Failed to init FastAsyncWorldEdit compatibility, Please use the server of paper or its fork.");
-                return;
-            }
-        } catch (ReflectiveOperationException e) {
-            CraftEngine.instance().logger().warn("Failed to init FastAsyncWorldEdit compatibility", e);
+        if (!(WorldEditPlugin.getInstance().getBukkitImplAdapter() instanceof FaweAdapter<?, ?> adapter)) {
+            CraftEngine.instance().logger().warn("FAWE integration requires a Paper adapter");
             return;
         }
-        WorldEdit.getInstance().getEventBus().register(new Object() {
-            @Subscribe
-            @SuppressWarnings("unused")
-            public void onEditSessionEvent(EditSessionEvent event) {
-                if (event.getWorld() == null || event.getStage() != EditSession.Stage.BEFORE_CHANGE) return;
-                if (!BukkitWorldManager.instance().initialized()) return;
-                event.setExtent(new FastAsyncWorldEditDelegate(event, event.getExtent()));
+        FaweVersion version = Fawe.instance().getVersion();
+        int[] semver = version == null ? null : version.semver;
+        trimLastChunk = semver != null && semver[0] == 2 && semver[1] < 15;
+        if (semver != null && semver[0] == 2 && semver[1] == 13 && semver[2] == 0) {
+            if (Locale.SIMPLIFIED_CHINESE.equals(Locale.getDefault())) {
+                CraftEngine.instance().logger().warn("FAWE 2.13.0 在同一编辑会话中切换或清除掩码可能无效，建议升级到 2.13.1 或更高版本。");
+            } else {
+                CraftEngine.instance().logger().warn("FAWE 2.13.0 may fail to replace or clear a mask in the same edit session. Update to 2.13.1 or later.");
             }
+        }
+        try {
+            Method mapping = CachedBukkitAdapter.class.getDeclaredMethod("getOrdinalToIbdID");
+            mapping.setAccessible(true);
+            int[] registered = (int[]) mapping.invoke(adapter);
+            stateIds = new int[registered.length];
+            Arrays.fill(stateIds, -1);
+            List<BlockState> customStates = new ArrayList<>();
+            for (BlockState state : BlockTypesCache.states) {
+                if (state != null && state.getBlockType().id().startsWith("craftengine:custom_")) {
+                    int ordinal = state.getOrdinal();
+                    stateIds[ordinal] = registered[ordinal];
+                    customStates.add(state);
+                }
+            }
+            warnIfStateLimitExceeded(customStates.size());
+            Field tile = BukkitBlockMaterial.class.getDeclaredField("tile");
+            tile.setAccessible(true);
+            Integration integration = new Integration(tile, customStates.toArray(BlockState[]::new));
+            Bukkit.getPluginManager().registerEvents(integration, BukkitCraftEngine.instance().javaPlugin());
+            WorldEdit.getInstance().getEventBus().register(integration);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot initialize FAWE block state adapter", e);
+        }
+    }
+
+    private static void warnIfStateLimitExceeded(int customStates) {
+        int total = BlockTypesCache.states.length;
+        if (total <= MAX_FAWE_STATES) {
+            return;
+        }
+        // FAWE 的队列和剪贴板用 char 保存状态编号，原版、其他插件和 FAWE 的保留位都要计入上限
+        int otherStates = total - customStates;
+        int limit = MAX_FAWE_STATES - otherStates;
+        if (Locale.SIMPLIFIED_CHINESE.equals(Locale.getDefault())) {
+            String warning = "FAWE 注册了 " + total + " 个方块状态，超过 16 位编号可容纳的 " + MAX_FAWE_STATES + " 个状态，复制粘贴可能改变原版或自定义方块的种类。";
+            if (limit < 0) {
+                CraftEngine.instance().logger().warn(warning + "非 CE 方块状态已超限，请减少其他插件注册的方块状态。");
+            } else {
+                CraftEngine.instance().logger().warn(warning + "请将 config.yml 中的 block.serverside-blocks 从 " + customStates + " 降至 " + limit + " 或以下，重启服务器后重新复制。");
+            }
+        } else {
+            String warning = "FAWE registered " + total + " block states, exceeding its 16-bit capacity of " + MAX_FAWE_STATES + ". Copying and pasting may change vanilla or custom blocks. ";
+            if (limit < 0) {
+                CraftEngine.instance().logger().warn(warning + "Non-CE states alone exceed the limit. Reduce the number of states registered by other plugins.");
+            } else {
+                CraftEngine.instance().logger().warn(warning + "Reduce block.serverside-blocks in config.yml from " + customStates + " to " + limit + " or less, restart the server and copy the selection again.");
+            }
+        }
+    }
+
+    @Nullable
+    static ImmutableBlockState customState(int ordinal) {
+        int id = stateIds[ordinal];
+        return id < 0 ? null : BukkitBlockManager.instance().getImmutableBlockState(id);
+    }
+
+    static boolean isCustomOrdinal(int ordinal) {
+        return stateIds[ordinal] >= 0;
+    }
+
+    @Nullable
+    static ImmutableBlockState[] sectionStates() {
+        return CraftEngine.instance().isReloading() ? null : sectionStates;
+    }
+
+    static InjectedStorage bindSection(CEChunk chunk, Object[] sections, int index) {
+        CESection section = chunk.sections()[index];
+        Object nativeSection = sections[index];
+        InjectedStorage holder = WorldStorageInjector.getInjectedStorage(nativeSection);
+        if (holder != null && holder.isActive() && holder.chunk() == chunk && holder.section() == section) {
+            return holder;
+        }
+        SectionPos pos = new SectionPos(chunk.chunkPos.x, section.sectionY, chunk.chunkPos.z);
+        WorldStorageInjector.inject(nativeSection, section, chunk, pos, replacement -> sections[index] = replacement);
+        return WorldStorageInjector.getInjectedStorage(sections[index]);
+    }
+
+    private static void recordEntity(AbstractChangeSet history, CEChunk chunk, BlockPos pos, boolean created) {
+        BlockEntity entity = chunk.getBlockEntity(pos, false);
+        if (entity == null) {
+            return;
+        }
+        FaweCompoundTag snapshot = FaweCompoundTag.of(WorldEditBlockEntityData.snapshot(entity));
+        synchronized (history) {
+            if (created) {
+                history.addTileCreate(snapshot);
+            } else {
+                history.addTileRemove(snapshot);
+            }
+        }
+    }
+
+    @Override
+    public <B extends BlockStateHolder<B>> int setBlocks(Region region, B block) {
+        if (block instanceof BaseBlock base && WorldEditBlockEntityData.isSnapshot(base.getNbt())) {
+            // FAWE 的固定方块重载会跳过状态相同的位置，Pattern 重载仍可批量替换库存。
+            return super.setBlocks(region, (Pattern) base);
+        }
+        return super.setBlocks(region, block);
+    }
+
+    @Override
+    public BaseBlock getFullBlock(BlockVector3 pos) {
+        return this.withSnapshot(super.getFullBlock(pos), pos.x(), pos.y(), pos.z());
+    }
+
+    @Override
+    public BaseBlock getFullBlock(int x, int y, int z) {
+        return this.withSnapshot(super.getFullBlock(x, y, z), x, y, z);
+    }
+
+    private BaseBlock withSnapshot(BaseBlock block, int x, int y, int z) {
+        ImmutableBlockState state = customState(block.getOrdinal());
+        if (state == null || !state.hasBlockEntity()) {
+            return block;
+        }
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        return this.onOwner(chunkX, chunkZ, () -> {
+            CEChunk chunk = this.loadedChunk(chunkX, chunkZ);
+            BlockEntity entity = chunk.getBlockEntity(BlockPos.asLong(x, y, z));
+            if (entity == null || entity.blockState().owner() != state.owner()) {
+                return block;
+            }
+            return block.toBaseBlock(WorldEditBlockEntityData.snapshot(entity));
         });
     }
 
-    private static void injectLevelChunk(Object chunkSource, CEChunk ceChunk) {
-        ChunkPos pos = ceChunk.chunkPos();
-        Object levelChunk = ChunkSourceProxy.INSTANCE.getChunk(chunkSource, pos.x, pos.z, false);
-        if (levelChunk != null) {
-            Object[] sections = ChunkAccessProxy.INSTANCE.getSections(levelChunk);
-            CESection[] ceSections = ceChunk.sections();
-            synchronized (sections) {
-                for (int i = 0; i < ceSections.length; i++) {
-                    CESection ceSection = ceSections[i];
-                    Object section = sections[i];
-                    int finalI = i;
-                    WorldStorageInjector.inject(section, ceSection, ceChunk, new SectionPos(pos.x, ceChunk.sectionY(i), pos.z),
-                            (injected) -> sections[finalI] = injected);
-                }
+    CEChunk loadedChunk(int chunkX, int chunkZ) {
+        CEWorld storageWorld = this.world.storageWorld();
+        CEChunk chunk = storageWorld.getChunkAtIfLoaded(chunkX, chunkZ);
+        if (chunk == null || chunk.chunkAccess() == null) {
+            // The normal chunk load binds its real ChunkAccess, including its PDC, before use.
+            this.world.bukkitWorld().getChunkAt(chunkX, chunkZ);
+            chunk = storageWorld.getChunkAtIfLoaded(chunkX, chunkZ);
+            if (chunk == null || chunk.chunkAccess() == null) {
+                throw new IllegalStateException("CraftEngine chunk unavailable in " + this.world.name() + " at " + chunkX + ", " + chunkZ);
             }
         }
+        return chunk;
     }
 
-    private CEWorld ceWorld() {
-        return this.ceWorld.get();
+    boolean ownsChunk(int x, int z) {
+        return VersionHelper.hasFoliaPatch ? Bukkit.isOwnedByCurrentRegion(this.world.bukkitWorld(), x, z) : Bukkit.isPrimaryThread();
     }
 
-    // 批量方法不能转发给下游：尾部队列上 Extent 的默认实现迭代的是队列自身的 setBlock，
-    // 本类的记录逻辑会被完全绕过。这里逐块路由经过自身的 setBlock，记录到的即为真实修改。
-    // 已核实 SingleThreadQueueExtent / ParallelQueueExtent / BukkitWorld 的批量方法均为
-    // Extent 默认实现或等价逻辑，不会因此丢失下游优化。
-
-    @Override
-    public int setBlocks(final Set<BlockVector3> vset, final Pattern pattern) {
-        if (vset instanceof Region region) {
-            return setBlocks(region, pattern);
+    <T> T onOwner(int x, int z, Supplier<T> task) {
+        if (this.ownsChunk(x, z)) {
+            return task.get();
         }
-        int count = 0;
-        for (BlockVector3 pos : vset) {
-            if (pattern.apply(this, pos, pos)) {
-                count++;
-            }
+        if (!VersionHelper.hasFoliaPatch) {
+            return TaskManager.taskManager().sync(task);
         }
-        return count;
+        return CompletableFuture.supplyAsync(task, command -> CraftEngine.instance().scheduler().platform().run(command, this.world, x, z)).join();
     }
 
     @Override
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public int setBlocks(final Region region, final Pattern pattern) {
-        // 与 Extent 默认实现相同的快速路径
-        if (pattern instanceof BlockPattern blockPattern) {
-            return setBlocks(region, blockPattern.getBlock());
+    public Extent enableHistory(AbstractChangeSet history) {
+        if (this.processor != null) {
+            this.processor.history = history;
         }
-        if (pattern instanceof BlockStateHolder) {
-            return setBlocks(region, (BlockStateHolder) pattern);
-        }
-        int count = 0;
-        for (BlockVector3 pos : region) {
-            if (pattern.apply(this, pos, pos)) {
-                count++;
-            }
-        }
-        return count;
+        return super.enableHistory(history);
     }
 
     @Override
-    public <B extends BlockStateHolder<B>> int setBlocks(final Region region, final B block) {
-        int count = 0;
-        for (BlockVector3 pos : region) {
-            if (setBlock(pos, block)) {
-                count++;
-            }
+    public Extent disableHistory() {
+        if (this.processor != null) {
+            this.processor.history = null;
         }
-        return count;
+        return super.disableHistory();
     }
 
+    @Nullable
     @Override
-    public int replaceBlocks(Region region, Mask mask, Pattern pattern) {
-        BlockReplace replace = new BlockReplace(this, pattern);
-        RegionMaskingFilter filter = new RegionMaskingFilter(mask, replace);
-        RegionVisitor visitor = new RegionVisitor(region, filter, this);
-        Operations.completeLegacy(visitor);
-        return visitor.getAffected();
-    }
-
-    @Override
-    public <B extends BlockStateHolder<B>> int replaceBlocks(final Region region, final Set<BaseBlock> filter, final B replacement) {
-        return replaceBlocks(region, filter, (Pattern) replacement);
-    }
-
-    @Override
-    public int replaceBlocks(final Region region, final Set<BaseBlock> filter, final Pattern pattern) {
-        // filter 匹配的是被替换的旧方块，统一转换为 mask 语义（mask.test 读取的是旧方块）
-        Mask mask = filter == null ? new ExistingBlockMask(this) : new BlockMask(this, filter);
-        return replaceBlocks(region, mask, pattern);
-    }
-
-    @Override
-    public <T extends BlockStateHolder<T>> boolean setBlock(BlockVector3 position, T block) {
-        // 不走 int 变体，忠实地按原变体转发：下游（如 MaskingExtent、BlockChangeLimiter 及
-        // 其他插件在 BEFORE_CHANGE 注册的 extent）普遍只重写 BlockVector3 变体
-        Mask mask = getMask();
-        if (mask != null && !mask.test(position)) {
-            return super.setBlock(position, block);
-        }
-        // 必须在修改发生前读取旧方块，否则读到的会是新状态
-        BaseBlock oldBlock = getBlock(position).toBaseBlock();
-        if (!super.setBlock(position, block)) {
-            return false;
-        }
-        this.processBlock(position.x(), position.y(), position.z(), block.toBaseBlock(), oldBlock);
-        return true;
-    }
-
-    @Override
-    public <T extends BlockStateHolder<T>> boolean setBlock(int x, int y, int z, T block) {
-        // mask 在队列模式下是 flush 时由 MaskingExtent 的 IBatchProcessor 生效的（它不在链上），
-        // 链上 setBlock 对被掩码位置依然返回 true，这里必须自行过滤以免误记录
-        Mask mask = getMask();
-        if (mask != null && !mask.test(BlockVector3.at(x, y, z))) {
-            return super.setBlock(x, y, z, block);
-        }
-        // 必须在修改发生前读取旧方块，否则读到的会是新状态
-        BaseBlock oldBlock = getBlock(x, y, z).toBaseBlock();
-        if (!super.setBlock(x, y, z, block)) {
-            return false;
-        }
-        this.processBlock(x, y, z, block.toBaseBlock(), oldBlock);
-        return true;
-    }
-
-    // 与 EditSession.setMask 相同的双重查找：MaskingExtent 可能是链节点（wnaMode），
-    // 也可能只存在于队列的 processor 复合体中（队列模式）
-    public Mask getMask() {
-        MaskingExtent maskingExtent = new ExtentTraverser<>(getExtent()).findAndGet(MaskingExtent.class);
-        if (maskingExtent == null) {
-            ExtentBatchProcessorHolder processorExtent = new ExtentTraverser<>(getExtent()).findAndGet(ExtentBatchProcessorHolder.class);
-            if (processorExtent != null) {
-                maskingExtent = new ProcessorTraverser<>(processorExtent.getProcessor()).find(MaskingExtent.class);
-            }
-        }
-        return maskingExtent != null ? maskingExtent.getMask() : null;
-    }
-
-    @Override
-    public @Nullable Operation commit() {
-        saveAllChunks();
-        Operation operation = super.commit();
-        List<ChunkPos> chunks = new ArrayList<>(this.brokenChunks);
-        this.brokenChunks.clear();
-        Object worldServer = this.ceWorld().world().minecraftWorld();
-        Object chunkSource = ServerLevelProxy.INSTANCE.getChunkSource(worldServer);
-        for (ChunkPos chunk : chunks) {
-            CEChunk loaded = this.ceWorld().getChunkAtIfLoaded(chunk.longKey());
-            // only inject loaded chunks
-            if (loaded == null) continue;
-            injectLevelChunk(chunkSource, loaded);
-        }
-        return operation;
-    }
-
-    private void processBlock(int blockX, int blockY, int blockZ, BaseBlock newBlock, BaseBlock oldBlock) {
-        int chunkX = blockX >> 4;
-        int chunkZ = blockZ >> 4;
-        int newStateId = ordinalToIbdID[newBlock.getOrdinal()];
-        int oldStateId = ordinalToIbdID[oldBlock.getOrdinal()];
-        this.brokenChunks.add(ChunkPos.of(chunkX, chunkZ));
-        if (BlockStateUtils.isVanillaBlock(newStateId) && BlockStateUtils.isVanillaBlock(oldStateId)) return;
+    public Operation commit() {
         try {
-            long chunkKey = ChunkPos.asLong(chunkX, chunkZ);
-            CEChunk ceChunk = this.chunksToSave.get(chunkKey);
-            if (ceChunk == null) {
-                CEChunk loaded = this.ceWorld().getChunkAtIfLoaded(chunkX, chunkZ);
-                ceChunk = loaded != null ? loaded : this.ceWorld().worldDataStorage().readChunkAt(this.ceWorld(), new ChunkPos(chunkX, chunkZ), null); // todo fix pdc storage type
-                this.chunksToSave.put(chunkKey, ceChunk);
-            }
-            CESection ceSection = ceChunk.sectionById(SectionPos.blockToSectionCoord(blockY));
-            ImmutableBlockState newImmutableBlockState = BukkitBlockManager.instance().getImmutableBlockState(newStateId);
-            ImmutableBlockState oldImmutableBlockState = BukkitBlockManager.instance().getImmutableBlockState(oldStateId);
-            if (newImmutableBlockState == null) {
-                ceSection.setBlockState(blockX & 15, blockY & 15, blockZ & 15, EmptyBlockDefinition.STATE);
+            Operations.completeBlindly(super.commit());
+        } catch (RuntimeException e) {
+            this.recordFailure(e);
+        }
+        try {
+            this.finishChanges();
+        } catch (RuntimeException e) {
+            this.recordFailure(e);
+        }
+        this.throwIfFailed();
+        return null;
+    }
+
+    final synchronized void recordFailure(RuntimeException cause) {
+        if (this.failure == null) {
+            this.failure = cause;
+        } else if (this.failure != cause) {
+            this.failure.addSuppressed(cause);
+        }
+    }
+
+    final synchronized boolean hasFailed() {
+        return this.failure != null;
+    }
+
+    private synchronized void throwIfFailed() {
+        if (this.failure != null) {
+            RuntimeException cause = this.failure;
+            this.failure = null;
+            throw cause;
+        }
+    }
+
+    void finishChanges() {
+        if (this.processor != null) {
+            this.processor.finish();
+        }
+    }
+
+    boolean applyBlock(Object section, InjectedStorage holder, int index, ImmutableBlockState previous, @Nullable LinCompoundTag tile, @Nullable AbstractChangeSet history) {
+        int x = index & 15;
+        int y = index >> 8;
+        int z = (index >> 4) & 15;
+        Object nativeState = LevelChunkSectionProxy.INSTANCE.getBlockState(section, x, y, z);
+        ImmutableBlockState next = nativeState instanceof DelegatingBlockState custom ? custom.blockState() : null;
+        boolean unchanged = next == null ? previous.isEmpty() : next == previous;
+        boolean hasEntity = next != null && next.hasBlockEntity();
+        boolean restore = tile != null && hasEntity && WorldEditBlockEntityData.matches(tile, next);
+        if (unchanged && !restore) {
+            return false;
+        }
+
+        boolean recordRemoval = history != null && previous.hasBlockEntity();
+        boolean recordCreation = history != null && hasEntity;
+        if (!restore && !recordRemoval && !recordCreation) {
+            WorldStorageInjector.updateEditedBlockState(x, y, z, nativeState, previous, holder, null);
+            return true;
+        }
+
+        SectionPos origin = holder.pos();
+        BlockPos pos = new BlockPos(origin.minBlockX() + x, origin.minBlockY() + y, origin.minBlockZ() + z);
+        BlockEntity replacement = restore ? this.restoreEntity(tile, next, pos) : null;
+        if (unchanged && replacement == null) {
+            return false;
+        }
+        CEChunk chunk = holder.chunk();
+        if (recordRemoval) {
+            recordEntity(history, chunk, pos, false);
+        }
+        WorldStorageInjector.updateEditedBlockState(x, y, z, nativeState, previous, holder, replacement);
+        if (recordCreation) {
+            recordEntity(history, chunk, pos, true);
+        }
+        return true;
+    }
+
+    @Nullable
+    private BlockEntity restoreEntity(LinCompoundTag tile, ImmutableBlockState state, BlockPos pos) {
+        // 先完整加载快照。损坏时保留同类型容器的内容，新容器按默认状态创建。
+        try {
+            return WorldEditBlockEntityData.restore(tile, state, pos);
+        } catch (IOException | RuntimeException e) {
+            String message = "Cannot restore " + state.owner().value().id() + " in " + this.world.name() + " at " + pos;
+            this.recordFailure(new IllegalStateException(message, e));
+            return null;
+        }
+    }
+
+    void saveChunk(CEChunk chunk) {
+        chunk.setUnsaved(false);
+        try {
+            WorldDataStorage storage = chunk.world.worldDataStorage();
+            if (this.processor == null) {
+                storage.writeChunkAt(chunk.chunkPos(), chunk);
             } else {
-                ceSection.setBlockState(blockX & 15, blockY & 15, blockZ & 15, newImmutableBlockState);
-            }
-            ceChunk.setUnsaved(true);
-            BlockPos pos = new BlockPos(blockX, blockY, blockZ);
-            // 旧方块实体：新状态换了主人（或变为原版块）则移除
-            if (oldImmutableBlockState != null && oldImmutableBlockState.hasBlockEntity() && (newImmutableBlockState == null || oldImmutableBlockState.owner() != newImmutableBlockState.owner())) {
-                BlockEntity blockEntity = ceChunk.getBlockEntity(pos, false);
-                if (blockEntity != null) {
-                    ceChunk.removeBlockEntity(pos);
-                }
-            }
-            // 旧常量渲染器：新状态没有渲染器则直接移除并隐藏，否则暂存用于平滑转换
-            ConstantBlockEntityRenderer previousRenderer = null;
-            if (oldImmutableBlockState != null && oldImmutableBlockState.hasConstantBlockEntityRenderer()) {
-                previousRenderer = ceChunk.removeConstantBlockEntityRenderer(pos, newImmutableBlockState == null || !newImmutableBlockState.hasConstantBlockEntityRenderer());
-            }
-            // 新方块实体
-            if (newImmutableBlockState != null && newImmutableBlockState.hasBlockEntity()) {
-                BlockEntity blockEntity = ceChunk.getBlockEntity(pos, false);
-                if (blockEntity == null) {
-                    ceChunk.addBlockEntity(new BlockEntity(pos, newImmutableBlockState));
-                } else {
-                    blockEntity.setBlockState(newImmutableBlockState);
-                    // 方块类型未变，仅更新状态，选择性更新ticker
-                    if (ceChunk.isActivated()) {
-                        ceChunk.replaceOrCreateTickingBlockEntity(blockEntity);
-                        ceChunk.createDynamicBlockEntityRenderer(blockEntity);
-                    }
-                }
-            }
-            // 新常量渲染器
-            if (newImmutableBlockState != null && newImmutableBlockState.hasConstantBlockEntityRenderer()) {
-                ceChunk.addConstantBlockEntityRenderer(pos, newImmutableBlockState, previousRenderer);
+                storage.writeChunkSnapshot(chunk);
             }
         } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Error when recording FastAsyncWorldEdit operation blocks", e);
+            chunk.setUnsaved(true);
+            this.recordFailure(new UncheckedIOException("Cannot save FAWE changes in " + this.world.name() + " at " + chunk.chunkPos(), e));
+        } catch (RuntimeException e) {
+            chunk.setUnsaved(true);
+            this.recordFailure(e);
         }
     }
 
-    private void saveAllChunks() {
-        try {
-            for (CEChunk ceChunk : this.chunksToSave.values()) {
-                this.ceWorld().worldDataStorage().writeChunkAt(ceChunk.chunkPos(), ceChunk);
+    private static final class Integration implements Listener {
+        private final Field tile;
+        private final BlockState[] customStates;
+        private final FaweCompoundTag emptyTile = FaweCompoundTag.of(LinCompoundTag.builder().build());
+
+        private Integration(Field tile, BlockState[] customStates) {
+            this.tile = tile;
+            this.customStates = customStates;
+            List<String> allowed = Settings.settings().EXTENT.ALLOWED_PLUGINS;
+            for (String name : List.of(FastAsyncWorldEditDelegate.class.getName(), FaweDirectExtent.class.getName(), FaweBatchExtent.class.getName())) {
+                if (!allowed.contains(name)) {
+                    allowed.add(name);
+                }
             }
-            this.chunksToSave.clear();
-        } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Error when recording FastAsyncWorldEdit operation chunks", e);
+        }
+
+        @EventHandler
+        public void onReload(CraftEngineReloadEvent event) throws IllegalAccessException {
+            // 每次重载发布一份新映射，原版方块映射为空状态，不能批量替换的自定义方块映射为 null。
+            ImmutableBlockState[] states = BlockTypesCache.states.length <= MAX_FAWE_STATES ? new ImmutableBlockState[stateIds.length] : null;
+            if (states != null) {
+                Arrays.fill(states, EmptyBlockDefinition.STATE);
+            }
+            for (BlockState state : this.customStates) {
+                int ordinal = state.getOrdinal();
+                ImmutableBlockState custom = customState(ordinal);
+                if (states != null) {
+                    states[ordinal] = FaweSectionPalette.isPlain(custom) ? custom : null;
+                }
+                // Clipboards read NBT only for containers. Keep the native material instance used by FAWE's chunk writers.
+                Object material = state.getMaterial();
+                Object current = this.tile.get(material);
+                if (custom != null && custom.hasBlockEntity()) {
+                    if (current == null) {
+                        this.tile.set(material, this.emptyTile);
+                    }
+                } else if (current == this.emptyTile) {
+                    this.tile.set(material, null);
+                }
+            }
+            sectionStates = states;
+        }
+
+        @Subscribe
+        @SuppressWarnings("unused")
+        public void onEditSessionEvent(EditSessionEvent event) {
+            BukkitWorldManager manager = BukkitWorldManager.instance();
+            if (event.getWorld() == null || !manager.initialized()) {
+                return;
+            }
+            Extent child = event.getExtent();
+            if (event.getStage() == EditSession.Stage.BEFORE_HISTORY) {
+                // 批量调用会被直接转发到最内层。仅在需要逐块经过区域和历史检查时接管。
+                ExtentTraverser<Extent> chain = new ExtentTraverser<>(child);
+                ExtentTraverser<FastAsyncWorldEditDelegate> delegate = chain.find(FastAsyncWorldEditDelegate.class);
+                if (delegate != null && (delegate.get() instanceof FaweDirectExtent || chain.find(HistoryExtent.class) != null)) {
+                    event.setExtent(new FaweBatchExtent(child));
+                }
+                return;
+            }
+            if (event.getStage() != EditSession.Stage.BEFORE_CHANGE) {
+                return;
+            }
+            org.bukkit.World platformWorld = Bukkit.getWorld(event.getWorld().getName());
+            if (platformWorld == null) {
+                return;
+            }
+            CEWorld storage = manager.getStorageWorld(platformWorld);
+            if (storage == null) {
+                return;
+            }
+            BukkitWorld world = (BukkitWorld) storage.world();
+            // FAWE 2.13.0 的 findAndGet 使用对象身份查找 Class，必须直接调用 find(Class)。
+            ExtentTraverser<?> queueNode = new ExtentTraverser<>(child).find(IQueueExtent.class);
+            IQueueExtent<?> queue = queueNode == null ? null : (IQueueExtent<?>) queueNode.get();
+            event.setExtent(queue == null ? new FaweDirectExtent(child, world) : new FastAsyncWorldEditDelegate(child, world, queue));
         }
     }
 }

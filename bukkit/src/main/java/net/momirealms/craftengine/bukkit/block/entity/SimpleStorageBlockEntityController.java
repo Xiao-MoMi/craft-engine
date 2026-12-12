@@ -52,12 +52,10 @@ public final class SimpleStorageBlockEntityController extends BlockEntityControl
 
     @Override
     public void saveCustomData(CompoundTag tag) {
-        // 保存前先把所有打开此容器的玩家界面关闭
-        InventoryUtils.close(this.inventory);
         CompoundTag data = new CompoundTag();
         data.putInt("data_version", VersionHelper.WORLD_VERSION);
         data.put("items", ItemStackUtils.saveBukkitItemsAsListTag(this.inventory.getStorageContents()));
-        tag.put(behavior.customDataKey, data);
+        tag.put(this.behavior.customDataKey, data);
     }
 
     @Override
@@ -181,6 +179,13 @@ public final class SimpleStorageBlockEntityController extends BlockEntityControl
         this.maxInteractionDistance = maxInteractionDistance;
         if (!viewers.isEmpty()) {
             LevelAccessorProxy.INSTANCE.scheduleTick$0(level, pos, BlockStateUtils.getBlockOwner(blockState), 5);
+        }
+    }
+
+    @Override
+    public void onUnload() {
+        if (!this.inventory.getViewers().isEmpty()) {
+            InventoryUtils.close(this.inventory);
         }
     }
 

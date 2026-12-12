@@ -44,8 +44,7 @@ public interface Container extends Iterable<Item> {
         return true;
     }
 
-    // todo 完成对 minecraft container 的封装
-    default boolean canTakeItem(Object into, int slot, Item item) {
+    default boolean canTakeItem(Container destination, int sourceSlot, Item item) {
         return true;
     }
 

@@ -414,8 +414,14 @@ equipment:
     enable: false
 
 block:
-  # This decides the amount of real blocks on serverside. You should only consider increasing this value when your server state is insufficient.
-  # It is recommended to increase it by 1000 each time. A restart is required to apply the changes.
+  # Number of server-side block states reserved for CraftEngine. Increase by 1,000 at a time only when needed.
+  # Restart the server after changing this value.
+  #
+  # WARNING for FastAsyncWorldEdit users
+  # The 16-bit ID limit allows 65,536 block states in total, including unused CraftEngine slots.
+  # To find the maximum for this setting, subtract the states used by vanilla Minecraft.
+  # Exceeding this limit can change the type or appearance of both vanilla and custom blocks when copying and pasting.
+  # If CraftEngine warns at startup, lower this value to the reported limit or below, restart and copy the selection again.
   serverside-blocks: 2000
 
   # Minimum ticks between mining prediction checks after a player moves or looks around. 0 disables prediction.
@@ -736,6 +742,9 @@ chunk-system:
   # After a 'to' migration, switch the storage type in the configuration and restart the server.
   #
   storage-type: linear
+  # Serialize chunk snapshots in the background during world saves and chunk unloads.
+  # Reduces main thread work at the cost of temporary memory.
+  async-snapshot-save: false
   # Worlds whose name matches any of these regex patterns will always use 'none' storage mode (in-memory only)
   # Useful for temporary or frequently reset worlds where persistence is unnecessary
   blacklisted-worlds: []

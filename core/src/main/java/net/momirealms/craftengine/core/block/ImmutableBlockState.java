@@ -30,7 +30,7 @@ public final class ImmutableBlockState {
     private final Reference2ObjectArrayMap<Property<?>, Comparable<?>> propertyMap;
     private Map<Property<?>, ImmutableBlockState[]> withMap;
 
-    private CompoundTag tag;
+    private volatile CompoundTag tag;
     private BlockStateWrapper customBlockState;
     private BlockStateWrapper visualBlockState;
     // 安全的，在卸载ce后还原的方块
@@ -133,10 +133,12 @@ public final class ImmutableBlockState {
     }
 
     public CompoundTag getNbtToSave() {
-        if (this.tag == null) {
-            this.tag = toNbtToSave(propertiesNbt());
+        CompoundTag cached = this.tag;
+        if (cached == null) {
+            cached = this.toNbtToSave(this.propertiesNbt());
+            this.tag = cached;
         }
-        return this.tag;
+        return cached;
     }
 
     public CompoundTag toNbtToSave(CompoundTag properties) {

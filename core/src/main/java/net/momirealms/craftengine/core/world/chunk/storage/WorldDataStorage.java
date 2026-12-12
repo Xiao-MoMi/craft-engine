@@ -33,6 +33,13 @@ public interface WorldDataStorage {
 
     void writeChunkAt(@NotNull ChunkPos pos, @NotNull CEChunk chunk) throws IOException;
 
+    default void writeChunkSnapshot(@NotNull CEChunk chunk) throws IOException {
+        this.writeChunkAt(chunk.chunkPos(), chunk);
+    }
+
+    default void awaitWriteCapacity() {
+    }
+
     void writeChunkTagAt(@NotNull ChunkPos pos, @Nullable CompoundTag nbt) throws IOException;
 
     void clearChunkAt(@NotNull ChunkPos pos) throws IOException;

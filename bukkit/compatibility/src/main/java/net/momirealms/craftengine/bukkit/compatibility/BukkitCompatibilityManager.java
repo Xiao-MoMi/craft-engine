@@ -42,7 +42,6 @@ import net.momirealms.craftengine.bukkit.entity.furniture.element.BukkitFurnitur
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
-import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.entity.furniture.ExternalModel;
 import net.momirealms.craftengine.core.entity.player.Player;
@@ -207,7 +206,7 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
         if (this.isPluginEnabled("FastAsyncWorldEdit")) {
             runCatchingHook(this::initFastAsyncWorldEditHook, "FastAsyncWorldEdit");
         } else if (this.isPluginEnabled("WorldEdit")) {
-            runCatchingHook(this::initWorldEditHook, "WorldEdit");
+            runCatchingHook(() -> WorldEditBlockRegister.init(false), "WorldEdit");
         }
         if (this.hasPlugin("BetterModel")) {
             runCatchingHook(() -> {
@@ -460,31 +459,18 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
     private void initFastAsyncWorldEditHook() {
         Plugin fastAsyncWorldEdit = Bukkit.getPluginManager().getPlugin("FastAsyncWorldEdit");
         String version = VersionHelper.hasPaperPatch ? fastAsyncWorldEdit.getPluginMeta().getVersion() : fastAsyncWorldEdit.getDescription().getVersion();
-        if (!WorldEditBlockRegister.checkFAWECompatible(version)) {
-            if (VersionHelper.isOrAbove1_20_3) {
-                this.plugin.logger().error("");
-                if (Locale.getDefault() == Locale.SIMPLIFIED_CHINESE) {
-                    this.plugin.logger().error("[兼容性] 插件需要更新 FastAsyncWorldEdit 到 2.13.0 或更高版本，以获得更好的兼容性 (当前版本: " + version + ")");
-                    this.plugin.logger().error("[兼容性] 请前往 https://ci.athion.net/job/FastAsyncWorldEdit/ 下载最新版本");
-                } else {
-                    this.plugin.logger().error("[Compatibility] Update FastAsyncWorldEdit to v2.13.0+ for better compatibility (Current: " + version + ")");
-                    this.plugin.logger().error("[Compatibility] Download latest version: https://ci.athion.net/job/FastAsyncWorldEdit/");
-                }
-                this.plugin.logger().error("");
+        if (VersionHelper.isOrAbove1_20_3 && !WorldEditBlockRegister.checkFAWECompatible(version)) {
+            this.plugin.logger().error("");
+            if (Locale.SIMPLIFIED_CHINESE.equals(Locale.getDefault())) {
+                this.plugin.logger().error("[兼容性] 插件需要更新 FastAsyncWorldEdit 到 2.13.0 或更高版本，以获得更好的兼容性 (当前版本: " + version + ")");
+                this.plugin.logger().error("[兼容性] 请前往 https://ci.athion.net/job/FastAsyncWorldEdit/ 下载最新版本");
+            } else {
+                this.plugin.logger().error("[Compatibility] Update FastAsyncWorldEdit to v2.13.0+ for better compatibility (Current: " + version + ")");
+                this.plugin.logger().error("[Compatibility] Download latest version: https://ci.athion.net/job/FastAsyncWorldEdit/");
             }
+            this.plugin.logger().error("");
         }
         WorldEditBlockRegister.init(true);
-    }
-
-    private void initWorldEditHook() {
-        WorldEditBlockRegister.init(false);
-        try {
-            for (int i = 0; i < Config.serverSideBlocks(); i++) {
-                WorldEditBlockRegister.register(BlockManager.createCustomBlockKey(i));
-            }
-        } catch (Exception e) {
-            this.plugin.logger().warn("Failed to initialize world edit hook", e);
-        }
     }
 
     private void initBlueMapHook() throws Throwable {

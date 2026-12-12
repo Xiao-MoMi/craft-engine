@@ -34,6 +34,7 @@ dependencies {
 
     // Reflection
     compileOnly(libs.sparrow.reflection)
+    compileOnly(libs.byte.buddy)
     // NMS
     // Placeholder
     compileOnly(libs.placeholder.api)

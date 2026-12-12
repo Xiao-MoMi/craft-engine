@@ -509,17 +509,9 @@ public final class BukkitWorldManager implements WorldManager, Listener {
     }
 
     private void handleChunkUnload(CEWorld world, Chunk chunk) {
-        ChunkPos pos = new ChunkPos(chunk.getX(), chunk.getZ());
         CEChunk ceChunk = world.getChunkAtIfLoaded(chunk.getX(), chunk.getZ());
         if (ceChunk != null) {
-            if (ceChunk.isUnsaved()) {
-                try {
-                    world.worldDataStorage().writeChunkAt(pos, ceChunk);
-                    ceChunk.setUnsaved(false);
-                } catch (IOException e) {
-                    this.plugin.logger().warn("Failed to write chunk tag at " + chunk.getX() + " " + chunk.getZ(), e);
-                }
-            }
+            world.saveChunkIfDirty(ceChunk);
 
             boolean unsaved = false;
 

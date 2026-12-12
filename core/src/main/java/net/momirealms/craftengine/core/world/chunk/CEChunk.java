@@ -748,18 +748,25 @@ public class CEChunk {
 
     @Nullable
     public BlockEntity getBlockEntity(BlockPos pos, boolean create) {
-        BlockEntity blockEntity = this.blockEntities.get(pos.asLong());
-        if (blockEntity == null) {
-            if (create) {
-                blockEntity = createBlockEntity(pos);
-                if (blockEntity != null) {
-                    this.addBlockEntity(blockEntity);
-                }
-            }
-        } else {
-            if (!blockEntity.isValid()) {
-                this.blockEntities.remove(pos.asLong());
-                return null;
+        return this.getBlockEntity(pos.asLong(), create ? pos : null);
+    }
+
+    @Nullable
+    public BlockEntity getBlockEntity(long packedPos) {
+        return this.getBlockEntity(packedPos, null);
+    }
+
+    @Nullable
+    private BlockEntity getBlockEntity(long packedPos, @Nullable BlockPos createAt) {
+        BlockEntity blockEntity = this.blockEntities.get(packedPos);
+        if (blockEntity != null && !blockEntity.isValid()) {
+            this.blockEntities.remove(packedPos);
+            return null;
+        }
+        if (blockEntity == null && createAt != null) {
+            blockEntity = this.createBlockEntity(createAt);
+            if (blockEntity != null) {
+                this.addBlockEntity(blockEntity);
             }
         }
         return blockEntity;

@@ -95,7 +95,6 @@ public final class BukkitSoundManager extends AbstractSoundManager {
         return Map.of();
     }
 
-    // todo 注册声音到服务端，客户端并不认可，需要在网络层面进行转义为普通声音
     // 但是整个过程非常复杂，因为物品组件可能会损坏，也需要对含有声音的物品进行映射
     @Override
     protected void registerSounds(Collection<Key> sounds) {

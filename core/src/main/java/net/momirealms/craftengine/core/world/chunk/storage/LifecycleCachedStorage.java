@@ -101,6 +101,16 @@ public final class LifecycleCachedStorage implements WorldDataStorage {
     }
 
     @Override
+    public void writeChunkSnapshot(@NotNull CEChunk chunk) throws IOException {
+        this.storage.writeChunkSnapshot(chunk);
+    }
+
+    @Override
+    public void awaitWriteCapacity() {
+        this.storage.awaitWriteCapacity();
+    }
+
+    @Override
     public @Nullable CompoundTag readChunkTagAt(@NotNull ChunkPos pos) throws IOException {
         return this.storage.readChunkTagAt(pos);
     }

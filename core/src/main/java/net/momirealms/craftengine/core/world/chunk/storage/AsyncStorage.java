@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 public final class AsyncStorage implements WorldDataStorage {
     private static final int MAX_PENDING_WRITES = 256;
@@ -54,151 +55,121 @@ public final class AsyncStorage implements WorldDataStorage {
     }
 
     @Override
-    public @NotNull CEChunk readChunkAt(@NotNull CEWorld world, @NotNull ChunkPos pos, @Nullable Chunk chunkAccess) throws IOException {
+    @NotNull
+    public CEChunk readChunkAt(@NotNull CEWorld world, @NotNull ChunkPos pos, @Nullable Chunk chunkAccess) throws IOException {
         PendingWrite pending = this.pendingWrites.get(pos.longKey);
-        if (pending != null) {
-            synchronized (pending) {
-                if (!pending.completed) {
-                    if (pending.tag == null) {
-                        // 在途删除，等同于磁盘上不存在
-                        return this.storage.chunkFactory().create(world, pos);
-                    }
-                    return DefaultChunkSerializer.deserialize(this.storage.chunkFactory(), world, pos, pending.tag);
-                }
-            }
+        if (pending == null) {
+            return this.storage.readChunkAt(world, pos, chunkAccess);
         }
-        return this.storage.readChunkAt(world, pos, chunkAccess);
+        CompoundTag tag = pending.tag();
+        if (tag == null) {
+            return this.storage.chunkFactory().create(world, pos);
+        }
+        return DefaultChunkSerializer.deserialize(this.storage.chunkFactory(), world, pos, tag);
     }
 
     @Override
-    public @Nullable CompoundTag readChunkTagAt(@NotNull ChunkPos pos) throws IOException {
+    @Nullable
+    public CompoundTag readChunkTagAt(@NotNull ChunkPos pos) throws IOException {
         PendingWrite pending = this.pendingWrites.get(pos.longKey);
-        if (pending != null) {
-            synchronized (pending) {
-                if (!pending.completed) {
-                    // 防御性拷贝，调用方可能修改返回的 tag
-                    return pending.tag == null ? null : pending.tag.copy();
-                }
-            }
+        if (pending == null) {
+            return this.storage.readChunkTagAt(pos);
         }
-        return this.storage.readChunkTagAt(pos);
+        CompoundTag tag = pending.tag();
+        return tag == null ? null : tag.copy();
     }
 
     @Override
     public void writeChunkAt(@NotNull ChunkPos pos, @NotNull CEChunk chunk) {
-        // 序列化必须在调用线程上做，活区块数据不允许异步线程读取
-        CompoundTag tag = DefaultChunkSerializer.serialize(chunk);
-        submit(pos, tag, chunk);
+        this.submit(pos, new PendingWrite(chunk, DefaultChunkSerializer.serialize(chunk)));
+        this.awaitWriteCapacity();
+    }
+
+    @Override
+    public void writeChunkSnapshot(@NotNull CEChunk chunk) {
+        this.submit(chunk.chunkPos(), new PendingWrite(chunk));
     }
 
     @Override
     public void writeChunkTagAt(@NotNull ChunkPos pos, @Nullable CompoundTag nbt) {
-        submit(pos, nbt, null);
+        this.submit(pos, new PendingWrite(null, nbt));
+        this.awaitWriteCapacity();
     }
 
     @Override
     public void clearChunkAt(@NotNull ChunkPos pos) {
-        submit(pos, null, null);
+        this.writeChunkTagAt(pos, null);
     }
 
-    private void submit(ChunkPos pos, @Nullable CompoundTag tag, @Nullable CEChunk chunk) {
-        long key = pos.longKey;
-        PendingWrite pending;
-        boolean schedule = false;
-        while (true) {
-            pending = this.pendingWrites.compute(key, (k, old) -> old == null || old.completed ? new PendingWrite(pos) : old);
-            synchronized (pending) {
-                if (pending.completed) {
-                    // 与完成路径的摘除操作竞态，重试拿到一个全新的任务
-                    continue;
-                }
-                pending.tag = tag;
-                if (chunk != null) {
-                    pending.chunk = chunk;
-                }
-                if (!pending.running) {
-                    pending.running = true;
-                    schedule = true;
-                }
-            }
-            break;
+    private void submit(ChunkPos pos, PendingWrite write) {
+        // 同一坐标只启动一个写入任务，后续提交直接替换尚未写出的快照。
+        if (this.pendingWrites.put(pos.longKey, write) == null) {
+            WRITE_EXECUTOR.execute(() -> this.runWrite(pos));
         }
-        if (schedule) {
-            PendingWrite task = pending;
-            WRITE_EXECUTOR.execute(() -> runWrite(key, task));
-        }
-        applyBackpressure();
     }
 
-    private void runWrite(long key, PendingWrite pending) {
-        CompoundTag tag;
-        synchronized (pending) {
-            tag = pending.tag;
-        }
+    private void runWrite(ChunkPos pos) {
+        PendingWrite pending = this.pendingWrites.get(pos.longKey);
         try {
+            CompoundTag tag = pending.tag();
             if (tag == null) {
-                this.storage.clearChunkAt(pending.pos);
+                this.storage.clearChunkAt(pos);
             } else {
                 byte[] data = RegionFile.encodeChunkData(this.compression, tag);
-                this.storage.writeChunkDataAt(pending.pos, data);
+                this.storage.writeChunkDataAt(pos, data);
             }
         } catch (Throwable t) {
-            CEChunk chunk;
-            synchronized (pending) {
-                chunk = pending.chunk;
+            if (pending.chunk != null) {
+                pending.chunk.setUnsaved(true);
             }
-            // 回置脏标记，让下一轮保存重试，避免静默丢数据
-            if (chunk != null) {
-                chunk.setUnsaved(true);
-            }
-            CraftEngine.instance().logger().warn("Failed to save chunk at " + pending.pos, t);
+            CraftEngine.instance().logger().warn("Failed to save chunk at " + pos, t);
         }
-        synchronized (pending) {
-            if (pending.tag != tag) {
-                // 写入期间来了新数据，带着最新数据重跑
-                WRITE_EXECUTOR.execute(() -> runWrite(key, pending));
-                return;
-            }
-            pending.running = false;
-            pending.completed = true;
-            this.pendingWrites.remove(key, pending);
+        // 只有写出的仍是最新版本时才能移除，否则继续保存新版本。
+        if (this.pendingWrites.remove(pos.longKey, pending) != pending) {
+            WRITE_EXECUTOR.execute(() -> this.runWrite(pos));
+            return;
         }
         synchronized (this.flushLock) {
             this.flushLock.notifyAll();
         }
     }
 
-    private void applyBackpressure() {
-        if (this.pendingWrites.size() < MAX_PENDING_WRITES) return;
+    @Override
+    public void awaitWriteCapacity() {
+        if (this.pendingWrites.size() < MAX_PENDING_WRITES) {
+            return;
+        }
         long start = System.currentTimeMillis();
         boolean warned = false;
-        while (this.pendingWrites.size() >= MAX_PENDING_WRITES) {
-            synchronized (this.flushLock) {
+        synchronized (this.flushLock) {
+            while (this.pendingWrites.size() >= MAX_PENDING_WRITES) {
                 try {
-                    this.flushLock.wait(50L);
+                    this.flushLock.wait(10_000L);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
                 }
-            }
-            if (!warned && System.currentTimeMillis() - start > 10_000L) {
-                warned = true;
-                CraftEngine.instance().logger().warn("Chunk IO executor is falling behind, pending writes: " + this.pendingWrites.size());
+                if (!warned && System.currentTimeMillis() - start >= 10_000L && this.pendingWrites.size() >= MAX_PENDING_WRITES) {
+                    warned = true;
+                    CraftEngine.instance().logger().warn("Chunk IO executor is falling behind, pending writes: " + this.pendingWrites.size());
+                }
             }
         }
     }
 
     private void awaitPendingWrites() {
-        while (!this.pendingWrites.isEmpty()) {
-            synchronized (this.flushLock) {
-                if (this.pendingWrites.isEmpty()) break;
+        boolean interrupted = false;
+        synchronized (this.flushLock) {
+            while (!this.pendingWrites.isEmpty()) {
                 try {
-                    this.flushLock.wait(100L);
+                    this.flushLock.wait();
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
+                    interrupted = true;
                 }
             }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -215,14 +186,31 @@ public final class AsyncStorage implements WorldDataStorage {
     }
 
     private static final class PendingWrite {
-        final ChunkPos pos;
-        @Nullable CompoundTag tag;  // null 表示删除；仅在 synchronized (this) 下访问
-        @Nullable CEChunk chunk;    // 用于写失败时回置脏标记
-        boolean running;
-        boolean completed;
+        @Nullable
+        private final CEChunk chunk;
+        @Nullable
+        private CompoundTag tag;
+        @Nullable
+        private Supplier<@Nullable CompoundTag> snapshot;
 
-        PendingWrite(ChunkPos pos) {
-            this.pos = pos;
+        private PendingWrite(@Nullable CEChunk chunk, @Nullable CompoundTag tag) {
+            this.chunk = chunk;
+            this.tag = tag;
+        }
+
+        private PendingWrite(CEChunk chunk) {
+            this.chunk = chunk;
+            this.snapshot = DefaultChunkSerializer.snapshot(chunk);
+        }
+
+        @Nullable
+        private synchronized CompoundTag tag() {
+            // 保存完成前发生读取时，与写入线程共用同一份序列化结果。
+            if (this.snapshot != null) {
+                this.tag = this.snapshot.get();
+                this.snapshot = null;
+            }
+            return this.tag;
         }
     }
 }

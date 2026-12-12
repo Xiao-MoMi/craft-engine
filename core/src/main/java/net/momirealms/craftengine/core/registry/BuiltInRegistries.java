@@ -175,7 +175,7 @@ public final class BuiltInRegistries {
     public static final Registry<ClickEvent.Type<? extends ClickEvent>> CLICK_EVENT_TYPE = createConstantBoundRegistry(Registries.CLICK_EVENT_TYPE, 16);
     public static final Registry<DataComponentPredicateType<? extends DataComponentPredicate>> DATA_COMPONENT_PREDICATE_TYPE = createConstantBoundRegistry(Registries.DATA_COMPONENT_PREDICATE_TYPE, 16);
 
-    // todo 修改
+    // todo 出新的选择器
     public static final Registry<PlayerSelectorType<? extends Context>> PLAYER_SELECTOR_TYPE = createConstantBoundRegistry(Registries.PLAYER_SELECTOR_TYPE, 16);
 
     private BuiltInRegistries() {}

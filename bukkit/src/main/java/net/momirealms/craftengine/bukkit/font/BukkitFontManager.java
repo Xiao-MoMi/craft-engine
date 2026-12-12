@@ -142,7 +142,7 @@ public final class BukkitFontManager extends AbstractFontManager implements List
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onSignChange(SignChangeEvent event) {
         if (!Config.allowEmojiSign()) return;
-        if (!VersionHelper.hasPaperPatch) return; // TODO Add a delayed task in future
+        if (!VersionHelper.hasPaperPatch) return;
         BukkitServerPlayer player = BukkitAdaptor.adapt(event.getPlayer());
         int limit = Config.maxEmojisPerParse();
         List<Object> lines = SignChangeEventProxy.INSTANCE.getAdventure$lines(event);
@@ -161,7 +161,7 @@ public final class BukkitFontManager extends AbstractFontManager implements List
     public void onPlayerEditBook(PlayerEditBookEvent event) {
         if (!event.isSigning()) return;
         if (!Config.allowEmojiBook()) return;
-        if (!VersionHelper.hasPaperPatch) return; // TODO Add a delayed task in future
+        if (!VersionHelper.hasPaperPatch) return;
         BukkitServerPlayer player = BukkitAdaptor.adapt(event.getPlayer());
         int limit = Config.maxEmojisPerParse();
         BookMeta newBookMeta = event.getNewBookMeta();

@@ -171,6 +171,7 @@ public final class Config {
     private Component resource_pack$delivery$prompt;
 
     private int chunk_system$compression_method;
+    private volatile boolean chunk_system$async_snapshot_save;
     private boolean chunk_system$restore_vanilla_blocks_on_chunk_unload;
     private boolean chunk_system$restore_custom_blocks_on_chunk_load;
     private boolean chunk_system$sync_custom_blocks_on_chunk_load;
@@ -601,6 +602,7 @@ public final class Config {
         // chunk
         this.chunk_system$compression_method = config.getInt("chunk-system.compression-method", 4, 1, CompressionMethod.METHOD_COUNT);
         this.chunk_system$storage_type = config.getEnum("chunk-system.storage-type", StorageType.class, StorageType.MCA);
+        this.chunk_system$async_snapshot_save = config.getBoolean("chunk-system.async-snapshot-save", false);
         this.chunk_system$blacklisted_worlds = config.getPatterns("chunk-system.blacklisted-worlds");
         this.chunk_system$restore_vanilla_blocks_on_chunk_unload = config.getBoolean("chunk-system.restore-vanilla-blocks-on-chunk-unload", true);
         this.chunk_system$restore_custom_blocks_on_chunk_load = config.getBoolean("chunk-system.restore-custom-blocks-on-chunk-load", true);
@@ -1429,6 +1431,10 @@ public final class Config {
 
     public static StorageType chunkStorageType() {
         return instance.chunk_system$storage_type;
+    }
+
+    public static boolean asyncSnapshotSave() {
+        return instance.chunk_system$async_snapshot_save;
     }
 
     public static boolean isBlacklistedWorld(String world) {

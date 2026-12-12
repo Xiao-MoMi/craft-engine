@@ -27,7 +27,7 @@ import java.util.List;
 public final class DefaultSectionSerializer {
     private DefaultSectionSerializer() {}
 
-    @Nullable
+    @NotNull
     public static CompoundTag serialize(@NotNull CESection section) {
         PalettedContainer.PackedData<ImmutableBlockState> packed = section.statesContainer.pack(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE);
         ListTag palettes = new ListTag();

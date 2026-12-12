@@ -219,7 +219,7 @@ public final class ItemEventListener implements Listener {
             Direction direction = DirectionUtils.toDirection(event.getBlockFace());
             BlockPos pos = LocationUtils.toBlockPos(block.getLocation());
             Vec3d vec3d = new Vec3d(interactionPoint.getX(), interactionPoint.getY(), interactionPoint.getZ());
-            hitResult = new BlockHitResult(vec3d, direction, pos, false); // todo 需要检测玩家是否在方块内，特指脚手架
+            hitResult = new BlockHitResult(vec3d, direction, pos, false); // Bukkit 交互事件未提供原始命中的 inside 标志，此处按 false 处理
         }
         BukkitWorld world = BukkitAdaptor.adapt(block.getWorld());
 

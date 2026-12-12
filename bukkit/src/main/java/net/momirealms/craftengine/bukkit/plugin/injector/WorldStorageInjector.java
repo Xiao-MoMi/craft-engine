@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.block.DelegatingBlockState;
 import net.momirealms.craftengine.core.block.EmptyBlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
+import net.momirealms.craftengine.core.block.InactiveBlockDefinition;
 import net.momirealms.craftengine.core.block.entity.BlockEntity;
 import net.momirealms.craftengine.core.block.entity.render.ConstantBlockEntityRenderer;
 import net.momirealms.craftengine.core.block.entity.render.display.DestroyStageDisplayEntitySetting;
@@ -22,9 +23,12 @@ import net.momirealms.craftengine.core.world.chunk.InjectedStorage;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.LevelChunkSectionProxy;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class WorldStorageInjector {
+    private static final ThreadLocal<BlockEntity> EDITED_ENTITY = new ThreadLocal<>();
+
     private WorldStorageInjector() {
     }
 
@@ -77,6 +81,30 @@ public final class WorldStorageInjector {
     }
 
     public static void compareAndUpdateBlockState(int x, int y, int z, Object newState, Object previousState, InjectedStorage holder) {
+        updateBlockState(x, y, z, newState, previousState, holder, true, null);
+    }
+
+    public static boolean replaceEditedEntity(BlockEntity entity, BooleanSupplier write) {
+        BlockEntity previous = EDITED_ENTITY.get();
+        EDITED_ENTITY.set(entity);
+        try {
+            return write.getAsBoolean();
+        } finally {
+            if (previous == null) {
+                EDITED_ENTITY.remove();
+            } else {
+                EDITED_ENTITY.set(previous);
+            }
+        }
+    }
+
+    public static void updateEditedBlockState(int x, int y, int z, Object newState, ImmutableBlockState previous, InjectedStorage holder, @Nullable BlockEntity replacement) {
+        BlockStateWrapper previousBlock = previous.customBlockState();
+        Object previousState = previousBlock == null ? newState : previousBlock.minecraftState();
+        updateBlockState(x, y, z, newState, previousState, holder, false, replacement);
+    }
+
+    private static void updateBlockState(int x, int y, int z, Object newState, Object previousState, InjectedStorage holder, boolean runPreRemove, @Nullable BlockEntity replacement) {
         CESection section = holder.section();
         if (newState instanceof DelegatingBlockState custom) {
             ImmutableBlockState next = custom.blockState();
@@ -84,19 +112,26 @@ public final class WorldStorageInjector {
                 return;
             }
             ImmutableBlockState previous = section.setBlockState(x, y, z, next);
-            if (previous != next) {
-                updateCustomBlock(holder, section, x, y, z, previous, next, previousState, newState);
+            if (previous != next || replacement != null) {
+                updateCustomBlock(holder, section, x, y, z, previous, next, previousState, newState, runPreRemove, replacement);
             }
         } else {
             ImmutableBlockState previous = section.setBlockState(x, y, z, EmptyBlockDefinition.STATE);
             if (previous != null && !previous.isEmpty()) {
-                removeCustomBlock(holder, section, x, y, z, previous, previousState);
+                removeCustomBlock(holder, section, x, y, z, previous, previousState, runPreRemove);
             }
         }
     }
 
-    private static void updateCustomBlock(InjectedStorage holder, CESection section, int x, int y, int z,
-                                          ImmutableBlockState previous, ImmutableBlockState next, Object previousState, Object newState) {
+    private static void updateCustomBlock(InjectedStorage holder,
+                                          CESection section,
+                                          int x, int y, int z,
+                                          ImmutableBlockState previous,
+                                          ImmutableBlockState next,
+                                          Object previousState,
+                                          Object newState,
+                                          boolean runPreRemove,
+                                          @Nullable BlockEntity replacement) {
         CEChunk chunk = holder.chunk();
         chunk.setUnsaved(true);
         int blockX = chunk.chunkPos.x * 16 + x;
@@ -113,18 +148,20 @@ public final class WorldStorageInjector {
             }
         }
 
-        boolean removeEntity = !previous.isEmpty() && previous.owner() != next.owner() && previous.hasBlockEntity();
+        boolean removeEntity = (previous.owner() != next.owner() || replacement != null) && mayHaveBlockEntity(previous);
         boolean removeRenderer = !previous.isEmpty() && previous.hasConstantBlockEntityRenderer();
         if (removeEntity || removeRenderer || next.hasBlockEntity() || next.hasConstantBlockEntityRenderer()) {
-            BlockPos pos = new BlockPos(blockX, blockY, blockZ);
+            BlockPos pos = replacement == null ? new BlockPos(blockX, blockY, blockZ) : replacement.pos;
             if (removeEntity) {
-                removeBlockEntity(chunk, pos, chunk.isLoaded());
+                removeBlockEntity(chunk, pos, runPreRemove && chunk.isLoaded());
             }
             // Keep the old renderer available when the replacement also has one.
             ConstantBlockEntityRenderer renderer = removeRenderer
                     ? chunk.removeConstantBlockEntityRenderer(pos, !next.hasConstantBlockEntityRenderer())
                     : null;
-            if (next.hasBlockEntity()) {
+            if (replacement != null) {
+                chunk.addBlockEntity(replacement);
+            } else if (next.hasBlockEntity()) {
                 updateBlockEntity(chunk, pos, next);
             }
             if (next.hasConstantBlockEntityRenderer()) {
@@ -143,20 +180,17 @@ public final class WorldStorageInjector {
         }
     }
 
-    private static void removeCustomBlock(InjectedStorage holder,
-                                          CESection section,
-                                          int x, int y, int z,
-                                          ImmutableBlockState previous,
-                                          Object previousState) {
+    private static void removeCustomBlock(InjectedStorage holder, CESection section, int x, int y, int z, ImmutableBlockState previous, Object previousState, boolean runPreRemove) {
         CEChunk chunk = holder.chunk();
         chunk.setUnsaved(true);
         int blockX = chunk.chunkPos.x * 16 + x;
         int blockY = section.sectionY * 16 + y;
         int blockZ = chunk.chunkPos.z * 16 + z;
-        if (previous.hasBlockEntity() || previous.hasConstantBlockEntityRenderer()) {
+        boolean removeEntity = mayHaveBlockEntity(previous);
+        if (removeEntity || previous.hasConstantBlockEntityRenderer()) {
             BlockPos pos = new BlockPos(blockX, blockY, blockZ);
-            if (previous.hasBlockEntity()) {
-                removeBlockEntity(chunk, pos, true);
+            if (removeEntity) {
+                removeBlockEntity(chunk, pos, runPreRemove);
             }
             if (previous.hasConstantBlockEntityRenderer()) {
                 chunk.removeConstantBlockEntityRenderer(pos);
@@ -174,12 +208,17 @@ public final class WorldStorageInjector {
         }
     }
 
+    private static boolean mayHaveBlockEntity(ImmutableBlockState state) {
+        // 已停用的定义没有实体行为，但区块仍可能保留其原始实体数据。
+        return state.hasBlockEntity() || (!state.isEmpty() && state.owner().value() instanceof InactiveBlockDefinition);
+    }
+
     private static void removeBlockEntity(CEChunk chunk, BlockPos pos, boolean runPreRemove) {
         BlockEntity entity = chunk.getBlockEntity(pos, false);
         if (entity == null) {
             return;
         }
-        if (runPreRemove) {
+        if (runPreRemove && EDITED_ENTITY.get() != entity) {
             try {
                 entity.preRemove();
             } catch (Throwable t) {
