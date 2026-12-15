@@ -92,7 +92,7 @@ public interface Holder<T> {
         @Nullable
         private ResourceKey<T> key;
         @Nullable
-        private T value;
+        private volatile T value;
 
         public Reference(Owner<T> owner, @Nullable ResourceKey<T> key, @Nullable T value) {
             this.owner = owner;
@@ -117,10 +117,11 @@ public interface Holder<T> {
 
         @Override
         public T value() {
-            if (this.value == null) {
+            T value = this.value;
+            if (value == null) {
                 throw new IllegalStateException("Trying to access unbound value '" + this.key + "' from registry " + this.owner);
             }
-            return this.value;
+            return value;
         }
 
         @Override
@@ -165,7 +166,7 @@ public interface Holder<T> {
             this.key = registryKey;
         }
 
-        public void bindValue(T value) {
+        public synchronized void bindValue(T value) {
             this.value = value;
         }
 

@@ -41,9 +41,9 @@ import net.momirealms.craftengine.core.plugin.context.EventTriggerResolver;
 import net.momirealms.craftengine.core.plugin.context.function.Function;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundVisualBlockStatesPacket;
+import net.momirealms.craftengine.core.registry.BlockRegistry;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.registry.Holder;
-import net.momirealms.craftengine.core.registry.WritableRegistry;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.collision.AABB;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -509,10 +509,9 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
             ConfigSection stateSection = section.getNonNullSection(STATE);
             // 读取方块属性
             Map<String, Property<?>> properties = stateSection.getValue("properties", v -> parseBlockProperties(v.getAsSection()), Map.of());
-            // 注册方块容器
-            Holder.Reference<BlockDefinition> holder = ((WritableRegistry<BlockDefinition>) BuiltInRegistries.BLOCK).getOrRegisterForHolder(ResourceKey.create(BuiltInRegistries.BLOCK.key().location(), id));
             // 先绑定无效方块，防止因为后续报错导致未绑定
-            holder.bindValue(new InactiveBlockDefinition(holder));
+            BlockRegistry<BlockDefinition> registry = (BlockRegistry<BlockDefinition>) BuiltInRegistries.BLOCK;
+            Holder.Reference<BlockDefinition> holder = registry.registerOrReplace(id, InactiveBlockDefinition::new);
             // 根据properties生成variant provider
             BlockStateVariantProvider variantProvider = new BlockStateVariantProvider(holder, (owner, provider, propertyMap) -> {
                 ImmutableBlockState blockState = new ImmutableBlockState(owner, provider, propertyMap);
