@@ -59,7 +59,7 @@ public final class BedrockItemWriter {
         }
 
         // 资源分类仍按整个定义决定；注册分支、编号和闲置规则已在规划阶段选定
-        ItemVisualType type = ItemVisualType.classify(entry.definition(), this.renderer);
+        ItemVisualType type = ItemVisualType.classify(entry.definition().rules(), this.renderer, this.resources.models());
         List<GeneratedItemVariant> variants = new ObjectArrayList<>(plan.variants().size());
         for (BedrockItemPresentation presentation : plan.variants()) {
             try {

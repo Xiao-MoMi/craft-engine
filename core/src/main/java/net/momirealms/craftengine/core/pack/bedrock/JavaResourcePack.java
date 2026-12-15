@@ -531,11 +531,29 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     public JsonObject readModel(Key model) throws IOException {
-        JsonObject json = this.readJson(ResourcePackUtils.modelPath(model));
+        String path = ResourcePackUtils.modelPath(model);
+        Layer layer = this.resource(path);
+        JsonObject json = layer.json(path);
         if (json == null) {
-            throw new IOException("Missing Java model " + model + " for " + this.version.version());
+            if (layer.has(path)) {
+                throw new IOException("Expected a JSON object in " + path);
+            }
+            throw new MissingModel(path, this.version);
         }
         return json;
+    }
+
+    public static final class MissingModel extends IOException {
+        private final String path;
+
+        private MissingModel(String path, MinecraftVersion version) {
+            super("Missing Java model " + path + " for " + version.version());
+            this.path = path;
+        }
+
+        public String path() {
+            return this.path;
+        }
     }
 
     public JsonObject readVanillaModel(Key model) throws IOException {

@@ -51,19 +51,29 @@ final class BedrockItemContextWriter {
     }
 
     List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
-        List<GeneratedItemVariant> output = new ObjectArrayList<>();
-        BedrockItemPresentation.ItemFeatures features = plan.features();
+        // 染色分析会解析每个变体的模型和父链。全部解析完再写共享动画和几何，避免后续变体缺模时留下半件物品。
+        List<BedrockItemPresentation> variants = plan.variants();
+        List<Map<ItemDisplayContext, BedrockItemTint>> variantTints = new ObjectArrayList<>(variants.size());
         Map<List<ItemBindingRule>, BedrockItemTint> cachedTints = new IdentityHashMap<>();
-        BedrockEquipmentResources.Appearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentResources.Appearance.EMPTY;
-        for (BedrockItemPresentation variant : plan.variants()) {
-            Map<ItemDisplayContext, BedrockItemTint> tints;
+        for (BedrockItemPresentation variant : variants) {
             try {
-                tints = this.resolveTints(variant, cachedTints);
+                variantTints.add(this.resolveTints(variant, cachedTints));
             } catch (BedrockResourceException exception) {
+                variantTints.add(null);
                 ItemBindingRule gui = variant.idleRules().get(ItemDisplayContext.GUI);
                 TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", variant.id().asString(), entry.itemModel().asString(), gui.sourcePath(), exception.getLocalizedMessage());
+            }
+        }
+
+        List<GeneratedItemVariant> output = new ObjectArrayList<>(variants.size());
+        BedrockItemPresentation.ItemFeatures features = plan.features();
+        BedrockEquipmentResources.Appearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentResources.Appearance.EMPTY;
+        for (int i = 0; i < variants.size(); i++) {
+            Map<ItemDisplayContext, BedrockItemTint> tints = variantTints.get(i);
+            if (tints == null) {
                 continue;
             }
+            BedrockItemPresentation variant = variants.get(i);
             Key id = variant.id();
             Key headId = features.usesHeadModel() ? Key.of(id.namespace(), id.value() + "_view_head") : null;
             if (equipmentAppearance == null) {
@@ -80,8 +90,7 @@ final class BedrockItemContextWriter {
         return output;
     }
 
-    private Map<ItemDisplayContext, BedrockItemTint> resolveTints(BedrockItemPresentation plan,
-                                                                  Map<List<ItemBindingRule>, BedrockItemTint> cachedTints) throws IOException {
+    private Map<ItemDisplayContext, BedrockItemTint> resolveTints(BedrockItemPresentation plan, Map<List<ItemBindingRule>, BedrockItemTint> cachedTints) throws IOException {
         Map<ItemDisplayContext, BedrockItemTint> tints = new EnumMap<>(ItemDisplayContext.class);
         for (Map.Entry<ItemDisplayContext, List<ItemBindingRule>> view : plan.rulesByContext().entrySet()) {
             List<ItemBindingRule> rules = view.getValue();
