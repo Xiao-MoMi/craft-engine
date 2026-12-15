@@ -309,13 +309,17 @@ public final class PalettedContainer<T> implements PaletteResizeListener<T>, Rea
                 };
             }
         };
-        public static final PaletteProvider BIOME = new PaletteProvider(2) {
+        public static final int MAX_LOCAL_BIOME_BITS = VersionHelper.isOrAbove26_4 ? 8 : 3;
+        public static final PaletteProvider BIOME = new PaletteProvider(VersionHelper.isOrAbove26_4 ? 4 : 2) {
+            @Override
             public <A> DataProvider<A> createDataProvider(IndexedIterable<A> idList, int bits) {
-                return switch (bits) {
-                    case 0 -> new DataProvider<>(SINGULAR, bits);
-                    case 1, 2, 3 -> new DataProvider<>(ARRAY, bits);
-                    default -> new DataProvider<>(PaletteProvider.ID_LIST, MiscUtils.ceilLog2(idList.size()));
-                };
+                if (bits == 0) {
+                    return new DataProvider<>(SINGULAR, 0);
+                }
+                if (bits > 0 && bits <= MAX_LOCAL_BIOME_BITS) {
+                    return new DataProvider<>(bits <= 4 ? ARRAY : BI_MAP, bits);
+                }
+                return new DataProvider<>(ID_LIST, MiscUtils.ceilLog2(idList.size()));
             }
         };
 
