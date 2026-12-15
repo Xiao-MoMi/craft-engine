@@ -1,8 +1,9 @@
 package net.momirealms.craftengine.core.plugin.network;
 
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
+import net.momirealms.craftengine.core.util.VersionHelper;
 
-/** Movement payloads after the entity id in the 26.3 protocol. */
+/** Movement payloads after the entity id in the 26.3+ protocol. */
 public final class EntityMovement26_3 {
     private EntityMovement26_3() {}
 
@@ -11,6 +12,9 @@ public final class EntityMovement26_3 {
         if (steps == 0) {
             consumer.accept(buf.readShort(), buf.readShort(), buf.readShort());
         } else {
+            if (VersionHelper.isOrAbove26_4) {
+                buf.readBoolean();
+            }
             for (int i = 0; i < steps; i++) {
                 buf.readVarInt(); // tick offset
                 consumer.accept(buf.readShort(), buf.readShort(), buf.readShort());
@@ -26,6 +30,9 @@ public final class EntityMovement26_3 {
             for (int i = 0; i < steps; i++) {
                 position = new PacketPosition(buf.readDouble(), buf.readDouble(), buf.readDouble());
                 buf.readVarInt(); // tick offset
+            }
+            if (VersionHelper.isOrAbove26_4) {
+                buf.readBoolean();
             }
             return position;
         }
