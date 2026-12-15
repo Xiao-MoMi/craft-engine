@@ -92,7 +92,7 @@ public interface Holder<T> {
         @Nullable
         private ResourceKey<T> key;
         @Nullable
-        private volatile T value;
+        private T value;
 
         public Reference(Owner<T> owner, @Nullable ResourceKey<T> key, @Nullable T value) {
             this.owner = owner;
