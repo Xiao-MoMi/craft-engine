@@ -15,13 +15,15 @@ import java.util.function.Function;
 
 public final class DialogListDialog extends AbstractDialog {
     private final List<Either<String, Dialog>> dialogs;
+    private final boolean dialogsAsList;
     private final Optional<ActionButton> exit;
     private final int columns;
     private final int buttonWidth;
 
-    public DialogListDialog(DialogCommonData commonData, List<Either<String, Dialog>> dialogs, Optional<ActionButton> exit, int columns, int buttonWidth) {
+    private DialogListDialog(DialogCommonData commonData, List<Either<String, Dialog>> dialogs, boolean dialogsAsList, Optional<ActionButton> exit, int columns, int buttonWidth) {
         super(commonData);
         this.dialogs = dialogs;
+        this.dialogsAsList = dialogsAsList;
         this.exit = exit;
         this.columns = columns;
         this.buttonWidth = buttonWidth;
@@ -50,7 +52,7 @@ public final class DialogListDialog extends AbstractDialog {
         Optional<ActionButton> exit = Optional.ofNullable(tag.get("exit_action")).map(it -> ActionButton.read((CompoundTag) it));
         int columns = tag.getInt("columns", 2);
         int buttonWidth = tag.getInt("button_width", 150);
-        return new DialogListDialog(commonData, dialogs, exit, columns, buttonWidth);
+        return new DialogListDialog(commonData, dialogs, dialogsTag instanceof ListTag, exit, columns, buttonWidth);
     }
 
     @Override
@@ -58,12 +60,15 @@ public final class DialogListDialog extends AbstractDialog {
         CompoundTag tag = new CompoundTag();
         tag.putString("type", "dialog_list");
         super.writeCommonData(tag);
-        ListTag dialogsTag = new ListTag();
-        for (Either<String, Dialog> dialog : this.dialogs) {
-            dialog.ifLeft(s -> dialogsTag.add(new StringTag(s)))
-                    .ifRight(d -> dialogsTag.add(d.save()));
+        if (this.dialogsAsList) {
+            ListTag dialogsTag = new ListTag();
+            for (Either<String, Dialog> dialog : this.dialogs) {
+                dialogsTag.add(dialog.map(StringTag::new, Dialog::save));
+            }
+            tag.put("dialogs", dialogsTag);
+        } else {
+            tag.put("dialogs", this.dialogs.getFirst().map(StringTag::new, Dialog::save));
         }
-        tag.put("dialogs", dialogsTag);
         this.exit.ifPresent(actionButton -> tag.put("exit_action", actionButton.save()));
         if (this.columns != 2) {
             tag.putInt("columns", this.columns);

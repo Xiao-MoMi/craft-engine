@@ -44,9 +44,7 @@ public final class ServerLinksDialog extends AbstractDialog {
         CompoundTag tag = new CompoundTag();
         tag.putString("type", "server_links");
         super.writeCommonData(tag);
-        this.exit.ifPresent(it -> {
-            tag.put("exit_button", it.save());
-        });
+        this.exit.ifPresent(actionButton -> tag.put("exit_action", actionButton.save()));
         if (this.columns != 2) {
             tag.putInt("columns", this.columns);
         }
