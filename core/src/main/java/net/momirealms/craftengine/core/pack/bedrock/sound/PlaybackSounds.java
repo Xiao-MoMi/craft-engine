@@ -24,11 +24,11 @@ final class PlaybackSounds {
     private final Map<Key, Key> restored = new HashMap<>();
     private final Map<Key, Event> cache = new HashMap<>();
     private final Set<Key> visiting = new HashSet<>();
-    private final Map<Key, Path> audio = new HashMap<>();
 
     PlaybackSounds(JavaResourcePack pack, JavaSoundEvents source, Map<Key, Key> replacements) throws IOException {
         this.pack = pack;
         this.source = source;
+        this.source.beginPlayback();
         this.customFiles = pack.customSoundFiles();
         for (Map.Entry<Key, Key> entry : replacements.entrySet()) {
             if (source.hasCarrierReplacement(entry.getKey(), entry.getValue())) {
@@ -73,7 +73,7 @@ final class PlaybackSounds {
             String target = "ce.sound." + HashUtils.sha1(javaId.getBytes(StandardCharsets.UTF_8));
             JsonArray files = new JsonArray(event.samples().size());
             for (Sample sample : event.samples()) {
-                String path = BedrockSounds.copyAudio(root, sample.id(), this.audio.get(sample.id()), copied);
+                String path = this.source.copyAudio(root, sample.id(), copied);
                 files.add(sample.encode(path));
             }
             JsonObject definition = GsonHelper.createObject("sounds", files);
@@ -95,14 +95,14 @@ final class PlaybackSounds {
     }
 
     private boolean locateAudio(Event event) throws IOException {
-        for (Sample sample : event.samples()) {
-            Key key = sample.id();
-            Path path = this.audio.get(key);
-            if (path == null && !this.audio.containsKey(key)) {
-                path = this.pack.soundResource(key.namespace(), JavaSoundEvents.audioPath(key), this.customFiles.contains(key));
-                this.audio.put(key, path);
-            }
-            if (path == null) {
+        List<Sample> samples = event.samples();
+        for (int i = 0; i < samples.size(); i++) {
+            Key key = samples.get(i).id();
+            if (!this.source.locatePlaybackAudio(key, this.customFiles.contains(key))) {
+                // 跳过整条事件前仍需报告前面样本的读取错误，但不为这条事件保留堆内音频。
+                for (int j = 0; j < i; j++) {
+                    this.source.validateSkippedAudio(samples.get(j).id());
+                }
                 return false;
             }
         }

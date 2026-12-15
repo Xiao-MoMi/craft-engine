@@ -182,14 +182,14 @@ public final class BedrockItemDisplayGenerator {
         JsonObject items = new JsonObject();
         HeldAppearances held = new HeldAppearances();
         Set<Key> selected = Config.bedrockVanillaDisplayItems();
-        for (Map.Entry<Key, JsonObject> entry : resources.pack().vanillaItemDefinitions().entrySet()) {
+        resources.pack().forEachVanillaItemDefinition((id, definition) -> {
             JsonArray contexts = new JsonArray(DISPLAY_CONTEXTS.length);
-            JsonObject model = entry.getValue().getAsJsonObject("model");
-            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().getOrDefault(entry.getKey(), Config.bedrockDisplayDye());
+            JsonObject model = definition.getAsJsonObject("model");
+            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().getOrDefault(id, Config.bedrockDisplayDye());
             DisplayCache cache = caches.computeIfAbsent(dye, ignored -> new DisplayCache());
             List<List<Part>> converted = List.of();
             try {
-                if (selected.contains(entry.getKey()) || Config.bedrockDisplayDyeOverrides().containsKey(entry.getKey())) {
+                if (selected.contains(id) || Config.bedrockDisplayDyeOverrides().containsKey(id)) {
                     converted = new ArrayList<>(DISPLAY_CONTEXTS.length);
                     for (ItemDisplayContext context : DISPLAY_CONTEXTS) {
                         converted.add(vanillaParts(resources, model, context, List.of()));
@@ -211,8 +211,8 @@ public final class BedrockItemDisplayGenerator {
                 }
                 contexts.add(heldAppearance(resources, model, context, held, appearances));
             }
-            items.add(entry.getKey().asString(), contexts);
-        }
+            items.add(id.asString(), contexts);
+        });
         return items;
     }
 

@@ -42,7 +42,7 @@ public final class BedrockItemWriter {
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
         BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
         try {
-            return this.writePlan(entry, plan, context);
+            return this.writePlan(plan, context);
         } catch (BedrockFlipbookSettings.Oversized exception) {
             // A later variant or world view can fail after earlier variants registered their player visuals.
             for (BedrockItemPresentation variant : plan.variants()) {
@@ -52,7 +52,8 @@ public final class BedrockItemWriter {
         }
     }
 
-    private List<GeneratedItemVariant> writePlan(ResolvedItemBinding entry, BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
+    private List<GeneratedItemVariant> writePlan(BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
+        ResolvedItemBinding entry = plan.item();
         if (plan.contextual()) {
             return this.contextWriter.write(entry, plan, context);
         }

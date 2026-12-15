@@ -17,19 +17,20 @@ public final class ItemConditionIntersection {
             return conditions;
         }
         List<ItemBindingCondition> result = new ArrayList<>(conditions);
-        for (ItemBindingCondition next : additional) {
-            if (!addCondition(result, next)) {
+        for (int i = 0; i < additional.size(); i++) {
+            if (!merge(result, additional.get(i), true)) {
                 return null;
             }
         }
         return result;
     }
 
-    /**
-     * 将新条件并入当前分支的条件列表。遇到冲突时返回 false，调用方会丢弃整个分支。
-     */
+    static boolean compatible(List<ItemBindingCondition> conditions, ItemBindingCondition next) {
+        return merge(conditions, next, false);
+    }
+
     @SuppressWarnings("DeconstructionCanBeUsed")
-    private static boolean addCondition(List<ItemBindingCondition> conditions, ItemBindingCondition next) {
+    private static boolean merge(List<ItemBindingCondition> conditions, ItemBindingCondition next, boolean apply) {
         // scale 为零时只可能得到零；要求命中空候选集的 select 也没有可匹配的值。
         if (next instanceof ItemBindingCondition.NumericRange range && range.scale() == 0 && !range.matches(0)) {
             return false;
@@ -50,7 +51,9 @@ public final class ItemConditionIntersection {
             if (existing instanceof ItemBindingCondition.SelectMatch previous
                     && next instanceof ItemBindingCondition.SelectMatch incoming
                     && previous.property().equals(incoming.property())) {
-                // 两个 select 都排除某些值时，合并排除项；只要一方限定了候选值，就只保留双方都允许的值。
+                if (!apply) {
+                    return overlapsSelect(previous, incoming);
+                }
                 ItemBindingCondition.SelectMatch intersection = intersectSelect(previous, incoming);
                 if (!intersection.negated() && intersection.values().isEmpty()) {
                     return false;
@@ -74,6 +77,10 @@ public final class ItemConditionIntersection {
                 if (min != null && max != null && min >= max) {
                     return false;
                 }
+                if (!apply) {
+                    // 已合并的前缀本身相容，只需检查新范围与其余 scale 的交集。
+                    return overlapsOtherScales(conditions, incoming);
+                }
                 ItemBindingCondition.NumericRange intersection = new ItemBindingCondition.NumericRange(previous.property(), previous.scale(), min, max);
                 conditions.set(i, intersection);
                 return overlapsOtherScales(conditions, intersection);
@@ -83,13 +90,15 @@ public final class ItemConditionIntersection {
         if (next instanceof ItemBindingCondition.NumericRange range && !overlapsOtherScales(conditions, range)) {
             return false;
         }
-        conditions.add(next);
+        if (apply) {
+            conditions.add(next);
+        }
         return true;
     }
 
     private static boolean overlapsOtherScales(List<ItemBindingCondition> conditions, ItemBindingCondition.NumericRange next) {
-        for (ItemBindingCondition condition : conditions) {
-            if (condition instanceof ItemBindingCondition.NumericRange range && range.property().equals(next.property())
+        for (int i = 0; i < conditions.size(); i++) {
+            if (conditions.get(i) instanceof ItemBindingCondition.NumericRange range && range.property().equals(next.property())
                     && range.scale() != 0 && next.scale() != 0 && range.scale() != next.scale()
                     && (lowerBound(next) > upperBound(range) || lowerBound(range) > upperBound(next))) {
                 return false;
@@ -133,6 +142,20 @@ public final class ItemConditionIntersection {
             }
         }
         return high;
+    }
+
+    private static boolean overlapsSelect(ItemBindingCondition.SelectMatch left, ItemBindingCondition.SelectMatch right) {
+        if (left.negated() && right.negated()) {
+            return true;
+        }
+        List<JsonElement> allowed = left.negated() ? right.values() : left.values();
+        ItemBindingCondition.SelectMatch other = left.negated() ? left : right;
+        for (int i = 0; i < allowed.size(); i++) {
+            if (other.matches(allowed.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ItemBindingCondition.SelectMatch intersectSelect(ItemBindingCondition.SelectMatch left, ItemBindingCondition.SelectMatch right) {

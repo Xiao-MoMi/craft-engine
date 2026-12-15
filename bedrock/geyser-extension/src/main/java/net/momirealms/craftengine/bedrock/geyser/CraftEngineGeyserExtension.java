@@ -34,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.Consumer;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class CraftEngineGeyserExtension implements Extension {
@@ -51,6 +52,7 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserBlockManager blockManager;
     private GeyserItemManager itemManager;
     private GeyserExtensionData extensionData;
+    private volatile GeyserExtensionData.Startup startup;
     private GeyserSoundMappings sounds;
     private GeyserCustomPayloads customPayloads;
     private ResourcePack clientPack;
@@ -75,10 +77,12 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.languageManager = new GeyserLanguageManager();
         this.itemManager = new GeyserItemManager(this);
         try {
-            this.extensionData = GeyserExtensionData.read(this.config.dataFile(), this.dataFolder().resolve("cache"));
-            this.entityManager = new GeyserEntityManager(this.playerManager, this.extensionData.nativeModels());
-            this.languageManager.load(this.extensionData.languages());
-            this.glyphManager.load(this.extensionData.glyphs());
+            GeyserExtensionData.Startup data = GeyserExtensionData.read(this.config.dataFile(), this.dataFolder().resolve("cache"));
+            this.entityManager = new GeyserEntityManager(this.playerManager, data.nativeModels());
+            this.languageManager.load(data.runtime().languages());
+            this.glyphManager.load(data.runtime().glyphs());
+            this.extensionData = data.runtime();
+            this.startup = data;
         } catch (IOException exception) {
             throw new IllegalStateException(GeyserTranslationManager.message("extension.data_failed"), exception);
         } catch (RuntimeException | Error failure) {
@@ -92,16 +96,29 @@ public final class CraftEngineGeyserExtension implements Extension {
     public void onDefineResourcePacks(GeyserDefineResourcePacksEvent event) {
         this.clientPack = null;
         this.pocketSlotPacks = Map.of();
+        if (this.extensionData == null) {
+            return;
+        }
         Path pack = this.extensionData.clientPack();
-        if (pack != null) {
+        if (pack == null) {
+            return;
+        }
+        try {
             ResourcePack resourcePack = ResourcePack.create(PackCodec.path(pack));
             event.register(resourcePack);
             this.clientPack = resourcePack;
-            try {
-                this.pocketSlotPacks = GeyserPocketItemSlots.createPacks(pack, this.itemManager::usesBlockIcon, this.extensionData.playerPack());
-            } catch (IOException exception) {
-                throw new IllegalStateException("Failed to create Pocket inventory resource packs", exception);
-            }
+            this.preparePocketSlotPacks(pack);
+        } catch (RuntimeException | Error failure) {
+            this.abortStartup(failure);
+            throw failure;
+        }
+    }
+
+    private void preparePocketSlotPacks(Path pack) {
+        try {
+            this.pocketSlotPacks = GeyserPocketItemSlots.createPacks(pack, this.itemManager::usesBlockIcon, this.extensionData.playerPack());
+        } catch (IOException | RuntimeException exception) {
+            GeyserTranslationManager.warn("extension.pocket_packs_failed", exception);
         }
     }
 
@@ -124,8 +141,8 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     @Subscribe
     public void onPostInitialize(GeyserPostInitializeEvent event) {
-        try {
-            this.sounds.install(this.extensionData.soundMappings());
+        this.duringStartup(data -> {
+            this.sounds.install(data.soundMappings());
             this.entityManager.initialize(this.glyphManager.glyphs());
             this.sidebarManager = this.extensionData.scoreboard().enabled() && this.glyphManager.glyphs().layout() != null
                     ? new GeyserSidebarManager(this.glyphManager.glyphs().layout(), this.extensionData.scoreboard(), this.extensionData.verticalOffsets())
@@ -134,20 +151,40 @@ public final class CraftEngineGeyserExtension implements Extension {
             this.javaPackets = new GeyserJavaPackets(this.playerManager, Registries.JAVA_PACKET_TRANSLATORS);
             this.itemManager.init();
             this.blockManager.init();
-            this.javaPackets.install(this);
+            this.javaPackets.install(this, data.bossBars());
+        });
+        this.startup = null;
+    }
+
+    private void duringStartup(Consumer<GeyserExtensionData.Startup> action) {
+        if (this.startup == null) {
+            return;
+        }
+        try {
+            action.accept(this.startup);
         } catch (RuntimeException | Error failure) {
-            try {
-                this.uninstall();
-            } catch (RuntimeException | Error cleanup) {
-                failure.addSuppressed(cleanup);
-            }
+            this.abortStartup(failure);
             throw failure;
+        }
+    }
+
+    private void abortStartup(Throwable failure) {
+        // 重载时只重新定义资源包，失败后保留运行态供下次重载使用。
+        if (this.startup == null) {
+            return;
+        }
+        try {
+            this.uninstall();
+        } catch (RuntimeException | Error cleanup) {
+            failure.addSuppressed(cleanup);
         }
     }
 
     @Subscribe
     public void onDisconnect(SessionDisconnectEvent event) {
-        this.playerManager.remove(event.connection());
+        if (this.extensionData != null) {
+            this.playerManager.remove(event.connection());
+        }
     }
 
     @Subscribe
@@ -156,6 +193,10 @@ public final class CraftEngineGeyserExtension implements Extension {
     }
 
     private void uninstall() {
+        this.extensionData = null;
+        this.startup = null;
+        this.clientPack = null;
+        this.pocketSlotPacks = Map.of();
         if (this.playerManager != null) {
             this.playerManager.disable();
         }
@@ -186,28 +227,36 @@ public final class CraftEngineGeyserExtension implements Extension {
     // Apply CE's state overrides afterwards so their geometry and mining components survive.
     @Subscribe(postOrder = PostOrder.LAST)
     public void onDefineCustomBlocks(GeyserDefineCustomBlocksEvent event) {
-        this.blockManager.registerBlocks(this.extensionData.blocks(), event);
+        this.duringStartup(data -> this.blockManager.registerBlocks(data.blocks(), event));
     }
 
     @Subscribe
     public void onDefineEntities(GeyserDefineEntitiesEvent event) {
-        this.entityManager.registerEntities(this.extensionData.modelDisplays(), event);
+        this.duringStartup(data -> this.entityManager.registerEntities(data.modelDisplays(), event));
     }
 
     @Subscribe
     public void onDefineEntityProperties(GeyserDefineEntityPropertiesEvent event) {
-        this.entityManager.registerProperties(event);
-        this.itemManager.registerProperties(event);
+        this.duringStartup(data -> {
+            this.entityManager.registerProperties(event);
+            this.itemManager.registerProperties(event);
+        });
     }
 
     @Subscribe
     public void onDefineCustomItems(GeyserDefineCustomItemsEvent event) {
-        this.itemManager.registerItems(this.extensionData.items(), this.extensionData.elytraVariants(), event);
+        this.duringStartup(data -> this.itemManager.registerItems(data.items(), data.elytraVariants(), event));
     }
 
     @Subscribe
     public void onSessionInitialize(SessionInitializeEvent event) {
-        this.playerManager.add((GeyserSession) event.connection());
+        if (this.startup != null) {
+            ((GeyserSession) event.connection()).disconnect(GeyserTranslationManager.message("extension.starting"));
+            return;
+        }
+        if (this.extensionData != null) {
+            this.playerManager.add((GeyserSession) event.connection());
+        }
     }
 
     public static CraftEngineGeyserExtension instance() {

@@ -17,6 +17,7 @@ import org.geysermc.geyser.api.predicate.context.item.ItemPredicateContext;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.GeyserCustomMappingData;
+import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
@@ -48,13 +49,22 @@ public final class GeyserItemRuntime {
     static GeyserItemRuntime install(GeyserPlayer player, GeyserItemBindingPlan plan) {
         GeyserSession session = player.session();
         GeyserItemRuntime runtime = new GeyserItemRuntime(session, plan.selected, plan.tints);
-        GeyserItemBindingPlan.Bindings bindings = plan.forMappings(runtime.originalMappings);
-        if (bindings.affected().length != 0) {
-            session.setItemMappings(runtime.bindMappings(runtime.originalMappings, bindings.affected(), plan.contextual));
+        GeyserItemBindingPlan.Bindings bindings = plan.forMappings(runtime.originalMappings, Registries.ITEMS.forVersion(session.protocolVersion()));
+        try {
+            if (bindings.affected().length != 0) {
+                runtime.boundMappings = runtime.bindMappings(runtime.originalMappings, bindings.affected(), bindings.contextual());
+                session.setItemMappings(runtime.boundMappings);
+            }
+            runtime.selectedHandler = GeyserSelectedItemHandler.install(player, runtime, bindings.heads(), plan.usesDimension);
+            return runtime;
+        } catch (RuntimeException | Error failure) {
+            try {
+                runtime.restoreMappings();
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
-        runtime.boundMappings = session.getItemMappings();
-        runtime.selectedHandler = GeyserSelectedItemHandler.install(player, runtime, bindings.heads(), plan.usesDimension);
-        return runtime;
     }
 
     public GeyserSelectedItemHandler selectedHandler() {
@@ -62,13 +72,20 @@ public final class GeyserItemRuntime {
     }
 
     public void close() {
-        this.selectedHandler.close();
-        if (this.session.getItemMappings() == this.boundMappings) {
+        try {
+            this.selectedHandler.close();
+        } finally {
+            this.restoreMappings();
+        }
+    }
+
+    private void restoreMappings() {
+        if (this.boundMappings != null && this.session.getItemMappings() == this.boundMappings) {
             this.session.setItemMappings(this.originalMappings);
         }
     }
 
-    private ItemMappings bindMappings(ItemMappings original, int[] affected, Set<String> contextual) {
+    private ItemMappings bindMappings(ItemMappings original, int[] affected, Set<CustomItemDefinition> contextual) {
         ItemMapping[] items = original.getItems().clone();
         Supplier<String> dimension = this::dimension;
         BooleanSupplier selection = () -> this.selected;
@@ -80,14 +97,12 @@ public final class GeyserItemRuntime {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private <K> ItemMapping bind(ItemMapping item,
-                                 SortedSetMultimap<K, GeyserCustomMappingData> source,
-                                 Set<String> contextual, Supplier<String> dimension, BooleanSupplier selection) {
+    private <K> ItemMapping bind(ItemMapping item, SortedSetMultimap<K, GeyserCustomMappingData> source, Set<CustomItemDefinition> contextual, Supplier<String> dimension, BooleanSupplier selection) {
         SortedSetMultimap<K, GeyserCustomMappingData> mappings = MultimapBuilder.hashKeys().treeSetValues(source.valueComparator()).build();
         for (Map.Entry<K, GeyserCustomMappingData> entry : source.entries()) {
             GeyserCustomMappingData mapping = entry.getValue();
             CustomItemDefinition definition = mapping.definition();
-            if (contextual.contains(definition.bedrockIdentifier().toString())) {
+            if (contextual.contains(definition)) {
                 List<MinecraftPredicate<? super ItemPredicateContext>> predicates = new ArrayList<>(definition.predicates().size());
                 for (MinecraftPredicate<? super ItemPredicateContext> predicate : definition.predicates()) {
                     predicates.add(GeyserItemPredicates.bind(predicate, dimension, selection));

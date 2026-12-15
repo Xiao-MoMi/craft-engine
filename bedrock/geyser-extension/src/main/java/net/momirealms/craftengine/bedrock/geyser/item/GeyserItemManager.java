@@ -1,14 +1,15 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedItem;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedVariant;
 import net.momirealms.craftengine.bedrock.geyser.item.component.*;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
 import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
@@ -47,36 +48,19 @@ public final class GeyserItemManager {
         this.extension = extension;
     }
 
-    public void registerItems(@Nullable JsonObject plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event) {
-        this.blockIconsByItem.clear();
-        this.bindingPlan = null;
-        this.creativeVariants = Map.of();
+    public void registerItems(@Nullable GeyserRegistrationPlan plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event) {
+        this.clearRegistrations();
         this.extension.blockManager().clearBlockItems();
-        this.hasDyedItems = false;
-        this.shelfViews = false;
-        this.entityViews = false;
-        this.elytraVariants = Map.of();
-        this.elytraProperty = null;
-        this.componentPatches = null;
         if (plan == null) {
             return;
         }
-        GeyserItemRegistrationAdapter adapter;
-        JsonArray entries;
-        Registration registration;
-        try {
-            adapter = new GeyserItemRegistrationAdapter(plan.get(SOURCE_VERSION).getAsString());
-            entries = plan.get(ENTRIES).getAsJsonArray();
-            registration = new Registration(event, elytraPlan);
-        } catch (RuntimeException exception) {
-            GeyserTranslationManager.error("item.prepare_failed", exception);
-            return;
-        }
-        for (JsonElement value : entries) {
+        GeyserItemRegistrationAdapter adapter = new GeyserItemRegistrationAdapter(plan.sourceVersion());
+        Registration registration = new Registration(event, elytraPlan);
+        plan.forEachEntry((value, override) -> {
             if (!value.isJsonObject()) {
                 registration.failed++;
                 GeyserTranslationManager.error("item.register_failed", value, "?", "?");
-                continue;
+                return;
             }
             JsonObject entry = value.getAsJsonObject();
             try {
@@ -93,7 +77,7 @@ public final class GeyserItemManager {
                 registration.failed++;
                 GeyserTranslationManager.error("item.register_failed", exception, entry.get(BEDROCK_IDENTIFIER), entry.get(ITEM_TYPE), entry.get(MODEL));
             }
-        }
+        });
         if (!registration.patches.isEmpty() || !registration.itemText.isEmpty()) {
             this.componentPatches = new GeyserItemComponentPatchCache(registration.patches, registration.itemText);
         }
@@ -110,32 +94,36 @@ public final class GeyserItemManager {
         String primaryId = definition.bedrockIdentifier().toString();
         try {
             boolean inventory = variant.worldView() == null;
-            this.registerDefinition(item, definition, registration, inventory);
+            Integer elytra = registration.elytra(primaryId);
+            Integer headElytra = variant.head() == null ? null : registration.elytra(variant.head().bedrockIdentifier().toString());
+            GeyserItemTints tints = variant.tintSources().isEmpty() ? null : GeyserItemTints.from(variant.tintSources());
+            this.registerDefinition(item, definition, registration, inventory, elytra);
             this.shelfViews |= "ON_SHELF".equals(variant.worldView());
             this.entityViews |= "GROUND".equals(variant.worldView()) || "FIXED".equals(variant.worldView());
             if (variant.creativeCategory() != null) {
                 registration.creativeVariants.put(primaryId, variant.creativeCategory());
             }
-            if (!variant.tintSources().isEmpty()) {
-                registration.tintSources.put(primaryId, GeyserItemTints.from(variant.tintSources()));
+            if (tints != null) {
+                registration.tintSources.put(primaryId, tints);
                 this.hasDyedItems |= variant.tintSources().values().stream().anyMatch(BedrockTintSource::isDynamic);
             }
             if (variant.head() != null) {
                 definition = variant.head();
-                this.registerDefinition(item, definition, registration, inventory);
+                this.registerDefinition(item, definition, registration, inventory, headElytra);
                 registration.headIdentifiers.put(primaryId, definition.bedrockIdentifier().toString());
                 registration.patches.put(primaryId, GeyserItemComponentPatches.withoutWearable(item.componentPatch()));
             }
         } catch (RuntimeException exception) {
             registration.failed++;
+            if (definition == variant.head()) {
+                exception = new IllegalStateException("Primary item " + primaryId + " already registered, head registration failed", exception);
+            }
             GeyserTranslationManager.error("item.register_failed", exception, definition.bedrockIdentifier(), item.itemType(), definition.model());
         }
     }
 
-    private void registerDefinition(ConvertedItem item, CustomItemDefinition definition, Registration registration, boolean inventory) {
+    private void registerDefinition(ConvertedItem item, CustomItemDefinition definition, Registration registration, boolean inventory, @Nullable Integer elytraVariant) {
         String identifier = definition.bedrockIdentifier().toString();
-        JsonElement elytra = registration.elytraPlan == null ? null : registration.elytraPlan.get(identifier);
-        Integer elytraVariant = elytra == null ? null : elytra.getAsInt();
         registration.event.register(item.itemType(), definition);
         registration.registered++;
         GeyserBlockPlacer placer = definition.components().get(GeyserItemDataComponents.BLOCK_PLACER);
@@ -159,17 +147,20 @@ public final class GeyserItemManager {
     }
 
     public void registerProperties(GeyserDefineEntityPropertiesEvent event) {
+        if (this.elytraVariants.isEmpty() && !this.hasDyedItems) {
+            return;
+        }
+        GeyserPropertyRegistration properties = new GeyserPropertyRegistration(event, Identifier.of("minecraft:player"));
         if (!this.elytraVariants.isEmpty()) {
             int max = this.elytraVariants.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-            this.elytraProperty = event.registerIntegerProperty(Identifier.of("minecraft:player"), Identifier.of(ELYTRA_VARIANT_PROPERTY), 0, max, 0);
+            this.elytraProperty = properties.registerInteger(ELYTRA_VARIANT_PROPERTY, 0, max, 0);
         }
         if (this.hasDyedItems) {
-            Identifier player = Identifier.of("minecraft:player");
-            this.mainHandDye = GeyserDyeProperties.register(event, player, MAIN_HAND_DYE);
-            this.offHandDye = GeyserDyeProperties.register(event, player, OFF_HAND_DYE);
-            this.mainHandThirdDye = GeyserDyeProperties.register(event, player, MAIN_HAND_DYE + "_third");
-            this.offHandThirdDye = GeyserDyeProperties.register(event, player, OFF_HAND_DYE + "_third");
-            this.headDye = GeyserDyeProperties.register(event, player, HEAD_DYE);
+            this.mainHandDye = GeyserDyeProperties.register(properties, MAIN_HAND_DYE);
+            this.offHandDye = GeyserDyeProperties.register(properties, OFF_HAND_DYE);
+            this.mainHandThirdDye = GeyserDyeProperties.register(properties, MAIN_HAND_DYE + "_third");
+            this.offHandThirdDye = GeyserDyeProperties.register(properties, OFF_HAND_DYE + "_third");
+            this.headDye = GeyserDyeProperties.register(properties, HEAD_DYE);
         }
     }
 
@@ -235,6 +226,24 @@ public final class GeyserItemManager {
 
     public void disable() {
         this.worldItemViews.uninstallShelf();
+        this.clearRegistrations();
+    }
+
+    private void clearRegistrations() {
+        this.blockIconsByItem.clear();
+        this.bindingPlan = null;
+        this.creativeVariants = Map.of();
+        this.hasDyedItems = false;
+        this.shelfViews = false;
+        this.entityViews = false;
+        this.elytraVariants = Map.of();
+        this.elytraProperty = null;
+        this.componentPatches = null;
+        this.mainHandDye = null;
+        this.offHandDye = null;
+        this.mainHandThirdDye = null;
+        this.offHandThirdDye = null;
+        this.headDye = null;
     }
 
     private static final class Registration {
@@ -254,6 +263,12 @@ public final class GeyserItemManager {
         private Registration(GeyserDefineCustomItemsEvent event, @Nullable JsonObject elytraPlan) {
             this.event = event;
             this.elytraPlan = elytraPlan;
+        }
+
+        @Nullable
+        private Integer elytra(String identifier) {
+            JsonElement value = this.elytraPlan == null ? null : this.elytraPlan.get(identifier);
+            return value == null ? null : value.getAsInt();
         }
     }
 }

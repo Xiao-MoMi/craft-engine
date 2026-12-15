@@ -6,7 +6,6 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.geysermc.geyser.item.components.resolvable.ResolvableComponentGetter;
 import org.geysermc.geyser.registry.type.ItemMapping;
-import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.FoodProperties;
 
@@ -101,44 +100,41 @@ final class GeyserConsumableComponents {
     }
 
     static GeyserItemComponentPatch nativeFood(String itemType, boolean inheritsFood) {
-        return (data, mappings) -> {
-            NbtMap components = data.getCompound("components");
-            NbtMap food = components.getCompound("minecraft:food");
+        return (GeyserComponentEdit.Patch) edit -> {
+            NbtMap food = edit.compound("minecraft:food");
             if (food.isEmpty()) {
-                return data;
+                return false;
             }
-            NbtMap effectiveFood = inheritsFood ? inheritedFood(food, mappings, itemType) : food;
-            boolean useFoodDuration = !effectiveFood.getBoolean("can_always_eat") && canUseFoodDuration(components);
-            if (effectiveFood == food && !useFoodDuration) {
-                return data;
+            NbtMap effectiveFood = inheritsFood ? inheritedFood(food, edit.palette, itemType) : food;
+            if (effectiveFood != food) {
+                edit.components.putCompound("minecraft:food", effectiveFood);
             }
-            NbtMapBuilder converted = components.toBuilder();
-            converted.putCompound("minecraft:food", effectiveFood);
-            if (useFoodDuration) {
+            if (!effectiveFood.getBoolean("can_always_eat") && canUseFoodDuration(edit)) {
                 // food 按饱食度决定能否开始，item_properties.use_duration 继续以 tick 计时。
-                converted.remove("minecraft:use_modifiers");
+                edit.components.remove("minecraft:use_modifiers");
+                return true;
             }
-            return data.toBuilder().putCompound("components", converted.build()).build();
+            return effectiveFood != food;
         };
     }
 
-    private static boolean canUseFoodDuration(NbtMap components) {
-        String animation = components.getCompound("minecraft:use_animation").getString("value");
-        NbtMap modifiers = components.getCompound("minecraft:use_modifiers");
+    private static boolean canUseFoodDuration(GeyserComponentEdit edit) {
+        String animation = edit.compound("minecraft:use_animation").getString("value");
+        NbtMap modifiers = edit.compound("minecraft:use_modifiers");
         return (animation.equals("eat") || animation.equals("drink"))
-                && !modifiers.isEmpty() && components.getCompound("item_properties").containsKey("use_duration")
+                && !modifiers.isEmpty() && edit.properties.containsKey("use_duration")
                 && modifiers.getFloat("movement_modifier", DEFAULT_USE_SPEED) == DEFAULT_USE_SPEED
                 && modifiers.getBoolean("emit_vibrations", true) && !modifiers.containsKey("start_sound")
-                && !components.containsKey("minecraft:shooter") && !components.containsKey("minecraft:throwable")
-                && !components.containsKey("minecraft:kinetic_weapon");
+                && !edit.components.containsKey("minecraft:shooter") && !edit.components.containsKey("minecraft:throwable")
+                && !edit.components.containsKey("minecraft:kinetic_weapon");
     }
 
-    private static NbtMap inheritedFood(NbtMap food, ItemMappings mappings, String itemType) {
-        // 旧注册计划可能省略继承的 food；从 Java 原型取饱和度，避免重复换算基岩倍率。
+    private static NbtMap inheritedFood(NbtMap food, GeyserComponentEdit.Palette palette, String itemType) {
+        // 从 Java 原型取饱和度，避免重复换算基岩倍率。
         if (food.getInt("nutrition") == 0 && food.getFloat("saturation_modifier") == 0f) {
             return food;
         }
-        ItemMapping mapping = mappings.getMapping(itemType);
+        ItemMapping mapping = palette.javaItem(itemType);
         FoodProperties defaults = mapping == null ? null : mapping.getJavaItem().getComponent(ResolvableComponentGetter.EMPTY, DataComponentTypes.FOOD);
         if (defaults == null) {
             return food;

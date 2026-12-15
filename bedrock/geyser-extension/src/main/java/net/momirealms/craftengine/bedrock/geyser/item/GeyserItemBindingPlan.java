@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
-import com.google.common.collect.MapMaker;
 import com.google.common.collect.SortedSetMultimap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.momirealms.craftengine.bedrock.geyser.item.predicate.GeyserItemPredicates;
@@ -11,18 +10,15 @@ import org.geysermc.geyser.item.GeyserCustomMappingData;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentMap;
+import java.util.*;
 
 final class GeyserItemBindingPlan {
-    final Set<String> contextual;
+    private final Set<String> contextual;
     final Set<String> selected;
     final boolean usesDimension;
     final Map<String, GeyserItemTints> tints;
     private final Map<String, String> heads;
-    private final ConcurrentMap<ItemMappings, Bindings> byMappings = new MapMaker().weakKeys().makeMap();
+    private final Map<ItemMappings, Bindings> byMappings = new IdentityHashMap<>();
 
     GeyserItemBindingPlan(Map<String, CustomItemDefinition> definitions, Map<String, String> heads, Map<String, GeyserItemTints> tints) {
         Set<String> contextual = new HashSet<>();
@@ -53,29 +49,39 @@ final class GeyserItemBindingPlan {
         this.tints = Map.copyOf(tints);
     }
 
-    synchronized Bindings forMappings(ItemMappings original) {
-        return this.byMappings.computeIfAbsent(original, this::prepare);
+    Bindings forMappings(ItemMappings original, ItemMappings palette) {
+        if (original != palette) {
+            return this.prepare(original);
+        }
+        synchronized (this.byMappings) {
+            return this.byMappings.computeIfAbsent(original, this::prepare);
+        }
     }
 
     private Bindings prepare(ItemMappings original) {
         IntArrayList affected = new IntArrayList();
+        Set<CustomItemDefinition> contextual = Collections.newSetFromMap(new IdentityHashMap<>());
         if (!this.contextual.isEmpty()) {
             ItemMapping[] items = original.getItems();
             for (int index = 0; index < items.length; index++) {
                 SortedSetMultimap<?, GeyserCustomMappingData> mappings = items[index].getCustomItemDefinitions();
                 if (mappings != null) {
+                    boolean bind = false;
                     for (GeyserCustomMappingData mapping : mappings.values()) {
                         if (this.contextual.contains(mapping.definition().bedrockIdentifier().toString())) {
-                            affected.add(index);
-                            break;
+                            contextual.add(mapping.definition());
+                            bind = true;
                         }
+                    }
+                    if (bind) {
+                        affected.add(index);
                     }
                 }
             }
         }
-        return new Bindings(affected.toIntArray(), new GeyserHeadItemViews(original, this.heads));
+        return new Bindings(affected.toIntArray(), contextual, new GeyserHeadItemViews(original, this.heads));
     }
 
-    record Bindings(int[] affected, GeyserHeadItemViews heads) {
+    record Bindings(int[] affected, Set<CustomItemDefinition> contextual, GeyserHeadItemViews heads) {
     }
 }

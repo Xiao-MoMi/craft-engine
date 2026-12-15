@@ -96,26 +96,25 @@ final class GeyserItemComponents {
     }
 
     static GeyserItemComponentPatch armorTrim(String itemType) {
-        return (data, mappings) -> {
-            ItemMapping mapping = mappings.getMapping(itemType);
-            return mapping != null && mapping.getJavaItem() instanceof ArmorItem ? armorTrim(data, mapping.getBedrockIdentifier()) : data;
+        return (GeyserComponentEdit.Patch) edit -> {
+            ItemMapping mapping = edit.palette.javaItem(itemType);
+            return mapping != null && mapping.getJavaItem() instanceof ArmorItem && armorTrim(edit, mapping.getBedrockIdentifier());
         };
     }
 
-    static NbtMap armorTrim(NbtMap data, String baseIdentifier) {
-        NbtMap components = data.getCompound("components");
-        String slot = components.getCompound("minecraft:wearable").getString("slot");
+    private static boolean armorTrim(GeyserComponentEdit edit, String baseIdentifier) {
+        String slot = edit.compound("minecraft:wearable").getString("slot");
         boolean playerArmor = switch (slot) {
             case "slot.armor.head", "slot.armor.chest", "slot.armor.legs", "slot.armor.feet" -> true;
             default -> false;
         };
         if (!playerArmor) {
-            return data;
+            return false;
         }
-        List<String> tags = components.getList("item_tags", NbtType.STRING);
+        List<String> tags = edit.tags();
         String baseTag = GeyserArmorTrimRecipes.baseTag(baseIdentifier);
         if (tags.contains("minecraft:is_armor") && tags.contains("minecraft:trimmable_armors") && tags.contains(baseTag)) {
-            return data;
+            return false;
         }
         // 客户端以这些标签启用自定义盔甲的纹饰合成和锻造槽入口，仅发送 Trim NBT 不会生效。
         List<String> updatedTags = new ArrayList<>(tags);
@@ -124,7 +123,8 @@ final class GeyserItemComponents {
                 updatedTags.add(tag);
             }
         }
-        return data.toBuilder().putCompound("components", components.toBuilder().putList("item_tags", NbtType.STRING, updatedTags).build()).build();
+        edit.components.putList("item_tags", NbtType.STRING, updatedTags);
+        return true;
     }
 
     static GeyserItemComponentPatch cooldown(JsonElement value, String itemType) {
@@ -186,14 +186,11 @@ final class GeyserItemComponents {
         }
     }
 
-    static GeyserItemComponentPatch update(BiConsumer<NbtMapBuilder, NbtMapBuilder> updater) {
-        return (data, mappings) -> {
-            NbtMap original = data.getCompound("components");
-            NbtMapBuilder components = original.toBuilder();
-            NbtMapBuilder properties = original.getCompound("item_properties").toBuilder();
-            updater.accept(components, properties);
-            components.putCompound("item_properties", properties.build());
-            return data.toBuilder().putCompound("components", components.build()).build();
+    static GeyserComponentEdit.Patch update(BiConsumer<NbtMapBuilder, NbtMapBuilder> updater) {
+        return edit -> {
+            updater.accept(edit.components, edit.properties);
+            edit.includeProperties();
+            return true;
         };
     }
 }

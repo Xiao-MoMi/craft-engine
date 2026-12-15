@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.playerlist;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.FixedNumberProxy;
@@ -37,6 +38,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.*;
 
 import java.util.*;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 public final class JavaPlayerList {
@@ -58,11 +60,16 @@ public final class JavaPlayerList {
     private boolean orderDirty;
     private boolean rowsDirty;
     private boolean headsDirty;
+    private boolean showingHeads;
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
     private String header = "";
     private String footer = "";
     private Objective objective;
-    private boolean queued;
+    private ScheduledFuture<?> refreshTask;
+    private final Set<String> changedTeams = new ObjectOpenHashSet<>();
+    private final Set<String> changedScores = new ObjectOpenHashSet<>();
+    private boolean allScoresChanged;
+    private boolean bannersDirty;
     private PlayerListFrame.Layout previous;
     private List<ScoreInfo> previousHeads = List.of();
 
@@ -105,7 +112,7 @@ public final class JavaPlayerList {
                 Objective next = player.session().getWorldCache().getScoreboard().getObjective(packet.getName());
                 if (list.objective != next) {
                     list.objective = next;
-                    list.updateScores(null);
+                    list.scoreChanged(null);
                 }
             } else {
                 original.translate(player.session(), packet);
@@ -122,14 +129,16 @@ public final class JavaPlayerList {
                 list.header = "";
                 list.footer = "";
                 list.objective = null;
+                list.clearChanges();
                 list.reorder();
             }
         });
         packets.intercept(ClientboundSetPlayerTeamPacket.class, (player, packet, original) -> {
             original.translate(player.session(), packet);
             JavaPlayerList list = player.playerList();
-            if (list != null) {
-                list.updateTeams(packet.getTeamName());
+            if (list != null && !list.orderDirty && list.changedTeams.size() < list.visible.size()) {
+                list.changedTeams.add(packet.getTeamName());
+                list.queue();
             }
         });
         packets.intercept(ClientboundSetObjectivePacket.class, (player, packet, original) -> {
@@ -151,17 +160,30 @@ public final class JavaPlayerList {
         if (list != null && list.objective != null && (name == null || name.equals(list.objective.getObjectiveName()))) {
             if (player.session().getWorldCache().getScoreboard().getObjective(list.objective.getObjectiveName()) != list.objective) {
                 list.objective = null;
-                list.updateScores(null);
+                list.scoreChanged(null);
             } else {
-                list.updateScores(owner);
+                list.scoreChanged(owner);
             }
         }
     }
 
-    private void updateScores(String owner) {
+    private void scoreChanged(String owner) {
+        if (this.orderDirty || this.visible.isEmpty() || this.allScoresChanged) {
+            return;
+        }
+        if (owner == null) {
+            this.allScoresChanged = true;
+        } else {
+            this.changedScores.add(owner);
+            this.allScoresChanged = this.changedScores.size() == this.visible.size();
+        }
+        this.queue();
+    }
+
+    private void updateScores() {
         for (int i = 0; i < this.visible.size(); i++) {
             Entry entry = this.visible.get(i);
-            if (owner == null || entry.name.equals(owner)) {
+            if (this.allScoresChanged || this.changedScores.contains(entry.name)) {
                 String score = this.score(entry);
                 if (!score.equals(entry.score)) {
                     entry.score = score;
@@ -171,8 +193,9 @@ public final class JavaPlayerList {
         }
     }
 
-    private void updateTeams(String teamName) {
-        Scoreboard scoreboard = this.player.session().getWorldCache().getScoreboard();
+    private void updateTeams(Scoreboard scoreboard) {
+        boolean allTeamsChanged = this.changedTeams.size() == this.visible.size();
+        // 可见范围外的玩家也可能因换队而进入列表。
         for (Entry entry : this.entries.values()) {
             if (!entry.listed) {
                 continue;
@@ -180,8 +203,8 @@ public final class JavaPlayerList {
             Team team = scoreboard.getTeamFor(entry.name);
             if (team != entry.team) {
                 entry.team = team;
-                this.reorder();
-            } else if (entry.shown && entry.display == null && team != null && team.id().equals(teamName)) {
+                this.orderDirty = true;
+            } else if (!this.orderDirty && entry.shown && entry.display == null && team != null && (allTeamsChanged || this.changedTeams.contains(team.id()))) {
                 this.updateName(entry);
             }
         }
@@ -197,6 +220,7 @@ public final class JavaPlayerList {
             String header = this.text(top);
             if (!this.header.equals(header)) {
                 this.header = header;
+                this.bannersDirty = true;
                 this.queue();
             }
         }
@@ -205,6 +229,7 @@ public final class JavaPlayerList {
             String footer = this.text(bottom);
             if (!this.footer.equals(footer)) {
                 this.footer = footer;
+                this.bannersDirty = true;
                 this.queue();
             }
         }
@@ -298,10 +323,24 @@ public final class JavaPlayerList {
     }
 
     private void queue() {
-        if (!this.queued) {
-            this.queued = true;
-            this.player.session().scheduleInEventLoop(this::flush, this.refreshMillis, TimeUnit.MILLISECONDS);
+        if (this.refreshTask == null) {
+            this.refreshTask = this.player.session().scheduleInEventLoop(this::flush, this.refreshMillis, TimeUnit.MILLISECONDS);
         }
+    }
+
+    public void close() {
+        if (this.refreshTask != null) {
+            this.refreshTask.cancel(false);
+            this.refreshTask = null;
+        }
+    }
+
+    private void clearChanges() {
+        this.changedTeams.clear();
+        this.changedScores.clear();
+        this.allScoresChanged = false;
+        this.bannersDirty = false;
+        this.headsDirty = false;
     }
 
     private void flush() {
@@ -311,13 +350,17 @@ public final class JavaPlayerList {
         try {
             this.refresh();
         } finally {
-            this.queued = false;
+            this.refreshTask = null;
         }
     }
 
     private void refresh() {
         GeyserSession session = this.player.session();
         Scoreboard scoreboard = session.getWorldCache().getScoreboard();
+        boolean teamsUpdated = !this.orderDirty && !this.changedTeams.isEmpty();
+        if (teamsUpdated) {
+            this.updateTeams(scoreboard);
+        }
         if (this.orderDirty) {
             for (Entry entry : this.visible) {
                 entry.shown = false;
@@ -325,7 +368,9 @@ public final class JavaPlayerList {
             this.visible.clear();
             for (Entry entry : this.entries.values()) {
                 if (entry.listed) {
-                    entry.team = scoreboard.getTeamFor(entry.name);
+                    if (!teamsUpdated) {
+                        entry.team = scoreboard.getTeamFor(entry.name);
+                    }
                     this.visible.add(entry);
                 }
             }
@@ -342,8 +387,14 @@ public final class JavaPlayerList {
             this.rowsDirty = true;
             this.headsDirty = true;
             this.orderDirty = false;
+        } else if (this.allScoresChanged || !this.changedScores.isEmpty()) {
+            this.updateScores();
         }
-        if (this.previous == null && this.visible.isEmpty() && this.header.isEmpty() && this.footer.isEmpty()) {
+        boolean showHeads = session.remoteServer().authType() == AuthType.ONLINE;
+        boolean refreshHeads = showHeads && this.headsDirty;
+        boolean changed = this.rowsDirty || this.bannersDirty || refreshHeads || showHeads != this.showingHeads;
+        this.clearChanges();
+        if (!changed || (this.previous == null && this.visible.isEmpty() && this.header.isEmpty() && this.footer.isEmpty())) {
             return;
         }
         if (this.rowsDirty) {
@@ -356,7 +407,6 @@ public final class JavaPlayerList {
                 this.rows.add(entry.row);
             }
         }
-        boolean showHeads = session.remoteServer().authType() == AuthType.ONLINE;
         PlayerListFrame.Layout layout = this.frame.encode(this.header, this.footer, this.rows, this.rowsDirty, showHeads);
         this.rowsDirty = false;
         boolean textChanged = this.previous == null || !layout.text().equals(this.previous.text());
@@ -375,17 +425,16 @@ public final class JavaPlayerList {
             this.send(display);
         }
         if (showHeads) {
-            if (this.headsDirty || this.previous == null || !layout.samePositions(this.previous)) {
+            if (refreshHeads || !this.showingHeads || this.previous == null || !layout.samePositions(this.previous)) {
                 this.refreshHeads(session, scoreboard, layout, textChanged);
-                this.headsDirty = false;
             } else if (textChanged) {
                 this.sendScores(SetScorePacket.Action.SET, this.previousHeads);
             }
         } else if (!this.sentHeads.isEmpty()) {
             this.sentHeads.clear();
             this.previousHeads = List.of();
-            this.headsDirty = true;
         }
+        this.showingHeads = showHeads;
         this.previous = layout;
     }
 

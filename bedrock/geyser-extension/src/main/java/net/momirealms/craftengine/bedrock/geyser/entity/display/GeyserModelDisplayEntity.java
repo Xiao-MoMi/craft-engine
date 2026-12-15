@@ -128,7 +128,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         this.displayItem = null;
         this.clearHeldEquipment();
         BlockState state = BlockState.of(stateId);
-        this.model = this.displays.block(state.toString());
+        this.model = this.displays.block(state);
         if (this.model != null) {
             return;
         }

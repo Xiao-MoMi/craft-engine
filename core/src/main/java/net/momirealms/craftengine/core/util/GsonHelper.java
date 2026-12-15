@@ -136,15 +136,19 @@ public final class GsonHelper {
 
     public static void writeJsonFileWithNulls(JsonElement json, Path path) throws IOException {
         try (BufferedWriter writer = Files.newBufferedWriter(path)) {
-            JsonTreeWriter jsonWriter = new JsonTreeWriter(writer);
+            JsonWriter jsonWriter = treeWriter(writer);
             jsonWriter.setSerializeNulls(true);
             jsonWriter.setStrictness(Strictness.LENIENT);
             GSON.getAdapter(JsonElement.class).write(jsonWriter, json);
         }
     }
 
+    public static JsonWriter treeWriter(Writer writer) {
+        return new JsonTreeWriter(writer);
+    }
+
     public static void writeJson(JsonElement json, Writer writer) {
-        GSON.toJson(json, new JsonTreeWriter(writer));
+        GSON.toJson(json, treeWriter(writer));
     }
 
     public static JsonElement readJsonFromFile(Path path) throws IOException, JsonParseException {

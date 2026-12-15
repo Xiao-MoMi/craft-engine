@@ -1,19 +1,19 @@
 package net.momirealms.craftengine.bedrock.geyser.block;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.NAME;
 
 public final class GeyserBlockManager {
     private final GeyserWorldBlocks worldBlocks = new GeyserWorldBlocks();
@@ -33,42 +33,32 @@ public final class GeyserBlockManager {
         this.blockItems.add(identifier);
     }
 
-    public void registerBlocks(JsonObject plan, GeyserDefineCustomBlocksEvent event) {
+    public void registerBlocks(@Nullable GeyserRegistrationPlan plan, GeyserDefineCustomBlocksEvent event) {
         this.displayBlocks.clear();
         this.worldBlocks.clearPending();
         if (plan == null) {
             return;
         }
-        try {
-            if (plan.has(WORLD_STATE_MAPPINGS)) {
-                this.worldBlocks.addStateMappings(plan.getAsJsonObject(WORLD_STATE_MAPPINGS));
-            }
-            this.registerEntries(plan.getAsJsonArray(ENTRIES), event, false);
-            JsonArray overrides = plan.getAsJsonArray(VANILLA_OVERRIDES);
-            if (overrides != null) {
-                this.registerEntries(overrides, event, true);
-            }
-        } catch (RuntimeException exception) {
-            GeyserTranslationManager.error("block.registration_failed", exception);
-        }
-    }
-
-    private void registerEntries(JsonArray entries, GeyserDefineCustomBlocksEvent event, boolean vanillaOverride) {
-        for (JsonElement value : entries) {
-            JsonObject display = value.getAsJsonObject();
-            String name = display.get(NAME).getAsString();
-            if (this.displayBlocks.containsKey(name)) {
-                continue;
-            }
+        this.worldBlocks.stateMappings(plan.stateMappings());
+        plan.forEachEntry((value, vanillaOverride) -> {
+            String name = "?";
             try {
-                this.displayBlocks.put(name, GeyserBlockRegistrationAdapter.registerBlock(display, event, vanillaOverride));
-                if (!vanillaOverride && display.has("java_state")) {
-                    this.worldBlocks.add(display);
+                JsonObject display = value.getAsJsonObject();
+                name = display.get(NAME).getAsString();
+                if (this.displayBlocks.containsKey(name)) {
+                    return;
+                }
+                GeyserWorldBlocks.Definition definition = !vanillaOverride && display.has("java_state")
+                        ? GeyserWorldBlocks.Definition.read(display) : null;
+                String identifier = GeyserBlockRegistrationAdapter.registerBlock(display, event, vanillaOverride);
+                this.displayBlocks.put(name, identifier);
+                if (definition != null) {
+                    this.worldBlocks.add(definition);
                 }
             } catch (RuntimeException exception) {
                 GeyserTranslationManager.error("block.register_failed", exception, name);
             }
-        }
+        });
     }
 
     public void init() {
@@ -89,5 +79,8 @@ public final class GeyserBlockManager {
 
     public void unload() {
         this.worldBlocks.uninstall();
+        this.displayBlocks.clear();
+        this.blockItems.clear();
+        this.placementItems = Set.of();
     }
 }

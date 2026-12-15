@@ -1,12 +1,14 @@
 package net.momirealms.craftengine.core.pack.bedrock.block;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockRegistrationPlans;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks.DisplayBlock;
-import net.momirealms.craftengine.core.util.GsonHelper;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -22,44 +24,54 @@ public final class BlockRegistrationPlanWriter {
     private BlockRegistrationPlanWriter() {
     }
 
-    public static void write(BedrockItemResourceGenerator.Result generatedItems, BedrockWorldBlocks.Result generatedBlocks,
-                             List<WorldBlockSource> worldBlocks, Path blockPlanPath) throws IOException {
-        JsonArray entries = new JsonArray();
-        for (DisplayBlock block : collectDisplayBlocks(generatedItems)) {
-            entries.add(displayBlockToJson(block, generatedItems.displayGeometryAliases()));
+    public static JsonArray displayBlocks(BedrockItemResourceGenerator.Result items) {
+        JsonArray displays = new JsonArray();
+        for (DisplayBlock block : collectDisplayBlocks(items)) {
+            displays.add(displayBlockToJson(block, items.displayGeometryAliases()));
         }
-        // 世界方块条目已包含 java_state 和 server_states，按生成顺序原样追加。
-        entries.addAll(generatedBlocks.customBlocks());
-
-        JsonObject plan = new JsonObject();
-        plan.addProperty(KIND, RegistrationPlanKind.BLOCK.id());
-        plan.addProperty(FORMAT_VERSION, RegistrationPlanKind.BLOCK.formatVersion());
-        plan.add(ENTRIES, entries);
-        if (!generatedBlocks.vanillaOverrides().isEmpty()) {
-            plan.add(VANILLA_OVERRIDES, generatedBlocks.vanillaOverrides());
-        }
-        JsonObject mappings = worldStateMappings(worldBlocks);
-        if (!mappings.isEmpty()) {
-            plan.add(WORLD_STATE_MAPPINGS, mappings);
-        }
-        GsonHelper.writeJsonFile(GsonHelper.sortObjectKeys(plan), blockPlanPath);
+        return displays;
     }
 
-    private static JsonObject worldStateMappings(List<WorldBlockSource> sources) {
-        JsonObject mappings = new JsonObject();
+    public static void write(JsonArray displays, BedrockWorldBlocks.Result generatedBlocks, List<WorldBlockSource> worldBlocks, Path file, BedrockRegistrationPlans plans, boolean protection) throws IOException {
+        try (JsonWriter writer = BedrockRegistrationPlans.open(file, RegistrationPlanKind.BLOCK)) {
+            BedrockRegistrationPlans.begin(writer, RegistrationPlanKind.BLOCK);
+            writeStateMappings(writer, worldBlocks);
+            writer.name(ENTRIES).beginArray();
+            writeEntries(writer, displays, plans, protection);
+            writeEntries(writer, generatedBlocks.customBlocks(), plans, protection);
+            writer.endArray();
+            if (!generatedBlocks.vanillaOverrides().isEmpty()) {
+                writer.name(VANILLA_OVERRIDES).beginArray();
+                writeEntries(writer, generatedBlocks.vanillaOverrides(), plans, protection);
+                writer.endArray();
+            }
+            writer.endObject();
+        }
+    }
+
+    private static void writeEntries(JsonWriter writer, JsonArray entries, BedrockRegistrationPlans plans, boolean protection) throws IOException {
+        for (JsonElement entry : entries) {
+            plans.collectBlock(entry.getAsJsonObject(), protection);
+            BedrockRegistrationPlans.write(writer, entry);
+        }
+    }
+
+    private static void writeStateMappings(JsonWriter writer, List<WorldBlockSource> sources) throws IOException {
+        Map<String, JsonArray> mappings = new TreeMap<>();
         for (WorldBlockSource source : sources) {
             if (source.visual() == null) {
                 continue;
             }
             String visualState = source.visual().getAsString();
-            JsonArray serverIds = mappings.getAsJsonArray(visualState);
-            if (serverIds == null) {
-                serverIds = new JsonArray();
-                mappings.add(visualState, serverIds);
-            }
-            serverIds.add(source.serverStateId());
+            mappings.computeIfAbsent(visualState, ignored -> new JsonArray()).add(source.serverStateId());
         }
-        return mappings;
+        if (!mappings.isEmpty()) {
+            writer.name(WORLD_STATE_MAPPINGS).beginObject();
+            for (Map.Entry<String, JsonArray> entry : mappings.entrySet()) {
+                BedrockRegistrationPlans.write(writer.name(entry.getKey()), entry.getValue());
+            }
+            writer.endObject();
+        }
     }
 
     private static Collection<DisplayBlock> collectDisplayBlocks(BedrockItemResourceGenerator.Result generatedItems) {

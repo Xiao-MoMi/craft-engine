@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.core.pack.bedrock;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
@@ -11,7 +10,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,75 +27,41 @@ final class BedrockIdentityObfuscator {
     private BedrockIdentityObfuscator() {
     }
 
-    static Map<String, String> rewritePlans(Path data) throws IOException {
+    static Map<String, String> rewritePlans(Path pack, Path data, BedrockRegistrationPlans plans, Map<String, String> resources) throws IOException {
         SecureRandom random = new SecureRandom();
-        Map<String, String> blockNames = rewriteBlockPlan(data.resolve(RegistrationPlanKind.BLOCK.file()), random);
-        Map<String, String> clientIds = rewriteItemPlan(data.resolve(RegistrationPlanKind.ITEM.file()), blockNames, random);
+        Map<String, String> blockNames = randomNames(plans.blocks(), PATH_PREFIX + "b", random);
+        Map<String, String> clientIds = randomNames(plans.items(), ID_PREFIX + "i", random);
+        Map<String, String> icons = BedrockAtlasObfuscator.obfuscateItems(pack);
+        Map<String, String> tiles = BedrockAtlasObfuscator.obfuscateTerrain(pack);
+        plans.finishBlocks(data, blockNames, tiles, resources);
+        if (!clientIds.isEmpty() || !blockNames.isEmpty() || !icons.isEmpty()) {
+            BedrockRegistrationPlans.rewrite(data, RegistrationPlanKind.ITEM, entry -> {
+                GsonHelper.replaceStringValues(entry, BEDROCK_IDENTIFIER, clientIds);
+                for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
+                    JsonObject variant = branch.getAsJsonObject();
+                    JsonObject resource = variant.getAsJsonObject(RESOURCES);
+                    // 图集按原始变体标识符建立，客户端标识符替换必须在图标查找之后。
+                    String id = variant.get(BEDROCK_IDENTIFIER).getAsString();
+                    String icon = icons.get(id);
+                    if (icon != null) {
+                        resource.addProperty(ICON, icon);
+                    }
+                    String dyed = icons.get(dyedIconKey(id));
+                    if (dyed != null) {
+                        resource.addProperty(DYED_ICON, dyed);
+                    }
+                    GsonHelper.replaceStringValues(variant, BEDROCK_IDENTIFIER, clientIds);
+                    GsonHelper.replaceStringValues(variant, HEAD_IDENTIFIER, clientIds);
+                    GsonHelper.replaceStringValues(resource, DISPLAY_BLOCK, blockNames);
+                }
+            });
+        }
         if (!clientIds.isEmpty()) {
             rewriteItemLookup(data.resolve(MODEL_DISPLAYS), clientIds, "items", "entity_items");
             rewriteItemLookup(data.resolve(ELYTRA_VARIANTS), clientIds);
         }
         blockNames.forEach((original, alias) -> clientIds.put(GEYSER_CUSTOM_BLOCK_PREFIX + original, GEYSER_CUSTOM_BLOCK_PREFIX + alias));
         return clientIds;
-    }
-
-    private static Map<String, String> rewriteBlockPlan(Path file, SecureRandom random) throws IOException {
-        if (!Files.exists(file)) {
-            return Map.of();
-        }
-        JsonObject plan = GsonHelper.readJsonFromFile(file).getAsJsonObject();
-        JsonArray entries = plan.getAsJsonArray(ENTRIES);
-        JsonArray overrides = plan.getAsJsonArray(VANILLA_OVERRIDES);
-        List<JsonArray> sections = overrides == null ? List.of(entries) : List.of(entries, overrides);
-        Set<String> names = new HashSet<>();
-        for (JsonArray section : sections) {
-            for (JsonElement entry : section) {
-                collect(entry.getAsJsonObject(), NAME, PATH_PREFIX, names);
-            }
-        }
-        Map<String, String> aliases = randomNames(names, PATH_PREFIX + "b", random);
-        if (!aliases.isEmpty()) {
-            for (JsonArray section : sections) {
-                for (JsonElement entry : section) {
-                    GsonHelper.replaceStringValues(entry.getAsJsonObject(), NAME, aliases);
-                }
-            }
-            GsonHelper.writeJsonFile(plan, file);
-        }
-        return aliases;
-    }
-
-    private static Map<String, String> rewriteItemPlan(Path file, Map<String, String> blockNames, SecureRandom random) throws IOException {
-        if (!Files.exists(file)) {
-            return new HashMap<>();
-        }
-        JsonObject plan = GsonHelper.readJsonFromFile(file).getAsJsonObject();
-        Set<String> identifiers = new HashSet<>();
-        for (JsonElement element : plan.getAsJsonArray(ENTRIES)) {
-            JsonObject entry = element.getAsJsonObject();
-            collect(entry, BEDROCK_IDENTIFIER, ID_PREFIX, identifiers);
-            for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
-                JsonObject variant = branch.getAsJsonObject();
-                collect(variant, BEDROCK_IDENTIFIER, ID_PREFIX, identifiers);
-                collect(variant, HEAD_IDENTIFIER, ID_PREFIX, identifiers);
-            }
-        }
-        Map<String, String> aliases = randomNames(identifiers, ID_PREFIX + "i", random);
-        if (!aliases.isEmpty() || !blockNames.isEmpty()) {
-            // 只更新客户端标识符，Java 物品模型和匹配条件仍供 Geyser 查找原始物品
-            for (JsonElement element : plan.getAsJsonArray(ENTRIES)) {
-                JsonObject entry = element.getAsJsonObject();
-                GsonHelper.replaceStringValues(entry, BEDROCK_IDENTIFIER, aliases);
-                for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
-                    JsonObject variant = branch.getAsJsonObject();
-                    GsonHelper.replaceStringValues(variant, BEDROCK_IDENTIFIER, aliases);
-                    GsonHelper.replaceStringValues(variant, HEAD_IDENTIFIER, aliases);
-                    GsonHelper.replaceStringValues(variant.getAsJsonObject(RESOURCES), DISPLAY_BLOCK, blockNames);
-                }
-            }
-            GsonHelper.writeJsonFileWithNulls(plan, file);
-        }
-        return aliases;
     }
 
     private static void rewriteItemLookup(Path file, Map<String, String> itemAliases, String... sections) throws IOException {
@@ -110,16 +78,6 @@ final class BedrockIdentityObfuscator {
         }
         if (changed) {
             GsonHelper.writeJsonFile(document, file);
-        }
-    }
-
-    private static void collect(JsonObject object, String key, String namespace, Set<String> names) {
-        JsonElement value = object.get(key);
-        if (value != null) {
-            String identifier = value.getAsString();
-            if (identifier.startsWith(namespace)) {
-                names.add(identifier);
-            }
         }
     }
 

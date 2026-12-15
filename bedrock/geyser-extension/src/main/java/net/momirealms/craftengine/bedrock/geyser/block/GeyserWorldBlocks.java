@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.block;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.ints.*;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -14,6 +13,7 @@ import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.translator.collision.BlockCollision;
 import org.geysermc.geyser.translator.collision.OtherCollision;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,8 +22,8 @@ import java.util.function.IntUnaryOperator;
 
 public final class GeyserWorldBlocks {
     private static final boolean[] NO_CUSTOM_VISUAL_STATES = new boolean[0];
-    private final List<JsonObject> pendingDefinitions = new ArrayList<>();
-    private final List<JsonObject> pendingStateMappings = new ArrayList<>();
+    private final List<Definition> pendingDefinitions = new ArrayList<>();
+    private Map<String, int[]> pendingStateMappings = Map.of();
     private final Object2IntMap<String> registeredAliases = new Object2IntOpenHashMap<>();
     private final Int2ObjectMap<CollisionOverride> collisions = new Int2ObjectOpenHashMap<>();
     private volatile boolean[] customVisualStates = NO_CUSTOM_VISUAL_STATES;
@@ -31,15 +31,36 @@ public final class GeyserWorldBlocks {
 
     void clearPending() {
         this.pendingDefinitions.clear();
-        this.pendingStateMappings.clear();
+        this.pendingStateMappings = Map.of();
     }
 
-    public void add(JsonObject definition) {
+    void add(Definition definition) {
         this.pendingDefinitions.add(definition);
     }
 
-    public void addStateMappings(JsonObject mappings) {
-        this.pendingStateMappings.add(mappings);
+    void stateMappings(Map<String, int[]> mappings) {
+        this.pendingStateMappings = mappings;
+    }
+
+    record Definition(String state, ServerState[] servers, @Nullable BlockCollision collision) {
+
+        static Definition read(JsonObject display) {
+            JsonArray states = display.getAsJsonArray("server_states");
+            ServerState[] servers = new ServerState[states.size()];
+            for (int i = 0; i < servers.length; i++) {
+                JsonObject server = states.get(i).getAsJsonObject();
+                int id = Integer.parseInt(server.get("id").getAsString());
+                if (id < 0) {
+                    throw new IllegalArgumentException("Negative server state ID " + id + " for " + server.get("state").getAsString());
+                }
+                servers[i] = new ServerState(id, server.get("state").getAsString());
+            }
+            BlockCollision collision = display.has("collision_boxes") ? GeyserWorldBlocks.collision(display.getAsJsonArray("collision_boxes")) : null;
+            return new Definition(display.get("java_state").getAsString(), servers, collision);
+        }
+    }
+
+    private record ServerState(int id, String alias) {
     }
 
     public boolean contains(int visualState) {
@@ -64,18 +85,15 @@ public final class GeyserWorldBlocks {
 
     private void loadStateMappings(Map<String, Integer> identifiers, Int2IntMap serverToVisualStates) {
         // Native world queries return server IDs even for blocks that keep their vanilla visuals.
-        for (JsonObject mappings : this.pendingStateMappings) {
-            for (Map.Entry<String, JsonElement> entry : mappings.entrySet()) {
-                Integer visualStateId = identifiers.get(entry.getKey());
-                if (visualStateId != null) {
-                    int visualState = visualStateId;
-                    for (JsonElement id : entry.getValue().getAsJsonArray()) {
-                        serverToVisualStates.put(id.getAsInt(), visualState);
-                    }
+        for (Map.Entry<String, int[]> entry : this.pendingStateMappings.entrySet()) {
+            Integer visualState = identifiers.get(entry.getKey());
+            if (visualState != null) {
+                for (int id : entry.getValue()) {
+                    serverToVisualStates.put(id, visualState.intValue());
                 }
             }
         }
-        this.pendingStateMappings.clear();
+        this.pendingStateMappings = Map.of();
     }
 
     private void registerDefinitions(Map<String, Integer> identifiers, Int2IntMap serverToVisualStates) {
@@ -86,25 +104,24 @@ public final class GeyserWorldBlocks {
         if (customStates.length == 0) {
             customStates = new boolean[BlockRegistries.BLOCK_STATES.get().size()];
         }
-        for (JsonObject definition : this.pendingDefinitions) {
-            String state = definition.get("java_state").getAsString();
+        for (Definition definition : this.pendingDefinitions) {
+            String state = definition.state();
             Integer visualStateId = identifiers.get(state);
             if (visualStateId == null) {
                 throw new IllegalStateException("Unknown visual block state: " + state);
             }
             int visualState = visualStateId;
             customStates[visualState] = true;
-            if (definition.has("collision_boxes")) {
+            if (definition.collision() != null) {
                 List<BlockCollision> collisions = BlockRegistries.COLLISIONS.get();
-                BlockCollision installed = collision(definition.getAsJsonArray("collision_boxes"));
+                BlockCollision installed = definition.collision();
                 BlockCollision original = collisions.set(visualState, installed);
                 CollisionOverride previous = this.collisions.get(visualState);
                 this.collisions.put(visualState, new CollisionOverride(previous != null && previous.installed() == original ? previous.original() : original, installed));
             }
-            for (JsonElement element : definition.getAsJsonArray("server_states")) {
-                JsonObject server = element.getAsJsonObject();
-                serverToVisualStates.put(server.get("id").getAsInt(), visualState);
-                String alias = server.get("state").getAsString();
+            for (ServerState server : definition.servers()) {
+                serverToVisualStates.put(server.id(), visualState);
+                String alias = server.alias();
                 if (!identifiers.containsKey(alias)) {
                     identifiers.put(alias, visualStateId);
                     this.registeredAliases.put(alias, visualState);
@@ -122,14 +139,19 @@ public final class GeyserWorldBlocks {
         GeyserImpl geyser = GeyserImpl.getInstance();
         GeyserBootstrap bootstrap = geyser.getBootstrap();
         if (bootstrap.platformType() == PlatformType.SPIGOT) {
-            this.worldManagerHook = GeyserSpigotWorldManagerHook.install(bootstrap, stateLookup(serverToVisualStates));
+            IntUnaryOperator visualState = stateLookup(serverToVisualStates, BlockRegistries.BLOCK_STATES.get().size());
+            this.worldManagerHook = GeyserSpigotWorldManagerHook.install(bootstrap, visualState);
         }
     }
 
-    private static IntUnaryOperator stateLookup(Int2IntMap serverToVisualStates) {
+    private static IntUnaryOperator stateLookup(Int2IntMap serverToVisualStates, int knownStateCount) {
         int maxId = 0;
         for (IntIterator ids = serverToVisualStates.keySet().iterator(); ids.hasNext();) {
             maxId = Math.max(maxId, ids.nextInt());
+        }
+        // 服务端状态 ID 可能稀疏，超出已知状态与映射总数时直接沿用原表。
+        if (maxId == Integer.MAX_VALUE || maxId >= (long) knownStateCount + serverToVisualStates.size()) {
+            return id -> serverToVisualStates.getOrDefault(id, id);
         }
         int[] visualStates = new int[maxId + 1];
         for (int id = 0; id < visualStates.length; id++) {
@@ -142,14 +164,17 @@ public final class GeyserWorldBlocks {
     }
 
     public void uninstall() {
+        this.clearPending();
         if (this.worldManagerHook != null) {
             this.worldManagerHook.uninstall();
             this.worldManagerHook = null;
         }
 
-        Map<String, Integer> identifiers = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.get();
-        for (Object2IntMap.Entry<String> entry : Object2IntMaps.fastIterable(this.registeredAliases)) {
-            identifiers.remove(entry.getKey(), entry.getIntValue());
+        if (!this.registeredAliases.isEmpty()) {
+            Map<String, Integer> identifiers = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.get();
+            for (Object2IntMap.Entry<String> entry : Object2IntMaps.fastIterable(this.registeredAliases)) {
+                identifiers.remove(entry.getKey(), entry.getIntValue());
+            }
         }
         if (!this.collisions.isEmpty()) {
             List<BlockCollision> collisions = BlockRegistries.COLLISIONS.get();
@@ -179,12 +204,10 @@ public final class GeyserWorldBlocks {
             double y = size.get(1).getAsDouble() / 16;
             double z = size.get(2).getAsDouble() / 16;
             // Component X is mirrored; Geyser's movement checks use Java world coordinates.
-            bounds[i] = new BoundingBox(
-                    (8 - origin.get(0).getAsDouble()) / 16 - x / 2,
-                    origin.get(1).getAsDouble() / 16 + y / 2,
-                    (origin.get(2).getAsDouble() + 8) / 16 + z / 2,
-                    x, y, z
-            );
+            double centerX = (8 - origin.get(0).getAsDouble()) / 16 - x / 2;
+            double centerY = origin.get(1).getAsDouble() / 16 + y / 2;
+            double centerZ = (origin.get(2).getAsDouble() + 8) / 16 + z / 2;
+            bounds[i] = new BoundingBox(centerX, centerY, centerZ, x, y, z);
         }
         return new OtherCollision(bounds);
     }

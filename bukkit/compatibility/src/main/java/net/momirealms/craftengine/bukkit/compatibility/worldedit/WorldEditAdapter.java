@@ -15,10 +15,7 @@ import org.bukkit.Location;
 
 import java.lang.invoke.MethodHandles;
 
-import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-import static net.bytebuddy.matcher.ElementMatchers.named;
-import static net.bytebuddy.matcher.ElementMatchers.not;
-import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
+import static net.bytebuddy.matcher.ElementMatchers.*;
 
 @SuppressWarnings("rawtypes")
 class WorldEditAdapter {

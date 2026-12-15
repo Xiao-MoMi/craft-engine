@@ -11,6 +11,7 @@ import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.SmithingTrimRecipeData;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemComponentPacket;
+import org.geysermc.geyser.registry.Registries;
 
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -28,7 +29,7 @@ public final class GeyserItemComponentPatcher {
     private final Map<String, Int2ObjectMap<ItemDefinition>> trimItems = new HashMap<>();
 
     public GeyserItemComponentPatcher(GeyserPlayer player, GeyserItemComponentPatchCache patchCache) {
-        this.patches = patchCache.forMappings(player.session().getItemMappings());
+        this.patches = patchCache.forMappings(player.session().getItemMappings(), Registries.ITEMS.forVersion(player.session().protocolVersion()));
         this.itemText = patchCache.itemText();
         this.hasRecipeLore = patchCache.hasRecipeLore();
         this.player = player;

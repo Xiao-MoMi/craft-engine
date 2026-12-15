@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
+import org.geysermc.geyser.api.block.custom.CustomBlockState;
 import org.geysermc.geyser.api.block.custom.component.*;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
 
@@ -71,11 +72,18 @@ public final class GeyserBlockRegistrationAdapter {
                 .includedInCreativeInventory(false)
                 .components(components.build())
                 .build();
+        String identifier = block.identifier();
+        String state = hasJavaBlockState ? display.get("java_state").getAsString() : null;
+        CustomBlockState override = hasJavaBlockState ? block.defaultBlockState() : null;
         event.register(block);
         if (hasJavaBlockState) {
-            event.registerOverride(display.get("java_state").getAsString(), block.defaultBlockState());
+            try {
+                event.registerOverride(state, override);
+            } catch (RuntimeException exception) {
+                throw new IllegalStateException("Block " + identifier + " already registered, override failed for " + state, exception);
+            }
         }
-        return block.identifier();
+        return identifier;
     }
 
     private static BoxComponent box(JsonElement value) {

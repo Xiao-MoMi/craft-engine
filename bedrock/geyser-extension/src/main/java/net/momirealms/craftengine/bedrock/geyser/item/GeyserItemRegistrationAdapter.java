@@ -29,12 +29,8 @@ import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 public final class GeyserItemRegistrationAdapter {
     private final int sourceVersion;
 
-    public GeyserItemRegistrationAdapter(String sourceVersion) {
-        String[] parts = sourceVersion.split("\\.");
-        this.sourceVersion = Integer.parseInt(parts[0]) * 10000 + Integer.parseInt(parts[1]) * 100 + (parts.length > 2 ? Integer.parseInt(parts[2]) : 0);
-        if (this.sourceVersion < 12104) {
-            throw new IllegalArgumentException("Legacy model mapping is not implemented");
-        }
+    public GeyserItemRegistrationAdapter(int sourceVersion) {
+        this.sourceVersion = sourceVersion;
     }
 
     public ConvertedItem convert(JsonObject entry, Map<String, String> displayBlocks) {

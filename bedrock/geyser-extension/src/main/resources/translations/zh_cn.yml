@@ -1,5 +1,7 @@
 translation.file_failed: '无法读取或更新 <arg:0>，将使用回退翻译或配置'
+extension.starting: 'CraftEngine 正在启动，请稍后重新连接。'
 extension.data_failed: '无法加载 CraftEngine 扩展数据'
+extension.pocket_packs_failed: '无法生成 Pocket 物品栏资源包，主资源包仍然生效。'
 block.register_failed: '无法注册展示方块 <arg:0>'
 block.registration_failed: '无法注册展示方块'
 item.prepare_failed: '无法准备物品注册'

@@ -41,7 +41,8 @@ final class GlyphPage {
     }
 
     void write(Path directory) throws IOException {
-        int[] pixels = new int[this.side * this.side];
+        int cellRows = Math.ceilDiv(this.usedSlots, CELLS_PER_ROW);
+        int[] pixels = new int[this.side * this.cellSize * cellRows];
         for (int slot = 0; slot < this.usedSlots; slot++) {
             Glyph glyph = this.glyphs[slot];
             int width = this.widths[slot];
@@ -52,7 +53,7 @@ final class GlyphPage {
             markEdge(pixels, markerY * this.side + left + width - 1);
         }
         try (OutputStream output = Files.newOutputStream(file(directory, this.index))) {
-            PngOptimizer.writeArgb(output, this.side, this.side, pixels);
+            PngOptimizer.writeArgbPrefix(output, this.side, this.side, pixels);
         }
     }
 

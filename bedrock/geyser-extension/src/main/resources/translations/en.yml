@@ -1,5 +1,7 @@
 translation.file_failed: 'Failed to load or update <arg:0>; using fallback translations or settings.'
+extension.starting: 'CraftEngine is starting. Please reconnect in a moment.'
 extension.data_failed: 'Failed to load CraftEngine extension data'
+extension.pocket_packs_failed: 'Failed to create the Pocket inventory resource packs. The main pack remains active.'
 block.register_failed: 'Failed to register display block <arg:0>'
 block.registration_failed: 'Failed to register display blocks'
 item.prepare_failed: 'Failed to prepare item registration'

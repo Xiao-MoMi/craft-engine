@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMaps;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
@@ -44,9 +45,27 @@ public final class GeyserNativeModels {
 
     @SuppressWarnings("UnstableApiUsage")
     public void register(GeyserDefineEntitiesEvent event) {
+        if (this.models.isEmpty()) {
+            return;
+        }
+        Set<Identifier> ids = HashSet.newHashSet(this.models.size());
         for (Model model : this.models.values()) {
+            if (!ids.add(model.id)) {
+                throw new IllegalArgumentException("Duplicate native model " + model.id);
+            }
             model.definition = CustomEntityDefinition.of(model.id);
-            event.register(model.definition);
+            if (model.definition.registered()) {
+                throw new IllegalStateException("Native model already registered " + model.id);
+            }
+        }
+        int registered = 0;
+        for (Model model : this.models.values()) {
+            try {
+                event.register(model.definition);
+                registered++;
+            } catch (RuntimeException failure) {
+                throw new IllegalStateException("Failed to register native model " + model.id + " after registering " + registered + " of " + this.models.size() + " native models", failure);
+            }
         }
     }
 
@@ -159,8 +178,7 @@ public final class GeyserNativeModels {
             NativeModelPayload.Pose pose = state.pose();
             boolean startedHurt = state.hurt() && (instance == null || !instance.state.hurt());
             if (instance == null) {
-                EntitySpawnContext context = new EntitySpawnContext(this.session, VanillaEntities.ARMOR_STAND,
-                        GeyserNativeModels.this.nextId.decrementAndGet(), state.instance())
+                EntitySpawnContext context = new EntitySpawnContext(this.session, VanillaEntities.ARMOR_STAND, GeyserNativeModels.this.nextId.decrementAndGet(), state.instance())
                         .bedrockEntityDefinition((BedrockEntityDefinition) model.definition)
                         .position(Vector3f.from(pose.x(), pose.y(), pose.z()))
                         .yaw(pose.yaw())
@@ -289,17 +307,18 @@ public final class GeyserNativeModels {
         private void register(GeyserDefineEntityPropertiesEvent event) {
             this.animationProperties.clear();
             this.boneProperties.clear();
+            GeyserPropertyRegistration properties = new GeyserPropertyRegistration(event, this.id);
             if (this.supportsDye) {
-                this.dye = GeyserDyeProperties.register(event, this.id, "ce:model_dye");
+                this.dye = GeyserDyeProperties.register(properties, "ce:model_dye");
             }
-            this.sx = event.registerFloatProperty(this.id, Identifier.of("ce:model_sx"), -1000, 1000, 1f);
-            this.sy = event.registerFloatProperty(this.id, Identifier.of("ce:model_sy"), -1000, 1000, 1f);
-            this.sz = event.registerFloatProperty(this.id, Identifier.of("ce:model_sz"), -1000, 1000, 1f);
+            this.sx = properties.registerFloat("ce:model_sx", -1000, 1000, 1f);
+            this.sy = properties.registerFloat("ce:model_sy", -1000, 1000, 1f);
+            this.sz = properties.registerFloat("ce:model_sz", -1000, 1000, 1f);
             for (int i = 0; i < (this.animationCount + 8) / 9; i++) {
-                this.animationProperties.add(event.registerIntegerProperty(this.id, Identifier.of("ce:model_anim" + i), 0, 262143, 0));
+                this.animationProperties.add(properties.registerInteger("ce:model_anim" + i, 0, 262143, 0));
             }
             for (int i = 0; i < (this.boneIndices.size() + 18) / 19; i++) {
-                this.boneProperties.add(event.registerIntegerProperty(this.id, Identifier.of("ce:model_bone" + i), 0, 524287, 0));
+                this.boneProperties.add(properties.registerInteger("ce:model_bone" + i, 0, 524287, 0));
             }
         }
 

@@ -1,52 +1,56 @@
 package net.momirealms.craftengine.core.pack.bedrock.item.plan;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockRegistrationPlans;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
-import net.momirealms.craftengine.core.util.GsonHelper;
-import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.util.MinecraftVersion;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.TreeMap;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 public final class ItemRegistrationPlanWriter {
+    private static final ItemDisplayContext[] VIEWS = ItemDisplayContext.values();
 
     private ItemRegistrationPlanWriter() {
     }
 
-    public static void write(ItemRegistrationPlan plan, Path itemPlanPath, BedrockItemResourceGenerator.Result generatedItems) throws IOException {
-        GsonHelper.writeJsonFileWithNulls(toJson(plan, generatedItems), itemPlanPath);
+    public static void write(ItemRegistrationPlan plan, MinecraftVersion version, Path file, BedrockItemResourceGenerator.Result generatedItems, BedrockRegistrationPlans plans, boolean protection) throws IOException {
+        try (JsonWriter writer = BedrockRegistrationPlans.open(file, RegistrationPlanKind.ITEM)) {
+            BedrockRegistrationPlans.begin(writer, RegistrationPlanKind.ITEM);
+            writer.name(SOURCE_VERSION).value(version.version());
+            writer.name(ENTRIES).beginArray();
+            appendEntries(writer, plan.explicitItems(), generatedItems, false, plans, protection);
+            appendEntries(writer, plan.vanillaOverrides(), generatedItems, true, plans, protection);
+            writer.endArray();
+            writer.endObject();
+        }
     }
 
-    public static JsonObject toJson(ItemRegistrationPlan plan, BedrockItemResourceGenerator.Result generatedItems) {
-        JsonObject result = new JsonObject();
-        result.addProperty(KIND, RegistrationPlanKind.ITEM.id());
-        result.addProperty(FORMAT_VERSION, RegistrationPlanKind.ITEM.formatVersion());
-        result.addProperty(SOURCE_VERSION, VersionHelper.MINECRAFT_VERSION.version());
-
-        JsonArray entries = new JsonArray(plan.size());
-        appendEntries(entries, plan.explicitItems(), generatedItems, false);
-        appendEntries(entries, plan.vanillaOverrides(), generatedItems, true);
-        result.add(ENTRIES, entries);
-        return GsonHelper.sortObjectKeys(result).getAsJsonObject();
-    }
-
-    private static void appendEntries(JsonArray entries, List<ResolvedItemBinding> items, BedrockItemResourceGenerator.Result generatedItems, boolean vanillaModelOverride) {
+    private static void appendEntries(JsonWriter writer, List<ResolvedItemBinding> items, BedrockItemResourceGenerator.Result generatedItems, boolean vanillaModelOverride, BedrockRegistrationPlans plans, boolean protection) throws IOException {
         for (ResolvedItemBinding entry : items) {
-            if (generatedItems.skippedItems().contains(entry.bedrockId())) {
+            Key id = entry.bedrockId();
+            if (generatedItems.skippedItems().contains(id)) {
                 continue;
             }
-            List<GeneratedItemVariant> variants = generatedItems.variants().getOrDefault(entry.bedrockId(), List.of());
-            JsonObject json = entryToJson(entry, variants);
+            JsonObject json = entryToJson(entry, generatedItems.variants().getOrDefault(id, List.of()));
             if (vanillaModelOverride) {
                 json.addProperty(VANILLA_MODEL_OVERRIDE, true);
             }
-            entries.add(json);
+            if (protection) {
+                plans.collectItem(json);
+            }
+            BedrockRegistrationPlans.write(writer, json);
         }
     }
 
@@ -59,7 +63,9 @@ public final class ItemRegistrationPlanWriter {
         if (!entry.clientProperties().components().isEmpty()) {
             JsonObject components = new JsonObject();
             // 显式的 JSON null 表示移除原版组件。
-            entry.clientProperties().components().forEach((key, value) -> components.add(key.asString(), value));
+            TreeMap<String, JsonElement> sorted = new TreeMap<>();
+            entry.clientProperties().components().forEach((key, value) -> sorted.put(key.asString(), value));
+            sorted.forEach(components::add);
             json.add(COMPONENTS, components);
         }
 
@@ -157,7 +163,12 @@ public final class ItemRegistrationPlanWriter {
         }
         if (!variant.tintSources().isEmpty()) {
             JsonObject sources = new JsonObject();
-            variant.tintSources().forEach((view, source) -> sources.addProperty(view.serializedName(), source));
+            for (ItemDisplayContext view : VIEWS) {
+                Integer source = variant.tintSources().get(view);
+                if (source != null) {
+                    sources.addProperty(view.serializedName(), source);
+                }
+            }
             resources.add(TINT_SOURCES, sources);
         }
         resources.addProperty(GENERATED, variant.generated());

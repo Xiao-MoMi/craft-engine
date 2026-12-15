@@ -33,7 +33,11 @@ public final class GeyserPlayerManager {
                 player.initialize();
             } catch (Throwable e) {
                 this.players.remove(session, player);
-                player.close();
+                try {
+                    player.close();
+                } catch (RuntimeException | Error cleanup) {
+                    e.addSuppressed(cleanup);
+                }
                 throw e;
             }
         }

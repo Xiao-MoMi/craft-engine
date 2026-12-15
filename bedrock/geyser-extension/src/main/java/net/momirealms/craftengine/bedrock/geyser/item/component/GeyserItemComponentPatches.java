@@ -79,6 +79,10 @@ public final class GeyserItemComponentPatches {
         if (second == null) {
             return first;
         }
+        if (first instanceof GeyserComponentEdit.Patch before && second instanceof GeyserComponentEdit.Patch after) {
+            // 必须依次执行两个修改，后一步需要读取前一步写入的组件和属性。
+            return (GeyserComponentEdit.Patch) edit -> before.update(edit) | after.update(edit);
+        }
         return (data, mappings) -> second.apply(first.apply(data, mappings), mappings);
     }
 

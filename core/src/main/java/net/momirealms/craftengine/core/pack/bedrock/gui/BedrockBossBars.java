@@ -30,7 +30,7 @@ public final class BedrockBossBars {
     private BedrockBossBars() {
     }
 
-    public static void write(JavaResourcePack resources, Path pack, Path data) throws IOException {
+    static void write(JavaResourcePack resources, Path pack, Path data, JsonObject hud, boolean images) throws IOException {
         JsonObject styles = new JsonObject();
         JsonArray panels = new JsonArray();
         Map<String, Boolean> sprites = new HashMap<>();
@@ -88,12 +88,8 @@ public final class BedrockBossBars {
             styles.add(BedrockPackLayout.BOSS_BAR_FONT_BASELINES, fontBaselines);
         }
         GsonHelper.writeJsonFile(styles, data);
-        Path hudPath = pack.resolve("ui/hud_screen.json");
-        Files.createDirectories(hudPath.getParent());
-        JsonObject hud = Files.exists(hudPath) ? GsonHelper.readJsonObjectFromFile(hudPath) : new JsonObject();
-        hud.addProperty("namespace", "hud");
         JsonArray modifications = new JsonArray();
-        modifications.add(replaceControl("boss_name", "boss_name", BedrockBossBarTitle.panel(hud, baselines, BedrockTitleLayers.hasImages(pack))));
+        modifications.add(replaceControl("boss_name", "boss_name", BedrockBossBarTitle.panel(hud, baselines, images)));
         if (hasStyles) {
             JsonObject nativeBar = new JsonObject();
             nativeBar.add("offset", GsonHelper.createArray(0, 10));
@@ -108,7 +104,6 @@ public final class BedrockBossBars {
             modifications.add(append);
         }
         hud.add("boss_health_panel", GsonHelper.createObject("modifications", modifications));
-        GsonHelper.writeJsonFile(hud, hudPath);
     }
 
     private static JsonObject replaceControl(String name, String template, JsonObject control) {

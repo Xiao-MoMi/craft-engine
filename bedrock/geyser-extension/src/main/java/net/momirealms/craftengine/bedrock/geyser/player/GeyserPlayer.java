@@ -1,6 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.player;
 
-import io.netty.channel.Channel;
+import io.netty.channel.ChannelPipeline;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
@@ -42,6 +42,7 @@ public final class GeyserPlayer {
     private GeyserBlockPlacementHandler placement;
     private GeyserItemComponentPatcher componentPatcher;
     private final GeyserJavaPacketHandler javaConnection;
+    private ChannelPipeline packetPipeline;
     private GeyserPacketHandler packetHandler;
     private Int2ObjectMap<HardHitboxPayload> pendingHitboxes;
     private Long2ObjectLinkedOpenHashMap<DebugShape> pendingShapes;
@@ -79,8 +80,11 @@ public final class GeyserPlayer {
         this.placement = this.extension.blockManager().initPlayer(this, this.extension.itemManager());
         this.elytra = this.extension.itemManager().initPlayerElytra(this);
 
-        this.packetHandler = new GeyserPacketHandler(this, this.extension.bedrockPackets(), GeyserConfig.containerCloseHandlerEnabled());
-        this.session.getUpstream().getSession().getPeer().getChannel().pipeline().addBefore(BedrockPeer.NAME, "craftengine-packets", this.packetHandler);
+        ChannelPipeline pipeline = this.session.getUpstream().getSession().getPeer().getChannel().pipeline();
+        GeyserPacketHandler handler = new GeyserPacketHandler(this, this.extension.bedrockPackets(), GeyserConfig.containerCloseHandlerEnabled());
+        pipeline.addBefore(BedrockPeer.NAME, "craftengine-packets", handler);
+        this.packetPipeline = pipeline;
+        this.packetHandler = handler;
     }
 
     public GeyserJavaPacketHandler javaConnection() {
@@ -276,8 +280,15 @@ public final class GeyserPlayer {
         }
         this.session.executeInEventLoop(() -> {
             this.titleSession.close();
+            if (this.playerList != null) {
+                this.playerList.close();
+                this.playerList = null;
+            }
             if (this.elytra != null) {
                 this.elytra.close();
+            }
+            if (this.blockBreakHandler != null && this.session.getBlockBreakHandler() == this.blockBreakHandler) {
+                this.session.setBlockBreakHandler(this.originalBlockBreakHandler);
             }
             if (this.creativeInventory != null) {
                 this.creativeInventory.close();
@@ -285,14 +296,14 @@ public final class GeyserPlayer {
             if (this.items != null) {
                 this.items.close();
             }
-            if (this.blockBreakHandler != null && this.session.getBlockBreakHandler() == this.blockBreakHandler) {
-                this.session.setBlockBreakHandler(this.originalBlockBreakHandler);
-            }
-            Channel channel = this.session.getUpstream().getSession().getPeer().getChannel();
-            if (this.packetHandler != null && channel.isOpen()) {
-                channel.eventLoop().execute(() -> {
-                    if (channel.pipeline().context(this.packetHandler) != null) {
-                        channel.pipeline().remove(this.packetHandler);
+            ChannelPipeline pipeline = this.packetPipeline;
+            GeyserPacketHandler handler = this.packetHandler;
+            this.packetPipeline = null;
+            this.packetHandler = null;
+            if (pipeline != null && pipeline.channel().isOpen()) {
+                pipeline.channel().eventLoop().execute(() -> {
+                    if (pipeline.context(handler) != null) {
+                        pipeline.remove(handler);
                     }
                 });
             }

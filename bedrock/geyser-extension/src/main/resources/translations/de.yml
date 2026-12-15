@@ -1,5 +1,7 @@
 translation.file_failed: '<arg:0> konnte nicht geladen oder aktualisiert werden; Ersatzübersetzungen oder Standardeinstellungen werden verwendet.'
+extension.starting: 'CraftEngine wird gestartet. Bitte versuche es gleich noch einmal.'
 extension.data_failed: 'CraftEngine-Erweiterungsdaten konnten nicht geladen werden'
+extension.pocket_packs_failed: 'Die Ressourcenpakete für das Pocket-Inventar konnten nicht erstellt werden. Das Hauptpaket bleibt aktiv.'
 block.register_failed: 'Darstellungsblock <arg:0> konnte nicht registriert werden'
 block.registration_failed: 'Darstellungsblöcke konnten nicht registriert werden'
 item.prepare_failed: 'Die Gegenstandsregistrierung konnte nicht vorbereitet werden'

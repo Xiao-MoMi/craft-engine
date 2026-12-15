@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.entity.display;
 
 import net.momirealms.craftengine.bedrock.BedrockDisplayStyle;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -39,26 +40,27 @@ public final class ModelDisplayProperties {
     }
 
     void register(GeyserDefineEntityPropertiesEvent event) {
-        this.shape = event.registerIntegerProperty(this.id, Identifier.of("ce:shape"), 0, 1000000, 0);
-        this.dye = GeyserDyeProperties.register(event, this.id, DISPLAY_DYE);
-        this.translation = this.axes(event, "pos", 0);
-        this.left = new Rotation(this.axes(event, "left", 0), this.property(event, "left_w", 1));
-        this.scale = this.axes(event, "size", 1);
-        this.right = new Rotation(this.axes(event, "right", 0), this.property(event, "right_w", 1));
-        this.interpolation = event.registerIntegerProperty(this.id, Identifier.of("ce:interpolation"), 0, 1000000, 0);
-        this.duration = this.property(event, "duration", 0);
-        this.delay = this.property(event, "delay", 0);
-        this.modelPosition = this.axes(event, "model_pos", 0);
-        this.modelRotation = this.axes(event, "model_rot", 0);
-        this.modelScale = this.axes(event, "model_size", 1);
-        this.pitch = this.property(event, "pitch", 0);
-        this.yaw = this.property(event, "yaw", 0);
+        GeyserPropertyRegistration properties = new GeyserPropertyRegistration(event, this.id);
+        this.shape = properties.registerInteger("ce:shape", 0, 1000000, 0);
+        this.dye = GeyserDyeProperties.register(properties, DISPLAY_DYE);
+        this.translation = axes(properties, "pos", 0);
+        this.left = new Rotation(axes(properties, "left", 0), property(properties, "left_w", 1));
+        this.scale = axes(properties, "size", 1);
+        this.right = new Rotation(axes(properties, "right", 0), property(properties, "right_w", 1));
+        this.interpolation = properties.registerInteger("ce:interpolation", 0, 1000000, 0);
+        this.duration = property(properties, "duration", 0);
+        this.delay = property(properties, "delay", 0);
+        this.modelPosition = axes(properties, "model_pos", 0);
+        this.modelRotation = axes(properties, "model_rot", 0);
+        this.modelScale = axes(properties, "model_size", 1);
+        this.pitch = property(properties, "pitch", 0);
+        this.yaw = property(properties, "yaw", 0);
         // 两种载体共用属性索引，billboard、可见性和手持类型共用第 32 个属性
-        this.style = event.registerIntegerProperty(this.id, Identifier.of(BedrockDisplayStyle.PROPERTY), 0, BedrockDisplayStyle.MAX, 0);
+        this.style = properties.registerInteger(BedrockDisplayStyle.PROPERTY, 0, BedrockDisplayStyle.MAX, 0);
     }
 
-    private Axes axes(GeyserDefineEntityPropertiesEvent event, String name, float initial) {
-        return new Axes(this.property(event, name + "_x", initial), this.property(event, name + "_y", initial), this.property(event, name + "_z", initial));
+    private static Axes axes(GeyserPropertyRegistration properties, String name, float initial) {
+        return new Axes(property(properties, name + "_x", initial), property(properties, name + "_y", initial), property(properties, name + "_z", initial));
     }
 
     void style(BatchPropertyUpdater batch, int value) {
@@ -70,20 +72,11 @@ public final class ModelDisplayProperties {
         batch.update(this.pitch, pitch);
     }
 
-    private GeyserFloatEntityProperty property(GeyserDefineEntityPropertiesEvent event, String name, float initial) {
-        return event.registerFloatProperty(this.id, Identifier.of("ce:" + name), -1000000f, 1000000f, initial);
+    private static GeyserFloatEntityProperty property(GeyserPropertyRegistration properties, String name, float initial) {
+        return properties.registerFloat("ce:" + name, -1000000f, 1000000f, initial);
     }
 
-    void write(BatchPropertyUpdater batch,
-               DisplayPose pose,
-               DisplayPose previous,
-               GeyserModelDisplayManager.Appearance model,
-               boolean modelChanged,
-               int dyeColor,
-               boolean dyeChanged,
-               int interpolation,
-               float duration,
-               float delay) {
+    void write(BatchPropertyUpdater batch, DisplayPose pose, DisplayPose previous, GeyserModelDisplayManager.Appearance model, boolean modelChanged, int dyeColor, boolean dyeChanged, int interpolation, float duration, float delay) {
         if (interpolation >= 0) {
             batch.update(this.interpolation, interpolation);
             batch.update(this.duration, duration);

@@ -1,5 +1,7 @@
 translation.file_failed: 'No se pudo cargar o actualizar <arg:0>; se usarán traducciones o ajustes predeterminados.'
+extension.starting: 'CraftEngine se está iniciando. Vuelve a conectarte en unos instantes.'
 extension.data_failed: 'No se pudieron cargar los datos de la extensión CraftEngine'
+extension.pocket_packs_failed: 'No se pudieron crear los paquetes de recursos del inventario de Pocket. El paquete principal sigue activo.'
 block.register_failed: 'No se pudo registrar el bloque de visualización <arg:0>'
 block.registration_failed: 'No se pudieron registrar los bloques de visualización'
 item.prepare_failed: 'No se pudo preparar el registro de objetos'

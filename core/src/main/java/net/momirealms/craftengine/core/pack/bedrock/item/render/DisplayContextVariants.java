@@ -18,6 +18,19 @@ final class DisplayContextVariants {
     private DisplayContextVariants() {
     }
 
+    static boolean renderable(ItemBindingCondition condition, List<? extends BedrockItemRenderStrategy> strategies) {
+        // 保留回退分支上的条件，由显示位置分组时报告不支持的属性。
+        if (fallback(condition) || isDisplayCondition(condition)) {
+            return true;
+        }
+        for (int i = 0; i < strategies.size(); i++) {
+            if (strategies.get(i).isEquipmentCondition(condition)) {
+                return true;
+            }
+        }
+        return unsupportedProperty(condition) == null;
+    }
+
     static boolean usesDisplayContext(List<ItemBindingRule> rules) {
         for (ItemBindingRule rule : rules) {
             if (rule.hasCondition(DisplayContextVariants::isDisplayCondition)) {
@@ -112,8 +125,7 @@ final class DisplayContextVariants {
         }
         if (branches.isEmpty() && prefix && explicitViews) {
             // 前缀可能只包含 GUI。按显示条件剪枝，找到其他位置的一条真实规则，避免把尚未读取的位置误当空模型。
-            ItemBindingRule witness = entry.definition().firstMatchingRule(condition -> matchesView(condition, view),
-                    rule -> strategy.accepts(rule) && prepareRule(rule, strategy).matchesFallback());
+            ItemBindingRule witness = entry.definition().firstMatchingRule(condition -> matchesView(condition, view), rule -> strategy.accepts(rule) && prepareRule(rule, strategy).matchesFallback());
             if (witness != null) {
                 branches.put(prepareRule(witness, strategy).stackConditions(), List.of(witness));
             }

@@ -6,10 +6,6 @@ import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.TitleFrame;
 import net.momirealms.craftengine.core.util.GsonHelper;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.bind;
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.fromControl;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
@@ -21,12 +17,7 @@ public final class BedrockTitle {
     private BedrockTitle() {
     }
 
-    public static void write(Path root, int layer) throws IOException {
-        Path path = root.resolve("ui/hud_screen.json");
-        Files.createDirectories(path.getParent());
-        JsonObject hud = Files.isRegularFile(path) ? GsonHelper.readJsonObjectFromFile(path) : new JsonObject();
-        hud.addProperty("namespace", "hud");
-        boolean images = BedrockTitleLayers.hasImages(root);
+    static void add(JsonObject hud, int layer, boolean images) {
         BedrockActionBar.add(hud, images);
         JsonArray nativeBindings = children(global("#hud_title_text_string", "#ce_display"));
         bind(nativeBindings, "(not (#ce_display = '" + TitleFrame.DISPLAY + "'))", "#visible");
@@ -69,8 +60,6 @@ public final class BedrockTitle {
             rootPanel.add("modifications", modifications);
         }
         modifications.add(append);
-
-        GsonHelper.writeJsonFile(hud, path);
     }
 
     private static JsonObject channel(JsonObject hud, boolean subtitle, boolean images) {

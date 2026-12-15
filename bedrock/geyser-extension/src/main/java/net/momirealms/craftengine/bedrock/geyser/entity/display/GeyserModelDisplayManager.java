@@ -19,6 +19,7 @@ import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeBase;
 import org.geysermc.geyser.entity.VanillaEntityType;
 import org.geysermc.geyser.entity.factory.EntityFactory;
+import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -27,19 +28,18 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class GeyserModelDisplayManager {
     static final int DEFAULT_DISPLAY_CONTEXT = 0;
 
-    private final Map<Identifier, ModelDisplayProperties> carriers = new LinkedHashMap<>();
-    private final Map<String, Model> items = new LinkedHashMap<>();
-    private final Map<String, Map<String, Model>> entityItems = new LinkedHashMap<>();
     private final GeyserPlayerManager players;
-    private final Map<String, Model> vanillaItems = new LinkedHashMap<>();
-    private final Map<BlockStateKey, Model> blocks = new LinkedHashMap<>();
+    private Models models = new Models();
+    private List<ModelDisplayProperties> carriers = List.of();
     private Int2ObjectMap<GeyserHeldItemTypes> heldItemTypes = Int2ObjectMaps.emptyMap();
     private Model heldBlock;
     private VanillaEntityType<GeyserModelDisplayEntity> itemDefinition;
@@ -50,7 +50,7 @@ public final class GeyserModelDisplayManager {
     }
 
     public GeyserDisplayModelOwners createOwners(GeyserSession session) {
-        return this.entityItems.isEmpty() ? null : new GeyserDisplayModelOwners(session);
+        return this.models.entityItems.isEmpty() ? null : new GeyserDisplayModelOwners(session);
     }
 
     private static Appearance[] readAppearances(JsonObject displays) {
@@ -73,12 +73,20 @@ public final class GeyserModelDisplayManager {
         return appearances;
     }
 
-    private static Appearance[] readContextAppearances(JsonArray indices, Appearance[] appearances) {
+    private static Appearance[] readContextAppearances(String identifier, JsonArray indices, Appearance[] appearances) {
         Appearance[] contexts = new Appearance[indices.size()];
         for (int i = 0; i < contexts.length; i++) {
-            contexts[i] = appearances[indices.get(i).getAsInt()];
+            contexts[i] = appearance(identifier, indices.get(i), appearances);
         }
         return contexts;
+    }
+
+    private static Appearance appearance(String identifier, JsonElement index, Appearance[] appearances) {
+        int id = Integer.parseInt(index.getAsString());
+        if (id < 0 || id >= appearances.length) {
+            throw new IllegalArgumentException("Invalid appearance " + id + " for " + identifier);
+        }
+        return appearances[id];
     }
 
     private static Vector3f readVector(JsonArray pose, int index, Vector3f fallback) {
@@ -102,23 +110,35 @@ public final class GeyserModelDisplayManager {
     }
 
     public void define(JsonObject displays, GeyserDefineEntitiesEvent event) {
-        ModelDisplayProperties modelCarrier = this.registerCarrier(event, displays.get("identifier").getAsString());
         Appearance[] appearances = readAppearances(displays);
+        ModelDisplayProperties modelCarrier = new ModelDisplayProperties(Identifier.of(displays.get("identifier").getAsString()));
+        ModelDisplayProperties heldCarrier = new ModelDisplayProperties(Identifier.of(displays.get("vanilla_identifier").getAsString()));
+        if (modelCarrier.id().equals(heldCarrier.id())) {
+            throw new IllegalArgumentException("Duplicate display carrier " + modelCarrier.id());
+        }
 
-        this.registerVanillaModels(displays, event, modelCarrier, appearances);
+        Models prepared = new Models();
+        JsonObject vanilla = displays.getAsJsonObject("vanilla");
+        if (vanilla != null) {
+            for (Map.Entry<String, JsonElement> entry : vanilla.entrySet()) {
+                Appearance[] contexts = readContextAppearances(entry.getKey(), entry.getValue().getAsJsonArray(), appearances);
+                ModelDisplayProperties carrier = contexts[DEFAULT_DISPLAY_CONTEXT].shape() == 0 ? heldCarrier : modelCarrier;
+                prepared.vanillaItems.put(entry.getKey(), new Model(carrier, contexts));
+            }
+        }
         JsonObject items = displays.getAsJsonObject("items");
         if (items != null) {
             for (Map.Entry<String, JsonElement> entry : items.entrySet()) {
-                Appearance[] contexts = readContextAppearances(entry.getValue().getAsJsonArray(), appearances);
-                this.items.putIfAbsent(entry.getKey(), new Model(modelCarrier, contexts));
+                Appearance[] contexts = readContextAppearances(entry.getKey(), entry.getValue().getAsJsonArray(), appearances);
+                prepared.items.putIfAbsent(entry.getKey(), new Model(modelCarrier, contexts));
             }
         }
         JsonObject entityItems = displays.getAsJsonObject("entity_items");
         if (entityItems != null) {
             for (Map.Entry<String, JsonElement> item : entityItems.entrySet()) {
                 for (Map.Entry<String, JsonElement> owner : item.getValue().getAsJsonObject().entrySet()) {
-                    Appearance[] contexts = readContextAppearances(owner.getValue().getAsJsonArray(), appearances);
-                    this.entityItems.computeIfAbsent(owner.getKey(), ignored -> new LinkedHashMap<>())
+                    Appearance[] contexts = readContextAppearances(item.getKey(), owner.getValue().getAsJsonArray(), appearances);
+                    prepared.entityItems.computeIfAbsent(owner.getKey(), ignored -> new LinkedHashMap<>())
                             .putIfAbsent(item.getKey(), new Model(modelCarrier, contexts));
                 }
             }
@@ -126,38 +146,33 @@ public final class GeyserModelDisplayManager {
         if (displays.has("blocks")) {
             for (Map.Entry<String, JsonElement> entry : displays.getAsJsonObject("blocks").entrySet()) {
                 BlockStateKey state = BlockStateKey.parse(entry.getKey());
-                Appearance appearance = appearances[entry.getValue().getAsInt()];
-                this.blocks.putIfAbsent(state, new Model(modelCarrier, new Appearance[]{appearance}));
+                Appearance appearance = appearance(entry.getKey(), entry.getValue(), appearances);
+                prepared.blocks.putIfAbsent(state, new Model(modelCarrier, new Appearance[]{appearance}));
             }
         }
-    }
 
-    private ModelDisplayProperties registerCarrier(GeyserDefineEntitiesEvent event, String identifier) {
-        Identifier id = Identifier.of(identifier);
-        event.register(CustomEntityDefinition.of(id));
-        ModelDisplayProperties carrier = new ModelDisplayProperties(id);
-        this.carriers.put(id, carrier);
-        return carrier;
-    }
-
-    private void registerVanillaModels(JsonObject displays,
-                                       GeyserDefineEntitiesEvent event,
-                                       ModelDisplayProperties modelCarrier,
-                                       Appearance[] appearances) {
-        ModelDisplayProperties heldCarrier = this.registerCarrier(event, displays.get("vanilla_identifier").getAsString());
-        if (this.heldBlock == null) {
-            Appearance blockAppearance = new Appearance(0, Vector3f.from(8, 8, -8), Vector3f.from(0, 180, 0), Vector3f.ONE);
-            this.heldBlock = new Model(heldCarrier, new Appearance[]{blockAppearance});
+        Appearance blockAppearance = new Appearance(0, Vector3f.from(8, 8, -8), Vector3f.from(0, 180, 0), Vector3f.ONE);
+        CustomEntityDefinition model = CustomEntityDefinition.of(modelCarrier.id());
+        CustomEntityDefinition held = CustomEntityDefinition.of(heldCarrier.id());
+        if (model.registered()) {
+            throw new IllegalStateException("Display carrier already registered " + modelCarrier.id());
         }
-        JsonObject vanilla = displays.getAsJsonObject("vanilla");
-        if (vanilla == null) {
-            return;
+        if (held.registered()) {
+            throw new IllegalStateException("Display carrier already registered " + heldCarrier.id());
         }
-        for (Map.Entry<String, JsonElement> entry : vanilla.entrySet()) {
-            Appearance[] contexts = readContextAppearances(entry.getValue().getAsJsonArray(), appearances);
-            ModelDisplayProperties carrier = contexts[DEFAULT_DISPLAY_CONTEXT].shape() == 0 ? heldCarrier : modelCarrier;
-            this.vanillaItems.put(entry.getKey(), new Model(carrier, contexts));
+        try {
+            event.register(model);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Failed to register display carrier " + modelCarrier.id(), failure);
         }
+        try {
+            event.register(held);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Failed to register display carrier " + heldCarrier.id() + " after registering " + modelCarrier.id(), failure);
+        }
+        this.models = prepared;
+        this.heldBlock = new Model(heldCarrier, new Appearance[]{blockAppearance});
+        this.carriers = List.of(modelCarrier, heldCarrier);
     }
 
     public BedrockEntityDefinition emptyCarrier() {
@@ -165,7 +180,7 @@ public final class GeyserModelDisplayManager {
     }
 
     public void properties(GeyserDefineEntityPropertiesEvent event) {
-        for (ModelDisplayProperties carrier : this.carriers.values()) {
+        for (ModelDisplayProperties carrier : this.carriers) {
             carrier.register(event);
         }
     }
@@ -177,7 +192,7 @@ public final class GeyserModelDisplayManager {
         if (this.heldBlock != null) {
             this.heldItemTypes = GeyserHeldItemTypes.load();
         }
-        ModelDisplayProperties initialCarrier = this.carriers.values().iterator().next();
+        ModelDisplayProperties initialCarrier = this.carriers.getFirst();
         BedrockEntityDefinition bedrock = Registries.BEDROCK_ENTITY_DEFINITIONS.get(initialCarrier.id());
         EntityFactory<GeyserModelDisplayEntity> factory = context -> new GeyserModelDisplayEntity(context, this, initialCarrier);
         this.itemDefinition = DisplayEntityDefinitions.create(factory, EntityType.ITEM_DISPLAY, bedrock, displayEntityBuilder()
@@ -225,17 +240,14 @@ public final class GeyserModelDisplayManager {
     public void disable() {
         this.itemDefinition = null;
         this.blockDefinition = null;
-        this.items.clear();
-        this.entityItems.clear();
-        this.vanillaItems.clear();
-        this.blocks.clear();
+        this.models = new Models();
         this.heldItemTypes = Int2ObjectMaps.emptyMap();
         this.heldBlock = null;
-        this.carriers.clear();
+        this.carriers = List.of();
     }
 
     public void updateOwner(GeyserPlayer player, NativeModelPayload.DisplayBones state) {
-        if (player.displayOwners() == null || !this.entityItems.containsKey(state.model())) {
+        if (player.displayOwners() == null || !this.models.entityItems.containsKey(state.model())) {
             return;
         }
         GeyserSession session = player.session();
@@ -260,16 +272,28 @@ public final class GeyserModelDisplayManager {
         GeyserPlayer player = this.players.get(session);
         GeyserDisplayModelOwners tracked = player == null ? null : player.displayOwners();
         if (tracked != null) {
-            Map<String, Model> models = this.entityItems.get(tracked.model(entityId));
+            Map<String, Model> models = this.models.entityItems.get(tracked.model(entityId));
             if (models != null) {
-                return models.getOrDefault(identifier, this.items.get(identifier));
+                return models.getOrDefault(identifier, this.models.items.get(identifier));
             }
         }
-        return this.items.get(identifier);
+        return this.models.items.get(identifier);
     }
 
-    Model block(String state) {
-        return this.blocks.get(BlockStateKey.parse(state));
+    @Nullable
+    Model block(BlockState state) {
+        Models models = this.models;
+        if (models.blocks.isEmpty()) {
+            return null;
+        }
+        int id = state.javaId();
+        Model model = models.blocksById.get(id);
+        if (model == null) {
+            // 仅缓存 Java 状态查找结果。未命中时，实体仍须使用当前连接的物品和方块调色板。
+            model = models.blocks.getOrDefault(BlockStateKey.parse(state.toString()), Models.MISSING);
+            models.blocksById.put(id, model);
+        }
+        return model == Models.MISSING ? null : model;
     }
 
     Model heldBlock() {
@@ -281,7 +305,16 @@ public final class GeyserModelDisplayManager {
     }
 
     Model vanilla(ItemMapping mapping) {
-        return this.vanillaItems.get(mapping.getJavaItem().javaIdentifier().toString());
+        return this.models.vanillaItems.get(mapping.getJavaItem().javaIdentifier().toString());
+    }
+
+    private static final class Models {
+        private static final Model MISSING = new Model(null, new Appearance[0]);
+        private final Map<String, Model> items = new LinkedHashMap<>();
+        private final Map<String, Map<String, Model>> entityItems = new LinkedHashMap<>();
+        private final Map<String, Model> vanillaItems = new LinkedHashMap<>();
+        private final Map<BlockStateKey, Model> blocks = new LinkedHashMap<>();
+        private final Map<Integer, Model> blocksById = new ConcurrentHashMap<>();
     }
 
     record Appearance(int shape,

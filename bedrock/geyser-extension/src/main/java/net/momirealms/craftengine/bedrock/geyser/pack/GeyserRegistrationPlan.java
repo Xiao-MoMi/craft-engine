@@ -1,0 +1,150 @@
+package net.momirealms.craftengine.bedrock.geyser.pack;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+
+public final class GeyserRegistrationPlan {
+    private static final Pattern VERSION_PATTERN = Pattern.compile("([1-9][0-9]*)\\.(0|[1-9][0-9]?)(?:\\.(0|[1-9][0-9]?))?");
+    private final RegistrationPlanKind kind;
+    private final byte[] utf8;
+    private final int sourceVersion;
+    private final Map<String, int[]> stateMappings = new LinkedHashMap<>();
+
+    GeyserRegistrationPlan(RegistrationPlanKind kind, byte[] utf8) throws IOException {
+        this.kind = kind;
+        this.utf8 = utf8;
+        try {
+            this.sourceVersion = this.visit(null);
+        } catch (IOException | RuntimeException exception) {
+            throw new IOException("Invalid registration plan " + kind.file(), exception);
+        }
+    }
+
+    public int sourceVersion() {
+        return this.sourceVersion;
+    }
+
+    public Map<String, int[]> stateMappings() {
+        return this.stateMappings;
+    }
+
+    public void forEachEntry(BiConsumer<JsonElement, Boolean> consumer) {
+        try {
+            this.visit(consumer);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Failed to read " + this.kind.file(), exception);
+        }
+    }
+
+    // 事件总线无法撤回已经注册的对象。先检查整份计划的结构，事件到达时才逐条构造 JSON 对象。
+    private int visit(@Nullable BiConsumer<JsonElement, Boolean> consumer) throws IOException {
+        try (JsonReader reader = new JsonReader(new InputStreamReader(new ByteArrayInputStream(this.utf8), StandardCharsets.UTF_8))) {
+            reader.setStrictness(Strictness.STRICT);
+            reader.beginObject();
+            if (!KIND.equals(reader.nextName()) || !this.kind.id().equals(reader.nextString())
+                    || !FORMAT_VERSION.equals(reader.nextName()) || reader.nextInt() != this.kind.formatVersion()) {
+                throw new IOException("Unsupported registration plan format");
+            }
+            int version = 0;
+            if (this.kind == RegistrationPlanKind.ITEM) {
+                if (!SOURCE_VERSION.equals(reader.nextName()) || reader.peek() != JsonToken.STRING) {
+                    throw new IOException("Missing item source version");
+                }
+                if (consumer == null) {
+                    version = sourceVersion(reader.nextString());
+                } else {
+                    reader.skipValue();
+                }
+            }
+            String field = reader.nextName();
+            if (this.kind == RegistrationPlanKind.BLOCK && WORLD_STATE_MAPPINGS.equals(field)) {
+                if (consumer == null) {
+                    this.readMappings(reader);
+                } else {
+                    reader.skipValue();
+                }
+                field = reader.nextName();
+            }
+            if (!ENTRIES.equals(field)) {
+                throw new IOException("Expected registration entries");
+            }
+            readEntries(reader, consumer, false);
+            if (this.kind == RegistrationPlanKind.BLOCK && reader.hasNext()) {
+                if (!VANILLA_OVERRIDES.equals(reader.nextName())) {
+                    throw new IOException("Expected vanilla overrides");
+                }
+                readEntries(reader, consumer, true);
+            }
+            reader.endObject();
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IOException("Unexpected trailing registration data");
+            }
+            return version;
+        }
+    }
+
+    private static int sourceVersion(String value) throws IOException {
+        Matcher parts = VERSION_PATTERN.matcher(value);
+        if (!parts.matches()) {
+            throw new IOException("Invalid item source version " + value);
+        }
+        int patch = parts.start(3) < 0 ? 0 : Integer.parseInt(parts.group(3));
+        int major = Math.multiplyExact(Integer.parseInt(parts.group(1)), 10000);
+        int version = Math.addExact(major, Integer.parseInt(parts.group(2)) * 100 + patch);
+        if (version < 12104) {
+            throw new IOException("Unsupported item source version " + value);
+        }
+        return version;
+    }
+
+    private void readMappings(JsonReader reader) throws IOException {
+        reader.beginObject();
+        IntArrayList ids = new IntArrayList();
+        while (reader.hasNext()) {
+            String state = reader.nextName();
+            reader.beginArray();
+            ids.clear();
+            while (reader.hasNext()) {
+                int id = reader.nextInt();
+                if (id < 0) {
+                    throw new IOException("Negative server state ID " + id + " for " + state);
+                }
+                ids.add(id);
+            }
+            reader.endArray();
+            this.stateMappings.put(state, ids.toIntArray());
+        }
+        reader.endObject();
+    }
+
+    private static void readEntries(JsonReader reader, @Nullable BiConsumer<JsonElement, Boolean> consumer, boolean override) throws IOException {
+        reader.beginArray();
+        while (reader.hasNext()) {
+            if (consumer == null) {
+                reader.skipValue();
+            } else {
+                consumer.accept(JsonParser.parseReader(reader), override);
+            }
+        }
+        reader.endArray();
+    }
+}

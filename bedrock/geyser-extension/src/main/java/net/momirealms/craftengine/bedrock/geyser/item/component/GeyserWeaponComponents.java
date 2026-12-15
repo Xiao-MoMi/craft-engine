@@ -19,11 +19,10 @@ final class GeyserWeaponComponents {
         if (value.isJsonNull()) {
             return GeyserItemComponents.component("minecraft:piercing_weapon", null);
         }
-        return (data, mappings) -> {
-            NbtMap original = data.getCompound("components");
-            NbtMap range = original.getCompound("minecraft:piercing_weapon");
+        return (GeyserComponentEdit.Patch) edit -> {
+            NbtMap range = edit.compound("minecraft:piercing_weapon");
             if (range.isEmpty()) {
-                range = original.getCompound("minecraft:kinetic_weapon");
+                range = edit.compound("minecraft:kinetic_weapon");
                 if (range.containsKey("minecraft:kinetic_weapon")) {
                     range = range.getCompound("minecraft:kinetic_weapon");
                 }
@@ -35,15 +34,15 @@ final class GeyserWeaponComponents {
                     .putCompound("reach", range.getCompound("reach", DEFAULT_RANGE.getCompound("reach")))
                     .putCompound("creative_reach", range.getCompound("creative_reach", DEFAULT_RANGE.getCompound("creative_reach")))
                     .putFloat("hitbox_margin", range.getFloat("hitbox_margin", 0.3f)).build();
-            ItemDefinition vanilla = mappings.getDefinition("minecraft:iron_spear");
+            ItemDefinition vanilla = edit.palette.mappings.getDefinition("minecraft:iron_spear");
             if (vanilla != null && vanilla.getComponentData()
                     .getCompound("components")
                     .getCompound("minecraft:piercing_weapon")
                     .containsKey("minecraft:piercing_weapon")) {
                 weapon = NbtMap.builder().putCompound("minecraft:piercing_weapon", weapon).build();
             }
-            return data.toBuilder().putCompound("components", original.toBuilder()
-                    .putCompound("minecraft:piercing_weapon", weapon).build()).build();
+            edit.components.putCompound("minecraft:piercing_weapon", weapon);
+            return true;
         };
     }
 

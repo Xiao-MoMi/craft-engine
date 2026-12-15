@@ -18,7 +18,6 @@ import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
 import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
-import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
@@ -1185,11 +1184,7 @@ public abstract class AbstractPackManager implements PackManager {
             Timestamp timestamp = new Timestamp();
             Path vanilla = new VanillaResourcePackDownloader(this.resolvePath("cache/vanilla_resource_pack")).download(VersionHelper.MINECRAFT_VERSION);
             Path dataPath = this.resolvePath(output);
-            try (JavaResourcePack resources = JavaResourcePack.openZip(sourcePath, vanilla, VersionHelper.MINECRAFT_VERSION)) {
-                JavaModelResources models = new JavaModelResources(resources);
-                BedrockPackPlan plan = AbstractPackManager.this.prepareBedrockPack(models);
-                BedrockPackGenerator.generate(models, plan, dataPath, protection);
-            }
+            BedrockPackGenerator.generate(sourcePath, vanilla, VersionHelper.MINECRAFT_VERSION, AbstractPackManager.this::prepareBedrockPack, dataPath, protection);
             TranslationManager.info("resource_pack.bedrock.workflow.bundle_finished", dataPath.toString(), String.valueOf(timestamp.deltaMillis()));
         }
 

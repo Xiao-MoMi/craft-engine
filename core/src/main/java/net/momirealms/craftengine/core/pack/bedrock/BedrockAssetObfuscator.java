@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
-import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,7 +28,7 @@ final class BedrockAssetObfuscator {
     private BedrockAssetObfuscator() {
     }
 
-    static void obfuscate(Path pack, Path data, Map<String, JsonObject> bundles, BedrockDefinitionIndex index) throws IOException {
+    static void obfuscate(Path pack, Path data, Map<String, JsonObject> bundles, BedrockDefinitionIndex index, BedrockRegistrationPlans plans) throws IOException {
         List<String> textures = new ArrayList<>();
         List<String> sounds = new ArrayList<>();
         List<String> definitions = new ArrayList<>();
@@ -48,7 +47,8 @@ final class BedrockAssetObfuscator {
 
         definitions.addAll(bundles.keySet());
         Map<String, JsonObject> definitionDocuments = new HashMap<>(bundles);
-        Map<String, String> identifiers = definitionNames(pack, definitions, definitionDocuments, index.itemGeometryFiles);
+        Map<String, String> identifiers = definitionNames(pack, definitions, definitionDocuments, index.geometryShards);
+        index.geometryShards.clear();
         BedrockAttachableSharing.share(pack, definitions, definitionDocuments, identifiers, index);
         shortenNativeEntities(data.resolve(BedrockPackLayout.NATIVE_MODELS), identifiers);
 
@@ -59,8 +59,7 @@ final class BedrockAssetObfuscator {
         Map<String, String> values = new HashMap<>(identifiers);
         values.putAll(paths);
 
-        BedrockAtlasObfuscator.obfuscate(pack, data);
-        Map<String, String> clientIds = BedrockIdentityObfuscator.rewritePlans(data);
+        Map<String, String> clientIds = BedrockIdentityObfuscator.rewritePlans(pack, data, plans, values);
         Map<String, String> clientKeys = new HashMap<>(identifiers);
         clientKeys.putAll(clientIds);
         index.templates.protect(pack);
@@ -96,11 +95,9 @@ final class BedrockAssetObfuscator {
                 rewriteReferences(file, document, clientValues, clientKeys);
             }
         }
-        for (String path : List.of(RegistrationPlanKind.BLOCK.file(), BedrockPackLayout.SCOREBOARD)) {
-            Path definition = data.resolve(path);
-            if (Files.exists(definition)) {
-                rewriteReferences(definition, values::get, Map.of());
-            }
+        Path scoreboard = data.resolve(BedrockPackLayout.SCOREBOARD);
+        if (Files.exists(scoreboard)) {
+            rewriteReferences(scoreboard, values::get, Map.of());
         }
         Path soundMappings = data.resolve(BedrockPackLayout.SOUND_MAPPINGS);
         if (Files.exists(soundMappings)) {
@@ -111,15 +108,17 @@ final class BedrockAssetObfuscator {
         }
     }
 
-    private static Map<String, String> definitionNames(Path pack, List<String> definitions, Map<String, JsonObject> documents, Set<Path> itemGeometryFiles) throws IOException {
+    private static Map<String, String> definitionNames(Path pack, List<String> definitions, Map<String, JsonObject> documents, Map<Path, BedrockDefinitionIndex.GeometryShard> shards) throws IOException {
         Map<String, String> names = new HashMap<>();
         Set<String> geometries = new HashSet<>();
         for (String file : definitions) {
             if (file.startsWith("models/") && file.endsWith(".geo.json")) {
-                Path path = pack.resolve(file);
-                JsonObject document = itemGeometryFiles.contains(path)
-                        ? GsonHelper.readJsonFromFile(path).getAsJsonObject() : readDefinition(pack, file, documents);
-                collectGeometryIds(document, geometries);
+                BedrockDefinitionIndex.GeometryShard shard = shards.get(pack.resolve(file));
+                if (shard != null) {
+                    geometries.addAll(shard.identifiers());
+                } else {
+                    collectGeometryIds(readDefinition(pack, file, documents), geometries);
+                }
             }
         }
         names.putAll(shortNames(geometries, GEOMETRY_PREFIX, GEOMETRY_PREFIX, "geometry.item_display.", "geometry.ce_native_"));

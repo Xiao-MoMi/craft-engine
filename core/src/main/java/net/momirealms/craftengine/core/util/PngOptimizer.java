@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.ints.IntArrays;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.zopfli.Options;
 import net.momirealms.craftengine.core.util.zopfli.ZopfliOutputStream;
+import org.jetbrains.annotations.Nullable;
 import org.w3c.dom.Node;
 
 import javax.imageio.ImageIO;
@@ -110,8 +111,15 @@ public final class PngOptimizer {
         write(output, width, height, pixels, 0);
     }
 
+    public static void writeArgbPrefix(OutputStream output, int width, int height, int[] pixels) throws IOException {
+        if (width <= 0 || height <= 0 || pixels.length > Math.multiplyExact(width, height) || pixels.length % width != 0) {
+            throw new IllegalArgumentException("ARGB prefix must consist of complete rows within the image");
+        }
+        write(output, width, height, pixels, 0);
+    }
+
     private static void write(OutputStream os, int width, int height, int[] pixels, int zopfli) throws IOException {
-        ImageColorInfo info = createColorInfo(pixels);
+        ImageColorInfo info = createColorInfo(pixels, width * height - pixels.length);
         ImageData bestChoice = findBestFileStructure(width, height, info, zopfli);
         {
             os.write(PNG_SIGNATURE);
@@ -129,7 +137,7 @@ public final class PngOptimizer {
         os.close();
     }
 
-    private static ImageColorInfo createColorInfo(int[] pixels) {
+    private static ImageColorInfo createColorInfo(int[] pixels, int trailingPixels) {
         Int2IntOpenHashMap ope = new Int2IntOpenHashMap();
         Int2IntOpenHashMap tra = new Int2IntOpenHashMap();
         boolean hasAlpha = false;
@@ -152,6 +160,14 @@ public final class PngOptimizer {
             }
         }
 
+        // Add the implicit zeros last so equal-frequency colors keep their original traversal order.
+        if (trailingPixels > 0) {
+            hasAlpha = true;
+            if (hasPalette) {
+                tra.addTo(0, trailingPixels);
+                hasPalette = ope.size() + tra.size() <= 256;
+            }
+        }
         return new ImageColorInfo(pixels, ope, tra, hasAlpha, hasPalette);
     }
 
@@ -215,8 +231,8 @@ public final class PngOptimizer {
     private static ImageData findBestFileStructure(int width, int height, ImageColorInfo info, int zopfli) throws IOException {
         int channels = info.hasAlpha() ? 4 : 3;
         int rowBytes = Math.addExact(1, Math.multiplyExact(width, channels));
-        byte[] normalSize = compressRows(height, rowBytes, zopfli,
-                (row, rows, data) -> writeNormalRows(info.pixels(), row * width, width, rows, info.hasAlpha(), data));
+        RowEncoder encoder = (row, rows, data) -> writeNormalRows(info.pixels(), row * width, width, rows, info.hasAlpha(), data);
+        byte[] normalSize = compressRows(width, height, info.pixels().length, rowBytes, null, zopfli, encoder);
         // 可以考虑使用调色盘
         if (info.hasPalette()) {
             Pair<Palette, byte[]> palettePair = tryPalette(width, height, info, zopfli);
@@ -230,13 +246,33 @@ public final class PngOptimizer {
         return new ImageData(info.hasAlpha() ? PngColorType.TRUE_COLOR_WITH_ALPHA : PngColorType.TRUE_COLOR, (byte) 8, normalSize);
     }
 
-    private static byte[] compressRows(int height, int rowBytes, int zopfli, RowEncoder encoder) throws IOException {
+    private static byte[] compressRows(int width, int height, int pixelCount, int rowBytes, @Nullable Palette palette, int zopfli, RowEncoder encoder) throws IOException {
+        if (pixelCount < width * height) {
+            encoder = padTransparentRows(encoder, pixelCount / width, width, rowBytes, palette);
+        }
         if (zopfli > 0) {
             byte[] data = new byte[Math.multiplyExact(height, rowBytes)];
             encoder.encode(0, height, data);
             return compressImageZopfli(data, zopfli);
         }
         return compressImageStandard(height, rowBytes, encoder);
+    }
+
+    private static RowEncoder padTransparentRows(RowEncoder encoder, int usedRows, int width, int rowBytes, @Nullable Palette palette) {
+        byte[] transparentRow = new byte[rowBytes];
+        // ARGB zero may have a nonzero palette index. Reuse the normal packing rules for the final partial byte.
+        if (palette != null && palette.getPaletteIndex(0) != 0) {
+            writePaletteRows(new int[width], 0, width, 1, rowBytes, palette.calculateBitDepth(), palette, transparentRow);
+        }
+        return (row, rows, data) -> {
+            int present = Math.clamp(usedRows - row, 0, rows);
+            if (present > 0) {
+                encoder.encode(row, present, data);
+            }
+            for (int y = present; y < rows; y++) {
+                System.arraycopy(transparentRow, 0, data, y * rowBytes, rowBytes);
+            }
+        };
     }
 
     private static void writeNormalRows(int[] pixels, int sourceIndex, int width, int rows, boolean hasAlpha, byte[] data) {
@@ -272,8 +308,8 @@ public final class PngOptimizer {
         }
         int bits = palette.calculateBitDepth();
         int rowBytes = Math.addExact(Math.toIntExact(((long) width * bits + 7) / 8), 1);
-        paletteOs.write(compressRows(height, rowBytes, zopfli,
-                (row, rows, data) -> writePaletteRows(info.pixels(), row * width, width, rows, rowBytes, bits, palette, data)));
+        RowEncoder encoder = (row, rows, data) -> writePaletteRows(info.pixels(), row * width, width, rows, rowBytes, bits, palette, data);
+        paletteOs.write(compressRows(width, height, info.pixels().length, rowBytes, palette, zopfli, encoder));
         return Pair.of(palette, paletteOs.toByteArray());
     }
 

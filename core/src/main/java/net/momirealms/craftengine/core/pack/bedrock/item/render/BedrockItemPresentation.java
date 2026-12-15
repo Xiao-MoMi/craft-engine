@@ -26,8 +26,10 @@ record BedrockItemPresentation(ResolvedItemBinding item,
                                boolean explicitViews,
                                boolean separateWorldViews) {
 
-    static Plan plan(ResolvedItemBinding item, JavaModelResolver models, int limit) throws IOException {
-        List<? extends BedrockItemRenderStrategy> strategies = BedrockItemRenderStrategy.forItem(item);
+    static Plan plan(ResolvedItemBinding source, JavaModelResolver models, int limit) throws IOException {
+        List<? extends BedrockItemRenderStrategy> strategies = BedrockItemRenderStrategy.forItem(source);
+        // 共用 Java 模型的物品可能采用不同的使用策略，不能把剪枝结果写回共享定义。
+        ResolvedItemBinding item = source.filterRules(condition -> DisplayContextVariants.renderable(condition, strategies));
         item.definition().prepareRules(limit, prefix -> {
             boolean explicit = DisplayContextVariants.usesDisplayContext(prefix);
             int remaining = limit;
@@ -51,9 +53,9 @@ record BedrockItemPresentation(ResolvedItemBinding item,
                 || strategies.getFirst() != BedrockItemRenderStrategy.DEFAULT
                 || item.useBehavior().animation() != ItemBehaviorDescription.UseAnimation.NONE
                 || features.hasEquipmentAsset()
-                || hasUseConditions(item.definition().rules())
+                || hasUseConditions(rules)
                 || features.hasDye()
-                || requiresAffineBones(item.definition().rules());
+                || requiresAffineBones(rules);
 
         Key base = item.bedrockId();
         List<BedrockItemPresentation> result = new ObjectArrayList<>(limit - remaining);
@@ -70,7 +72,7 @@ record BedrockItemPresentation(ResolvedItemBinding item,
             }
         }
 
-        return new Plan(contextual, features, result);
+        return new Plan(item, contextual, features, result);
     }
 
     static boolean hasUseConditions(List<ItemBindingRule> rules) {
@@ -137,7 +139,7 @@ record BedrockItemPresentation(ResolvedItemBinding item,
     }
 
     // contextual 决定生成路径；variants 为空表示没有输出，始终返回有效计划而非 null
-    record Plan(boolean contextual, ItemFeatures features, List<BedrockItemPresentation> variants) {
+    record Plan(ResolvedItemBinding item, boolean contextual, ItemFeatures features, List<BedrockItemPresentation> variants) {
     }
 
     record ItemFeatures(@Nullable String equipmentSlot, @Nullable Key equipmentAssetId, boolean hasDye) {

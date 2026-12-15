@@ -3,19 +3,24 @@ package net.momirealms.craftengine.core.pack.bedrock.sound;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.HashUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 
-final class JavaSoundEvents {
+final class JavaSoundEvents implements Closeable {
     static final Event MISSING = new Event("", List.of(), false);
     private static final Event SILENT = new Event("", List.of(), true);
     private static final JsonArray NO_SOUNDS = new JsonArray(0);
@@ -26,7 +31,8 @@ final class JavaSoundEvents {
     private final Map<String, JsonObject> vanillaDefinitions = new HashMap<>();
     private final Map<String, JsonObject> customDefinitions = new HashMap<>();
     private final Map<Key, Event> events = new HashMap<>();
-    private final Map<Key, Path> audio = new HashMap<>();
+    private final Map<Key, SoundResource> audio = new HashMap<>();
+    private final PreparedAudio prepared = new PreparedAudio();
     private final Map<Key, Boolean> silentFiles = new HashMap<>();
     private final Set<Key> visiting = new HashSet<>();
     private byte[] silence;
@@ -121,13 +127,10 @@ final class JavaSoundEvents {
                     singleReference = nested;
                 }
             } else {
-                String soundPath = audioPath(key);
-                Path customFile = this.resources.soundResource(key.namespace(), soundPath, true);
-                if (customFile != null) {
+                if (this.customAudio(key) != null) {
                     // 即使事件定义沿用原版，自定义包里的同名 OGG 也会覆盖实际播放的音频
                     nativeSound = null;
-                    this.audio.put(key, customFile);
-                } else if (this.resources.filtersVanilla("assets/" + key.namespace() + '/' + soundPath)) {
+                } else if (this.resources.filtersVanilla("assets/" + key.namespace() + '/' + audioPath(key))) {
                     return MISSING;
                 }
                 samples.add(key);
@@ -143,11 +146,14 @@ final class JavaSoundEvents {
             return SILENT;
         }
         for (Key sample : samples) {
-            Path file = this.audio.get(sample);
+            SoundResource file = this.audio.get(sample);
             // 自定义 OGG 已在上面缓存，这里补查原版 OGG，也记录找不到的结果
             if (file == null && !this.audio.containsKey(sample)) {
                 try {
                     file = this.resources.soundResource(sample.namespace(), audioPath(sample), false);
+                    if (file != null) {
+                        file = this.prepared.prepare(file, true);
+                    }
                 } catch (IOException unavailable) {
                     file = null;
                 }
@@ -160,9 +166,57 @@ final class JavaSoundEvents {
         return new Event(id.asString(), List.copyOf(samples), false);
     }
 
-    // 取已定位的 OGG 路径，供基岩资源包复制
-    Path audio(Key id) {
-        return this.audio.get(id);
+    @Nullable
+    private SoundResource customAudio(Key key) throws IOException {
+        SoundResource resource = this.resources.soundResource(key.namespace(), audioPath(key), true);
+        if (resource == null) {
+            return null;
+        }
+        SoundResource file = this.audio.get(key);
+        if (file == null) {
+            file = this.prepared.prepare(resource, true);
+            this.audio.put(key, file);
+        }
+        return file;
+    }
+
+    boolean locatePlaybackAudio(Key key, boolean custom) throws IOException {
+        if (!this.audio.containsKey(key)) {
+            this.audio.put(key, this.resources.soundResource(key.namespace(), audioPath(key), custom));
+        }
+        return this.audio.get(key) != null;
+    }
+
+    void validateSkippedAudio(Key key) throws IOException {
+        SoundResource resource = this.audio.get(key);
+        if (resource instanceof SoundResource.Archived) {
+            this.audio.put(key, this.prepared.prepare(resource, false));
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        this.prepared.close();
+    }
+
+    void beginPlayback() {
+        // 方块阶段会把无法读取的原版声音视作缺失，播放映射阶段仍需重新定位并报告读取错误。
+        this.audio.values().removeIf(Objects::isNull);
+    }
+
+    String copyAudio(Path root, Key sample, Map<Key, String> copied) throws IOException {
+        String path = copied.get(sample);
+        if (path == null) {
+            path = BedrockPackLayout.CRAFTENGINE_SOUNDS + '/' + HashUtils.sha1(sample.asString().getBytes(StandardCharsets.UTF_8));
+            Path target = root.resolve(path + ".ogg");
+            Files.createDirectories(target.getParent());
+            try (InputStream input = this.audio.get(sample).open()) {
+                Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            this.audio.put(sample, new SoundResource.Indexed(target));
+            copied.put(sample, path);
+        }
+        return path;
     }
 
     // 从指定来源的命名空间定义里取出单个声音事件
@@ -176,8 +230,8 @@ final class JavaSoundEvents {
         JsonObject namespace = definitions.get(name);
         if (namespace == null) {
             try {
-                Path file = this.resources.soundResource(name, "sounds.json", custom);
-                namespace = file == null ? new JsonObject() : GsonHelper.readJsonObjectFromFile(file);
+                SoundResource file = this.resources.soundResource(name, "sounds.json", custom);
+                namespace = file == null ? new JsonObject() : file.readJson();
             } catch (IOException unavailable) {
                 if (custom || !name.equals("minecraft")) {
                     throw unavailable;
@@ -212,7 +266,7 @@ final class JavaSoundEvents {
         if (cached != null) {
             return cached;
         }
-        Path sound = this.resources.soundResource(key.namespace(), audioPath(key), true);
+        SoundResource sound = this.customAudio(key);
         if (sound == null) {
             return false;
         }
@@ -224,7 +278,10 @@ final class JavaSoundEvents {
                 this.silence = input.readAllBytes();
             }
         }
-        boolean silent = Files.size(sound) == this.silence.length && Arrays.equals(this.silence, Files.readAllBytes(sound));
+        boolean silent;
+        try (InputStream input = sound.open()) {
+            silent = Arrays.equals(this.silence, input.readNBytes(this.silence.length + 1));
+        }
         this.silentFiles.put(key, silent);
         return silent;
     }

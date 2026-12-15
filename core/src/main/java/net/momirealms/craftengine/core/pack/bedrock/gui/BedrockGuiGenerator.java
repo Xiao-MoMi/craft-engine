@@ -1,13 +1,19 @@
 package net.momirealms.craftengine.core.pack.bedrock.gui;
 
+import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarGenerator;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.ClientPngReader;
+import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.ImageUtils;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class BedrockGuiGenerator {
@@ -38,6 +44,22 @@ public final class BedrockGuiGenerator {
             ui.add(rows, texture);
         }
         ui.write(root);
+    }
+
+    public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList) throws IOException {
+        Path ui = Files.createDirectories(root.resolve("ui"));
+        JsonObject hud = new JsonObject();
+        hud.addProperty("namespace", "hud");
+        boolean images = BedrockTitleLayers.hasImages(root);
+        BedrockSidebarGenerator.write(resources, root, data.resolve(BedrockPackLayout.SCOREBOARD), Config.bedrockScoreboard(), hud, images);
+        if (Config.bedrockBossBarUseJavaLayout()) {
+            BedrockBossBars.write(resources, root, data.resolve(BedrockPackLayout.BOSS_BARS), hud, images);
+        }
+        BedrockTitle.add(hud, Config.bedrockTitleLayer(), images);
+        if (javaPlayerList) {
+            BedrockPlayerList.write(resources, root, hud);
+        }
+        GsonHelper.writeJsonFile(hud, ui.resolve("hud_screen.json"));
     }
 
     private static void drawContainer(BufferedImage image, Graphics2D graphics, int rows) {

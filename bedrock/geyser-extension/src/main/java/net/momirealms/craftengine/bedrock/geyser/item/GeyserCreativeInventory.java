@@ -127,13 +127,22 @@ public final class GeyserCreativeInventory {
             ItemMappings extended = this.catalog.finish(base);
             this.discard();
             if (extended != null) {
-                this.originalMappings = base;
-                this.creativeMappings = extended;
-                this.session.setItemMappings(extended);
                 CreativeContentPacket content = new CreativeContentPacket();
                 content.getContents().addAll(extended.getCreativeItems());
                 content.getGroups().addAll(extended.getCreativeItemGroups());
-                writer.accept(content);
+                this.originalMappings = base;
+                this.creativeMappings = extended;
+                try {
+                    this.session.setItemMappings(extended);
+                    writer.accept(content);
+                } catch (RuntimeException | Error failure) {
+                    try {
+                        this.close();
+                    } catch (RuntimeException | Error cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                    throw failure;
+                }
             }
         }
     }
@@ -169,5 +178,7 @@ public final class GeyserCreativeInventory {
         if (this.creativeMappings != null && this.session.getItemMappings() == this.creativeMappings) {
             this.session.setItemMappings(this.originalMappings);
         }
+        this.creativeMappings = null;
+        this.originalMappings = null;
     }
 }

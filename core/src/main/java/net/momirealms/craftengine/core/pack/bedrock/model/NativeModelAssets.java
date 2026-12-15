@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextu
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -36,12 +37,12 @@ public final class NativeModelAssets {
     private final Map<String, JsonObject> groups = new HashMap<>();
     private final Map<String, String> boneIds = new HashMap<>();
     private final Map<String, String> boneNames = new LinkedHashMap<>();
-    private final List<Texture> textures = new ArrayList<>();
+    private final Texture[] textures;
     private final JsonArray bones = new JsonArray();
-    private BufferedImage atlas;
 
     private NativeModelAssets(NativeModelSource source) throws IOException {
         this.blueprint = GsonHelper.readJsonObjectFromFile(source.blueprint());
+        this.textures = new Texture[this.blueprint.getAsJsonArray("textures").size()];
         this.stem = UUID.nameUUIDFromBytes(source.id().asString().getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
     }
 
@@ -71,7 +72,11 @@ public final class NativeModelAssets {
             dye = new BedrockEntityDye(dye.maxLayers(), dye.prebakedColors().stream().filter(rgb -> rgb != 0xffffff).toList());
         }
         String texture = BedrockPackLayout.NATIVE_MODEL_TEXTURES + '/' + this.stem;
-        int[] size = this.writeTexture(root.resolve(texture + ".png"));
+        String geometryId = "geometry.ce_native_" + this.stem;
+        JsonObject description = new JsonObject();
+        description.addProperty("identifier", geometryId);
+        boolean needsDye = dye.maxLayers() > 0 || !dye.prebakedColors().isEmpty();
+        TextureData atlasTexture = this.writeTexture(root.resolve(texture + ".png"), description, needsDye);
         for (JsonElement element : this.blueprint.getAsJsonArray("elements")) {
             JsonObject cube = element.getAsJsonObject();
             if (cube.has("type") && NON_RENDERABLE_TYPES.contains(cube.get("type").getAsString())) {
@@ -96,11 +101,6 @@ public final class NativeModelAssets {
         for (JsonElement node : this.blueprint.getAsJsonArray("outliner")) {
             this.addNode(node, rootBone);
         }
-        String geometryId = "geometry.ce_native_" + this.stem;
-        JsonObject description = new JsonObject();
-        description.addProperty("identifier", geometryId);
-        description.addProperty("texture_width", size[0]);
-        description.addProperty("texture_height", size[1]);
         description.addProperty("visible_bounds_width", 64);
         description.addProperty("visible_bounds_height", 64);
         description.add("visible_bounds_offset", vector(0, 0, 0));
@@ -111,7 +111,7 @@ public final class NativeModelAssets {
 
         // Geyser 用清单中的原始名称，把插件传来的骨骼和动画状态映射到资源包里的编号。
         JsonObject manifest = new JsonObject();
-        manifest.addProperty("dye", dye.maxLayers() > 0 || !dye.prebakedColors().isEmpty());
+        manifest.addProperty("dye", needsDye);
         manifest.addProperty("identifier", "ce:native_" + this.stem);
         JsonObject names = new JsonObject();
         this.boneNames.forEach(names::addProperty);
@@ -202,16 +202,17 @@ public final class NativeModelAssets {
         } else {
             activeControllers.add(createObject(renderId, new JsonPrimitive(base)));
         }
-        TextureData atlasTexture = new TextureData(this.atlas, null);
-        for (int rgb : dye.prebakedColors()) {
-            String alias = "baked_" + Integer.toHexString(rgb);
-            JsonArray frames = BedrockItemTextures.writeFrames(atlasTexture, rgb, alias, texture + '/' + alias, entityTextures, root);
-            String bakedId = renderId + "." + alias;
-            renderControllers.add(bakedId, renderController(frames, partVisibility));
-            activeControllers.add(createObject(bakedId, new JsonPrimitive(BedrockEntityDye.matches("ce:model_dye", rgb))));
-        }
-        if (dye.maxLayers() > 0) {
-            this.addDynamicDye(root, texture, atlasTexture, dye, entityTextures, renderId, renderControllers, activeControllers, partVisibility);
+        if (atlasTexture != null) {
+            for (int rgb : dye.prebakedColors()) {
+                String alias = "baked_" + Integer.toHexString(rgb);
+                JsonArray frames = BedrockItemTextures.writeFrames(atlasTexture, rgb, alias, texture + '/' + alias, entityTextures, root);
+                String bakedId = renderId + "." + alias;
+                renderControllers.add(bakedId, renderController(frames, partVisibility));
+                activeControllers.add(createObject(bakedId, new JsonPrimitive(BedrockEntityDye.matches("ce:model_dye", rgb))));
+            }
+            if (dye.maxLayers() > 0) {
+                this.addDynamicDye(root, texture, atlasTexture, dye, entityTextures, renderId, renderControllers, activeControllers, partVisibility);
+            }
         }
         this.save(root, "render_controllers/ce/native/", ".json", RENDER_CONTROLLER, createObject("render_controllers", renderControllers));
         JsonObject entity = createObject("minecraft:client_entity", createObject("description", entityDescription));
@@ -228,8 +229,9 @@ public final class NativeModelAssets {
                                JsonObject renderControllers,
                                JsonArray activeControllers,
                                JsonArray partVisibility) throws IOException {
-        BitSet coverage = new BitSet(this.atlas.getWidth() * this.atlas.getHeight());
-        coverage.set(0, this.atlas.getWidth() * this.atlas.getHeight());
+        int pixels = atlasTexture.image().getWidth() * atlasTexture.image().getHeight();
+        BitSet coverage = new BitSet(pixels);
+        coverage.set(0, pixels);
         DisplayDyeMasks masks = new DisplayDyeMasks(atlasTexture, coverage);
         Int2ObjectMap<JsonArray> layers = masks.write("dye", texture + '/', entityTextures, root, dye.maxLayers());
         String condition = dye.dynamicCondition("ce:model_dye", true);
@@ -248,12 +250,26 @@ public final class NativeModelAssets {
         }
     }
 
-    private int[] writeTexture(Path output) throws IOException {
+    @Nullable
+    private TextureData writeTexture(Path output, JsonObject description, boolean needsDye) throws IOException {
+        BufferedImage atlas = this.buildAtlas();
+        Files.createDirectories(output.getParent());
+        try (java.io.OutputStream stream = Files.newOutputStream(output)) {
+            ImageIO.write(atlas, "png", stream);
+        }
+        description.addProperty("texture_width", atlas.getWidth());
+        description.addProperty("texture_height", atlas.getHeight());
+        return needsDye ? new TextureData(atlas, null) : null;
+    }
+
+    private BufferedImage buildAtlas() throws IOException {
         int width = 1;
         int height = 0;
         JsonObject resolution = this.blueprint.getAsJsonObject("resolution");
-        for (JsonElement element : this.blueprint.getAsJsonArray("textures")) {
-            JsonObject texture = element.getAsJsonObject();
+        JsonArray sources = this.blueprint.remove("textures").getAsJsonArray();
+        BufferedImage[] images = new BufferedImage[sources.size()];
+        for (int i = 0; i < images.length; i++) {
+            JsonObject texture = sources.get(i).getAsJsonObject();
             String source = texture.get("source").getAsString();
             if (!source.startsWith("data:image/png;base64,")) {
                 throw new IOException("Native model textures must be embedded PNGs");
@@ -265,25 +281,21 @@ public final class NativeModelAssets {
             double uvWidth = texture.has("uv_width") ? texture.get("uv_width").getAsDouble() : resolution.get("width").getAsDouble();
             double uvHeight = texture.has("uv_height") ? texture.get("uv_height").getAsDouble() : resolution.get("height").getAsDouble();
             // 原图纵向拼入图集。保留每张图的纵向偏移和 UV 到像素的比例，供转换方块面时使用。
-            this.textures.add(new Texture(image, height, image.getWidth() / uvWidth, image.getHeight() / uvHeight));
+            images[i] = image;
+            this.textures[i] = new Texture(height, image.getWidth() / uvWidth, image.getHeight() / uvHeight);
             width = Math.max(width, image.getWidth());
             height += image.getHeight();
         }
         BufferedImage atlas = new BufferedImage(width, Math.max(1, height), BufferedImage.TYPE_INT_ARGB);
-        this.atlas = atlas;
         Graphics2D graphics = atlas.createGraphics();
         try {
-            for (Texture texture : this.textures) {
-                graphics.drawImage(texture.image(), 0, texture.offset(), null);
+            for (int i = 0; i < images.length; i++) {
+                graphics.drawImage(images[i], 0, this.textures[i].offset(), null);
             }
         } finally {
             graphics.dispose();
         }
-        Files.createDirectories(output.getParent());
-        try (java.io.OutputStream stream = Files.newOutputStream(output)) {
-            ImageIO.write(atlas, "png", stream);
-        }
-        return new int[]{atlas.getWidth(), atlas.getHeight()};
+        return atlas;
     }
 
     private void addNode(JsonElement node, JsonObject parent) {
@@ -337,7 +349,7 @@ public final class NativeModelAssets {
             if (!face.has("texture") || face.get("texture").isJsonNull()) {
                 continue;
             }
-            Texture texture = this.textures.get(face.get("texture").getAsInt());
+            Texture texture = this.textures[face.get("texture").getAsInt()];
             JsonArray uv = face.getAsJsonArray("uv");
             double u = uv.get(0).getAsDouble() * texture.sx();
             double v = uv.get(1).getAsDouble() * texture.sy() + texture.offset();
@@ -493,6 +505,6 @@ public final class NativeModelAssets {
         return result;
     }
 
-    private record Texture(BufferedImage image, int offset, double sx, double sy) {
+    private record Texture(int offset, double sx, double sy) {
     }
 }

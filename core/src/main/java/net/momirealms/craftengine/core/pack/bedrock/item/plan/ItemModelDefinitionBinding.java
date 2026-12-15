@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 public record ItemModelDefinitionBinding(Key definitionId,
                                          boolean handAnimationOnSwap,
@@ -34,6 +35,22 @@ public record ItemModelDefinitionBinding(Key definitionId,
         } else if (this.rules.size() > limit) {
             check.accept(this.rules.subList(0, limit + 1));
         }
+    }
+
+    ItemModelDefinitionBinding filter(Predicate<ItemBindingCondition> allowed) {
+        List<ItemBindingRule> filtered;
+        if (this.rules instanceof DeferredItemRules deferred) {
+            filtered = deferred.map(allowed, UnaryOperator.identity());
+        } else {
+            Predicate<ItemBindingCondition> rejected = allowed.negate();
+            filtered = new ArrayList<>(this.rules.size());
+            for (ItemBindingRule rule : this.rules) {
+                if (!rule.hasCondition(rejected)) {
+                    filtered.add(rule);
+                }
+            }
+        }
+        return new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, filtered, this.identityConditions);
     }
 
     @Nullable

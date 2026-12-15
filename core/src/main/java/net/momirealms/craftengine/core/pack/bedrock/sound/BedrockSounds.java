@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.sound;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.block.BlockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -12,17 +11,17 @@ import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.HashUtils;
 import net.momirealms.craftengine.core.util.Key;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
 import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.SOUND_DEFINITIONS;
 
-public final class BedrockSounds {
+public final class BedrockSounds implements Closeable {
     private static final JsonObject REGISTRY = GsonHelper.readJsonFromResource("/bedrock/vanilla_block_sounds.json").getAsJsonObject();
     private static final Map<Group, String> VANILLA = vanillaGroups();
     private final JavaSoundEvents events;
@@ -42,22 +41,19 @@ public final class BedrockSounds {
         Map<Group, String> groups = new HashMap<>();
         for (Map.Entry<String, JsonElement> entry : REGISTRY.getAsJsonObject("groups").entrySet()) {
             JsonArray ids = entry.getValue().getAsJsonArray();
-            groups.put(
-                    new Group(ids.get(0).getAsString(), ids.get(1).getAsString(), ids.get(2).getAsString(), ids.get(3).getAsString(), ids.get(4).getAsString()),
-                    entry.getKey()
-            );
+            Group group = new Group(ids.get(0).getAsString(), ids.get(1).getAsString(), ids.get(2).getAsString(), ids.get(3).getAsString(), ids.get(4).getAsString());
+            groups.put(group, entry.getKey());
         }
         return Map.copyOf(groups);
     }
 
     public Group resolve(BlockSounds sounds, Key block) throws IOException {
-        return new Group(
-                this.event(sounds.breakSound(), block, "break"),
-                this.event(sounds.stepSound(), block, "step"),
-                this.event(sounds.placeSound(), block, "place"),
-                this.event(sounds.hitSound(), block, "hit"),
-                this.event(sounds.fallSound(), block, "fall")
-        );
+        String breakSound = this.event(sounds.breakSound(), block, "break");
+        String step = this.event(sounds.stepSound(), block, "step");
+        String place = this.event(sounds.placeSound(), block, "place");
+        String hit = this.event(sounds.hitSound(), block, "hit");
+        String fall = this.event(sounds.fallSound(), block, "fall");
+        return new Group(breakSound, step, place, hit, fall);
     }
 
     private String event(Optional<SoundData> sound, Key block, String action) throws IOException {
@@ -125,6 +121,11 @@ public final class BedrockSounds {
         }
     }
 
+    @Override
+    public void close() throws IOException {
+        this.events.close();
+    }
+
     private static JsonObject soundGroup(JsonObject events) {
         JsonObject group = GsonHelper.createObject("events", events);
         group.addProperty("pitch", 1);
@@ -135,7 +136,7 @@ public final class BedrockSounds {
     private JsonObject writeEvent(Path root, JavaSoundEvents.Event event, Map<Key, String> copied) throws IOException {
         JsonArray files = new JsonArray();
         for (Key sample : event.samples()) {
-            files.add(copyAudio(root, sample, this.events.audio(sample), copied));
+            files.add(this.events.copyAudio(root, sample, copied));
         }
         JsonObject definition = GsonHelper.createObject("sounds", files);
         definition.addProperty("category", "block");
@@ -144,18 +145,6 @@ public final class BedrockSounds {
 
     private static String hash(String name) {
         return HashUtils.sha1(name.getBytes(StandardCharsets.UTF_8));
-    }
-
-    static String copyAudio(Path root, Key sample, Path source, Map<Key, String> copied) throws IOException {
-        String path = copied.get(sample);
-        if (path == null) {
-            path = BedrockPackLayout.CRAFTENGINE_SOUNDS + '/' + hash(sample.asString());
-            Path target = root.resolve(path + ".ogg");
-            Files.createDirectories(target.getParent());
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-            copied.put(sample, path);
-        }
-        return path;
     }
 
     public record Group(String breakSound, String step, String place, String hit, String fall) {

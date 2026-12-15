@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.VanillaResourcePackDownloader;
+import net.momirealms.craftengine.core.pack.bedrock.sound.SoundResource;
 import net.momirealms.craftengine.core.pack.mcmeta.Overlay;
 import net.momirealms.craftengine.core.pack.mcmeta.PackMeta;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -27,7 +28,7 @@ import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 
-// 单版本、去除 overlay 后的资源视图。普通读取直接打开 ZIP 条目，只有需要 Path 的声音调用才物化文件。
+// 单版本、去除 overlay 后的资源视图。
 public final class JavaResourcePack implements AutoCloseable {
     private static final int MAX_PATH = 260;
     private static final Configuration INPUT_FILE_SYSTEM = Configuration.forCurrentPlatform().toBuilder().setBlockSize(4096).build();
@@ -259,23 +260,6 @@ public final class JavaResourcePack implements AutoCloseable {
             }
         }
 
-        @Nullable
-        private synchronized Path materialize(Path key) throws IOException {
-            if (!this.files.containsKey(key)) {
-                return null;
-            }
-            if (!Files.isRegularFile(key)) {
-                Files.createDirectories(key.getParent());
-                try (InputStream input = this.open(key)) {
-                    Files.copy(input, key);
-                } catch (IOException exception) {
-                    Files.deleteIfExists(key);
-                    throw exception;
-                }
-            }
-            return key;
-        }
-
         @Override
         public void close() throws IOException {
             this.archive.close();
@@ -286,7 +270,7 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     @Nullable
-    public Path soundResource(String namespace, String name, boolean custom) throws IOException {
+    public SoundResource soundResource(String namespace, String name, boolean custom) throws IOException {
         if (namespace.isEmpty() || namespace.equals(".") || namespace.equals("..")
                 || namespace.indexOf('/') >= 0 || namespace.indexOf('\\') >= 0 || namespace.indexOf(':') >= 0
                 || name.indexOf('\\') >= 0 || name.equals("..") || name.startsWith("../") || name.endsWith("/..") || name.contains("/../")) {
@@ -297,8 +281,17 @@ public final class JavaResourcePack implements AutoCloseable {
             return null;
         }
         Layer layer = custom ? this.custom : this.vanilla;
-        Path resource = layer.materialize(layer.root.resolve(path));
-        return resource != null || custom ? resource : this.indexedAssets.find(namespace + '/' + name);
+        Path key = layer.root.resolve(path);
+        Path external = layer.external.get(key);
+        if (external != null) {
+            return new SoundResource.Indexed(external);
+        }
+        ZipEntry entry = layer.files.get(key);
+        if (entry != null) {
+            return new SoundResource.Archived(layer.archive, entry);
+        }
+        Path indexed = custom ? null : this.indexedAssets.find(namespace + '/' + name);
+        return indexed == null ? null : new SoundResource.Indexed(indexed);
     }
 
     @Nullable
@@ -410,8 +403,13 @@ public final class JavaResourcePack implements AutoCloseable {
         return GsonHelper.sortObjectKeys(translations).getAsJsonObject();
     }
 
-    public Map<Key, JsonObject> vanillaItemDefinitions() throws IOException {
-        return this.itemDefinitions(this.vanilla, true);
+    @FunctionalInterface
+    public interface ItemDefinitionConsumer {
+        void accept(Key id, JsonObject definition) throws IOException;
+    }
+
+    public void forEachVanillaItemDefinition(ItemDefinitionConsumer consumer) throws IOException {
+        this.forEachItemDefinition(this.vanilla, true, consumer);
     }
 
     public void validateItemDefinitions() throws IOException {
@@ -442,11 +440,13 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     public Map<Key, JsonObject> itemDefinitions() throws IOException {
-        return this.itemDefinitions(this.custom, false);
+        Map<Key, JsonObject> definitions = new LinkedHashMap<>();
+        this.forEachItemDefinition(this.custom, false, definitions::put);
+        return definitions;
     }
 
-    private Map<Key, JsonObject> itemDefinitions(Layer layer, boolean vanilla) throws IOException {
-        Map<Key, JsonObject> definitions = new TreeMap<>(Comparator.comparing(Key::asString));
+    private void forEachItemDefinition(Layer layer, boolean vanilla, ItemDefinitionConsumer consumer) throws IOException {
+        Map<Key, Path> paths = new TreeMap<>(Comparator.comparing(Key::asString));
         Path vanillaItems = layer.root.resolve("assets/minecraft/items");
         Path vanillaModels = layer.root.resolve("assets/minecraft/models/item");
         boolean modern = !vanilla || layer.group("items").stream().anyMatch(path -> path.startsWith(vanillaItems));
@@ -462,27 +462,30 @@ public final class JavaResourcePack implements AutoCloseable {
                 continue;
             }
             Key id = Key.of(namespace, name.substring(0, name.length() - 5));
+            paths.put(id, path);
+        }
+        for (Map.Entry<Key, Path> entry : paths.entrySet()) {
+            Key id = entry.getKey();
             if (modern) {
                 JsonObject definition;
                 try {
-                    definition = layer.json(path);
+                    definition = layer.json(entry.getValue());
                 } catch (IOException | JsonParseException exception) {
                     throw new IOException("Failed to read item definition " + id + " at " + ResourcePackUtils.itemDefinitionPath(id), exception);
                 }
                 if (definition == null) {
                     throw new IOException("Missing or non-object item definition " + id + " at " + ResourcePackUtils.itemDefinitionPath(id));
                 }
-                definitions.put(id, definition);
+                consumer.accept(id, definition);
             } else {
                 JsonObject model = new JsonObject();
                 model.addProperty("type", "minecraft:model");
                 model.addProperty("model", "minecraft:item/" + id.value());
                 JsonObject definition = new JsonObject();
                 definition.add("model", model);
-                definitions.put(id, definition);
+                consumer.accept(id, definition);
             }
         }
-        return definitions;
     }
 
     @Nullable

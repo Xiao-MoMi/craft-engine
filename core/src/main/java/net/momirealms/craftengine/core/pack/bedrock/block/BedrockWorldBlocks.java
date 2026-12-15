@@ -45,10 +45,11 @@ public final class BedrockWorldBlocks {
     }
 
     public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, Map<Key, Key> replacements) throws IOException {
-        BedrockSounds sounds = new BedrockSounds(resources.pack(), replacements);
-        JsonArray blocks = new BedrockWorldBlocks(resources, atlas).writeBlocks(sources, root, blockDefinitions, sounds);
-        sounds.write(root, new JsonObject());
-        return blocks;
+        try (BedrockSounds sounds = new BedrockSounds(resources.pack(), replacements)) {
+            JsonArray blocks = new BedrockWorldBlocks(resources, atlas).writeBlocks(sources, root, blockDefinitions, sounds);
+            sounds.write(root, new JsonObject());
+            return blocks;
+        }
     }
 
     public static Result write(JavaModelResources resources, WorldBlockPlan plan, Path root, BedrockTerrainAtlas atlas,

@@ -1,5 +1,7 @@
 translation.file_failed: '<arg:0>을(를) 불러오거나 업데이트하지 못했습니다. 대체 번역 또는 기본 설정을 사용합니다.'
+extension.starting: 'CraftEngine이 시작 중입니다. 잠시 후 다시 접속해 주세요.'
 extension.data_failed: 'CraftEngine 확장 데이터를 불러오지 못했습니다'
+extension.pocket_packs_failed: 'Pocket 인벤토리 리소스 팩을 만들지 못했습니다. 기본 리소스 팩은 계속 사용됩니다.'
 block.register_failed: '표시 블록 <arg:0>을(를) 등록하지 못했습니다'
 block.registration_failed: '표시 블록을 등록하지 못했습니다'
 item.prepare_failed: '아이템 등록을 준비하지 못했습니다'

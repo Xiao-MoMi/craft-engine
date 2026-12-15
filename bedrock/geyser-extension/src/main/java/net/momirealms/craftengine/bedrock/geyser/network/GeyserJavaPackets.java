@@ -62,7 +62,7 @@ public final class GeyserJavaPackets {
         this.players = players;
     }
 
-    public void install(CraftEngineGeyserExtension extension) {
+    public void install(CraftEngineGeyserExtension extension, @Nullable JsonObject styles) {
         this.intercept(ClientboundLoginFinishedPacket.class, (player, packet, original) -> {
             GeyserSession session = player.session();
             boolean attached = player.javaConnection().attach(session.getDownstream().getSession());
@@ -83,7 +83,6 @@ public final class GeyserJavaPackets {
             this.intercept(ClientboundSystemChatPacket.class, titles::systemChat);
             this.intercept(ClientboundSetTitleTextPacket.class, titles::title);
             this.intercept(ClientboundSetSubtitleTextPacket.class, titles::subtitle);
-            JsonObject styles = extension.extensionData().bossBars();
             if (styles != null) {
                 this.intercept(ClientboundBossEventPacket.class, new GeyserBossBars(styles, layout));
             }

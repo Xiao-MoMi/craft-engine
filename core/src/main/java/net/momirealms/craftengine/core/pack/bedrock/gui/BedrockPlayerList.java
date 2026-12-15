@@ -27,9 +27,7 @@ public final class BedrockPlayerList {
     private BedrockPlayerList() {
     }
 
-    public static void write(JavaResourcePack resources, Path pack) throws IOException {
-        Path path = pack.resolve("ui/hud_screen.json");
-        JsonObject hud = GsonHelper.readJsonObjectFromFile(path);
+    static void write(JavaResourcePack resources, Path pack, JsonObject hud) throws IOException {
         JsonObject templates = GsonHelper.readJsonFromResource("/bedrock/player_list/hud.json").getAsJsonObject();
         for (Map.Entry<String, JsonElement> template : templates.entrySet()) {
             hud.add(template.getKey(), template.getValue());
@@ -53,7 +51,6 @@ public final class BedrockPlayerList {
         append.addProperty("operation", "insert_back");
         append.add("value", insert);
         hud.getAsJsonObject("root_panel").getAsJsonArray("modifications").add(append);
-        GsonHelper.writeJsonFile(hud, path);
         GsonHelper.writeJsonFile(GsonHelper.readJsonFromResource("/bedrock/player_list/pause.json"), pack.resolve("ui/pause_screen.json"));
     }
 

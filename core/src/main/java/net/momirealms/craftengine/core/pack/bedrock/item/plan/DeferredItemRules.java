@@ -73,20 +73,6 @@ final class DeferredItemRules extends AbstractList<ItemBindingRule> {
         });
     }
 
-    void replay(Consumer<ItemBindingRule> output) {
-        List<ItemBindingRule> rules = this.resolved;
-        if (rules != null) {
-            rules.forEach(output);
-            return;
-        }
-        List<ItemBindingRule> collected = new ObjectArrayList<>();
-        this.source.emit(null, rule -> {
-            collected.add(rule);
-            output.accept(rule);
-        });
-        this.resolved = List.copyOf(collected);
-    }
-
     void prepare(int limit, Consumer<List<ItemBindingRule>> check) {
         if (this.resolved != null) {
             return;

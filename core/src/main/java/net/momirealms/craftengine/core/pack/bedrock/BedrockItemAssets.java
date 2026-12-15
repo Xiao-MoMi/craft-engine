@@ -28,23 +28,15 @@ public final class BedrockItemAssets {
     private final Definitions controllers;
 
     public BedrockItemAssets(Path root) {
-        this(root, new HashSet<>());
+        this(root, null);
     }
 
-    BedrockItemAssets(Path root, Set<Path> geometryFiles) {
-        this(root, geometryFiles, null);
-    }
-
-    BedrockItemAssets(Path root, BedrockDefinitionIndex index) {
-        this(root, index.itemGeometryFiles, index.templates);
-    }
-
-    private BedrockItemAssets(Path root, Set<Path> geometryFiles, @Nullable BedrockAttachableTemplates attachables) {
+    BedrockItemAssets(Path root, @Nullable BedrockDefinitionIndex index) {
         this.root = root;
-        this.attachables = attachables;
+        this.attachables = index == null ? null : index.templates;
         this.textures = new BedrockItemTextures(root);
-        this.blocks = new Definitions(root.resolve("models/blocks/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", geometryFiles);
-        this.entities = new Definitions(root.resolve("models/entity/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", geometryFiles);
+        this.blocks = new Definitions(root.resolve("models/blocks/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", index);
+        this.entities = new Definitions(root.resolve("models/entity/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", index);
         this.animations = new Definitions(root.resolve("animations/ce"), BedrockFormatVersions.ANIMATION, "animations", ".animation.json", null);
         this.controllers = new Definitions(root.resolve("render_controllers/ce"), BedrockFormatVersions.RENDER_CONTROLLER, "render_controllers", ".render_controllers.json", null);
     }
@@ -119,7 +111,7 @@ public final class BedrockItemAssets {
         private static final int TARGET_FILE_SIZE = 1024 * 1024;
         private final Path directory;
         private final String suffix;
-        private final Set<Path> geometryFiles;
+        private final BedrockDefinitionIndex geometryIndex;
         private final byte[] header;
         private final byte[] footer;
         private final Map<Integer, List<Entry>> byHash = new HashMap<>();
@@ -128,10 +120,10 @@ public final class BedrockItemAssets {
         private long end;
         private int sequence;
 
-        private Definitions(Path directory, String version, String key, String suffix, Set<Path> geometryFiles) {
+        private Definitions(Path directory, String version, String key, String suffix, @Nullable BedrockDefinitionIndex geometryIndex) {
             this.directory = directory;
             this.suffix = suffix;
-            this.geometryFiles = geometryFiles;
+            this.geometryIndex = geometryIndex;
             boolean geometry = key.equals("minecraft:geometry");
             this.header = ("{\"format_version\":\"" + version + "\",\"" + key + "\":" + (geometry ? "[" : "{")).getBytes(StandardCharsets.UTF_8);
             this.footer = (geometry ? "]}" : "}}").getBytes(StandardCharsets.UTF_8);
@@ -190,9 +182,6 @@ public final class BedrockItemAssets {
                     Files.deleteIfExists(next);
                     throw e;
                 }
-                if (this.geometryFiles != null) {
-                    this.geometryFiles.add(next);
-                }
                 this.file = next;
                 this.end = this.header.length;
             }
@@ -211,7 +200,11 @@ public final class BedrockItemAssets {
                     long end = channel.position();
                     write(channel, this.footer);
                     this.end = end;
-                    return new Entry(id, this.file, offset, body.length);
+                    Entry entry = new Entry(id, this.file, offset, body.length);
+                    if (this.geometryIndex != null) {
+                        this.geometryIndex.geometryEntries.computeIfAbsent(this.file, ignored -> new ArrayList<>()).add(entry);
+                    }
+                    return entry;
                 } catch (IOException e) {
                     channel.truncate(this.end + this.footer.length);
                     channel.position(this.end);
@@ -229,8 +222,8 @@ public final class BedrockItemAssets {
         }
     }
 
-    private record Entry(String id, Path file, long offset, int length) {
-        private JsonObject geometryKey() throws IOException {
+    record Entry(String id, Path file, long offset, int length) {
+        JsonObject geometryKey() throws IOException {
             try (SeekableByteChannel channel = Files.newByteChannel(this.file)) {
                 byte[] bytes = FileUtils.readRegion(channel, this.offset, this.length);
                 JsonObject geometry = GsonHelper.parseJson(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();

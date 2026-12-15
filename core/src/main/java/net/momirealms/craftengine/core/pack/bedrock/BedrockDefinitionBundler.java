@@ -35,14 +35,14 @@ public final class BedrockDefinitionBundler {
 
     static Map<String, JsonObject> bundle(Path root, BedrockDefinitionIndex index, boolean protection) throws IOException {
         Map<String, JsonObject> deferred = new LinkedHashMap<>();
-        BedrockItemUseScripts useScripts = new BedrockItemUseScripts();
         for (DefinitionType type : TYPES) {
             Path directory = root.resolve(type.directory());
             if (Files.exists(directory)) {
                 // 普通模式只暂存动画，保护模式还需改写其他合并文件的资源标识。
-                bundleType(directory, type, index, protection || type.key().equals("animations") ? deferred : null, useScripts);
+                bundleType(directory, type, index, protection || type.key().equals("animations") ? deferred : null);
             }
         }
+        BedrockItemUseScripts useScripts = index.useScripts;
         index.templates.trimWith(useScripts);
         if (index.attachables.isEmpty()) {
             useScripts.trimAttachables(root.resolve("attachables").resolve(NAMESPACE));
@@ -55,6 +55,7 @@ public final class BedrockDefinitionBundler {
             }
         }
         if (!protection) {
+            index.geometryShards.clear();
             BedrockAttachableSharing.writeSharedPoses(root, deferred, index);
             index.flushAttachables(root);
             return Map.of();
@@ -62,8 +63,7 @@ public final class BedrockDefinitionBundler {
         return deferred;
     }
 
-    private static void bundleType(Path directory, DefinitionType type, BedrockDefinitionIndex index,
-                                   @Nullable Map<String, JsonObject> deferred, BedrockItemUseScripts useScripts) throws IOException {
+    private static void bundleType(Path directory, DefinitionType type, BedrockDefinitionIndex index, @Nullable Map<String, JsonObject> deferred) throws IOException {
         List<Path> files;
         try (Stream<Path> paths = Files.walk(directory)) {
             files = paths.filter(path -> Files.isRegularFile(path) && path.toString().endsWith(".json")).sorted().toList();
@@ -74,40 +74,34 @@ public final class BedrockDefinitionBundler {
         Map<JsonObject, Group> groups = new LinkedHashMap<>();
         List<Path> sources = new ArrayList<>(files.size());
         for (Path file : files) {
-            JsonObject header = GsonHelper.readJsonFromFile(file).getAsJsonObject();
-            boolean packed = index.itemGeometryFiles.contains(file);
-            if (packed) {
-                index.index(type.directory() + '/' + NAMESPACE + '/' + file.getFileName(), header);
+            BedrockDefinitionIndex.GeometryShard shard = index.geometryShards.get(file);
+            if (shard != null) {
+                Group group = groups.computeIfAbsent(shard.header(), ignored -> new Group(type));
+                for (String identifier : shard.identifiers()) {
+                    group.reserve(identifier);
+                }
+                continue;
             }
+            JsonObject header = GsonHelper.readJsonFromFile(file).getAsJsonObject();
             JsonElement definitions = header.remove(type.key());
             if (definitions == null) {
                 continue;
             }
             // 文件头整体参与分组，避免混合加载条件不同的定义
-            Group group = groups.get(header);
-            if (group == null) {
-                group = new Group(type);
-                groups.put(header, group);
-            }
+            Group group = groups.computeIfAbsent(header, ignored -> new Group(type));
             if (definitions instanceof JsonArray array) {
                 for (JsonElement definition : array) {
                     String identifier = definition.getAsJsonObject().getAsJsonObject("description").get("identifier").getAsString();
-                    if (packed) {
-                        group.reserve(identifier);
-                    } else {
-                        group.add(identifier, definition);
-                    }
-                    useScripts.index(type.key(), identifier, definition);
+                    group.add(identifier, definition);
+                    index.useScripts.index(type.key(), identifier, definition);
                 }
             } else {
                 for (Map.Entry<String, JsonElement> definition : definitions.getAsJsonObject().entrySet()) {
                     group.add(definition.getKey(), definition.getValue());
-                    useScripts.index(type.key(), definition.getKey(), definition.getValue());
+                    index.useScripts.index(type.key(), definition.getKey(), definition.getValue());
                 }
             }
-            if (!packed) {
-                sources.add(file);
-            }
+            sources.add(file);
         }
         Path temporary = deferred == null ? Files.createTempDirectory(directory, "bundles-") : null;
         List<Path> outputs = new ArrayList<>(groups.size());
