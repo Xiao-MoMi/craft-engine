@@ -15,26 +15,31 @@ import net.momirealms.craftengine.core.world.BlockPos;
 
 public final class SignUpdateListener implements ByteBufferPacketListener {
     public static final ByteBufferPacketListener INSTANCE = new SignUpdateListener();
+    private static final int MAX_LINE_LENGTH = 384;
 
     private SignUpdateListener() {}
 
     @Override
     public void onPacketReceive(NetWorkUser user, ByteBufPacketEvent event) {
-        if (!Config.filterSign()) return;
+        if (!Config.filterSign()) {
+            return;
+        }
         // check bypass
         if (((BukkitServerPlayer) user).hasPermission(FontManager.BYPASS_SIGN)) {
             return;
         }
         FontManager manager = CraftEngine.instance().fontManager();
-        if (!manager.isDefaultFontInUse()) return;
+        if (!manager.isDefaultFontInUse()) {
+            return;
+        }
         FriendlyByteBuf buf = event.getBuffer();
         BlockPos pos = buf.readBlockPos();
         boolean isFrontText = !VersionHelper.isOrAbove26_3 && buf.readBoolean();
         String[] lines = new String[4];
         boolean changed = false;
-        for(int i = 0; i < 4; ++i) {
-            String line = buf.readUtf();
-            if (line != null && !line.isEmpty()) {
+        for (int i = 0; i < lines.length; ++i) {
+            String line = buf.readUtf(MAX_LINE_LENGTH);
+            if (!line.isEmpty()) {
                 IllegalCharacterProcessResult result = BukkitNetworkManager.instance().processIllegalCharacters(line);
                 if (result.has()) {
                     lines[i] = result.text();
@@ -57,7 +62,7 @@ public final class SignUpdateListener implements ByteBufferPacketListener {
                 buf.writeBoolean(isFrontText);
             }
             for (String line : lines) {
-                buf.writeUtf(line);
+                buf.writeUtf(line, MAX_LINE_LENGTH);
             }
             if (VersionHelper.isOrAbove26_3) {
                 buf.writeVarInt(slot);

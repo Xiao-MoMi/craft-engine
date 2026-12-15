@@ -502,7 +502,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         registerByteBufferPacketListener(UpdateTagsListener.INSTANCE, PACKET_IDS.clientboundUpdateTagsPacket$play(), "ClientboundUpdateTagsPacket", ConnectionState.PLAY, PacketFlow.CLIENTBOUND);
         registerByteBufferPacketListener(UpdateTagsListener.INSTANCE, PACKET_IDS.clientboundupdatetagspacket$configuration(), "ClientboundUpdateTagsPacket", ConnectionState.CONFIGURATION, PacketFlow.CLIENTBOUND);
         registerByteBufferPacketListener(PlayerActionListener.INSTANCE, PACKET_IDS.serverboundPlayerActionPacket(), "ServerboundPlayerActionPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
-        registerByteBufferPacketListener(SwingListener.INSTANCE, PACKET_IDS.serverboundSwingPacket(), "ServerboundSwingPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
+        registerByteBufferPacketListener(SwingListener.INSTANCE, PACKET_IDS.serverboundSwingPacket(), VersionHelper.isOrAbove26_3 ? "ServerboundPunchPacket" : "ServerboundSwingPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(HelloListener.INSTANCE, PACKET_IDS.serverboundHelloPacket(), "ServerboundHelloPacket", ConnectionState.LOGIN, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(UseItemOnListener.INSTANCE, PACKET_IDS.serverboundUseItemOnPacket(), "ServerboundUseItemOnPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(PickItemFromBlockListener.INSTANCE, PACKET_IDS.serverboundPickItemFromBlockPacket(), "ServerboundPickItemFromBlockPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);

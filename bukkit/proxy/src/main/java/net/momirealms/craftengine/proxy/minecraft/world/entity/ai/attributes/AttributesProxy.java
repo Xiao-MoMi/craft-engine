@@ -9,6 +9,7 @@ public interface AttributesProxy {
     AttributesProxy INSTANCE = ASMProxyFactory.create(AttributesProxy.class);
     Object BLOCK_BREAK_SPEED = INSTANCE.getBlockBreakSpeed();
     Object BLOCK_INTERACTION_RANGE = INSTANCE.getBlockInteractionRange();
+    Object MAX_HEALTH = INSTANCE.getMaxHealth();
     Object SCALE = INSTANCE.getScale();
     Object SAFE_FALL_DISTANCE = INSTANCE.getSafeFallDistance();
 
@@ -19,6 +20,11 @@ public interface AttributesProxy {
 
     @FieldGetter(name = "BLOCK_INTERACTION_RANGE", isStatic = true, activeIf = "min_version=1.20.5")
     default Object getBlockInteractionRange() {
+        return null;
+    }
+
+    @FieldGetter(name = "MAX_HEALTH", isStatic = true, activeIf = "min_version=1.20.5")
+    default Object getMaxHealth() {
         return null;
     }
 

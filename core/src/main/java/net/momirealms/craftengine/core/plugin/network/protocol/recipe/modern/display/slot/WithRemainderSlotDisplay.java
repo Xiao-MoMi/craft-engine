@@ -4,6 +4,8 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 
+import java.util.function.Function;
+
 public final class WithRemainderSlotDisplay implements SlotDisplay {
     private final SlotDisplay input;
     private final SlotDisplay remainder;
@@ -24,6 +26,12 @@ public final class WithRemainderSlotDisplay implements SlotDisplay {
         buf.writeVarInt(BuiltInRegistries.SLOT_DISPLAY_TYPE.getId(SlotDisplayTypes.WITH_REMAINDER));
         this.input.write(buf, writer);
         this.remainder.write(buf, writer);
+    }
+
+    @Override
+    public void applyClientboundData(Function<Item, Item> function) {
+        this.input.applyClientboundData(function);
+        this.remainder.applyClientboundData(function);
     }
 
     @Override

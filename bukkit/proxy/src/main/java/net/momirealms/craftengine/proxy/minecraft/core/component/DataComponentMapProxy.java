@@ -5,13 +5,20 @@ import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
 
 import java.util.Set;
+import java.util.function.Predicate;
 
 @ReflectionProxy(name = "net.minecraft.core.component.DataComponentMap", activeIf = "min_version=1.20.5")
 public interface DataComponentMapProxy extends DataComponentGetterProxy {
     DataComponentMapProxy INSTANCE = ASMProxyFactory.create(DataComponentMapProxy.class);
 
+    @FieldGetter(name = "EMPTY", isStatic = true)
+    Object getEmpty();
+
     @MethodInvoker(name = "get", activeIf = "max_version=1.21.4")
     <T> T get(Object target, @Type(clazz = DataComponentTypeProxy.class) Object type);
+
+    @MethodInvoker(name = "filter")
+    Object filter(Object target, Predicate<Object> predicate);
 
     @MethodInvoker(name = "keySet")
     Set<Object> keySet(Object target);

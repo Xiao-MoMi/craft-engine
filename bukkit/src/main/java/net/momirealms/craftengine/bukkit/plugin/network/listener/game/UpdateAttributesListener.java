@@ -1,8 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.network.listener.game;
 
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
-import net.momirealms.craftengine.bukkit.util.RegistryUtils;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
@@ -11,8 +9,11 @@ import net.momirealms.craftengine.core.plugin.network.listener.ByteBufferPacketL
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributeProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributesProxy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -21,13 +22,16 @@ import java.util.UUID;
 
 public final class UpdateAttributesListener implements ByteBufferPacketListener {
     public static final UpdateAttributesListener INSTANCE = new UpdateAttributesListener();
-    public static final int BLOCK_BREAK_SPEED = RegistryProxy.INSTANCE.getId(BuiltInRegistriesProxy.ATTRIBUTE, RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ATTRIBUTE, KeyUtils.toIdentifier(Key.minecraft(VersionHelper.isOrAbove1_21 ? "block_break_speed" : "player.block_break_speed"))));
-    public static final int MAX_HEALTH = RegistryProxy.INSTANCE.getId(BuiltInRegistriesProxy.ATTRIBUTE, RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ATTRIBUTE, KeyUtils.toIdentifier(Key.minecraft("max_health"))));
+    private static final Object MAX_HEALTH_ATTRIBUTE = VersionHelper.isOrAbove1_20_5 ? HolderProxy.INSTANCE.value(AttributesProxy.MAX_HEALTH) : null;
+    public static final int BLOCK_BREAK_SPEED = VersionHelper.isOrAbove1_20_5 ? RegistryProxy.INSTANCE.getId(BuiltInRegistriesProxy.ATTRIBUTE, HolderProxy.INSTANCE.value(AttributesProxy.BLOCK_BREAK_SPEED)) : -1;
+    public static final int MAX_HEALTH = VersionHelper.isOrAbove1_20_5 ? RegistryProxy.INSTANCE.getId(BuiltInRegistriesProxy.ATTRIBUTE, MAX_HEALTH_ATTRIBUTE) : -1;
     public static final UUID CUSTOM_HARDNESS_UUID = UUID.nameUUIDFromBytes(Key.ce("custom_hardness").asString().getBytes(StandardCharsets.UTF_8));
 
     @Override
     public void onPacketSend(NetWorkUser user, ByteBufPacketEvent event) {
-        if (!VersionHelper.isOrAbove1_20_5) return;
+        if (!VersionHelper.isOrAbove1_20_5) {
+            return;
+        }
         boolean changed = false;
         Player player = (Player) user;
         BukkitServerPlayer serverPlayer = (BukkitServerPlayer) user;
@@ -77,7 +81,7 @@ public final class UpdateAttributesListener implements ByteBufferPacketListener 
                 }
                 if (attributeId == MAX_HEALTH && Config.enableHealthScaling()) {
                     // 按原版运算规则从包内 base+修饰符算出客户端可见的血量上限
-                    double finalMaxHealth = computeFinalValue(baseValue, modifiers);
+                    double finalMaxHealth = AttributeProxy.INSTANCE.sanitizeValue(MAX_HEALTH_ATTRIBUTE, computeFinalValue(baseValue, modifiers));
                     serverPlayer.setClientSideMaxHealth(finalMaxHealth);
                     if (finalMaxHealth > Config.healthScalingThreshold()) {
                         // 血条上限固定为视觉上限，修饰符清空避免客户端自行算出真实值
@@ -121,14 +125,20 @@ public final class UpdateAttributesListener implements ByteBufferPacketListener 
     private static double computeFinalValue(double base, List<AttributeModifier> modifiers) {
         double value = base;
         for (AttributeModifier modifier : modifiers) {
-            if (modifier.operation() == 0) value += modifier.modifierValue();
+            if (modifier.operation() == 0) {
+                value += modifier.modifierValue();
+            }
         }
         double phaseBase = value;
         for (AttributeModifier modifier : modifiers) {
-            if (modifier.operation() == 1) value += phaseBase * modifier.modifierValue();
+            if (modifier.operation() == 1) {
+                value += phaseBase * modifier.modifierValue();
+            }
         }
         for (AttributeModifier modifier : modifiers) {
-            if (modifier.operation() == 2) value *= 1 + modifier.modifierValue();
+            if (modifier.operation() == 2) {
+                value *= 1 + modifier.modifierValue();
+            }
         }
         return value;
     }

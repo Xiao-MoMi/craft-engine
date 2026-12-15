@@ -24,7 +24,7 @@ public interface ServerGamePacketListenerImplProxy extends ServerCommonPacketLis
                      @Type(clazz = EntityProxy.class) Object entity,
                      boolean includeData);
 
-    @MethodInvoker(name = "tryPickItem", activeIf = "version=1.21.4 || !has_patch=paper")
+    @MethodInvoker(name = "tryPickItem", activeIf = "min_version=1.21.4 && (version=1.21.4 || !has_patch=paper)")
     void tryPickItem(Object target,
                      @Type(clazz = ItemStackProxy.class) Object item);
 

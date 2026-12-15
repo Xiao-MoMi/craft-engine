@@ -186,12 +186,18 @@ public final class PlayerChatListener {
                     changed = true;
                 }
             }
-            // FilterMask start
-            int type = buf.readVarInt();
-            BitSet mask = type == 2 /* PARTIALLY_FILTERED */ ? buf.readBitSet() : null;
-            // FilterMask end
-            // ChatType.Bound start
+            int maskStart = buf.readerIndex();
+            skipFilterMask(buf);
             int chatType = buf.readVarInt();
+            if (VersionHelper.isOrAbove1_21 && chatType == 0) {
+                // Inline chat and narration each contain a translation key, parameters and an unnamed style tag.
+                for (int i = 0; i < 2; i++) {
+                    buf.skipBytes(buf.readVarInt());
+                    buf.readWithCount(FriendlyByteBuf::readVarInt);
+                    buf.skipNbt(false);
+                }
+            }
+            int maskAndChatTypeLength = buf.readerIndex() - maskStart;
             Tag name = buf.readNbt(false);
             if (name != null) {
                 Map<String, ComponentProvider> tokens = networkManager.matchNetworkTags(name);
@@ -212,8 +218,9 @@ public final class PlayerChatListener {
                     changed = true;
                 }
             }
-            // ChatType.Bound end
             if (changed) {
+                byte[] maskAndChatType = new byte[maskAndChatTypeLength];
+                buf.getBytes(maskStart, maskAndChatType);
                 event.setChanged(true);
                 buf.clear();
                 buf.writeVarInt(event.packetID());
@@ -231,12 +238,18 @@ public final class PlayerChatListener {
                     }
                 });
                 buf.writeNullable(unsignedContent, (b, tag) -> b.writeNbt(tag, false));
-                buf.writeVarInt(type);
-                if (type == 2) buf.writeBitSet(mask);
-                buf.writeVarInt(chatType);
+                buf.writeBytes(maskAndChatType);
                 buf.writeNbt(name, false);
                 buf.writeNullable(targetName, (b, tag) -> b.writeNbt(tag, false));
             }
+        }
+    }
+
+    private static void skipFilterMask(FriendlyByteBuf buf) {
+        if (buf.readVarInt() == 2) {
+            // A partial filter mask counts bytes from 26.3 onward and longs on earlier versions.
+            int count = buf.readVarInt();
+            buf.skipBytes(VersionHelper.isOrAbove26_3 ? count : count * Long.BYTES);
         }
     }
 
@@ -257,8 +270,7 @@ public final class PlayerChatListener {
             return null; // 我们只读取不在乎返回值
         });
         Component unsignedContent = buf.readNullable(FriendlyByteBuf::readComponent);
-        int filterMaskType = buf.readVarInt();
-        /*filterMaskMask*/ if (filterMaskType == 2 /*PARTIALLY_FILTERED*/) buf.readBitSet();
+        skipFilterMask(buf);
         Object chatType; // 这里需要和注册表交互，太复杂了直接用 nms 解决
         ByteBuf nmsFriendlyByteBuf = PacketUtils.ensureNMSFriendlyByteBuf(buf);
         if (VersionHelper.isOrAbove1_20_5) {
