@@ -38,6 +38,7 @@ import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 final class BedrockDisplayAssets {
     private static final double DYE_BRIGHTNESS = 0.72;
     private static final String SHAPE_VARIABLE = "v.ce_shape";
+    private static final String DYED_SHAPE = "v.ce_dye_shape";
     private static final String VISIBLE = "!v.ce_hidden";
     private static final String[] AXES = { "x", "y", "z" };
     private static final String[] RIG_BONES = { "yaw", "pitch", "translation", "left", "size", "right", "model_x", "model_y" };
@@ -57,9 +58,10 @@ final class BedrockDisplayAssets {
     private final JsonObject controllers = new JsonObject();
     private final JsonArray activeControllers = new JsonArray();
     private final Map<TextureFrames, JsonArray> frames = new HashMap<>();
-    private final Map<MaskKey, Int2ObjectMap<JsonArray>> dyeMasks = new HashMap<>();
+    private final Map<MaskKey, Int2ObjectMap<DisplayDyeMasks.Layer>> dyeMasks = new HashMap<>();
     private final Map<AtlasKey, AtlasTextures> dyeAtlases = new HashMap<>();
     private final Map<RenderPage, Map<Integer, Draw>> pages = new LinkedHashMap<>();
+    private boolean hasDyeMasks;
     private int shapes;
 
     BedrockDisplayAssets(JavaModelResources resources, BedrockItemAssets itemAssets, String name) {
@@ -123,7 +125,6 @@ final class BedrockDisplayAssets {
                 continue;
             }
             String alias = "s" + shape + "l" + layer;
-            String geometry = "geometry." + this.name + "." + alias;
             String materialId = "layer" + layer;
             JsonObject modelRoot = bone("model_z", "model_y");
             JsonArray bones = rig(modelRoot);
@@ -134,15 +135,10 @@ final class BedrockDisplayAssets {
                     addPart(bones, modelRoot, channels, i, parts.get(i), cubes, partGeometry.transformation());
                 }
             }
-            JsonObject description = new JsonObject();
-            description.addProperty("identifier", geometry);
-            description.addProperty("texture_width", 16);
-            description.addProperty("texture_height", 16);
-            JsonObject file = createObject("description", description);
-            file.add("bones", bones);
+            this.writeGeometry(alias, bones);
             BedrockItemGeometry.Material material = materials.get(layer);
             if (atlas != null) {
-                this.addAtlas(shape, layer, alias, atlas, material.dyeColor(), dye);
+                this.addAtlas(shape, layer, alias, bones, atlas, material.dyeColor(), dye);
             } else if (material.dyeColor() == null) {
                 this.addDraw(shape, layer, alias, material.data(), material.color(), "");
             } else {
@@ -154,8 +150,6 @@ final class BedrockDisplayAssets {
                     this.addDyeMasks(shape, layer, alias, material.data(), bones, dye, prepared);
                 }
             }
-            // 每层只登记定稿后的骨骼与 UV；材质、姿态及其选择条件继续使用各自的外观编号。
-            this.geometryNames.addProperty(alias, this.itemAssets.writeEntityGeometry(file));
         }
         if (!channels.isEmpty()) {
             String alias = "s" + shape;
@@ -163,6 +157,16 @@ final class BedrockDisplayAssets {
             this.animate.add(createObject(alias, new JsonPrimitive(condition)));
         }
         return shape;
+    }
+
+    private void writeGeometry(String alias, JsonArray bones) throws IOException {
+        JsonObject description = new JsonObject();
+        description.addProperty("identifier", "geometry." + this.name + "." + alias);
+        description.addProperty("texture_width", 16);
+        description.addProperty("texture_height", 16);
+        JsonObject geometry = createObject("description", description);
+        geometry.add("bones", bones);
+        this.geometryNames.addProperty(alias, this.itemAssets.writeEntityGeometry(geometry));
     }
 
     private static JsonArray rig(JsonObject modelRoot) {
@@ -264,7 +268,7 @@ final class BedrockDisplayAssets {
         return this.itemAssets.textures().writeFrames(data, color, name, this.textures);
     }
 
-    private void addAtlas(int shape, int layer, String alias, DisplayDyeAtlas atlas, int defaultColor, BedrockEntityDye dye) throws IOException {
+    private void addAtlas(int shape, int layer, String alias, JsonArray bones, DisplayDyeAtlas atlas, int defaultColor, BedrockEntityDye dye) throws IOException {
         AtlasKey key = new AtlasKey(atlas.sources(), defaultColor, dye);
         AtlasTextures textures = this.dyeAtlases.get(key);
         if (textures == null) {
@@ -283,26 +287,36 @@ final class BedrockDisplayAssets {
         for (int i = 0; i < textures.baked().size(); i++) {
             this.addDraw(shape, layer, alias, textures.baked().get(i), null, BedrockEntityDye.matches(DISPLAY_DYE, dye.prebakedColors().get(i)), -1);
         }
-        this.addMaskDraws(shape, layer, alias, textures.masks(), null, dye);
+        this.addMaskDraws(shape, layer, alias, bones, textures.masks(), null, dye);
     }
 
-    private void addDyeMasks(int shape, int layer, String alias, TextureData data, JsonArray bones, BedrockEntityDye dye,
-                             @Nullable DisplayDyeAtlas.Layer prepared) throws IOException {
+    private void addDyeMasks(int shape, int layer, String alias, TextureData data, JsonArray bones, BedrockEntityDye dye, @Nullable DisplayDyeAtlas.Layer prepared) throws IOException {
         DisplayDyeMasks source = prepared == null ? DisplayDyeMasks.from(data, bones) : prepared.masks();
         MaskKey key = new MaskKey(source, dye.maxLayers());
-        Int2ObjectMap<JsonArray> masks = this.dyeMasks.get(key);
+        Int2ObjectMap<DisplayDyeMasks.Layer> masks = this.dyeMasks.get(key);
         if (masks == null) {
-            masks = source.write("m" + this.dyeMasks.size(), this.texturePrefix, this.textures, this.root, dye.maxLayers(),
-                    prepared == null ? null : prepared.palette());
+            masks = source.writeLayers("m" + this.dyeMasks.size(), this.texturePrefix, this.textures, this.root, dye.maxLayers(), prepared == null ? null : prepared.palette(), true);
             this.dyeMasks.put(key, masks);
         }
-        this.addMaskDraws(shape, layer, alias, masks, data.animation(), dye);
+        this.addMaskDraws(shape, layer, alias, bones, masks, data.animation(), dye);
     }
 
-    private void addMaskDraws(int shape, int layer, String alias, Int2ObjectMap<JsonArray> masks, TextureAnimation animation, BedrockEntityDye dye) {
-        String condition = dye.dynamicCondition(DISPLAY_DYE, false);
-        for (Int2ObjectMap.Entry<JsonArray> mask : masks.int2ObjectEntrySet()) {
-            this.addDraw(shape, layer, alias, mask.getValue(), animation, condition, mask.getIntKey());
+    private void addMaskDraws(int shape, int layer, String alias, JsonArray bones, Int2ObjectMap<DisplayDyeMasks.Layer> masks, TextureAnimation animation, BedrockEntityDye dye) throws IOException {
+        String condition = dye.prebakedColors().isEmpty() ? "" : dye.dynamicCondition(DISPLAY_DYE, false);
+        for (Int2ObjectMap.Entry<DisplayDyeMasks.Layer> entry : masks.int2ObjectEntrySet()) {
+            int shade = entry.getIntKey();
+            DisplayDyeMasks.Layer mask = entry.getValue();
+            JsonArray filtered = DisplayDyeGeometry.filter(bones, mask);
+            if (filtered.isEmpty()) {
+                this.pages.putIfAbsent(RenderPage.of(shape, layer, mask.frames().size(), animation == null ? 0 : animation.sampleInterval(), condition, shade), null);
+                continue;
+            }
+            String geometry = alias;
+            if (filtered != bones) {
+                geometry = alias + "d" + Integer.toHexString(shade);
+                this.writeGeometry(geometry, filtered);
+            }
+            this.addDraw(shape, layer, geometry, mask.frames(), animation, condition, shade);
         }
     }
 
@@ -312,7 +326,7 @@ final class BedrockDisplayAssets {
         for (int rgb : dye.prebakedColors()) {
             this.pages.putIfAbsent(RenderPage.of(shape, layer, 1, 0, BedrockEntityDye.matches(DISPLAY_DYE, rgb), -1), null);
         }
-        String condition = dye.dynamicCondition(DISPLAY_DYE, false);
+        String condition = dye.prebakedColors().isEmpty() ? "" : dye.dynamicCondition(DISPLAY_DYE, false);
         for (int shade : atlas.shades()) {
             this.pages.putIfAbsent(RenderPage.of(shape, layer, 1, 0, condition, shade), null);
         }
@@ -372,7 +386,13 @@ final class BedrockDisplayAssets {
             controller.add("textures", selected);
             String id = "controller.render." + this.name + ".p" + this.controllers.size();
             this.controllers.add(id, controller);
-            String condition = VISIBLE + " && " + shapeCondition(first, last, draws);
+            String condition;
+            if (page.shade() >= 0) {
+                this.hasDyeMasks = true;
+                condition = shapeCondition(DYED_SHAPE, first, last, draws);
+            } else {
+                condition = VISIBLE + " && " + shapeCondition(SHAPE_VARIABLE, first, last, draws);
+            }
             if (!page.dyeCondition().isEmpty()) {
                 condition += " && (" + page.dyeCondition() + ")";
             }
@@ -380,10 +400,10 @@ final class BedrockDisplayAssets {
         }
     }
 
-    private static String shapeCondition(int first, int last, Map<Integer, Draw> draws) {
+    private static String shapeCondition(String variable, int first, int last, Map<Integer, Draw> draws) {
         StringJoiner present = new StringJoiner(" || ", "(", ")");
         StringJoiner exceptGaps = new StringJoiner(" && ", "(", ")");
-        exceptGaps.add(shapeRange(first, last, true));
+        exceptGaps.add(shapeRange(variable, first, last, true));
         // 同一页可以列出有绘制的区间，也可以在页边界内排除空洞。两种条件选较短的一个。
         for (int start = first; start <= last;) {
             boolean included = draws.containsKey(start);
@@ -391,20 +411,20 @@ final class BedrockDisplayAssets {
             while (end < last && draws.containsKey(end + 1) == included) {
                 end++;
             }
-            (included ? present : exceptGaps).add(shapeRange(start, end, included));
+            (included ? present : exceptGaps).add(shapeRange(variable, start, end, included));
             start = end + 1;
         }
         return present.length() <= exceptGaps.length() ? present.toString() : exceptGaps.toString();
     }
 
-    private static String shapeRange(int first, int last, boolean included) {
+    private static String shapeRange(String variable, int first, int last, boolean included) {
         if (first == last) {
-            return SHAPE_VARIABLE + (included ? " == " : " != ") + first;
+            return variable + (included ? " == " : " != ") + first;
         }
         if (included) {
-            return SHAPE_VARIABLE + " >= " + first + " && " + SHAPE_VARIABLE + " <= " + last;
+            return variable + " >= " + first + " && " + variable + " <= " + last;
         }
-        return "(" + SHAPE_VARIABLE + " < " + first + " || " + SHAPE_VARIABLE + " > " + last + ")";
+        return "(" + variable + " < " + first + " || " + variable + " > " + last + ")";
     }
 
     void finish() throws IOException {
@@ -477,6 +497,7 @@ final class BedrockDisplayAssets {
         description.add("animations", this.animationNames);
         JsonObject scripts = BedrockDisplayInterpolation.scripts(this.animate);
         scripts.getAsJsonArray("pre_animation").add(SHAPE_VARIABLE + " = q.property('ce:shape');");
+        this.addDyeScript(scripts);
         description.add("scripts", scripts);
         description.add("render_controllers", this.activeControllers);
         ResourcePackUtils.writeBedrockJson(CLIENT_ENTITY, "minecraft:client_entity", createObject("description", description), this.root.resolve("entity/" + this.name + ".entity.json"));
@@ -540,13 +561,28 @@ final class BedrockDisplayAssets {
         this.animations.add(id, animation);
     }
 
+    private void addDyeScript(JsonObject scripts) {
+        if (!this.hasDyeMasks) {
+            return;
+        }
+        // 所有蒙版共用一个可见形状。隐藏和未染色时不匹配任何页，换色时才拆分 RGB。
+        scripts.getAsJsonArray("initialize").add("v.ce_dye_r = -1; v.ce_dye_gb = 0;");
+        String update = "t.red = q.property('" + DISPLAY_DYE + "_r'); "
+                + DYED_SHAPE + " = (v.ce_hidden || t.red < 0) ? -1 : " + SHAPE_VARIABLE + "; "
+                + DYED_SHAPE + " > 0 ? {"
+                + "t.gb = q.property('" + DISPLAY_DYE + "_gb'); "
+                + "(t.red != v.ce_dye_r || t.gb != v.ce_dye_gb) ? {"
+                + "v.ce_dye_r = t.red; v.ce_dye_gb = t.gb; "
+                + "v.ce_red = t.red / 255; v.ce_green = math.floor(t.gb / 256) / 255; v.ce_blue = math.mod(t.gb, 256) / 255; }; };";
+        scripts.getAsJsonArray("pre_animation").add(update);
+    }
+
     private static JsonObject displayColor(int shade) {
-        String gb = "query.property('" + DISPLAY_DYE + "_gb')";
         JsonObject color = new JsonObject();
-        // 每张蒙版只覆盖一种底色。基岩叠色比预染贴图亮，使用实测系数补偿。
-        color.addProperty("r", "query.property('" + DISPLAY_DYE + "_r') / 255 * " + (shade >> 16) + " / 255 * " + DYE_BRIGHTNESS);
-        color.addProperty("g", "math.floor(" + gb + " / 256) / 255 * " + (shade >> 8 & 255) + " / 255 * " + DYE_BRIGHTNESS);
-        color.addProperty("b", "math.mod(" + gb + ", 256) / 255 * " + (shade & 255) + " / 255 * " + DYE_BRIGHTNESS);
+        // 基岩叠色比预染贴图亮，沿用实测亮度补偿。
+        color.addProperty("r", "v.ce_red * " + (shade >> 16) + " / 255 * " + DYE_BRIGHTNESS);
+        color.addProperty("g", "v.ce_green * " + (shade >> 8 & 255) + " / 255 * " + DYE_BRIGHTNESS);
+        color.addProperty("b", "v.ce_blue * " + (shade & 255) + " / 255 * " + DYE_BRIGHTNESS);
         color.addProperty("a", 1);
         return color;
     }
@@ -557,7 +593,7 @@ final class BedrockDisplayAssets {
     private record AtlasKey(List<DisplayDyeMasks> sources, int defaultColor, BedrockEntityDye dye) {
     }
 
-    private record AtlasTextures(JsonArray base, List<JsonArray> baked, Int2ObjectMap<JsonArray> masks) {
+    private record AtlasTextures(JsonArray base, List<JsonArray> baked, Int2ObjectMap<DisplayDyeMasks.Layer> masks) {
     }
 
     private record TextureFrames(TextureData data, int color) {

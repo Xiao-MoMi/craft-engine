@@ -40,20 +40,26 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
     }
 
     static boolean cover(BitSet coverage, JsonObject face, int width, int height) {
-        JsonArray uv = face.getAsJsonArray("uv");
-        JsonArray size = face.getAsJsonArray("uv_size");
-        double u = uv.get(0).getAsDouble();
-        double v = uv.get(1).getAsDouble();
-        double endU = u + size.get(0).getAsDouble();
-        double endV = v + size.get(1).getAsDouble();
-        int left = firstPixel(u, endU, width);
-        int right = endPixel(u, endU, width, left);
-        int top = firstPixel(v, endV, height);
-        int bottom = endPixel(v, endV, height, top);
-        for (int y = top; y < bottom; y++) {
-            coverage.set(y * width + left, y * width + right);
+        Region region = Region.of(face, width, height);
+        for (int y = region.top; y < region.bottom; y++) {
+            coverage.set(y * width + region.left, y * width + region.right);
         }
-        return Math.min(u, endU) >= 0 && Math.max(u, endU) <= 16 && Math.min(v, endV) >= 0 && Math.max(v, endV) <= 16;
+        return region.inBounds;
+    }
+
+    private record Region(int left, int top, int right, int bottom, boolean inBounds) {
+        private static Region of(JsonObject face, int width, int height) {
+            JsonArray uv = face.getAsJsonArray("uv");
+            JsonArray size = face.getAsJsonArray("uv_size");
+            double u = uv.get(0).getAsDouble();
+            double v = uv.get(1).getAsDouble();
+            double endU = u + size.get(0).getAsDouble();
+            double endV = v + size.get(1).getAsDouble();
+            int left = firstPixel(u, endU, width);
+            int top = firstPixel(v, endV, height);
+            boolean inBounds = Math.min(u, endU) >= 0 && Math.max(u, endU) <= 16 && Math.min(v, endV) >= 0 && Math.max(v, endV) <= 16;
+            return new Region(left, top, endPixel(u, endU, width, left), endPixel(v, endV, height, top), inBounds);
+        }
     }
 
     private static int firstPixel(double start, double end, int size) {
@@ -64,23 +70,23 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
         return Math.clamp((int) Math.ceil(Math.max(start, end) * size / 16), first + 1, size);
     }
 
-    public Int2ObjectMap<JsonArray> write(String prefix, String directory, JsonObject textures, Path root, int maxLayers) throws IOException {
-        return this.write(prefix, directory, textures, root, maxLayers, null);
+    public Int2ObjectMap<Layer> write(String prefix, String directory, JsonObject textures, Path root, int maxLayers) throws IOException {
+        return this.writeLayers(prefix, directory, textures, root, maxLayers, null, false);
     }
 
-    Int2ObjectMap<JsonArray> write(String prefix, String directory, JsonObject textures, Path root, int maxLayers, @Nullable Int2IntMap prepared) throws IOException {
+    Int2ObjectMap<Layer> writeLayers(String prefix, String directory, JsonObject textures, Path root, int maxLayers, @Nullable Int2IntMap prepared, boolean trackCoverage) throws IOException {
         int width = this.texture.image().getWidth();
         int height = this.texture.image().getHeight();
         int[] source = new int[width * height];
         Int2IntMap palette = prepared == null ? this.palette(maxLayers, source) : prepared;
-        Int2ObjectMap<JsonArray> frames = new Int2ObjectRBTreeMap<>();
+        Int2ObjectMap<Layer> layers = new Int2ObjectRBTreeMap<>();
         for (int shade : palette.values()) {
-            if (!frames.containsKey(shade)) {
-                frames.put(shade, new JsonArray());
+            if (!layers.containsKey(shade)) {
+                layers.put(shade, new Layer(width, height, trackCoverage));
             }
         }
-        if (frames.isEmpty()) {
-            return frames;
+        if (layers.isEmpty()) {
+            return layers;
         }
         BufferedImage mask = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] pixels = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
@@ -90,15 +96,19 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
             for (int i = this.coverage.nextSetBit(0); i >= 0; i = this.coverage.nextSetBit(i + 1)) {
                 shades[i] = palette.get(source[i] & 0xffffff);
             }
-            for (Int2ObjectMap.Entry<JsonArray> entry : frames.int2ObjectEntrySet()) {
+            for (Int2ObjectMap.Entry<Layer> entry : layers.int2ObjectEntrySet()) {
                 int shade = entry.getIntKey();
+                Layer layer = entry.getValue();
                 for (int i = this.coverage.nextSetBit(0); i >= 0; i = this.coverage.nextSetBit(i + 1)) {
                     pixels[i] = shades[i] == shade ? source[i] : 0;
+                    if (trackCoverage && pixels[i] >>> 24 != 0) {
+                        layer.include(i);
+                    }
                 }
-                writeFrame(prefix, directory, textures, root, shade, index, mask, entry.getValue());
+                writeFrame(prefix, directory, textures, root, shade, index, mask, layer.frames());
             }
         });
-        return frames;
+        return layers;
     }
 
     Int2IntMap palette(int maxLayers, int[] source) throws IOException {
@@ -117,18 +127,65 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
         return DisplayDyePalette.group(frequencies, maxLayers);
     }
 
-    static void writeFrame(String prefix,
-                           String directory,
-                           JsonObject textures,
-                           Path root,
-                           int shade,
-                           int index,
-                           BufferedImage mask,
-                           JsonArray frames) throws IOException {
+    static void writeFrame(String prefix, String directory, JsonObject textures, Path root, int shade, int index, BufferedImage mask, JsonArray frames) throws IOException {
         String name = prefix + "_" + Integer.toHexString(shade) + "_" + index;
         String path = directory + name;
         ImageUtils.writePng(mask, root.resolve(path + ".png"));
         textures.addProperty(name, path);
         frames.add("Texture." + name);
+    }
+
+    public static final class Layer {
+        private final JsonArray frames = new JsonArray(1);
+        private final int width;
+        private final int height;
+        private final int cell;
+        private final int stride;
+        private final BitSet occupied;
+
+        Layer(int width, int height, boolean trackCoverage) {
+            this.width = width;
+            this.height = height;
+            // 所有动画帧共用一份占用图。大纹理按格合并，最多 8 KiB，只会额外保留面。
+            this.cell = Math.ceilDiv(Math.max(width, height), 256);
+            this.stride = Math.ceilDiv(width, this.cell);
+            this.occupied = trackCoverage ? new BitSet(this.stride * Math.ceilDiv(height, this.cell)) : null;
+        }
+
+        public JsonArray frames() {
+            return this.frames;
+        }
+
+        void include(int pixel) {
+            if (this.cell == 1) {
+                this.occupied.set(pixel);
+            } else {
+                int row = pixel / this.width;
+                this.occupied.set(row / this.cell * this.stride + (pixel - row * this.width) / this.cell);
+            }
+        }
+
+        boolean visible(JsonObject face) {
+            Region region = Region.of(face, this.width, this.height);
+            if (!region.inBounds) {
+                return true;
+            }
+            // 四周各保留一像素供边缘采样，right 和 bottom 转为包含端点的格坐标。
+            int left = Math.max(0, region.left - 1) / this.cell;
+            int top = Math.max(0, region.top - 1) / this.cell;
+            int right = Math.min(this.width - 1, region.right) / this.cell;
+            int bottom = Math.min(this.height - 1, region.bottom) / this.cell;
+            for (int row = top; row <= bottom; row++) {
+                int next = this.occupied.nextSetBit(row * this.stride + left);
+                if (next < 0) {
+                    return false;
+                }
+                if (next <= row * this.stride + right) {
+                    return true;
+                }
+                row = Math.max(row, next / this.stride - 1);
+            }
+            return false;
+        }
     }
 }

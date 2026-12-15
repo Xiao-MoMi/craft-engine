@@ -233,10 +233,10 @@ public final class NativeModelAssets {
         BitSet coverage = new BitSet(pixels);
         coverage.set(0, pixels);
         DisplayDyeMasks masks = new DisplayDyeMasks(atlasTexture, coverage);
-        Int2ObjectMap<JsonArray> layers = masks.write("dye", texture + '/', entityTextures, root, dye.maxLayers());
+        Int2ObjectMap<DisplayDyeMasks.Layer> layers = masks.write("dye", texture + '/', entityTextures, root, dye.maxLayers());
         String condition = dye.dynamicCondition("ce:model_dye", true);
-        for (Int2ObjectMap.Entry<JsonArray> layer : layers.int2ObjectEntrySet()) {
-            JsonObject tinted = renderController(layer.getValue(), partVisibility);
+        for (Int2ObjectMap.Entry<DisplayDyeMasks.Layer> layer : layers.int2ObjectEntrySet()) {
+            JsonObject tinted = renderController(layer.getValue().frames(), partVisibility);
             int shade = layer.getIntKey();
             JsonObject overlay = new JsonObject();
             overlay.addProperty("r", "q.property('ce:model_dye_r') / 255 * " + (shade >> 16) + " / 255 * 0.72");
