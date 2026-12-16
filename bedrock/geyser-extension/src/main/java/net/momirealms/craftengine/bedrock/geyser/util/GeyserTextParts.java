@@ -119,8 +119,25 @@ public final class GeyserTextParts {
         );
     }
 
+    public static boolean collectHud(Object component, PartSink sink, String locale) {
+        return collectParts(
+                component,
+                "minecraft:default",
+                0xffffff,
+                0,
+                Shadow.DEFAULT,
+                sink,
+                locale,
+                true
+        );
+    }
+
     @FunctionalInterface
-    private interface PartSink {
+    public interface PartSink {
+        default boolean skip(Object font) {
+            return false;
+        }
+
         void append(String font, String text, int color, int decorations, Shadow shadow);
     }
 
@@ -134,6 +151,9 @@ public final class GeyserTextParts {
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
         // 当前组件显式设置的样式覆盖父级；未设置的样式继续继承
         Object ownFont = proxy.font(component);
+        if (ownFont != null && parts.skip(ownFont)) {
+            return true;
+        }
         String font = ownFont == null ? inheritedFont : ownFont.toString();
         Object style = proxy.style(component);
         Object ownColor = AdventureStyleProxy.INSTANCE.color(style);

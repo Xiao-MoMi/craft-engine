@@ -13,6 +13,7 @@ import net.momirealms.craftengine.core.pack.bedrock.block.BlockRegistrationPlanW
 import net.momirealms.craftengine.core.pack.bedrock.block.WorldBlockPlan;
 import net.momirealms.craftengine.core.pack.bedrock.font.BedrockFontGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockGuiGenerator;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.BedrockItemDisplayGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlanWriter;
@@ -46,23 +47,49 @@ public final class BedrockPackGenerator {
         BedrockPackPlan prepare(JavaModelResources models) throws IOException;
     }
 
-    public static void generate(Path source, Path vanilla, MinecraftVersion version, Planner planner, Path output, boolean obfuscation) throws IOException {
+    public static void generate(
+            Path source,
+            Path vanilla,
+            MinecraftVersion version,
+            Planner planner,
+            Path output,
+            boolean obfuscation,
+            BetterHudPack.Assets betterHud
+    ) throws IOException {
         boolean protection = obfuscation && VersionHelper.PREMIUM;
         try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.forCurrentPlatform())) {
             Path pack = fileSystem.getPath("bedrock").toAbsolutePath();
             Path data = fileSystem.getPath("extension-data").toAbsolutePath();
-            BedrockAttachableTemplates templates = convert(source, vanilla, version, planner, pack, data, protection);
+            BedrockAttachableTemplates templates = convert(
+                    source,
+                    vanilla,
+                    version,
+                    planner,
+                    pack,
+                    data,
+                    protection,
+                    betterHud
+            );
             BedrockPackArchive.write(pack, data, output.toAbsolutePath().normalize(), protection, Config.bedrockPackName(), Config.bedrockPackDescription(), templates);
         }
     }
 
-    private static BedrockAttachableTemplates convert(Path source, Path vanilla, MinecraftVersion version, Planner planner, Path pack, Path data, boolean protection) throws IOException {
+    private static BedrockAttachableTemplates convert(
+            Path source,
+            Path vanilla,
+            MinecraftVersion version,
+            Planner planner,
+            Path pack,
+            Path data,
+            boolean protection,
+            BetterHudPack.Assets betterHud
+    ) throws IOException {
         BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
         BedrockRegistrationPlans plans = new BedrockRegistrationPlans();
         Path icon = pack.resolveSibling("pack_icon.png");
         try (JavaResourcePack resources = JavaResourcePack.openZip(source, vanilla, version)) {
             List<NativeModelSource> nativeModels = writeItemsAndBlocks(resources, planner, pack, data, definitions, plans, protection);
-            writeInterface(resources, pack, data);
+            writeInterface(resources, pack, data, betterHud);
             NativeModelAssets.write(nativeModels, pack, data.resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
             try (InputStream input = resources.openCustomResource("pack.png")) {
                 if (input != null) {
@@ -84,7 +111,7 @@ public final class BedrockPackGenerator {
         return definitions.templates;
     }
 
-    private static void writeInterface(JavaResourcePack resources, Path pack, Path data) throws IOException {
+    private static void writeInterface(JavaResourcePack resources, Path pack, Path data, BetterHudPack.Assets betterHud) throws IOException {
         BedrockPlayerPack playerPack = Config.bedrockPlayerPack();
         JsonObject playerPackMetadata = new JsonObject();
         playerPackMetadata.addProperty("name", playerPack.name());
@@ -94,11 +121,11 @@ public final class BedrockPackGenerator {
         if (!translations.isEmpty()) {
             GsonHelper.writeJsonFile(translations, data.resolve(BedrockPackLayout.TRANSLATIONS));
         }
-        BedrockFontGenerator.write(resources, pack, data.resolve(BedrockPackLayout.FONTS));
+        BedrockFontGenerator.write(resources, pack, data.resolve(BedrockPackLayout.FONTS), betterHud.fonts());
         boolean pocketClassicMenus = Config.bedrockPocketClassicMenus();
         BedrockGuiGenerator.write(resources, pack, pocketClassicMenus);
         boolean javaPlayerList = Config.bedrockPlayerListUseJavaLayout();
-        BedrockGuiGenerator.writeHud(resources, pack, data, javaPlayerList);
+        BedrockGuiGenerator.writeHud(resources, pack, data, javaPlayerList, betterHud.pack());
         JsonObject title = new JsonObject();
         if (javaPlayerList) {
             title.addProperty(BedrockPackLayout.JAVA_PLAYER_LIST, true);

@@ -95,12 +95,13 @@ paper {
         register("SlimeWorldManager") { required = false }
         register("ASPaperPlugin") { required = false }
 
-        // external tag
-        register("CustomNameplates") { required = false }
-
         // external models
         register("ModelEngine") { required = false }
         register("BetterModel") { required = false }
+
+        // external huds
+        register("BetterHud") { required = false }
+        register("CustomNameplates") { required = false }
 
         // external items
         register("AdvancedItems") { required = false }

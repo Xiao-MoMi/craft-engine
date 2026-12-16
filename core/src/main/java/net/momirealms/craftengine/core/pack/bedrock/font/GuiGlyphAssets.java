@@ -32,7 +32,9 @@ final class GuiGlyphAssets {
         }
         Map<Key, Set<Integer>> selected = new HashMap<>();
         for (Map.Entry<Key, List<GuiGlyphSelector>> entry : configured.entrySet()) {
-            selected.put(entry.getKey(), GuiGlyphSelector.resolve(fonts, entry.getKey(), entry.getValue()));
+            if (!fonts.isManaged(entry.getKey())) {
+                selected.put(entry.getKey(), GuiGlyphSelector.resolve(fonts, entry.getKey(), entry.getValue()));
+            }
         }
         for (Map.Entry<Key, Image> entry : images.entrySet()) {
             if (!includeImage(fonts, selected, entry.getValue())) {
@@ -47,6 +49,9 @@ final class GuiGlyphAssets {
         Image source = ref == null ? image : ref.image();
         if (!(source instanceof BitmapImage bitmap) || (ref != null && !bitmap.isValidCoordinate(ref.row(), ref.col()))) {
             return false;
+        }
+        if (fonts.isManaged(bitmap.font())) {
+            return true;
         }
         Int2ObjectMap<Glyph> glyphs = fonts.resolve(bitmap.font());
         BufferedImage texture = fonts.loadedBitmap(Key.of(bitmap.file()));

@@ -30,8 +30,7 @@ public final class BedrockBossBars {
     private BedrockBossBars() {
     }
 
-    static void write(JavaResourcePack resources, Path pack, Path data, JsonObject hud, boolean images) throws IOException {
-        JsonObject styles = new JsonObject();
+    static void write(JavaResourcePack resources, Path pack, JsonObject styles, JsonObject hud, boolean images) throws IOException {
         JsonArray panels = new JsonArray();
         Map<String, Boolean> sprites = new HashMap<>();
         for (String color : COLORS) {
@@ -87,7 +86,6 @@ public final class BedrockBossBars {
         if (!fontBaselines.isEmpty()) {
             styles.add(BedrockPackLayout.BOSS_BAR_FONT_BASELINES, fontBaselines);
         }
-        GsonHelper.writeJsonFile(styles, data);
         JsonArray modifications = new JsonArray();
         modifications.add(replaceControl("boss_name", "boss_name", BedrockBossBarTitle.panel(hud, baselines, images)));
         if (hasStyles) {

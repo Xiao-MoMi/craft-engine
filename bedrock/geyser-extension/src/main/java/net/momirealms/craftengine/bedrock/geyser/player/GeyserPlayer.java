@@ -12,11 +12,15 @@ import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels
 import net.momirealms.craftengine.bedrock.geyser.item.*;
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
+import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
+import net.momirealms.craftengine.bedrock.geyser.network.protocol.ServerboundBedrockHandshakePacket;
 import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
+import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.geyser.title.TitleSession;
+import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bedrock.network.HardHitboxPayload;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -60,6 +64,8 @@ public final class GeyserPlayer {
     private boolean clientPackOffered;
     private volatile boolean clientPackLoaded;
     private final TitleSession titleSession;
+    private BetterHudSession betterHud;
+    private ServerboundBedrockHandshakePacket handshake;
     private volatile boolean closed;
 
     GeyserPlayer(CraftEngineGeyserExtension extension, GeyserSession session) {
@@ -67,7 +73,7 @@ public final class GeyserPlayer {
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
-        this.titleSession = new TitleSession(session.getTickEventLoop());
+        this.titleSession = new TitleSession(session.getTickEventLoop(), extension.javaPackets().betterHud() != null);
         this.javaConnection = new GeyserJavaPacketHandler(this, extension.javaPackets());
         this.activeUse = new GeyserActiveItemUse(session, extension.itemManager()::isRegisteredItem);
     }
@@ -85,6 +91,10 @@ public final class GeyserPlayer {
         pipeline.addBefore(BedrockPeer.NAME, "craftengine-packets", handler);
         this.packetPipeline = pipeline;
         this.packetHandler = handler;
+        BetterHudSession.Layout layout = this.extension.javaPackets().betterHud();
+        if (layout != null) {
+            this.betterHud = new BetterHudSession(layout, this.titleSession, GeyserPacketEvent.deferredWriter(pipeline.context(handler), 0, 0), this.locale());
+        }
     }
 
     public GeyserJavaPacketHandler javaConnection() {
@@ -128,6 +138,9 @@ public final class GeyserPlayer {
     public void trackClientPack(ResourcePackStackPacket packet) {
         String packId = this.extension.clientPackId();
         this.clientPackOffered = packId != null && packet.getResourcePacks().stream().anyMatch(entry -> packId.equals(entry.getPackId()));
+        if (!this.clientPackOffered) {
+            this.setClientPackLoaded(false);
+        }
     }
 
     public void confirmClientPack(ResourcePackClientResponsePacket packet) {
@@ -138,13 +151,69 @@ public final class GeyserPlayer {
                     this.playerList = new JavaPlayerList(this, this.extension.extensionData().glyphs().font("minecraft:default"), this.extension.extensionData().playerListRefreshTicks(), this.extension.extensionData().playerListRowBackgrounds());
                 }
             }
-            this.clientPackLoaded = this.clientPackOffered;
+            this.setClientPackLoaded(this.clientPackOffered);
+        } else if (packet.getStatus() == ResourcePackClientResponsePacket.Status.REFUSED) {
+            this.clientPackOffered = false;
+            this.setClientPackLoaded(false);
         }
+    }
+
+    private void setClientPackLoaded(boolean loaded) {
+        if (this.clientPackLoaded == loaded) {
+            return;
+        }
+        this.clientPackLoaded = loaded;
+        if (this.betterHud == null) {
+            return;
+        }
+        if (!loaded) {
+            this.betterHud.suspend();
+        }
+        if (this.handshake != null) {
+            this.send(this.handshake.withBetterHud(this.betterHudCapability()));
+        }
+    }
+
+    public void respondBedrockHandshake() {
+        if (this.isClosed()) {
+            return;
+        }
+        this.handshake = this.creativeInventory == null ? ServerboundBedrockHandshakePacket.WITHOUT_CREATIVE_ITEMS : ServerboundBedrockHandshakePacket.WITH_CREATIVE_ITEMS;
+        // 旧服只识别 8 字节应答。先向新服声明能力，避免首个玩家 tick 在能力到达前渲染。
+        this.send(this.handshake.withBetterHud(this.betterHudCapability()));
+        this.send(this.handshake);
+    }
+
+    private BetterHudCapability betterHudCapability() {
+        BetterHudSession.Layout layout = this.extension.javaPackets().betterHud();
+        if (this.betterHud() == null || layout == null) {
+            return BetterHudCapability.UNAVAILABLE;
+        }
+        return BetterHudCapability.of(layout.prefix(), layout.mapping() != null);
+    }
+
+    public void resetBetterHud() {
+        this.session.ensureInEventLoop(() -> {
+            this.handshake = null;
+            if (this.betterHud != null) {
+                this.betterHud.reset();
+            }
+        });
     }
 
     @Nullable
     public TitleSession titleSession() {
         return this.clientPackLoaded ? this.titleSession : null;
+    }
+
+    @Nullable
+    public BetterHudSession betterHud() {
+        return this.clientPackLoaded && !this.closed ? this.betterHud : null;
+    }
+
+    @Nullable
+    public BetterHudSession bossBarFilter() {
+        return this.closed ? null : this.betterHud;
     }
 
     public boolean clientPackLoaded() {
@@ -279,7 +348,16 @@ public final class GeyserPlayer {
             connection.close();
         }
         this.session.executeInEventLoop(() -> {
+            if (!this.session.isClosed()) {
+                try {
+                    this.setClientPackLoaded(false);
+                } catch (RuntimeException | LinkageError e) {
+                    this.extension.logger().error("Failed to clear BetterHud on disconnect", e);
+                }
+            }
+            this.handshake = null;
             this.titleSession.close();
+            this.betterHud = null;
             if (this.playerList != null) {
                 this.playerList.close();
                 this.playerList = null;

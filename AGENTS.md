@@ -12,6 +12,7 @@
 ## Code Style
 
 - Declare types explicitly; do not use `var`. Minimize `Optional` usage.
+- For method and constructor declarations, record headers, and method and constructor calls, keep up to five parameters or arguments on one line. For six or more, put each on its own line, with a line break after `(` and before `)`.
 - Always place nullability annotations for a method's return value (such as `@Nullable` and `@NotNull`) on their own line above the method declaration, before all modifiers.
 - Always use braces for control structures. Place the opening brace `{` on the same line as the declaration or control statement. Keep the body logic on separate lines, and leave at least one blank line between methods.
 - Qualify instance fields with `this.`; use `super.` when explicitly accessing superclass fields.

@@ -44,6 +44,7 @@ dependencies {
     compileOnly(libs.compat.modelengine)
     // BetterModel
     compileOnly(libs.compat.bettermodel)
+    compileOnly(libs.compat.betterhud) { isTransitive = false }
     compileOnly(libs.authlib)
     // LuckPerms
     compileOnly(libs.compat.luckperms)

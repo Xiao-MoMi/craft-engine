@@ -333,13 +333,17 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     public Map<Key, List<FontResource>> fonts() throws IOException {
+        return this.fonts(Set.of());
+    }
+
+    public Map<Key, List<FontResource>> fonts(Set<Key> managedFonts) throws IOException {
         Map<Key, List<FontResource>> fonts = new TreeMap<>(Comparator.comparing(Key::asString));
-        this.collectFonts(this.custom, true, fonts);
-        this.collectFonts(this.vanilla, false, fonts);
+        this.collectFonts(this.custom, true, fonts, managedFonts);
+        this.collectFonts(this.vanilla, false, fonts, Set.of());
         return fonts;
     }
 
-    private void collectFonts(Layer layer, boolean custom, Map<Key, List<FontResource>> fonts) {
+    private void collectFonts(Layer layer, boolean custom, Map<Key, List<FontResource>> fonts, Set<Key> managedFonts) {
         for (Path path : layer.group("font")) {
             Path relative = layer.root.relativize(path);
             if (!path.toString().endsWith(".json")) {
@@ -351,6 +355,9 @@ public final class JavaResourcePack implements AutoCloseable {
                 continue;
             }
             Key id = Key.of(namespace, name.substring(0, name.length() - 5));
+            if (managedFonts.contains(id)) {
+                continue;
+            }
             try {
                 JsonObject definition = layer.json(path);
                 if (definition == null || !(definition.get("providers") instanceof JsonArray)) {

@@ -13,6 +13,7 @@ import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
+import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.geyser.title.GeyserTitle;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import org.geysermc.geyser.registry.PacketTranslatorRegistry;
@@ -56,10 +57,16 @@ public final class GeyserJavaPackets {
     private final Observers sent = new Observers();
     private final Map<Class<?>, BiFunction<GeyserPlayer, Packet, Packet>> sending = new ConcurrentHashMap<>();
     private final List<InterceptingTranslator<?>> translators = new ArrayList<>();
+    private volatile BetterHudSession.Layout betterHud;
 
     public GeyserJavaPackets(GeyserPlayerManager players, PacketTranslatorRegistry<Packet> registry) {
         this.registry = registry;
         this.players = players;
+    }
+
+    @Nullable
+    public BetterHudSession.Layout betterHud() {
+        return this.betterHud;
     }
 
     public void install(CraftEngineGeyserExtension extension, @Nullable JsonObject styles) {
@@ -84,6 +91,12 @@ public final class GeyserJavaPackets {
             this.intercept(ClientboundSetTitleTextPacket.class, titles::title);
             this.intercept(ClientboundSetSubtitleTextPacket.class, titles::subtitle);
             if (styles != null) {
+                try {
+                    this.betterHud = BetterHudSession.Layout.read(styles);
+                } catch (RuntimeException e) {
+                    this.betterHud = null;
+                    extension.logger().warning("Skipping invalid BetterHud data. Regenerate .cedata with a matching CraftEngine build. " + e.getMessage());
+                }
                 this.intercept(ClientboundBossEventPacket.class, new GeyserBossBars(styles, layout));
             }
         }
@@ -118,8 +131,10 @@ public final class GeyserJavaPackets {
                 selectedSlotChanged(player);
             });
         }
-        if (extension.itemManager().hasDimensionItems()) {
+        if (extension.itemManager().hasDimensionItems() || this.betterHud != null) {
             this.intercept(ClientboundLoginPacket.class, GeyserJavaPackets::translateWorldChange);
+        }
+        if (extension.itemManager().hasDimensionItems()) {
             this.intercept(ClientboundRespawnPacket.class, GeyserJavaPackets::translateWorldChange);
         }
         if (extension.itemManager().hasDyedItems()) {
@@ -141,6 +156,9 @@ public final class GeyserJavaPackets {
     }
 
     private static <T extends Packet> void translateWorldChange(GeyserPlayer player, T packet, PacketTranslator<T> original) {
+        if (packet instanceof ClientboundLoginPacket) {
+            player.resetBetterHud();
+        }
         original.translate(player.session(), packet);
         GeyserSelectedItemHandler items = player.selectedItems();
         if (items != null) {
@@ -240,6 +258,7 @@ public final class GeyserJavaPackets {
     }
 
     public void uninstall() {
+        this.betterHud = null;
         for (InterceptingTranslator<?> translator : this.translators.reversed()) {
             this.registry.get().replace(translator.type, translator, translator.original);
         }

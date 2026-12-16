@@ -26,6 +26,23 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
             this.parts = parts;
         }
 
+        public static char nearestLegacyColor(int rgb) {
+            int best = Integer.MAX_VALUE;
+            int index = 0;
+            for (int i = 0; i < LEGACY_COLORS.length; i++) {
+                int color = LEGACY_COLORS[i];
+                int r = (rgb >> 16 & 255) - (color >> 16);
+                int g = (rgb >> 8 & 255) - (color >> 8 & 255);
+                int b = (rgb & 255) - (color & 255);
+                int distance = r * r + g * g + b * b;
+                if (distance < best) {
+                    index = i;
+                    best = distance;
+                }
+            }
+            return LEGACY_FORMATS.charAt(index);
+        }
+
         public void append(String font, String text, int color, int decorations) {
             this.append(font, text, color, decorations, Shadow.DEFAULT);
         }

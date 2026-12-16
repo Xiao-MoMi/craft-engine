@@ -42,9 +42,10 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
     }
 
     public Consumer<BedrockPacket> deferredWriter() {
-        ChannelHandlerContext channel = this.context;
-        int sender = this.wrapper.getSenderSubClientId();
-        int target = this.wrapper.getTargetSubClientId();
+        return deferredWriter(this.context, this.wrapper.getSenderSubClientId(), this.wrapper.getTargetSubClientId());
+    }
+
+    public static Consumer<BedrockPacket> deferredWriter(ChannelHandlerContext channel, int sender, int target) {
         return packet -> channel.writeAndFlush(BedrockPacketWrapper.create(0, sender, target, packet, null));
     }
 

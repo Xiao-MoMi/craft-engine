@@ -10,6 +10,7 @@ import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.network.BossEventPacketProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureComponentProxy;
+import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.BossBarStyle;
 import net.momirealms.craftengine.bedrock.text.BossBarTitleCodec;
@@ -31,9 +32,11 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
     private final ContainerTitleLayout layout;
     private final Map<String, Integer> fontBaselines;
     private final int baselineCount;
+    private final boolean javaLayout;
 
     public GeyserBossBars(JsonObject styles, ContainerTitleLayout layout) {
         this.layout = layout;
+        this.javaLayout = !styles.has("use_java_layout") || styles.get("use_java_layout").getAsBoolean();
         Map<String, Integer> baselines = new HashMap<>();
         int highest = 0;
         JsonObject mapping = styles.getAsJsonObject(BedrockPackLayout.BOSS_BAR_FONT_BASELINES);
@@ -66,6 +69,17 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
     @Override
     public void translate(GeyserPlayer player, ClientboundBossEventPacket packet, PacketTranslator<ClientboundBossEventPacket> original) {
         GeyserSession session = player.session();
+        BetterHudSession hud = player.bossBarFilter();
+        if (hud != null) {
+            packet = hud.filter(packet);
+            if (packet == null) {
+                return;
+            }
+        }
+        if (!this.javaLayout) {
+            original.translate(session, packet);
+            return;
+        }
         switch (packet.getAction()) {
             case ADD -> {
                 Title title = this.title(player, packet, this.marker(packet));

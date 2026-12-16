@@ -838,6 +838,14 @@ bedrock:
   ui:
     # Convert Java UI textures
     convert-java-textures: false
+    integration:
+      betterhud:
+        # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
+        enable: false
+        # direct uses the BetterHud API. rendered also projects event popups from BetterHud's final output.
+        # After changing renderer or layouts reload BetterHud, regenerate .cedata and update Geyser.
+        renderer: direct
+        refresh-interval-ticks: 2
   flipbook:
     # Maximum height in pixels of one vertical block-animation texture, including all frames.
     # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.

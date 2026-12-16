@@ -12,6 +12,7 @@ import io.netty.channel.ChannelHandler;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
 import net.momirealms.craftengine.bukkit.block.entity.renderer.display.BukkitDestroyStageDisplayRecorder;
@@ -54,8 +55,10 @@ import net.momirealms.craftengine.core.entity.player.GameMode;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudSession;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.compatibility.BetterHudProvider;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CooldownData;
 import net.momirealms.craftengine.core.plugin.context.PlayerContext;
@@ -68,6 +71,7 @@ import net.momirealms.craftengine.core.plugin.network.ProtocolVersion;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacketType;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBedrockHandshakePacket;
+import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBetterHudPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundCreativeModeTabItemsPacket;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.sound.SoundData;
@@ -207,6 +211,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private boolean enableClientCustomBlock = false;
     private int clientModProtocol = -1;
     private volatile int bedrockProtocol = -1;
+    private volatile BetterHudCapability betterHudCapability = BetterHudCapability.LEGACY;
+    private BetterHudSession betterHud;
     private IntIdentityList blockList = new IntIdentityList(BlockStateUtils.vanillaBlockStateCount());
     private IntIdentityList biomeList;
     private boolean needsBlockStateBitWidthConversion = MiscUtils.ceilLog2(this.blockList.size()) != MiscUtils.ceilLog2(RegistryUtils.currentBlockRegistrySize());
@@ -811,6 +817,15 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         // 更新玩家游戏刻
         this.gameTicks = ServerPlayerGameModeProxy.INSTANCE.getGameTicks(ServerPlayerProxy.INSTANCE.getGameMode(serverPlayer));
 
+        if (this.hasBedrockExtension()) {
+            BetterHudCapability capability = this.betterHudCapability;
+            if (capability == BetterHudCapability.UNAVAILABLE || !Config.bedrockBetterHudEnabled()) {
+                this.clearBetterHud();
+            } else if ((this.gameTicks + this.entityId()) % Config.bedrockBetterHudRefreshIntervalTicks() == 0) {
+                this.tickBetterHud(capability);
+            }
+        }
+
         // 更新CE UI
         BukkitUiWindow window = this.uiWindow;
         if (window != null) {
@@ -1380,8 +1395,37 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         }
     }
 
+    private void tickBetterHud(BetterHudCapability capability) {
+        BetterHudProvider provider = this.plugin.compatibilityManager().betterHud();
+        if (provider == null) {
+            this.clearBetterHud();
+            return;
+        }
+        if (this.betterHud == null) {
+            this.betterHud = new BetterHudSession();
+        }
+        ClientboundBetterHudPacket packet = this.betterHud.update(provider, capability, this.uuid(), this.gameTicks, this.plugin.logger());
+        if (packet != null) {
+            this.sendCustomPacket(packet);
+        }
+    }
+
+    public void clearBetterHud() {
+        BetterHudSession session = this.betterHud;
+        if (session == null) {
+            return;
+        }
+        this.betterHud = null;
+        ClientboundBetterHudPacket clear = session.clear();
+        if (clear != null && this.encoderState == ConnectionState.PLAY) {
+            this.sendCustomPacket(clear);
+        }
+    }
+
     public void offerBedrockHandshake() {
+        this.clearBetterHud();
         this.bedrockProtocol = -1;
+        this.betterHudCapability = BetterHudCapability.LEGACY;
         if (!Config.bedrockEnabled()) {
             return;
         }
@@ -1391,6 +1435,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public int bedrockProtocol() {
         return this.bedrockProtocol;
+    }
+
+    @Override
+    public void setBetterHudCapability(BetterHudCapability capability) {
+        if (!this.betterHudCapability.equals(capability)) {
+            this.betterHudCapability = capability;
+        }
     }
 
     @Override

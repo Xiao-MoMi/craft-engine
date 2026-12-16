@@ -18,6 +18,7 @@ import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
 import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
@@ -1184,7 +1185,19 @@ public abstract class AbstractPackManager implements PackManager {
             Timestamp timestamp = new Timestamp();
             Path vanilla = new VanillaResourcePackDownloader(this.resolvePath("cache/vanilla_resource_pack")).download(VersionHelper.MINECRAFT_VERSION);
             Path dataPath = this.resolvePath(output);
-            BedrockPackGenerator.generate(sourcePath, vanilla, VersionHelper.MINECRAFT_VERSION, AbstractPackManager.this::prepareBedrockPack, dataPath, protection);
+            BetterHudPack.Assets betterHud = Config.bedrockBetterHudEnabled() ? AbstractPackManager.this.plugin.compatibilityManager().betterHudAssets() : BetterHudPack.Assets.EMPTY;
+            if (Config.bedrockBetterHudEnabled() && betterHud.pack() == null) {
+                AbstractPackManager.this.plugin.logger().warn("No BetterHud layout is ready. Generating the Bedrock pack without BetterHud");
+            }
+            BedrockPackGenerator.generate(
+                    sourcePath,
+                    vanilla,
+                    VersionHelper.MINECRAFT_VERSION,
+                    AbstractPackManager.this::prepareBedrockPack,
+                    dataPath,
+                    protection,
+                    betterHud
+            );
             TranslationManager.info("resource_pack.bedrock.workflow.bundle_finished", dataPath.toString(), String.valueOf(timestamp.deltaMillis()));
         }
 

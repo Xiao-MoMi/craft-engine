@@ -3,11 +3,13 @@ package net.momirealms.craftengine.core.pack.bedrock.gui;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarGenerator;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.ImageUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -46,16 +48,26 @@ public final class BedrockGuiGenerator {
         ui.write(root);
     }
 
-    public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList) throws IOException {
+    public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList, @Nullable BetterHudPack betterHud) throws IOException {
         Path ui = Files.createDirectories(root.resolve("ui"));
         JsonObject hud = new JsonObject();
         hud.addProperty("namespace", "hud");
         boolean images = BedrockTitleLayers.hasImages(root);
         BedrockSidebarGenerator.write(resources, root, data.resolve(BedrockPackLayout.SCOREBOARD), Config.bedrockScoreboard(), hud, images);
-        if (Config.bedrockBossBarUseJavaLayout()) {
-            BedrockBossBars.write(resources, root, data.resolve(BedrockPackLayout.BOSS_BARS), hud, images);
+        boolean javaBossBars = Config.bedrockBossBarUseJavaLayout();
+        if (javaBossBars || betterHud != null) {
+            JsonObject styles = new JsonObject();
+            if (javaBossBars) {
+                BedrockBossBars.write(resources, root, styles, hud, images);
+            } else {
+                styles.addProperty("use_java_layout", false);
+            }
+            if (betterHud != null) {
+                styles.add("better_hud", BedrockBetterHud.write(root, betterHud));
+            }
+            GsonHelper.writeJsonFile(styles, data.resolve(BedrockPackLayout.BOSS_BARS));
         }
-        BedrockTitle.add(hud, Config.bedrockTitleLayer(), images);
+        BedrockTitle.add(hud, Config.bedrockTitleLayer(), images, betterHud);
         if (javaPlayerList) {
             BedrockPlayerList.write(resources, root, hud);
         }

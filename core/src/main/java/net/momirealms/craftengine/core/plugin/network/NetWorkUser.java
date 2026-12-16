@@ -6,6 +6,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.Plugin;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
@@ -99,6 +100,9 @@ public interface NetWorkUser {
     int bedrockProtocol();
 
     void setBedrockProtocol(int version);
+
+    default void setBetterHudCapability(BetterHudCapability capability) {
+    }
 
     void addResourcePackUUID(UUID uuid);
 

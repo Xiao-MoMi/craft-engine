@@ -14,6 +14,7 @@ public final class GeyserCustomPackets {
     public static final ClientCustomPacketType<ClientboundHardHitboxPacket> HARD_HITBOX = registerClientbound(ClientboundHardHitboxPacket.ID, ClientboundHardHitboxPacket.CODEC);
     public static final ClientCustomPacketType<ClientboundBedrockHandshakePacket> BEDROCK_HANDSHAKE_REQUEST = registerClientbound(ClientboundBedrockHandshakePacket.ID, ClientboundBedrockHandshakePacket.CODEC);
     public static final ClientCustomPacketType<ClientboundBedrockCreativeItemsPacket> BEDROCK_CREATIVE_ITEMS = registerClientbound(ClientboundBedrockCreativeItemsPacket.ID, ClientboundBedrockCreativeItemsPacket.CODEC);
+    public static final ClientCustomPacketType<ClientboundBetterHudPacket> BETTER_HUD = registerClientbound(ClientboundBetterHudPacket.ID, ClientboundBetterHudPacket.CODEC);
     public static final ServerCustomPacketType<ServerboundBedrockHandshakePacket> BEDROCK_HANDSHAKE = registerServerbound(ServerboundBedrockHandshakePacket.ID, ServerboundBedrockHandshakePacket.class, ServerboundBedrockHandshakePacket.CODEC);
 
     private GeyserCustomPackets() {

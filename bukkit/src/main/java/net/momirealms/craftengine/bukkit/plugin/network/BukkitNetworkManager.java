@@ -317,6 +317,13 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     @Override
     public void disable() {
         HandlerList.unregisterAll(this);
+        for (BukkitServerPlayer user : this.onlineUsers()) {
+            try {
+                user.clearBetterHud();
+            } catch (RuntimeException | LinkageError e) {
+                this.plugin.logger().warn("Failed to clear BetterHud for " + user.uuid(), e);
+            }
+        }
         for (Channel channel : this.injectedChannels) {
             uninjectServerChannel(channel);
         }

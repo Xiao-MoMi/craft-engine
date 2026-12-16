@@ -56,6 +56,7 @@ mockito = "5.23.0"
 asp = "4.2.0-SNAPSHOT"
 modelengine = "R4.2.0"
 bettermodel = "3.5.0"
+betterhud = "VHVKage9" # 2.2.0-SNAPSHOT-449
 luckperms = "5.5"
 viaversion = "5.12.0"
 skript = "2.16.2"
@@ -152,6 +153,7 @@ mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 compat-asp = { module = "com.infernalsuite.asp:api", version.ref = "asp" }
 compat-modelengine = { module = "com.ticxo.modelengine:ModelEngine", version.ref = "modelengine" }
 compat-bettermodel = { module = "io.github.toxicity188:bettermodel-bukkit-api", version.ref = "bettermodel" }
+compat-betterhud = { module = "maven.modrinth:betterhud2", version.ref = "betterhud" }
 compat-luckperms = { module = "net.luckperms:api", version.ref = "luckperms" }
 compat-viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion" }
 compat-viaversion-common = { module = "com.viaversion:viaversion-common", version.ref = "viaversion" }

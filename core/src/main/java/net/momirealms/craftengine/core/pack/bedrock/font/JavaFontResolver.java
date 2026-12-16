@@ -38,6 +38,7 @@ public final class JavaFontResolver {
     private final FontOptions options;
     private final JavaFontSources sources;
     private final @Nullable Predicate<Key> excludedFonts;
+    private final Set<Key> managedFonts;
     private final Map<Lookup, Int2ObjectMap<Glyph>> resolved = new HashMap<>();
     private final Set<Key> resolving = new HashSet<>();
     private int circularReferences;
@@ -47,13 +48,14 @@ public final class JavaFontResolver {
     }
 
     public JavaFontResolver(JavaResourcePack resources, List<Pattern> excludedFonts, FontOptions options) throws IOException {
-        this(resources, options, KeyMatcher.create(Set.of(), excludedFonts));
+        this(resources, options, KeyMatcher.create(Set.of(), excludedFonts), Set.of());
     }
 
-    JavaFontResolver(JavaResourcePack resources, FontOptions options, @Nullable Predicate<Key> excludedFonts) throws IOException {
-        this.sources = new JavaFontSources(resources);
+    JavaFontResolver(JavaResourcePack resources, FontOptions options, @Nullable Predicate<Key> excludedFonts, Set<Key> managedFonts) throws IOException {
+        this.sources = new JavaFontSources(resources, managedFonts);
         this.options = options;
         this.excludedFonts = excludedFonts;
+        this.managedFonts = managedFonts;
     }
 
     public float advance(Key font, int codepoint, boolean bold) throws IOException {
@@ -103,6 +105,10 @@ public final class JavaFontResolver {
 
     boolean isExcluded(Key font) {
         return this.excludedFonts != null && this.excludedFonts.test(font);
+    }
+
+    boolean isManaged(Key font) {
+        return this.managedFonts.contains(font) && !this.sources.fonts.containsKey(font);
     }
 
     public Int2ObjectMap<Glyph> resolve(Key font) throws IOException {
@@ -187,6 +193,9 @@ public final class JavaFontResolver {
             case "bitmap" -> mergeGlyphs(destination, this.bitmap(provider, custom));
             case "reference" -> {
                 Key target = Key.of(provider.get("id").getAsString());
+                if (this.isManaged(target)) {
+                    return;
+                }
                 if (!this.sources.fonts.containsKey(target)) {
                     throw new IOException(TranslationManager.message("resource_pack.bedrock.font.missing_ref", target.asString()));
                 }

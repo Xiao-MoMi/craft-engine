@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bukkit.block.entity.renderer.constant.BukkitBlockEntityElementConfigs;
 import net.momirealms.craftengine.bukkit.compatibility.axiom.AxiomCraftEngineDisplay;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudBridge;
 import net.momirealms.craftengine.bukkit.compatibility.bedrock.FloodgateUtils;
 import net.momirealms.craftengine.bukkit.compatibility.bedrock.GeyserUtils;
 import net.momirealms.craftengine.bukkit.compatibility.denizen.DenizenHook;
@@ -47,6 +48,7 @@ import net.momirealms.craftengine.core.entity.furniture.ExternalModel;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ClientboundItemRewriter;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.plugin.compatibility.*;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CommonConditions;
@@ -74,6 +76,7 @@ import java.util.zip.ZipInputStream;
 @SuppressWarnings("unused")
 public final class BukkitCompatibilityManager implements CompatibilityManager {
     private final BukkitCraftEngine plugin;
+    private volatile BetterHudBridge betterHudBridge;
     private final Map<String, ModelProvider> modelProviders;
     private final Map<String, TagResolverProvider> tagResolverProviders;
     private final Map<String, ItemSource> itemSources;
@@ -201,6 +204,10 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
     @Override
     public void onEnable() {
         this.initSlimeWorldHook();
+        // BetterHud 关闭资源合并时会在 ServerLoadEvent 内完成首次加载，延迟任务执行时可能已错过结果。
+        if (Config.bedrockBetterHudEnabled() && this.hasPlugin("BetterHud")) {
+            this.registerBetterHud();
+        }
         // WorldEdit
         // FastAsyncWorldEdit
         if (this.isPluginEnabled("FastAsyncWorldEdit")) {
@@ -371,9 +378,46 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
 
     @Override
     public void runDelayedSyncTasks() {
+        BetterHudBridge bridge = this.betterHudBridge;
+        if (bridge == null && Config.bedrockBetterHudEnabled()) {
+            if (this.isPluginEnabled("BetterHud")) {
+                this.registerBetterHud();
+                bridge = this.betterHudBridge;
+            } else {
+                this.plugin.logger().warn("Bedrock BetterHud integration is enabled but BetterHud is unavailable");
+            }
+        }
+        if (bridge != null) {
+            bridge.reload();
+        }
         if (axiomCraftEngineDisplay != null) {
             axiomCraftEngineDisplay.registerAllItems();
         }
+    }
+
+    private void registerBetterHud() {
+        this.runCatchingHook(() -> {
+            this.betterHudBridge = new BetterHudBridge(this.plugin, this.getPlugin("BetterHud"), this::detachBetterHud);
+        }, "BetterHud");
+    }
+
+    private void detachBetterHud(BetterHudBridge bridge) {
+        if (this.betterHudBridge == bridge) {
+            this.betterHudBridge = null;
+        }
+    }
+
+    @Nullable
+    @Override
+    public BetterHudProvider betterHud() {
+        BetterHudBridge bridge = this.betterHudBridge;
+        return bridge == null ? null : bridge.provider();
+    }
+
+    @Override
+    public BetterHudPack.Assets betterHudAssets() {
+        BetterHudBridge bridge = this.betterHudBridge;
+        return bridge == null ? BetterHudPack.Assets.EMPTY : bridge.assets();
     }
 
     private void runCatchingHook(ThrowableRunnable runnable, String plugin) {

@@ -4,14 +4,47 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.function.Function;
 
 public final class ImageUtils {
 
     private ImageUtils() {
+    }
+
+    public static final class PixelDigest {
+        private int[] row = new int[0];
+        private ByteBuffer bytes = ByteBuffer.allocate(8);
+
+        public void update(MessageDigest digest, BufferedImage image) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            if (this.row.length < width) {
+                this.row = new int[width];
+                this.bytes = ByteBuffer.allocate(Math.max(8, width * Integer.BYTES));
+            }
+            digest.update(this.bytes.clear().putInt(width).putInt(height).flip());
+            for (int y = 0; y < height; y++) {
+                image.getRGB(
+                        0,
+                        y,
+                        width,
+                        1,
+                        this.row,
+                        0,
+                        width
+                );
+                this.bytes.clear();
+                for (int x = 0; x < width; x++) {
+                    this.bytes.putInt(this.row[x]);
+                }
+                digest.update(this.bytes.flip());
+            }
+        }
     }
 
     public static BufferedImage resize(BufferedImage image, int width, int height) {

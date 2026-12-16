@@ -126,7 +126,7 @@ public final class ContainerTitleCodec {
         return encoded;
     }
 
-    static int utf8Length(CharSequence layer, int start) {
+    public static int utf8Length(CharSequence layer, int start) {
         // 只统计长度，不创建 UTF-8 字节数组；孤立代理字符按 Java 编码器的 '?' 替换计一字节。
         int bytes = 0;
         for (int i = start, length = layer.length(); i < length; i++) {

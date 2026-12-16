@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.TitleFrame;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import org.jetbrains.annotations.Nullable;
 
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.bind;
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.fromControl;
@@ -17,10 +19,14 @@ public final class BedrockTitle {
     private BedrockTitle() {
     }
 
-    static void add(JsonObject hud, int layer, boolean images) {
+    static void add(JsonObject hud, int layer, boolean images, @Nullable BetterHudPack betterHud) {
         BedrockActionBar.add(hud, images);
+        String managed = "(#ce_display = '" + TitleFrame.DISPLAY + "')";
+        if (betterHud != null) {
+            managed = "(" + managed + " or " + BedrockBetterHud.matches(betterHud) + ")";
+        }
         JsonArray nativeBindings = children(global("#hud_title_text_string", "#ce_display"));
-        bind(nativeBindings, "(not (#ce_display = '" + TitleFrame.DISPLAY + "'))", "#visible");
+        bind(nativeBindings, "(not " + managed + ")", "#visible");
         hud.add("hud_title_text", createObject("bindings", nativeBindings));
 
         JsonObject host = new JsonObject();
@@ -35,7 +41,7 @@ public final class BedrockTitle {
         JsonArray active = children(global("#hud_title_text_string", "#ce_display"), global(FRAME, "#ce_wire"));
         // Factory children read the current frame from this persistent control, including on their first render.
         bind(active, "(#ce_wire + '^')", "#ce_frame");
-        bind(active, "(#ce_display = '" + TitleFrame.DISPLAY + "')", "#ce_marker");
+        bind(active, managed, "#ce_marker");
         bind(active, "(('%.1s' * #ce_wire) = 'A')", "#ce_has_frame");
         bind(active, "('%.4s' * #ce_wire)", "#ce_alpha_header");
         bind(active, "(#ce_alpha_scale * (#ce_alpha_header - 'A' + 0))", "#alpha");
@@ -48,7 +54,11 @@ public final class BedrockTitle {
         JsonObject append = new JsonObject();
         append.addProperty("array_name", "controls");
         append.addProperty("operation", "insert_back");
-        append.add("value", children(createObject(HOST, host)));
+        JsonArray controls = children(createObject(HOST, host));
+        if (betterHud != null) {
+            controls.add(BedrockBetterHud.panel(hud, betterHud, HOST));
+        }
+        append.add("value", controls);
         JsonObject rootPanel = hud.getAsJsonObject("root_panel");
         if (rootPanel == null) {
             rootPanel = new JsonObject();

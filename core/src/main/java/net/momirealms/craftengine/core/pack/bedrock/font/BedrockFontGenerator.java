@@ -33,7 +33,11 @@ public final class BedrockFontGenerator {
     }
 
     public static void write(JavaResourcePack resources, Path root, Path fontFile) throws IOException {
-        JavaFontResolver fonts = new JavaFontResolver(resources, JavaFontResolver.FontOptions.DEFAULT, Config.createBedrockFontExclusionFilter());
+        write(resources, root, fontFile, Set.of());
+    }
+
+    public static void write(JavaResourcePack resources, Path root, Path fontFile, Set<Key> managedFonts) throws IOException {
+        JavaFontResolver fonts = new JavaFontResolver(resources, JavaFontResolver.FontOptions.DEFAULT, Config.createBedrockFontExclusionFilter(), managedFonts);
         Map<Key, Set<Integer>> selected = GuiGlyphAssets.includeImages(fonts, Config.bedrockGuiOnlyGlyphs(), CraftEngine.instance().fontManager().bedrockUiImages());
         write(fonts, Config.bedrockFontVerticalOffsets().keySet(), selected, root, fontFile);
     }
