@@ -50,6 +50,12 @@ public final class BedrockGuiGenerator {
 
     public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList, @Nullable BetterHudPack betterHud) throws IOException {
         Path ui = Files.createDirectories(root.resolve("ui"));
+        if (Config.bedrockTooltipStyle()) {
+            int styles = BedrockTooltipTextures.write(resources, root, data);
+            if (styles > 0) {
+                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles), root.resolve(BedrockPackLayout.UI_COMMON));
+            }
+        }
         JsonObject hud = new JsonObject();
         hud.addProperty("namespace", "hud");
         boolean images = BedrockTitleLayers.hasImages(root);

@@ -333,6 +333,7 @@ public final class Config {
     private String bedrock$main_pack$description;
     private BedrockPlayerPack bedrock$player_pack;
     private boolean bedrock$ui$convert_java_textures;
+    private boolean bedrock$ui$tooltip_style;
     private boolean bedrock$ui$integration$betterhud$enable;
     private boolean bedrock$ui$integration$betterhud$rendered;
     private int bedrock$ui$integration$betterhud$refresh_interval_ticks = 2;
@@ -875,6 +876,7 @@ public final class Config {
                 config.getString("bedrock.player-pack.name", BedrockPlayerPack.DEFAULT.name()),
                 config.getString("bedrock.player-pack.description", BedrockPlayerPack.DEFAULT.description()));
         this.bedrock$ui$convert_java_textures = config.getBoolean("bedrock.ui.convert-java-textures", false);
+        this.bedrock$ui$tooltip_style = config.getBoolean("bedrock.ui.tooltip-style", false);
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
         this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
@@ -1726,6 +1728,10 @@ public final class Config {
 
     public static boolean bedrockConvertVanillaUiTextures() {
         return instance.bedrock$ui$convert_java_textures;
+    }
+
+    public static boolean bedrockTooltipStyle() {
+        return instance.bedrock$ui$tooltip_style;
     }
 
     public static List<Pattern> bedrockExcludedFonts() {

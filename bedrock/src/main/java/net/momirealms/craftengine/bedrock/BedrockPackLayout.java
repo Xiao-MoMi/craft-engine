@@ -8,6 +8,8 @@ public final class BedrockPackLayout {
     public static final String DYED_ICON_PREFIX = NAMESPACE + "_dye:";
 
     public static final String BOSS_BARS = "craftengine/boss_bars.json";
+    public static final String TOOLTIP_STYLES = "craftengine/tooltip_styles.json";
+    public static final String UI_COMMON = "ui/ui_common.json";
     public static final String BOSS_BAR_FONT_BASELINES = "font_baselines";
     public static final String SOUND_MAPPINGS = "craftengine/sounds.json";
     public static final String MODEL_DISPLAYS = "craftengine/model_displays.json";

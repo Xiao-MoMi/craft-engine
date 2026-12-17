@@ -21,7 +21,21 @@ public final class BedrockPackFiles {
     public static final String CLIENT_PACK = "client.mcpack";
     public static final String CLIENT_SHA256 = "craftengine/client.sha256";
     public static final String CONTENT_SHA256 = "craftengine/client-content.sha256";
-    public static final List<String> SERVER_FILES = List.of(RegistrationPlanKind.ITEM.file(), RegistrationPlanKind.BLOCK.file(), MODEL_DISPLAYS, ELYTRA_VARIANTS, NATIVE_MODELS, SOUND_MAPPINGS, TRANSLATIONS, PLAYER_PACK, SCOREBOARD, TITLE, BOSS_BARS, FONTS);
+    public static final List<String> SERVER_FILES = List.of(
+            RegistrationPlanKind.ITEM.file(),
+            RegistrationPlanKind.BLOCK.file(),
+            MODEL_DISPLAYS,
+            ELYTRA_VARIANTS,
+            NATIVE_MODELS,
+            SOUND_MAPPINGS,
+            TRANSLATIONS,
+            PLAYER_PACK,
+            SCOREBOARD,
+            TITLE,
+            BOSS_BARS,
+            FONTS,
+            TOOLTIP_STYLES
+    );
 
     private BedrockPackFiles() {
     }

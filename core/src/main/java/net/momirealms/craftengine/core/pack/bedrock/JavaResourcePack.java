@@ -504,6 +504,26 @@ public final class JavaResourcePack implements AutoCloseable {
         return this.custom.has(path);
     }
 
+    public SortedMap<String, String> customTooltipStyles() {
+        SortedMap<String, String> styles = new TreeMap<>();
+        Path directory = this.custom.root.getFileSystem().getPath("textures/gui/sprites/tooltip");
+        for (Path path : this.custom.files.keySet()) {
+            String name = path.toString();
+            if (!name.endsWith("_background.png") && !name.endsWith("_frame.png")) {
+                continue;
+            }
+            Path relative = this.custom.root.relativize(path);
+            if (relative.getNameCount() < 7 || !relative.subpath(2, 6).equals(directory)) {
+                continue;
+            }
+            String sprite = CharacterUtils.replaceBackslashWithSlash(relative.subpath(6, relative.getNameCount()).toString());
+            String style = sprite.substring(0, sprite.lastIndexOf('_'));
+            String namespace = relative.getName(1).toString();
+            styles.put(namespace + ":" + style, "assets/" + namespace + "/textures/gui/sprites/tooltip/" + style);
+        }
+        return styles;
+    }
+
     public Set<Key> customSoundFiles() throws IOException {
         Set<Key> files = new HashSet<>();
         for (Path path : this.custom.group("sounds")) {

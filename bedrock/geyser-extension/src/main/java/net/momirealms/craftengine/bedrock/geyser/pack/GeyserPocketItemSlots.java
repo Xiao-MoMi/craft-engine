@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
@@ -45,6 +46,15 @@ public final class GeyserPocketItemSlots {
         Map<ItemMappings, ResourcePack> packs = new IdentityHashMap<>();
         byte[] icon = null;
         try (ZipFile archive = new ZipFile(mainPack.toFile())) {
+            // 附加包覆盖同名 UI 文件，主包中的物品提示框也要随之保留。
+            ZipEntry common = archive.getEntry(BedrockPackLayout.UI_COMMON);
+            if (common != null) {
+                try (InputStreamReader reader = new InputStreamReader(archive.getInputStream(common), StandardCharsets.UTF_8)) {
+                    JsonObject controls = JsonParser.parseReader(reader).getAsJsonObject();
+                    screens.getAsJsonObject(BedrockPackLayout.UI_COMMON).entrySet().forEach(control -> controls.add(control.getKey(), control.getValue()));
+                    screens.add(BedrockPackLayout.UI_COMMON, controls);
+                }
+            }
             ZipEntry entry = archive.getEntry(ICON);
             if (entry != null) {
                 try (InputStream input = archive.getInputStream(entry)) {
@@ -81,7 +91,7 @@ public final class GeyserPocketItemSlots {
         for (int id = first; id < end; id++) {
             mask.append(ids.get(id) ? '1' : '0');
         }
-        JsonObject control = screens.getAsJsonObject("ui/ui_common.json").getAsJsonObject("ce_pocket_block_slot");
+        JsonObject control = screens.getAsJsonObject(BedrockPackLayout.UI_COMMON).getAsJsonObject("ce_pocket_block_slot");
         JsonObject lookup = new JsonObject();
         lookup.addProperty("#ce_first", first);
         lookup.addProperty("#ce_end", end);

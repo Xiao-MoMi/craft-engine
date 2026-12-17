@@ -31,6 +31,7 @@ public final class GeyserItemManager {
     private final Map<String, Boolean> blockIconsByItem = new HashMap<>();
     private final GeyserWorldItemViews worldItemViews = new GeyserWorldItemViews();
     private GeyserItemBindingPlan bindingPlan;
+    private GeyserItemBindingPlan tooltipPlan;
     private Map<String, CreativeItemCategory> creativeVariants = Map.of();
     private GeyserItemComponentPatchCache componentPatches;
     private GeyserDyeProperties mainHandDye;
@@ -165,6 +166,9 @@ public final class GeyserItemManager {
     }
 
     public void init() {
+        if (this.bindingPlan == null && !this.extension.extensionData().tooltipStyles().isEmpty()) {
+            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of());
+        }
         if (this.shelfViews) {
             this.worldItemViews.installShelf();
         } else {
@@ -199,6 +203,11 @@ public final class GeyserItemManager {
         return this.bindingPlan == null ? null : GeyserItemRuntime.install(player, this.bindingPlan);
     }
 
+    @Nullable
+    public GeyserItemRuntime initTooltipPlayer(GeyserPlayer player) {
+        return this.tooltipPlan == null ? null : GeyserItemRuntime.install(player, this.tooltipPlan);
+    }
+
     public boolean hasSelectedItems() {
         return this.bindingPlan != null && !this.bindingPlan.selected.isEmpty();
     }
@@ -209,7 +218,7 @@ public final class GeyserItemManager {
 
     @Nullable
     public GeyserCreativeInventory initCreativeInventory(GeyserPlayer player) {
-        return this.creativeVariants.isEmpty() ? null : new GeyserCreativeInventory(player.session(), this.creativeVariants, this.extension.logger());
+        return this.creativeVariants.isEmpty() ? null : new GeyserCreativeInventory(player, this.creativeVariants, this.extension.logger());
     }
 
     public boolean hasRegisteredItems() {
@@ -232,6 +241,7 @@ public final class GeyserItemManager {
     private void clearRegistrations() {
         this.blockIconsByItem.clear();
         this.bindingPlan = null;
+        this.tooltipPlan = null;
         this.creativeVariants = Map.of();
         this.hasDyedItems = false;
         this.shelfViews = false;

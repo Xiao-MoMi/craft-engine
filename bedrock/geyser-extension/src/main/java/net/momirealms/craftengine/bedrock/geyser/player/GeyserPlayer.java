@@ -35,11 +35,13 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.Objects;
 
 public final class GeyserPlayer {
     private final CraftEngineGeyserExtension extension;
     private final GeyserSession session;
+    private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
@@ -56,6 +58,7 @@ public final class GeyserPlayer {
     private JavaPlayerList playerList;
     private SidebarSession sidebar;
     private GeyserItemRuntime items;
+    private GeyserItemRuntime tooltipItems;
     private GeyserCreativeInventory creativeInventory;
     private GeyserHeldDye heldDye;
     private GeyserElytraEquipment elytra;
@@ -73,6 +76,7 @@ public final class GeyserPlayer {
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
+        this.tooltipStyles = extension.extensionData().tooltipStyles();
         this.titleSession = new TitleSession(session.getTickEventLoop(), extension.javaPackets().betterHud() != null);
         this.javaConnection = new GeyserJavaPacketHandler(this, extension.javaPackets());
         this.activeUse = new GeyserActiveItemUse(session, extension.itemManager()::isRegisteredItem);
@@ -163,6 +167,14 @@ public final class GeyserPlayer {
             return;
         }
         this.clientPackLoaded = loaded;
+        if (this.items == null && !this.tooltipStyles.isEmpty()) {
+            if (loaded) {
+                this.tooltipItems = this.extension.itemManager().initTooltipPlayer(this);
+            } else if (this.tooltipItems != null) {
+                this.tooltipItems.close();
+                this.tooltipItems = null;
+            }
+        }
         if (this.betterHud == null) {
             return;
         }
@@ -218,6 +230,10 @@ public final class GeyserPlayer {
 
     public boolean clientPackLoaded() {
         return this.clientPackLoaded;
+    }
+
+    public Map<String, String> tooltipStyles() {
+        return this.clientPackLoaded && !this.closed ? this.tooltipStyles : Map.of();
     }
 
     public boolean isClosed() {
@@ -304,6 +320,11 @@ public final class GeyserPlayer {
     }
 
     @Nullable
+    public GeyserSelectedItemHandler inventoryItems() {
+        return this.tooltipItems == null ? this.selectedItems() : this.tooltipItems.selectedHandler();
+    }
+
+    @Nullable
     public GeyserHeldDye heldDye() {
         return this.heldDye;
     }
@@ -373,6 +394,9 @@ public final class GeyserPlayer {
             }
             if (this.items != null) {
                 this.items.close();
+            }
+            if (this.tooltipItems != null) {
+                this.tooltipItems.close();
             }
             ChannelPipeline pipeline = this.packetPipeline;
             GeyserPacketHandler handler = this.packetHandler;

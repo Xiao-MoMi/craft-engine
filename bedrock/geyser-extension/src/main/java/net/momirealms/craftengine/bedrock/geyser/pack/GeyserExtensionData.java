@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
@@ -13,6 +14,7 @@ import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarProfiles;
 import net.momirealms.craftengine.bedrock.geyser.translation.GeyserLanguageData;
 import net.momirealms.craftengine.bedrock.geyser.translation.GeyserTranslations;
+import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,8 +31,34 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-public record GeyserExtensionData(GeyserGlyphData glyphs, GeyserLanguageData languages, SidebarProfiles scoreboard, boolean javaPlayerList, int playerListRefreshTicks, boolean playerListRowBackgrounds, boolean forceJavaTitleLayout, boolean pocketClassicMenus, Map<String, Integer> verticalOffsets, @Nullable Path clientPack, BedrockPlayerPack playerPack) {
-    public static final GeyserExtensionData EMPTY = new GeyserExtensionData(GeyserGlyphData.EMPTY, GeyserLanguageData.EMPTY, SidebarProfiles.EMPTY, false, 1, false, false, false, Map.of(), null, BedrockPlayerPack.DEFAULT);
+public record GeyserExtensionData(
+        GeyserGlyphData glyphs,
+        GeyserLanguageData languages,
+        SidebarProfiles scoreboard,
+        boolean javaPlayerList,
+        int playerListRefreshTicks,
+        boolean playerListRowBackgrounds,
+        boolean forceJavaTitleLayout,
+        boolean pocketClassicMenus,
+        Map<String, Integer> verticalOffsets,
+        Map<String, String> tooltipStyles,
+        @Nullable Path clientPack,
+        BedrockPlayerPack playerPack
+) {
+    public static final GeyserExtensionData EMPTY = new GeyserExtensionData(
+            GeyserGlyphData.EMPTY,
+            GeyserLanguageData.EMPTY,
+            SidebarProfiles.EMPTY,
+            false,
+            1,
+            false,
+            false,
+            false,
+            Map.of(),
+            Map.of(),
+            null,
+            BedrockPlayerPack.DEFAULT
+    );
 
     public record Startup(GeyserExtensionData runtime, @Nullable GeyserRegistrationPlan items, @Nullable GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
 
@@ -68,7 +96,20 @@ public record GeyserExtensionData(GeyserGlyphData glyphs, GeyserLanguageData lan
             int refreshTicks = title != null && title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
             boolean rowBackgrounds = title != null && title.has(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS) && title.get(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS).getAsBoolean();
             Path clientPack = extractClientPack(archive, cacheDirectory);
-            GeyserExtensionData runtime = new GeyserExtensionData(glyphs, languages, scoreboard, javaPlayerList, refreshTicks, rowBackgrounds, forceJavaTitleLayout, pocketClassicMenus, verticalOffsets, clientPack, playerPack);
+            GeyserExtensionData runtime = new GeyserExtensionData(
+                    glyphs,
+                    languages,
+                    scoreboard,
+                    javaPlayerList,
+                    refreshTicks,
+                    rowBackgrounds,
+                    forceJavaTitleLayout,
+                    pocketClassicMenus,
+                    verticalOffsets,
+                    readTooltipStyles(readJson(archive, BedrockPackLayout.TOOLTIP_STYLES)),
+                    clientPack,
+                    playerPack
+            );
             return new Startup(runtime, items, blocks, displays, elytra, nativeModels, sounds, bossBars);
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Failed to load " + path + ". Regenerate the Bedrock pack and update the Geyser extension together.", exception);
@@ -162,6 +203,23 @@ public record GeyserExtensionData(GeyserGlyphData glyphs, GeyserLanguageData lan
         } catch (RuntimeException exception) {
             throw new IOException("Invalid extension data entry: " + entry.getName(), exception);
         }
+    }
+
+    private static Map<String, String> readTooltipStyles(@Nullable JsonObject styles) {
+        if (styles == null || styles.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> prefixes = HashMap.newHashMap(styles.size());
+        for (Map.Entry<String, JsonElement> entry : styles.entrySet()) {
+            JsonElement value = entry.getValue();
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+                double id = value.getAsDouble();
+                if (id >= 1 && id <= BedrockTooltip.MAX_STYLES && id == (int) id) {
+                    prefixes.put(entry.getKey(), BedrockTooltip.prefix((int) id));
+                }
+            }
+        }
+        return Map.copyOf(prefixes);
     }
 
     private static Map<String, Integer> readVerticalOffsets(@Nullable JsonObject title) {

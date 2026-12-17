@@ -696,8 +696,10 @@ damage-indicator:
   enable: false
   # Show indicators one tick later to include damage changes made by later event listeners
   delay-one-tick: false
-  # Default visibility for players who have never set their preference: none / self / all
-  # none = indicators are invisible; self = only own damage is visible; all = everyone's damage is visible
+  # Default visibility for players who have never set their preference
+  # none: indicators are invisible
+  # self: only own damage is visible
+  # all: everyone's damage is visible
   default-visibility: self
   # Cancel vanilla damage indicator particles (vanilla spawns them scaled by damage; custom damage formulas with big numbers would flood the screen)
   disable-vanilla-particles: false
@@ -758,11 +760,10 @@ chunk-system:
   # Settings for injection
   injection:
     # Requires server restart to take effect
-    # If one of the options is incompatible with your server, switch to another option.
-    # The typical symptom of this issue is the loss of block physics.
-    # This behavior is entirely dependent on how the server implementation in use modifies the default chunk logic
-    # - section: Injects the LevelChunkSection
-    # - palette: Injects the PalettedContainer
+    # If one of the options is incompatible with your server, switch to another option
+    #
+    # section: Injects the LevelChunkSection
+    # palette: Injects the PalettedContainer
     target: section
   # On chunk unload: Convert custom blocks → vanilla blocks
   # Prevents custom blocks from becoming AIR when plugin is removed
@@ -838,15 +839,18 @@ bedrock:
   ui:
     # Convert Java UI textures
     convert-java-textures: false
+    # Convert Java tooltip_style backgrounds and frames. Uses ui_common.json when styles are found.
+    # Regenerate and sync .cedata to Geyser after changing this setting or the tooltip textures.
+    tooltip-style: false
     integration:
       betterhud:
         # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
         enable: false
         refresh-interval-ticks: 2
-        # direct: uses the BetterHud API and layouts to draw persistent HUDs and compasses.
-        # You can tune refresh-interval-ticks. This mode skips event-triggered popups.
-        # rendered: follows BetterHud's BossBar updates, including event-triggered popups.
-        # It relies on BetterHud's Java resource pack and may break if that format changes.
+        # direct:   Uses the BetterHud API and layouts to draw persistent HUDs and compasses.
+        #           You can tune refresh-interval-ticks. This mode skips event-triggered popups.
+        # rendered: Follows BetterHud's BossBar updates, including event-triggered popups.
+        #           It relies on BetterHud's Java resource pack and may break if that format changes.
         renderer: direct
         # Reference Java GUI scale for BetterHud render-scale.static-scale layers only.
         # 1 keeps the original size. 2 halves the scale around the layer pivot.
@@ -904,12 +908,13 @@ bedrock:
       "nameplates:shift_2": -22
   custom-entity:
     integrations:
-      # Available values:
-      #  - disabled
-      #  - display_entity: full Java Edition movement recreation, with variable-speed playback and pause support
-      #  - native_entity: registered as a native Bedrock Edition entity, it may differ somewhat from the Java Edition behavior, but offers better performance
+      # disabled:       Disables the integration
+      # display_entity: Full Java Edition movement recreation, with variable-speed playback and pause support
+      # native_entity:  Registered as a native Bedrock Edition entity, it may differ somewhat from the Java Edition
+      #                 behavior, but offers better performance
       #
-      # For entities with complex animations, it is recommended to use display_entity, while those of lesser importance can be registered as native_entity.
+      # For entities with complex animations, it is recommended to use display_entity,
+      # while those of lesser importance can be registered as native_entity.
       bettermodel: disabled
       modelengine: disabled
     # Bone visibility check interval in milliseconds for BetterModel and ModelEngine native_entity models.
