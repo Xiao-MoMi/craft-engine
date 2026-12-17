@@ -13,6 +13,7 @@ import net.momirealms.craftengine.core.pack.bedrock.block.BlockRegistrationPlanW
 import net.momirealms.craftengine.core.pack.bedrock.block.WorldBlockPlan;
 import net.momirealms.craftengine.core.pack.bedrock.font.BedrockFontGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockGuiGenerator;
+import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.BedrockItemDisplayGenerator;
@@ -130,12 +131,13 @@ public final class BedrockPackGenerator {
         if (javaPlayerList) {
             title.addProperty(BedrockPackLayout.JAVA_PLAYER_LIST, true);
             title.addProperty(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS, true);
+            title.addProperty(BedrockPackLayout.PLAYER_LIST_IMAGES, BedrockTitleLayers.hasImages(pack));
             title.addProperty(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS, Config.bedrockPlayerListRefreshIntervalTicks());
         }
         JsonObject offsets = new JsonObject();
         Config.bedrockFontVerticalOffsets().forEach((font, offset) -> offsets.addProperty(font.asString(), offset));
         title.add(BedrockPackLayout.TEXT_VERTICAL_OFFSETS, offsets);
-        title.addProperty(BedrockPackLayout.FORCE_JAVA_LAYOUT, Config.bedrockTitleForceJavaLayout());
+        title.addProperty(BedrockPackLayout.FORCE_JAVA_LAYOUT, Config.bedrockTitleUseJavaLayout());
         title.addProperty(BedrockPackLayout.POCKET_CLASSIC_MENUS, pocketClassicMenus);
         GsonHelper.writeJsonFile(title, data.resolve(BedrockPackLayout.TITLE));
     }

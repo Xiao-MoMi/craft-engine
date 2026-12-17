@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,6 +18,7 @@ public final class GeyserGlyphData {
     private final FontData data;
     private final Map<String, Integer> verticalOffsets;
     private final Map<String, Int2IntMap> replacements = new HashMap<>();
+    private final BitSet imageCharacters = new BitSet();
     @Nullable
     private final ContainerTitleLayout layout;
 
@@ -40,6 +42,15 @@ public final class GeyserGlyphData {
                 }
             }
         }
+        data.guiImages().forEach((font, images) -> {
+            Int2IntMap mapped = this.replacements.get(font);
+            images.keySet().forEach((int code) -> {
+                this.imageCharacters.set(code);
+                if (mapped != null && mapped.containsKey(code)) {
+                    this.imageCharacters.set(mapped.get(code));
+                }
+            });
+        });
     }
 
     public Map<String, Int2IntMap> replacements() {
@@ -53,6 +64,27 @@ public final class GeyserGlyphData {
 
     public FontData.Font font(String id) {
         return this.data.font(id);
+    }
+
+    public boolean hasImages() {
+        return !this.data.guiImages().isEmpty();
+    }
+
+    public boolean mayContainImage(String text) {
+        for (int i = 0; i < text.length();) {
+            int code = text.codePointAt(i);
+            if (this.imageCharacters.get(code)) {
+                return true;
+            }
+            i += Character.charCount(code);
+        }
+        return false;
+    }
+
+    @Nullable
+    public String image(String font, int codepoint) {
+        Int2ObjectMap<String> images = this.data.guiImages().get(font);
+        return images == null ? null : images.get(codepoint);
     }
 
     public int verticalOffset(String id) {

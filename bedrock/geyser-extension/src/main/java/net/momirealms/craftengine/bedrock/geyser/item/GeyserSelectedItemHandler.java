@@ -147,13 +147,13 @@ public final class GeyserSelectedItemHandler {
     private void restoreRequest(ItemStackRequest request) {
         String[] names = request.getFilterStrings();
         for (int i = 0; i < names.length; i++) {
-            names[i] = GeyserTooltipStyles.restoreAnvilName(names[i], this.session, this.player.tooltipStyles());
+            names[i] = GeyserTooltipStyles.restoreAnvilName(names[i], this.player);
         }
     }
 
     public void restoreFilterText(GeyserPacketEvent<FilterTextPacket> event) {
         FilterTextPacket packet = event.packet();
-        packet.setText(GeyserTooltipStyles.restoreAnvilName(packet.getText(), this.session, this.player.tooltipStyles()));
+        packet.setText(GeyserTooltipStyles.restoreAnvilName(packet.getText(), this.player));
     }
 
     private void restoreActions(List<InventoryActionData> actions) {
@@ -430,7 +430,7 @@ public final class GeyserSelectedItemHandler {
         }
         // 铁砧将输入栏的物品名直接用于重命名，保留 Geyser 发送的原名。
         if (prefix != null && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
-            target = GeyserTooltipStyles.apply(target, stack, prefix, this.session.locale());
+            target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
         }
         if (!inventory && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
             return target;

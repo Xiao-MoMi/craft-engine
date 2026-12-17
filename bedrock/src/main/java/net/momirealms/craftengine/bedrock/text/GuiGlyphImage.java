@@ -21,6 +21,11 @@ public final class GuiGlyphImage {
         return value.append(DIRECTORY).append('/').append(texture).toString();
     }
 
+    public static int ascent(String descriptor) {
+        int start = 2 * DIMENSION_BYTES;
+        return Integer.parseInt(descriptor, start, start + ASCENT_BYTES, 10) - ASCENT_BIAS;
+    }
+
     static void append(StringBuilder line, String descriptor, int scale) {
         if (scale == 1) {
             line.append(descriptor);

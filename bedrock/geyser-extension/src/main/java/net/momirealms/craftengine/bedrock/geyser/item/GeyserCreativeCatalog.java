@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
@@ -53,7 +54,8 @@ final class GeyserCreativeCatalog {
         return this.tooltipStyles;
     }
 
-    void append(GeyserSession session, ItemStack stack, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
+    void append(GeyserPlayer player, ItemStack stack, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
+        GeyserSession session = player.session();
         ItemData appearance;
         try {
             appearance = ItemTranslator.translateToBedrock(session, stack);
@@ -67,7 +69,7 @@ final class GeyserCreativeCatalog {
                 GeyserItemStack source = GeyserItemStack.from(session, stack);
                 String prefix = GeyserTooltipStyles.prefix(source, this.tooltipStyles);
                 if (prefix != null) {
-                    appearance = GeyserTooltipStyles.apply(appearance, source, prefix, session.locale());
+                    appearance = GeyserTooltipStyles.apply(appearance, source, prefix, player);
                 }
             }
             this.add(stack, appearance, category);

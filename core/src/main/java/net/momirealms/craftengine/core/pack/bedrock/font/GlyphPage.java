@@ -70,7 +70,7 @@ final class GlyphPage {
         return this.index * CELLS_PER_PAGE + slot;
     }
 
-    static void drawGlyph(Glyph glyph, int[] pixels, int stride, int width, int offset) {
+    private static void drawGlyph(Glyph glyph, int[] pixels, int stride, int width, int offset) {
         if (glyph.height() == glyph.sourceHeight()) {
             glyph.image().getRGB(
                     glyph.x(),

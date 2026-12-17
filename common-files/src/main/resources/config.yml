@@ -839,9 +839,6 @@ bedrock:
   ui:
     # Convert Java UI textures
     convert-java-textures: false
-    # Convert Java tooltip_style backgrounds and frames. Uses ui_common.json when styles are found.
-    # Regenerate and sync .cedata to Geyser after changing this setting or the tooltip textures.
-    tooltip-style: false
     integration:
       betterhud:
         # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
@@ -967,11 +964,15 @@ bedrock:
     # classic: forces the classic container layout
     # native: uses the native pocket two-column layout and removes the images
     pocket-layout: classic
+  tooltip:
+    # Show Java tooltip backgrounds, frames and standalone images in item names and lore.
+    # Uses ui_common.json when styles or images are present. Regenerate and sync .cedata after changes.
+    use-java-layout: false
   title:
     # Draw layer of the custom Bedrock title panel in the generated resource pack.
     layer: 1
     # Use Java layout even for titles and subtitles that could use native Bedrock layout.
-    force-java-layout: false
+    use-java-layout: false
   player-list:
     # Show the Java TAB list on Bedrock clients. Regenerate the Bedrock pack after changing this.
     use-java-layout: false

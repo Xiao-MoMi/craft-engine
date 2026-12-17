@@ -164,7 +164,7 @@ public final class GeyserCreativeInventory {
         try {
             ItemStack item = MinecraftTypes.readOptionalItemStack(encoded);
             if (item != null && !encoded.isReadable()) {
-                this.catalog.append(this.session, item, this.categoriesByVariant, this.logger);
+                this.catalog.append(this.player, item, this.categoriesByVariant, this.logger);
             }
         } catch (RuntimeException exception) {
             this.logger.error("Could not decode a CraftEngine creative item stack", exception);

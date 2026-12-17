@@ -38,6 +38,7 @@ public record GeyserExtensionData(
         boolean javaPlayerList,
         int playerListRefreshTicks,
         boolean playerListRowBackgrounds,
+        boolean playerListImages,
         boolean forceJavaTitleLayout,
         boolean pocketClassicMenus,
         Map<String, Integer> verticalOffsets,
@@ -51,6 +52,7 @@ public record GeyserExtensionData(
             SidebarProfiles.EMPTY,
             false,
             1,
+            false,
             false,
             false,
             false,
@@ -95,6 +97,7 @@ public record GeyserExtensionData(
             boolean javaPlayerList = title != null && title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean();
             int refreshTicks = title != null && title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
             boolean rowBackgrounds = title != null && title.has(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS) && title.get(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS).getAsBoolean();
+            boolean playerListImages = javaPlayerList && title.has(BedrockPackLayout.PLAYER_LIST_IMAGES) && title.get(BedrockPackLayout.PLAYER_LIST_IMAGES).getAsBoolean();
             Path clientPack = extractClientPack(archive, cacheDirectory);
             GeyserExtensionData runtime = new GeyserExtensionData(
                     glyphs,
@@ -103,6 +106,7 @@ public record GeyserExtensionData(
                     javaPlayerList,
                     refreshTicks,
                     rowBackgrounds,
+                    playerListImages,
                     forceJavaTitleLayout,
                     pocketClassicMenus,
                     verticalOffsets,

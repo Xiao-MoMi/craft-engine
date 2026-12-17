@@ -28,11 +28,11 @@ final class BedrockTooltipTextures {
     private BedrockTooltipTextures() {
     }
 
-    static int write(JavaResourcePack resources, Path pack, Path data) throws IOException {
+    static int write(JavaResourcePack resources, Path pack, Path data, boolean images) throws IOException {
         JsonObject styles = new JsonObject();
         for (Map.Entry<String, String> entry : resources.customTooltipStyles().entrySet()) {
-            if (styles.size() == BedrockTooltip.MAX_STYLES) {
-                CraftEngine.instance().logger().warn("Skipping remaining Bedrock tooltip styles after reaching the limit of " + BedrockTooltip.MAX_STYLES);
+            if (styles.size() == BedrockTooltip.MAX_STYLES - (images ? 1 : 0)) {
+                CraftEngine.instance().logger().warn("Skipping remaining Bedrock tooltip styles after reaching the limit of " + styles.size());
                 break;
             }
             String style = entry.getKey();
@@ -53,6 +53,21 @@ final class BedrockTooltipTextures {
             background.write(pack, BedrockTooltip.BACKGROUND + id);
             frame.write(pack, BedrockTooltip.FRAME + id);
             styles.addProperty(style, index);
+        }
+        if (images) {
+            // 普通物品只在实际带图时才使用此样式。保留已有自定义样式的编号。
+            int index = styles.size() + 1;
+            String id = BedrockTooltip.id(index);
+            String path = "assets/minecraft/textures/gui/sprites/tooltip/";
+            Sprite background = read(resources, path + "background.png");
+            if (background == TRANSPARENT) {
+                BufferedImage fallback = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+                fallback.setRGB(0, 0, 0xF0100010);
+                background = new Sprite(fallback, definition(1, 1, null));
+            }
+            background.write(pack, BedrockTooltip.BACKGROUND + id);
+            read(resources, path + "frame.png").write(pack, BedrockTooltip.FRAME + id);
+            styles.addProperty(BedrockTooltip.DEFAULT_STYLE, index);
         }
         if (!styles.isEmpty()) {
             Path file = data.resolve(BedrockPackLayout.TOOLTIP_STYLES);

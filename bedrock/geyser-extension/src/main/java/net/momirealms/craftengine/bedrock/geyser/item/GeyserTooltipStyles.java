@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureKeyProxy;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
 import org.cloudburstmc.nbt.NbtMap;
@@ -10,6 +11,7 @@ import org.geysermc.geyser.item.type.*;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,24 +25,37 @@ final class GeyserTooltipStyles {
     @Nullable
     static String prefix(GeyserItemStack stack, Map<String, String> styles) {
         Object key = stack.getComponent(DataComponentTypes.TOOLTIP_STYLE);
-        if (key == null) {
-            return null;
+        String prefix = key == null ? null : styles.get(AdventureKeyProxy.INSTANCE.asString(key));
+        if (prefix == null) {
+            prefix = styles.get(BedrockTooltip.DEFAULT_STYLE);
+            DataComponents patch = stack.getComponents();
+            if (prefix == null || patch == null || !(patch.contains(DataComponentTypes.CUSTOM_NAME)
+                    || patch.contains(DataComponentTypes.ITEM_NAME) || patch.contains(DataComponentTypes.LORE))) {
+                return null;
+            }
         }
         TooltipDisplay display = stack.getComponent(DataComponentTypes.TOOLTIP_DISPLAY);
         if (display != null && display.hideTooltip()) {
             return null;
         }
-        return styles.get(AdventureKeyProxy.INSTANCE.asString(key));
+        return prefix;
     }
 
-    static ItemData apply(ItemData item, GeyserItemStack stack, String prefix, String locale) {
+    static ItemData apply(ItemData item, GeyserItemStack stack, String prefix, GeyserPlayer player) {
         NbtMap tag = item.getTag() == null ? NbtMap.EMPTY : item.getTag();
         NbtMap display = tag.getCompound("display");
-        String name = display.containsKey("Name") ? display.getString("Name") : localizedName(stack, locale);
-        if (name == null || name.isEmpty() || name.startsWith(prefix)) {
+        String name = display.containsKey("Name") ? display.getString("Name") : localizedName(stack, player.session().locale());
+        if (name == null || name.isEmpty() || name.startsWith(BedrockTooltip.MARKER)) {
             return item;
         }
-        NbtMap named = display.toBuilder().putString("Name", prefix + name).build();
+        String ordinary = player.tooltipStyles().get(BedrockTooltip.DEFAULT_STYLE);
+        NbtMap named = ordinary == null ? null : GeyserTooltipImages.render(tag, stack, name, prefix, player);
+        if (named == null) {
+            if (prefix.equals(ordinary)) {
+                return item;
+            }
+            named = display.toBuilder().putString("Name", prefix + name).build();
+        }
         return item.toBuilder().tag(tag.toBuilder().putCompound("display", named).build()).build();
     }
 
@@ -49,17 +64,30 @@ final class GeyserTooltipStyles {
         return tag != null && tag.getCompound("display").getString("Name").startsWith(BedrockTooltip.MARKER);
     }
 
-    static String restoreAnvilName(String name, GeyserSession session, Map<String, String> styles) {
+    static String restoreAnvilName(String name, GeyserPlayer player) {
+        GeyserSession session = player.session();
         if (!name.startsWith(BedrockTooltip.MARKER) || !(session.getOpenInventory() instanceof AnvilContainer anvil)) {
             return name;
         }
         GeyserItemStack input = anvil.getInput();
-        String prefix = prefix(input, styles);
-        if (prefix == null || !name.startsWith(prefix)) {
+        String prefix = prefix(input, player.tooltipStyles());
+        int length = BedrockTooltip.prefixLength(name);
+        if (prefix == null || length == 0 || !name.regionMatches(0, prefix, 0, prefix.length() - 2)) {
             return name;
         }
-        String text = name.substring(prefix.length());
-        return anvil.bedrockInputName(session).isEmpty() && text.equals(localizedName(input, session.locale())) ? "" : text;
+        String text = name.substring(length);
+        String original = anvil.bedrockInputName(session);
+        if (original.isEmpty()) {
+            return text.equals(localizedName(input, session.locale())) ? "" : text;
+        }
+        // 客户端可能先用背包里的占位名称填充铁砧，只有未编辑的名称才还原为原文。
+        if (player.tooltipStyles().containsKey(BedrockTooltip.DEFAULT_STYLE) && player.glyphs().mayContainImage(original)) {
+            GeyserTooltipImages images = new GeyserTooltipImages(player.glyphs(), session.locale(), length > prefix.length());
+            if (text.equals(images.replaceName(input, original))) {
+                return original;
+            }
+        }
+        return text;
     }
 
     @Nullable

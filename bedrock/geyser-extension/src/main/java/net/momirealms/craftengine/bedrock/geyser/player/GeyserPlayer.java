@@ -9,6 +9,8 @@ import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockPlacementHandl
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserDisplayModelOwners;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.item.*;
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
@@ -152,7 +154,8 @@ public final class GeyserPlayer {
             if (this.clientPackOffered && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
                 DeviceOs os = this.session.getClientData().getDeviceOs();
                 if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
-                    this.playerList = new JavaPlayerList(this, this.extension.extensionData().glyphs().font("minecraft:default"), this.extension.extensionData().playerListRefreshTicks(), this.extension.extensionData().playerListRowBackgrounds());
+                    GeyserExtensionData data = this.extension.extensionData();
+                    this.playerList = new JavaPlayerList(this, data.glyphs().font("minecraft:default"), data.playerListRefreshTicks(), data.playerListRowBackgrounds(), data.playerListImages() ? data.glyphs() : null);
                 }
             }
             this.setClientPackLoaded(this.clientPackOffered);
@@ -230,6 +233,10 @@ public final class GeyserPlayer {
 
     public boolean clientPackLoaded() {
         return this.clientPackLoaded;
+    }
+
+    public GeyserGlyphData glyphs() {
+        return this.extension.extensionData().glyphs();
     }
 
     public Map<String, String> tooltipStyles() {

@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.playerlist;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.FixedNumberProxy;
@@ -10,6 +11,7 @@ import net.momirealms.craftengine.bedrock.geyser.proxy.text.PlayerListEntryProxy
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.TabListPacketProxy;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.PlayerListFrame;
+import net.momirealms.craftengine.bedrock.text.PlayerListText;
 import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
@@ -36,6 +38,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundPlayerInfoUpdatePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundTabListPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.*;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ScheduledFuture;
@@ -49,6 +52,8 @@ public final class JavaPlayerList {
             .thenComparing(entry -> entry.name, String.CASE_INSENSITIVE_ORDER);
     private final GeyserPlayer player;
     private final PlayerListFrame frame;
+    @Nullable
+    private final PlayerListFormatter formatter;
     private final long refreshMillis;
     private final List<Entry> visible = new ArrayList<>();
     private final List<PlayerListFrame.Row> rows = new ArrayList<>();
@@ -62,8 +67,8 @@ public final class JavaPlayerList {
     private boolean headsDirty;
     private boolean showingHeads;
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
-    private String header = "";
-    private String footer = "";
+    private PlayerListText header = PlayerListText.EMPTY;
+    private PlayerListText footer = PlayerListText.EMPTY;
     private Objective objective;
     private ScheduledFuture<?> refreshTask;
     private final Set<String> changedTeams = new ObjectOpenHashSet<>();
@@ -73,9 +78,10 @@ public final class JavaPlayerList {
     private PlayerListFrame.Layout previous;
     private List<ScoreInfo> previousHeads = List.of();
 
-    public JavaPlayerList(GeyserPlayer player, FontData.Font font, int refreshTicks, boolean rowBackgrounds) {
+    public JavaPlayerList(GeyserPlayer player, FontData.Font font, int refreshTicks, boolean rowBackgrounds, @Nullable GeyserGlyphData glyphs) {
         this.player = player;
         this.frame = new PlayerListFrame(font, rowBackgrounds);
+        this.formatter = glyphs != null && rowBackgrounds && glyphs.hasImages() ? new PlayerListFormatter(glyphs) : null;
         this.refreshMillis = refreshTicks * 50L;
     }
 
@@ -126,8 +132,11 @@ public final class JavaPlayerList {
                 list.headerComponent = null;
                 list.footerComponent = null;
                 list.bannerLocale = null;
-                list.header = "";
-                list.footer = "";
+                list.header = PlayerListText.EMPTY;
+                list.footer = PlayerListText.EMPTY;
+                if (list.formatter != null) {
+                    list.formatter.clear();
+                }
                 list.objective = null;
                 list.clearChanges();
                 list.reorder();
@@ -136,6 +145,9 @@ public final class JavaPlayerList {
         packets.intercept(ClientboundSetPlayerTeamPacket.class, (player, packet, original) -> {
             original.translate(player.session(), packet);
             JavaPlayerList list = player.playerList();
+            if (list != null && list.formatter != null) {
+                list.formatter.updateTeam(packet);
+            }
             if (list != null && !list.orderDirty && list.changedTeams.size() < list.visible.size()) {
                 list.changedTeams.add(packet.getTeamName());
                 list.queue();
@@ -184,7 +196,7 @@ public final class JavaPlayerList {
         for (int i = 0; i < this.visible.size(); i++) {
             Entry entry = this.visible.get(i);
             if (this.allScoresChanged || this.changedScores.contains(entry.name)) {
-                String score = this.score(entry);
+                PlayerListText score = this.score(entry);
                 if (!score.equals(entry.score)) {
                     entry.score = score;
                     this.invalidate(entry);
@@ -217,7 +229,7 @@ public final class JavaPlayerList {
         this.bannerLocale = this.player.locale();
         if (localeChanged || !Objects.equals(this.headerComponent, top)) {
             this.headerComponent = top;
-            String header = this.text(top);
+            PlayerListText header = this.text(top, true, false);
             if (!this.header.equals(header)) {
                 this.header = header;
                 this.bannersDirty = true;
@@ -226,7 +238,7 @@ public final class JavaPlayerList {
         }
         if (localeChanged || !Objects.equals(this.footerComponent, bottom)) {
             this.footerComponent = bottom;
-            String footer = this.text(bottom);
+            PlayerListText footer = this.text(bottom, true, false);
             if (!this.footer.equals(footer)) {
                 this.footer = footer;
                 this.bannersDirty = true;
@@ -249,9 +261,8 @@ public final class JavaPlayerList {
             }
             if (actions.contains(PlayerListEntryAction.UPDATE_DISPLAY_NAME)) {
                 Object component = PlayerListEntryProxy.INSTANCE.displayName(change);
-                String display = component == null ? null : this.text(component);
-                if (!Objects.equals(entry.display, display)) {
-                    entry.display = display;
+                if (!Objects.equals(entry.display, component)) {
+                    entry.display = component;
                     this.updateName(entry);
                 }
             }
@@ -292,12 +303,15 @@ public final class JavaPlayerList {
         if (!entry.shown) {
             return;
         }
-        String name = entry.display;
-        if (name == null) {
-            name = entry.team == null ? entry.name : entry.team.displayName(entry.name);
+        PlayerListText name = null;
+        if (entry.display != null) {
+            name = this.text(entry.display, false, entry.spectator);
+        } else if (entry.team != null && this.formatter != null) {
+            name = this.formatter.teamName(entry.team.id(), entry.name, entry.spectator, this.player.locale());
         }
-        if (entry.spectator) {
-            name = "§o" + name;
+        if (name == null) {
+            String label = entry.team == null ? entry.name : entry.team.displayName(entry.name);
+            name = new PlayerListText(entry.spectator ? "§o" + label : label);
         }
         if (!name.equals(entry.label)) {
             entry.label = name;
@@ -318,8 +332,16 @@ public final class JavaPlayerList {
         this.queue();
     }
 
-    private String text(Object component) {
-        return MessageTranslatorProxy.INSTANCE.convertMessage(component, this.player.locale());
+    private PlayerListText text(Object component, boolean banner, boolean spectator) {
+        String locale = this.player.locale();
+        if (this.formatter != null) {
+            PlayerListText formatted = this.formatter.component(component, banner, spectator, locale);
+            if (formatted != null) {
+                return formatted;
+            }
+        }
+        String plain = MessageTranslatorProxy.INSTANCE.convertMessage(component, locale);
+        return new PlayerListText(spectator ? "§o" + plain : plain);
     }
 
     private void queue() {
@@ -500,48 +522,49 @@ public final class JavaPlayerList {
         }
     }
 
-    private String score(Entry entry) {
+    private PlayerListText score(Entry entry) {
         if (entry.spectator || this.objective == null) {
-            return "";
+            return PlayerListText.EMPTY;
         }
         ScoreReference reference = this.objective.getScores().get(entry.name);
         if (reference == null) {
-            return "";
+            return PlayerListText.EMPTY;
         }
         int value = reference.score();
         if (this.objective.getType() == ScoreType.HEARTS) {
             if (value > 0 && value <= 20) {
-                return "§c" + "♥".repeat(value / 2) + (value % 2 == 0 ? "" : "♡");
+                return new PlayerListText("§c" + "♥".repeat(value / 2) + (value % 2 == 0 ? "" : "♡"));
             }
-            return "§c" + (value / 2.0) + "♥";
+            return new PlayerListText("§c" + (value / 2.0) + "♥");
         }
         NumberFormat format = reference.numberFormat();
         if (format == null) {
             format = this.objective.getNumberFormat();
         }
         if (format instanceof BlankFormat) {
-            return "";
+            return PlayerListText.EMPTY;
         }
         if (format instanceof FixedFormat fixed) {
-            return this.text(FixedNumberProxy.INSTANCE.value(fixed));
+            return this.text(FixedNumberProxy.INSTANCE.value(fixed), false, false);
         }
         if (format instanceof StyledFormat styled) {
-            return this.text(MessageTranslatorProxy.INSTANCE.componentFromNbtTag(styled.getStyle().toBuilder().putString("text", Integer.toString(value)).build()));
+            Object component = MessageTranslatorProxy.INSTANCE.componentFromNbtTag(styled.getStyle().toBuilder().putString("text", Integer.toString(value)).build());
+            return this.text(component, false, false);
         }
-        return "§e" + value;
+        return new PlayerListText("§e" + value);
     }
 
     private static final class Entry {
         private final UUID id;
         private final String name;
         private long scoreId = -1;
-        private String display;
+        private Object display;
         private Team team;
         private boolean listed;
         private boolean shown;
         private boolean dirty;
-        private String label;
-        private String score = "";
+        private PlayerListText label;
+        private PlayerListText score = PlayerListText.EMPTY;
         private PlayerListFrame.Row row;
         private boolean spectator;
         private int order;

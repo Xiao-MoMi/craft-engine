@@ -23,6 +23,7 @@ public final class PlayerListFrame {
     private final Banner footer = new Banner();
     private int nameWidth;
     private int scoreWidth;
+    private boolean tableImages;
     private int tableLeft = -1;
     private String table = "";
     private int rulerCount = -1;
@@ -34,7 +35,7 @@ public final class PlayerListFrame {
         this.font = font;
     }
 
-    public record Row(String name, String score, int ping, int nameWidth, int scoreWidth) {
+    public record Row(PlayerListText name, PlayerListText score, int ping, int nameWidth, int scoreWidth) {
     }
 
     public record Layout(String text, int left, int columnWidth, int height, int headerLines) {
@@ -50,17 +51,25 @@ public final class PlayerListFrame {
     }
 
     public Row measure(Row previous, String name, String score, int ping) {
+        return this.measure(previous, new PlayerListText(name), new PlayerListText(score), ping);
+    }
+
+    public Row measure(Row previous, PlayerListText name, PlayerListText score, int ping) {
         boolean sameName = previous != null && previous.name.equals(name);
         boolean sameScore = previous != null && previous.score.equals(score);
         if (sameName && sameScore && previous.ping == ping) {
             return previous;
         }
-        return new Row(name, score, ping,
-                sameName ? previous.nameWidth : width(this.font, name),
-                sameScore ? previous.scoreWidth : width(this.font, score));
+        int nameWidth = sameName ? previous.nameWidth : width(this.font, name);
+        int scoreWidth = sameScore ? previous.scoreWidth : width(this.font, score);
+        return new Row(name, score, ping, nameWidth, scoreWidth);
     }
 
     public Layout encode(String header, String footer, List<Row> rows, boolean rowsChanged, boolean showHeads) {
+        return this.encode(new PlayerListText(header), new PlayerListText(footer), rows, rowsChanged, showHeads);
+    }
+
+    public Layout encode(PlayerListText header, PlayerListText footer, List<Row> rows, boolean rowsChanged, boolean showHeads) {
         if (this.showHeads != showHeads) {
             this.showHeads = showHeads;
             rowsChanged = true;
@@ -73,10 +82,12 @@ public final class PlayerListFrame {
         if (rowsChanged || this.last == null) {
             this.nameWidth = 0;
             this.scoreWidth = 0;
+            this.tableImages = false;
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 this.nameWidth = Math.max(this.nameWidth, row.nameWidth);
                 this.scoreWidth = Math.max(this.scoreWidth, row.scoreWidth);
+                this.tableImages |= row.name.hasImages() || row.score.hasImages();
             }
         }
         int count = rows.size();
@@ -87,13 +98,22 @@ public final class PlayerListFrame {
         int tableWidth = columns * columnWidth - COLUMN_GAP;
         int totalWidth = Math.max(tableWidth, Math.max(this.header.width, this.footer.width));
         int left = (totalWidth - tableWidth) / 2;
-        // Animated banners can reuse the entire player table while its rows and horizontal offset match.
-        if (rowsChanged || left != this.tableLeft) {
-            this.table = this.table(rows, columns, height, left, scoreSpace);
+        PlayerListImages images = this.rowBackgrounds && (this.tableImages || header.hasImages() || footer.hasImages()) ? new PlayerListImages() : null;
+        String top = this.header.centered(this.font, totalWidth, images, 0);
+        // 带图的表格依赖页眉行数和当前帧剩余的图片容量，纯文本表格可以复用。
+        if (rowsChanged || left != this.tableLeft || this.tableImages) {
+            this.table = this.table(
+                    rows,
+                    columns,
+                    height,
+                    left,
+                    scoreSpace,
+                    columnWidth,
+                    images
+            );
             this.tableLeft = left;
         }
-        String top = this.header.centered(this.font, totalWidth);
-        String bottom = this.footer.centered(this.font, totalWidth);
+        String bottom = this.footer.centered(this.font, totalWidth, images, this.header.lines + height);
         String prefix = PREFIX;
         if (this.rowBackgrounds) {
             if (this.rulerCount != count || this.last == null || this.last.left != left
@@ -103,9 +123,13 @@ public final class PlayerListFrame {
             }
             prefix = this.rulers;
         }
-        int prefixLength = prefix.length();
-        StringBuilder text = new StringBuilder(prefixLength + top.length() + this.table.length() + bottom.length());
-        text.append(prefix);
+        StringBuilder text = new StringBuilder(prefix.length() + top.length() + this.table.length() + bottom.length());
+        if (images == null) {
+            text.append(prefix);
+        } else {
+            images.appendHeader(text, prefix);
+        }
+        int prefixLength = text.length();
         text.append(top).append(this.table).append(bottom);
         if (text.length() > prefixLength) {
             text.setLength(text.length() - 1);
@@ -147,7 +171,15 @@ public final class PlayerListFrame {
         return prefix.toString();
     }
 
-    private String table(List<Row> rows, int columns, int height, int left, int scoreSpace) {
+    private String table(
+            List<Row> rows,
+            int columns,
+            int height,
+            int left,
+            int scoreSpace,
+            int columnWidth,
+            PlayerListImages images
+    ) {
         StringBuilder text = new StringBuilder(rows.size() * 32);
         for (int y = 0; y < height; y++) {
             pad(text, left);
@@ -160,12 +192,19 @@ public final class PlayerListFrame {
                 if (this.showHeads) {
                     pad(text, 9);
                 }
-                text.append(row.name).append("§r");
+                int nameX = (left == 1 ? 0 : left) + x * columnWidth + (this.showHeads ? 9 : 0);
+                int line = this.header.lines + y;
+                text.append(cell(row.name, images, nameX, line)).append("§r");
                 int gap = this.nameWidth - row.nameWidth + scoreSpace + this.scoreWidth - row.scoreWidth;
+                int scoreX = nameX + row.nameWidth + gap + 1;
                 if (row.scoreWidth > 0) {
                     pad(text, gap + 1);
-                    text.append(row.score).append("§r").appendCodePoint(PING_FIRST + PING_LEVELS + row.ping);
+                    text.append(cell(row.score, images, scoreX, line)).append("§r").appendCodePoint(PING_FIRST + PING_LEVELS + row.ping);
                 } else {
+                    // 负间距可以抵消图片的全部宽度。只叠加图片，保留空分数的延迟图标和间距。
+                    if (row.score.hasImages() && images != null) {
+                        images.place(row.score.lines().getFirst(), scoreX, line);
+                    }
                     pad(text, gap + 2);
                     text.appendCodePoint(PING_FIRST + row.ping);
                 }
@@ -178,14 +217,22 @@ public final class PlayerListFrame {
         return text.toString();
     }
 
+    private static String cell(PlayerListText value, PlayerListImages images, int x, int row) {
+        if (!value.hasImages()) {
+            return value.plain();
+        }
+        PlayerListText.Line line = value.lines().getFirst();
+        return images == null ? line.fallback() : images.place(line, x, row);
+    }
+
     private static final class Banner {
-        private String raw = "";
+        private PlayerListText raw = PlayerListText.EMPTY;
         private int width;
         private int lines;
         private int centeredWidth = -1;
         private String formatted = "";
 
-        private boolean update(FontData.Font font, String raw) {
+        private boolean update(FontData.Font font, PlayerListText raw) {
             if (this.raw.equals(raw)) {
                 return false;
             }
@@ -195,7 +242,18 @@ public final class PlayerListFrame {
             return true;
         }
 
-        private String centered(FontData.Font font, int width) {
+        private String centered(FontData.Font font, int width, PlayerListImages images, int firstRow) {
+            if (this.raw.hasImages()) {
+                this.lines = this.raw.lines().size();
+                StringBuilder text = new StringBuilder();
+                for (PlayerListText.Line line : this.raw.lines()) {
+                    int x = (width - line.width()) / 2;
+                    pad(text, x);
+                    text.append(images == null ? line.fallback() : images.place(line, x == 1 ? 0 : x, firstRow)).append('\n');
+                    firstRow++;
+                }
+                return text.toString();
+            }
             if (this.centeredWidth == width) {
                 return this.formatted;
             }
@@ -204,14 +262,15 @@ public final class PlayerListFrame {
             if (this.raw.isEmpty()) {
                 this.formatted = "";
             } else {
-                StringBuilder text = new StringBuilder(this.raw.length() + 16);
+                String rawText = this.raw.plain();
+                StringBuilder text = new StringBuilder(rawText.length() + 16);
                 int start = 0;
                 int newline;
                 do {
-                    newline = this.raw.indexOf('\n', start);
-                    int end = newline < 0 ? this.raw.length() : newline;
-                    pad(text, (width - width(font, this.raw, start, end)) / 2);
-                    text.append(this.raw, start, end).append('\n');
+                    newline = rawText.indexOf('\n', start);
+                    int end = newline < 0 ? rawText.length() : newline;
+                    pad(text, (width - width(font, rawText, start, end)) / 2);
+                    text.append(rawText, start, end).append('\n');
                     this.lines++;
                     start = end + 1;
                 } while (newline >= 0);
@@ -227,8 +286,15 @@ public final class PlayerListFrame {
         }
     }
 
-    private static int width(FontData.Font font, String text) {
-        return width(font, text, 0, text.length());
+    private static int width(FontData.Font font, PlayerListText value) {
+        if (!value.hasImages()) {
+            return width(font, value.plain(), 0, value.plain().length());
+        }
+        int max = 0;
+        for (PlayerListText.Line line : value.lines()) {
+            max = Math.max(max, line.width());
+        }
+        return max;
     }
 
     private static int width(FontData.Font font, String text, int start, int end) {

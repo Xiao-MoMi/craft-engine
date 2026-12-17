@@ -50,15 +50,15 @@ public final class BedrockGuiGenerator {
 
     public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList, @Nullable BetterHudPack betterHud) throws IOException {
         Path ui = Files.createDirectories(root.resolve("ui"));
-        if (Config.bedrockTooltipStyle()) {
-            int styles = BedrockTooltipTextures.write(resources, root, data);
+        boolean images = BedrockTitleLayers.hasImages(root);
+        if (Config.bedrockTooltipUseJavaLayout()) {
+            int styles = BedrockTooltipTextures.write(resources, root, data, images);
             if (styles > 0) {
-                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles), root.resolve(BedrockPackLayout.UI_COMMON));
+                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles, images), root.resolve(BedrockPackLayout.UI_COMMON));
             }
         }
         JsonObject hud = new JsonObject();
         hud.addProperty("namespace", "hud");
-        boolean images = BedrockTitleLayers.hasImages(root);
         BedrockSidebarGenerator.write(resources, root, data.resolve(BedrockPackLayout.SCOREBOARD), Config.bedrockScoreboard(), hud, images);
         boolean javaBossBars = Config.bedrockBossBarUseJavaLayout();
         if (javaBossBars || betterHud != null) {
@@ -75,7 +75,7 @@ public final class BedrockGuiGenerator {
         }
         BedrockTitle.add(hud, Config.bedrockTitleLayer(), images, betterHud);
         if (javaPlayerList) {
-            BedrockPlayerList.write(resources, root, hud);
+            BedrockPlayerList.write(resources, root, hud, images);
         }
         GsonHelper.writeJsonFile(hud, ui.resolve("hud_screen.json"));
     }

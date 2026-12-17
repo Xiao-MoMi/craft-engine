@@ -50,13 +50,23 @@ final class GuiGlyphAssets {
         if (existing != null) {
             return existing;
         }
-        int width = (int) glyph.advance() - 1;
+        int displayWidth = (int) glyph.advance() - 1;
         String name = Integer.toString(this.textures.size(), 36);
-        String token = GuiGlyphImage.encode(width, glyph.height(), glyph.ascent(), name);
-        int[] pixels = new int[Math.multiplyExact(width, glyph.height())];
-        GlyphPage.drawGlyph(glyph, pixels, width, width, 0);
+        String token = GuiGlyphImage.encode(displayWidth, glyph.height(), glyph.ascent(), name);
+        // 布局沿用 Java 字形度量，独立贴图按源像素裁切，缩放交给客户端。
+        int sourceWidth = glyph.actualWidth();
+        int sourceHeight = glyph.sourceHeight();
+        int[] pixels = glyph.image().getRGB(
+                glyph.x(),
+                glyph.y(),
+                sourceWidth,
+                sourceHeight,
+                null,
+                0,
+                sourceWidth
+        );
         try (OutputStream output = Files.newOutputStream(this.directory.resolve(name + ".png"))) {
-            PngOptimizer.writeArgb(output, width, glyph.height(), pixels);
+            PngOptimizer.writeArgb(output, sourceWidth, sourceHeight, pixels);
         }
         this.textures.put(glyph, token);
         return token;

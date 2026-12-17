@@ -320,7 +320,8 @@ public final class Config {
     private boolean bedrock$enable = true;
     private PocketContainerLayout bedrock$container$pocket_layout = PocketContainerLayout.CLASSIC;
     private int bedrock$title$layer;
-    private boolean bedrock$title$force_java_layout;
+    private boolean bedrock$title$use_java_layout;
+    private boolean bedrock$tooltip$use_java_layout;
     private boolean bedrock$player_list$use_java_layout;
     private int bedrock$player_list$refresh_interval_ticks = 1;
     private boolean bedrock$bossbar$use_java_layout = true;
@@ -333,7 +334,6 @@ public final class Config {
     private String bedrock$main_pack$description;
     private BedrockPlayerPack bedrock$player_pack;
     private boolean bedrock$ui$convert_java_textures;
-    private boolean bedrock$ui$tooltip_style;
     private boolean bedrock$ui$integration$betterhud$enable;
     private boolean bedrock$ui$integration$betterhud$rendered;
     private int bedrock$ui$integration$betterhud$refresh_interval_ticks = 2;
@@ -454,6 +454,9 @@ public final class Config {
                             return local;
                         })
                         .relocate(legacy, patterns))
+                .addPatch(NumberVersionMatcher.of(160), patch -> patch
+                        .relocate(YamlUtils.route("bedrock.ui.tooltip-style"), YamlUtils.route("bedrock.tooltip.use-java-layout"))
+                        .relocate(YamlUtils.route("bedrock.title.force-java-layout"), YamlUtils.route("bedrock.title.use-java-layout")))
                 .updateComments(true)
                 .deleteRemovedNodes(true)
                 .build();
@@ -856,7 +859,8 @@ public final class Config {
         }
         this.bedrock$container$pocket_layout = config.getEnum("bedrock.container.pocket-layout", PocketContainerLayout.class, PocketContainerLayout.CLASSIC);
         this.bedrock$title$layer = config.getInt("bedrock.title.layer", 1);
-        this.bedrock$title$force_java_layout = config.getBoolean("bedrock.title.force-java-layout", false);
+        this.bedrock$title$use_java_layout = config.getBoolean("bedrock.title.use-java-layout", config.getBoolean("bedrock.title.force-java-layout", false));
+        this.bedrock$tooltip$use_java_layout = config.getBoolean("bedrock.tooltip.use-java-layout", config.getBoolean("bedrock.ui.tooltip-style", false));
         this.bedrock$player_list$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.player-list.refresh-interval-ticks", 1));
         this.bedrock$player_list$use_java_layout = config.getBoolean("bedrock.player-list.use-java-layout", false);
         this.bedrock$bossbar$use_java_layout = config.getBoolean("bedrock.bossbar.use-java-layout", true);
@@ -876,7 +880,6 @@ public final class Config {
                 config.getString("bedrock.player-pack.name", BedrockPlayerPack.DEFAULT.name()),
                 config.getString("bedrock.player-pack.description", BedrockPlayerPack.DEFAULT.description()));
         this.bedrock$ui$convert_java_textures = config.getBoolean("bedrock.ui.convert-java-textures", false);
-        this.bedrock$ui$tooltip_style = config.getBoolean("bedrock.ui.tooltip-style", false);
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
         this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
@@ -1678,8 +1681,8 @@ public final class Config {
         return instance.bedrock$title$layer;
     }
 
-    public static boolean bedrockTitleForceJavaLayout() {
-        return instance.bedrock$title$force_java_layout;
+    public static boolean bedrockTitleUseJavaLayout() {
+        return instance.bedrock$title$use_java_layout;
     }
 
     public static BedrockSidebarConfig bedrockScoreboard() {
@@ -1730,8 +1733,8 @@ public final class Config {
         return instance.bedrock$ui$convert_java_textures;
     }
 
-    public static boolean bedrockTooltipStyle() {
-        return instance.bedrock$ui$tooltip_style;
+    public static boolean bedrockTooltipUseJavaLayout() {
+        return instance.bedrock$tooltip$use_java_layout;
     }
 
     public static List<Pattern> bedrockExcludedFonts() {

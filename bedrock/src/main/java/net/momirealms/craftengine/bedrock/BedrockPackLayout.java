@@ -18,6 +18,7 @@ public final class BedrockPackLayout {
     public static final String TRANSLATIONS = "craftengine/translations.json";
     public static final String PLAYER_LIST_REFRESH_TICKS = "player_list_refresh_ticks";
     public static final String PLAYER_LIST_ROW_BACKGROUNDS = "player_list_row_backgrounds";
+    public static final String PLAYER_LIST_IMAGES = "player_list_images";
     public static final String JAVA_PLAYER_LIST = "java_player_list";
     public static final String PLAYER_PACK = "craftengine/player-pack.json";
     public static final String SCOREBOARD = "craftengine/scoreboard.json";
