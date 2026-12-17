@@ -12,15 +12,7 @@ public interface Image {
 
     Key id();
 
-    @Nullable
-    default ImageGlyph glyph() {
-        return this.glyphAt(0, 0);
-    }
-
-    @Nullable
-    default ImageGlyph glyphAt(int row, int column) {
-        return null;
-    }
+    Key font();
 
     int codepointAt(int row, int column);
 

@@ -9,6 +9,7 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.FormatUtils;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -22,44 +23,16 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
     private final int ascent;
     private final String file;
     private final int[][] codepointGrid;
-    private BedrockImageRenderMode renderMode = BedrockImageRenderMode.GLYPH;
-    private Int2ObjectMap<BedrockImageRenderMode> cellModes = Int2ObjectMaps.emptyMap();
+    private final BedrockImageRenderMode renderMode;
 
-    public BitmapImage(Key id, Key font, int height, int ascent, String file, int[][] codepointGrid) {
+    public BitmapImage(Key id, Key font, int height, int ascent, String file, int[][] codepointGrid, BedrockImageRenderMode renderMode) {
         this.id = id;
         this.font = font;
         this.height = height;
         this.ascent = ascent;
         this.file = file;
         this.codepointGrid = codepointGrid;
-    }
-
-    static void resolveRenderModes(Map<Key, Image> images, Map<Key, BedrockImageRenderMode> modes) {
-        Map<BitmapImage, Int2ObjectMap<BedrockImageRenderMode>> overrides = new HashMap<>();
-        for (Map.Entry<Key, Image> entry : images.entrySet()) {
-            Image image = entry.getValue();
-            if (image instanceof BitmapImage bitmap) {
-                bitmap.renderMode = modes.getOrDefault(entry.getKey(), BedrockImageRenderMode.GLYPH);
-                continue;
-            }
-            // 在本轮图片全部注册后绑定引用，避免旧引用在重载后才解析到新图片
-            if (!(image instanceof ReferenceImage ref) || !(ref.image() instanceof BitmapImage bitmap)) {
-                continue;
-            }
-            BedrockImageRenderMode mode = modes.get(entry.getKey());
-            if (mode == null || !bitmap.isValidCoordinate(ref.row(), ref.col())) {
-                continue;
-            }
-            int codepoint = bitmap.codepointAt(ref.row(), ref.col());
-            if (codepoint == 0) {
-                continue;
-            }
-            // 只有显式配置才参与合并，默认 GLYPH 不能将 IMAGE 升级为 BOTH
-            BedrockImageRenderMode base = modes.get(bitmap.id());
-            BedrockImageRenderMode effective = base == null ? mode : base.merge(mode);
-            overrides.computeIfAbsent(bitmap, key -> new Int2ObjectOpenHashMap<>(1)).merge(codepoint, effective, BedrockImageRenderMode::merge);
-        }
-        overrides.forEach((bitmap, cells) -> bitmap.cellModes = cells);
+        this.renderMode = renderMode == null ? BedrockImageRenderMode.GLYPH : renderMode;
     }
 
     @Override
@@ -82,10 +55,13 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
         return ascent;
     }
 
+    @NotNull
     public String file() {
         return file;
     }
 
+    @NotNull
+    @Override
     public Key font() {
         return font;
     }
@@ -107,18 +83,9 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
         return this.codepointGrid[0].length;
     }
 
-    @Override
-    @Nullable
-    public ImageGlyph glyphAt(int row, int column) {
-        if (!this.isValidCoordinate(row, column)) {
-            return null;
-        }
-        int codepoint = this.codepointGrid[row][column];
-        if (codepoint == 0) {
-            return null;
-        }
-        BedrockImageRenderMode mode = this.cellModes.getOrDefault(codepoint, this.renderMode);
-        return new ImageGlyph(this.font.asString(), codepoint, this.height, this.ascent, mode);
+    @NotNull
+    public BedrockImageRenderMode renderMode() {
+        return this.renderMode;
     }
 
     @Override

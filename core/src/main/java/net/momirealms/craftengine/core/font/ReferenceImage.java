@@ -40,9 +40,8 @@ public final class ReferenceImage implements Image {
     }
 
     @Override
-    @Nullable
-    public ImageGlyph glyphAt(int row, int column) {
-        return this.image() instanceof BitmapImage bitmap ? bitmap.glyphAt(this.row, this.col) : null;
+    public Key font() {
+        return this.ref.get().font();
     }
 
     @Override

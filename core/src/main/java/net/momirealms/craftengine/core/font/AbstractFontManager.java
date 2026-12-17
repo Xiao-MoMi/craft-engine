@@ -125,13 +125,13 @@ public abstract class AbstractFontManager implements FontManager {
         return Collections.unmodifiableMap(this.bedrockImageModes);
     }
 
-    private void registerImage(Key id, Image image, @Nullable BedrockImageRenderMode mode) {
+    private void registerImage(Key id, Image image) {
         this.images.put(id, image);
         this.imagesByValue.put(id.value(), image);
         this.cachedImagesSuggestions.add(Suggestion.suggestion(id.asString()));
         // 只记录显式用途，未配置的引用不能把原图的 image 模式升级为 both。
-        if (mode != null) {
-            this.bedrockImageModes.put(id, mode);
+        if (image instanceof BitmapImage bitmapImage && bitmapImage.renderMode() != null) {
+            this.bedrockImageModes.put(id, bitmapImage.renderMode());
         }
     }
 
@@ -501,7 +501,6 @@ public abstract class AbstractFontManager implements FontManager {
                     AbstractFontManager.this.plugin.logger().warn("Error while saving codepoint allocation for font " + entry.getKey().asString(), e);
                 }
             }
-            BitmapImage.resolveRenderModes(AbstractFontManager.this.images, AbstractFontManager.this.bedrockImageModes);
         }
 
         @Override
@@ -581,7 +580,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }), refId, row, col);
                 }
 
-                AbstractFontManager.this.registerImage(id, referenceImage, mode);
+                AbstractFontManager.this.registerImage(id, referenceImage);
                 return;
             }
 
@@ -745,7 +744,7 @@ public abstract class AbstractFontManager implements FontManager {
                         throw new KnownResourceException("resource.image.height_ascent_conflict", section.path(), String.valueOf(height), String.valueOf(ascent));
                     }
 
-                    BitmapImage bitmapImage = new BitmapImage(id, fontId, height, ascent, identifier, codepointGrid);
+                    BitmapImage bitmapImage = new BitmapImage(id, fontId, height, ascent, identifier, codepointGrid, mode);
                     Font font = getOrCreateFont(fontId);
                     for (int[] y : codepointGrid) {
                         for (int x : y) {
@@ -754,7 +753,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }
 
                     AbstractFontManager.this.bitmapImages.put(id, bitmapImage);
-                    AbstractFontManager.this.registerImage(id, bitmapImage, mode);
+                    AbstractFontManager.this.registerImage(id, bitmapImage);
 
                 }, super.errorHandler);
             }, AbstractFontManager.this.plugin.scheduler().async()));
