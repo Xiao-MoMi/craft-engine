@@ -105,11 +105,15 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
         ));
         final LegacyPaperCommandManager<CommandSender> manager = (LegacyPaperCommandManager<CommandSender>) getCommandManager();
         manager.settings().set(ManagerSetting.ALLOW_UNSAFE_REGISTRATION, true);
-        if (manager.hasCapability(CloudBukkitCapabilities.NATIVE_BRIGADIER)) {
-            manager.registerBrigadier();
-            manager.brigadierManager().setNativeNumberSuggestions(true);
-        } else if (manager.hasCapability(CloudBukkitCapabilities.ASYNCHRONOUS_COMPLETION)) {
-            manager.registerAsynchronousCompletions();
+        try {
+            if (manager.hasCapability(CloudBukkitCapabilities.NATIVE_BRIGADIER)) {
+                manager.registerBrigadier();
+                manager.brigadierManager().setNativeNumberSuggestions(true);
+            } else if (manager.hasCapability(CloudBukkitCapabilities.ASYNCHRONOUS_COMPLETION)) {
+                manager.registerAsynchronousCompletions();
+            }
+        } catch (LinkageError e) {
+            plugin.logger().warn("Failed to register brigadier commands", e);
         }
     }
 
