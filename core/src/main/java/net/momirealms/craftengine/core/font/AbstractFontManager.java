@@ -501,6 +501,7 @@ public abstract class AbstractFontManager implements FontManager {
                     AbstractFontManager.this.plugin.logger().warn("Error while saving codepoint allocation for font " + entry.getKey().asString(), e);
                 }
             }
+            BitmapImage.resolveRenderModes(AbstractFontManager.this.images, AbstractFontManager.this.bedrockImageModes);
         }
 
         @Override

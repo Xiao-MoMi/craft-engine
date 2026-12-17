@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockManager;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserEntityManager;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphManager;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
@@ -83,6 +84,7 @@ public final class CraftEngineGeyserExtension implements Extension {
             this.glyphManager.load(data.runtime().glyphs(), data.runtime().chatImages());
             this.extensionData = data.runtime();
             this.startup = data;
+            CraftEngineBedrockImages.load(this.extensionData.glyphs());
         } catch (IOException exception) {
             throw new IllegalStateException(GeyserTranslationManager.message("extension.data_failed"), exception);
         } catch (RuntimeException | Error failure) {
@@ -193,6 +195,7 @@ public final class CraftEngineGeyserExtension implements Extension {
     }
 
     private void uninstall() {
+        CraftEngineBedrockImages.load(GeyserGlyphData.EMPTY);
         this.extensionData = null;
         this.startup = null;
         this.clientPack = null;

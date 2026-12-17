@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.font;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.LazyReference;
+import org.jetbrains.annotations.Nullable;
 
 public final class ReferenceImage implements Image {
     private final LazyReference<Image> ref;
@@ -36,6 +37,12 @@ public final class ReferenceImage implements Image {
     @Override
     public Key id() {
         return this.ref.get().id();
+    }
+
+    @Override
+    @Nullable
+    public ImageGlyph glyphAt(int row, int column) {
+        return this.image() instanceof BitmapImage bitmap ? bitmap.glyphAt(this.row, this.col) : null;
     }
 
     @Override

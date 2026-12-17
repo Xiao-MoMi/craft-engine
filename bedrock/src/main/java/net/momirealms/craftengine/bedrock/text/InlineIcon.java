@@ -66,24 +66,24 @@ public record InlineIcon(int x, int y, Image image, int textStart, int textLengt
         return true;
     }
 
-    public record Image(String descriptor, int width, int ascent, String encoded) {
+    public record Image(String descriptor, int width, int height, int ascent, String encoded) {
         public static Image of(String descriptor) {
-            int size = GuiGlyphImage.DIMENSION_BYTES;
-            int width = Integer.parseInt(descriptor, 0, size, 10);
+            int width = GuiGlyphImage.width(descriptor);
+            int height = GuiGlyphImage.height(descriptor);
             int ascent = GuiGlyphImage.ascent(descriptor);
             int name = GuiGlyphImage.TEXTURE_START;
             if (descriptor.length() - name > NAME_LENGTH) {
-                return new Image(descriptor, width, ascent, "");
+                return new Image(descriptor, width, height, ascent, "");
             }
             StringBuilder output = new StringBuilder(2 * (ICON_DIGITS - 8));
             digits(output, width, 1000);
-            digits(output, Integer.parseInt(descriptor, size, size * 2, 10), 1000);
+            digits(output, height, 1000);
             // 贴图名为 36 进制，00 表示补位，01..36 对应 0..z。
             for (int i = 0; i < NAME_LENGTH; i++) {
                 int digit = name + i < descriptor.length() ? Character.digit(descriptor.charAt(name + i), 36) + 1 : 0;
                 digits(output, digit, 10);
             }
-            return new Image(descriptor, width, ascent, output.toString());
+            return new Image(descriptor, width, height, ascent, output.toString());
         }
     }
 

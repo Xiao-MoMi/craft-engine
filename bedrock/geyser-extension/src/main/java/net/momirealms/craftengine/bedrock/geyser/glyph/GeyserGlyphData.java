@@ -5,9 +5,11 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
+import net.momirealms.craftengine.bedrock.geyser.BedrockImage;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import net.momirealms.craftengine.bedrock.text.GuiGlyphImage;
 import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +23,7 @@ public final class GeyserGlyphData {
     private final FontData data;
     private final Map<String, Integer> verticalOffsets;
     private final Map<String, Int2IntMap> replacements = new HashMap<>();
-    private final Map<String, InlineIcon.Image> inlineImages = new HashMap<>();
+    private final Map<String, CachedImage> inlineImages = new HashMap<>();
     private final BitSet inlineCharacters = new BitSet();
     private final BitSet negativeSpaces = new BitSet();
     @Nullable
@@ -58,7 +60,7 @@ public final class GeyserGlyphData {
             Int2IntMap mapped = this.replacements.get(font);
             Int2ObjectMaps.fastForEach(images, entry -> {
                 int code = entry.getIntKey();
-                this.inlineImages.computeIfAbsent(entry.getValue(), InlineIcon.Image::of);
+                this.inlineImages.computeIfAbsent(entry.getValue(), CachedImage::of);
                 this.inlineCharacters.set(code);
                 if (mapped != null && mapped.containsKey(code)) {
                     this.inlineCharacters.set(mapped.get(code));
@@ -120,8 +122,22 @@ public final class GeyserGlyphData {
     }
 
     public InlineIcon.Image inlineImage(String descriptor) {
-        InlineIcon.Image image = this.inlineImages.get(descriptor);
-        return image == null ? InlineIcon.Image.of(descriptor) : image;
+        CachedImage image = this.inlineImages.get(descriptor);
+        return image == null ? InlineIcon.Image.of(descriptor) : image.inline();
+    }
+
+    @Nullable
+    public BedrockImage bedrockImage(String font, int codepoint) {
+        String descriptor = this.image(font, codepoint);
+        return descriptor == null ? null : this.inlineImages.get(descriptor).bedrock();
+    }
+
+    private record CachedImage(InlineIcon.Image inline, BedrockImage bedrock) {
+        private static CachedImage of(String descriptor) {
+            InlineIcon.Image inline = InlineIcon.Image.of(descriptor);
+            BedrockImage bedrock = new BedrockImage(GuiGlyphImage.texture(descriptor), inline.width(), inline.height(), inline.ascent());
+            return new CachedImage(inline, bedrock);
+        }
     }
 
     @Nullable
