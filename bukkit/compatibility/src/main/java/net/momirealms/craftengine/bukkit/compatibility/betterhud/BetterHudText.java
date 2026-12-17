@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudLayout.*;
 import net.momirealms.sparrow.message.MiniMessage;
 import net.momirealms.sparrow.message.tag.Tag;
@@ -171,6 +172,7 @@ record BetterHudText(
     private static final class Label implements Content {
         private final Align align;
         private int width;
+        private int bytes;
         private String value;
 
         private Label(Align align) {
@@ -179,6 +181,7 @@ record BetterHudText(
 
         private void set(String text, int width) {
             this.width = width;
+            this.bytes = ContainerTitleCodec.utf8Length(text, 0);
             this.value = text;
         }
 
@@ -193,10 +196,11 @@ record BetterHudText(
                 Scale scale,
                 Offset offset
         ) {
-            if (this.value.length() * 3 > frame.remainingBytes() && Utf8.encodedLength(this.value) > frame.remainingBytes()) {
+            if (this.bytes > frame.remainingBytes()) {
                 throw new IllegalArgumentException("Text exceeds the remaining BetterHud frame budget");
             }
-            frame.text(slot, x + scale.x(align.shift(width - this.width) - this.align.shift(this.width)), y, this.value);
+            int left = align.shift(width - this.width) - this.align.shift(this.width);
+            frame.text(slot, x + scale.positionX(left, offset), y, this.value, this.bytes);
         }
     }
 
@@ -234,7 +238,7 @@ record BetterHudText(
                         throw new IllegalArgumentException("Inline content exceeds " + this.options.inline + " reserved positions");
                     }
                     if (icon != null) {
-                        line.parts.add(new Part(line.width, null, icon));
+                        line.parts.add(new Part(line.width, null, 0, icon));
                         line.width += this.width(code, style, icon);
                     } else {
                         line.width += code - SPACE;
@@ -267,18 +271,21 @@ record BetterHudText(
         return new Paragraph(lines, max);
     }
 
-    private record Part(int x, @Nullable String text, @Nullable Icon icon) {
+    private record Part(int x, @Nullable String text, int bytes, @Nullable Icon icon) {
     }
 
     private static final class Line {
         private final List<Part> parts = new ArrayList<>();
+        private int bytes;
         private int width;
         private int total;
         private int fill;
 
         private void flush(int x, StringBuilder label) {
             if (!label.isEmpty()) {
-                this.parts.add(new Part(x, label.toString(), null));
+                int length = Utf8.encodedLength(label);
+                this.parts.add(new Part(x, label.toString(), length, null));
+                this.bytes += length;
                 label.setLength(0);
             }
         }
@@ -305,11 +312,7 @@ record BetterHudText(
             this.width = width;
             int bytes = 0;
             for (Line line : lines) {
-                for (Part part : line.parts) {
-                    if (part.text != null) {
-                        bytes += Utf8.encodedLength(part.text);
-                    }
-                }
+                bytes += line.bytes;
             }
             this.bytes = bytes;
         }
@@ -341,31 +344,29 @@ record BetterHudText(
                     int start = base + background.x;
                     int middle = start + background.left.width();
                     int by = y + scale.y(top + background.y);
-                    background.left.draw(
+                    background.left.drawAt(
                             frame,
                             image++,
-                            x + scale.x(start),
+                            x,
                             by,
-                            Align.LEFT,
-                            0,
+                            start,
                             scale,
                             offset
                     );
                     frame.image(
                             image++,
-                            x + scale.x(middle),
+                            x + scale.positionX(middle, offset),
                             by,
                             scale.x(line.fill),
                             scale.y(background.body.height()),
                             offset.texture(background.body.texture())
                     );
-                    background.right.draw(
+                    background.right.drawAt(
                             frame,
                             image++,
-                            x + scale.x(middle + line.fill),
+                            x,
                             by,
-                            Align.LEFT,
-                            0,
+                            middle + line.fill,
                             scale,
                             offset
                     );
@@ -374,18 +375,17 @@ record BetterHudText(
                 for (int j = 0; j < line.parts.size(); j++) {
                     Part part = line.parts.get(j);
                     if (part.icon != null) {
-                        part.icon.image.draw(
+                        part.icon.image.drawAt(
                                 frame,
                                 image++,
-                                x + scale.x(base + part.x),
+                                x,
                                 y + scale.y(top + part.icon.y),
-                                Align.LEFT,
-                                0,
+                                base + part.x,
                                 scale,
                                 offset
                         );
                     } else {
-                        frame.text(slot++, x + scale.x(base + part.x), y + scale.y(top), part.text);
+                        frame.text(slot++, x + scale.positionX(base + part.x, offset), y + scale.y(top), part.text, part.bytes);
                     }
                 }
             }

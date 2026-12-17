@@ -196,7 +196,8 @@ final class BetterHudCompassImages {
             for (int i = 1; i < result.length; i++) {
                 Level level = this.levels[i];
                 int height = (int) Math.round(image.getHeight() * this.scale * (level.scale * localScale));
-                int width = (int) Math.round(image.getWidth() * ((double) height / image.getHeight()));
+                double bitmapWidth = image.getWidth() * ((double) height / image.getHeight());
+                int width = (int) Math.round(bitmapWidth);
                 this.maxWidth = Math.max(this.maxWidth, width);
                 int top = this.pixel.getY() + (int) Math.round((y + (fullHeight - height) / 2) * this.scaleY);
                 double alpha = level.opacity * opacity;
@@ -213,7 +214,7 @@ final class BetterHudCompassImages {
                         x,
                         top,
                         width,
-                        (int) Math.round(width * this.scaleX),
+                        (int) Math.round(bitmapWidth * this.scaleX),
                         (int) Math.round(height * this.scaleY),
                         chain
                 );

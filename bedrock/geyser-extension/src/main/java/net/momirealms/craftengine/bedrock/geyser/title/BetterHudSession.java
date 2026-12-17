@@ -14,25 +14,20 @@ import org.geysermc.mcprotocollib.protocol.data.game.BossBarDivision;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundBossEventPacket;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Consumer;
 
 public final class BetterHudSession {
+    static final int MAX_SOURCES = 7;
     private final Layout layout;
     private final BetterHudProjector projector;
     private final TitleSession titles;
     private final String locale;
-    private boolean projecting;
-    private Bar active;
-    private long revision;
-    private String displayed = "";
     private final Consumer<BedrockPacket> write;
     private final Map<UUID, Bar> bars = new HashMap<>();
+    private final List<Bar> sources = new ArrayList<>();
+    private boolean projecting;
+    private String displayed = "";
 
     public BetterHudSession(Layout layout, TitleSession titles, Consumer<BedrockPacket> write, String locale) {
         this.locale = locale;
@@ -49,22 +44,30 @@ public final class BetterHudSession {
             this.titles.updateHud(matched ? frame : "", this.write);
             return;
         }
-        this.projecting = frame.equals(this.layout.prefix());
-        if (!this.projecting) {
-            this.hide(this.active);
-            for (Bar bar : this.bars.values()) {
-                bar.source = null;
+        if (frame.equals(this.layout.prefix())) {
+            if (!this.projecting) {
+                this.projecting = true;
+                this.display(null);
             }
+            return;
         }
+        this.clearSources();
+        this.send("");
+    }
+
+    private void clearSources() {
+        this.projecting = false;
+        for (Bar bar : this.sources) {
+            bar.clearSource();
+        }
+        this.sources.clear();
     }
 
     public void suspend() {
-        this.projecting = false;
-        this.active = null;
+        this.clearSources();
         this.displayed = "";
         // 资源包暂时不可用时，上游不会重发 ADD。只保留恢复同一 UUID 所需的样式和可见性。
         for (Bar bar : this.bars.values()) {
-            bar.source = null;
             bar.merged = null;
         }
         this.titles.resetDisplay(this.write);
@@ -78,20 +81,17 @@ public final class BetterHudSession {
     @Nullable
     public ClientboundBossEventPacket filter(ClientboundBossEventPacket packet) {
         UUID id = packet.getUuid();
-        if (packet.getAction() == BossBarAction.ADD) {
-            Bar bar = new Bar(packet);
-            this.hide(this.bars.put(id, bar));
-            Object original = BossEventPacketProxy.INSTANCE.title(packet);
-            Object title = this.title(bar, original);
-            bar.updateTitle(title);
-            if (title == null) {
-                return null;
-            }
-            return title == original ? packet : BossEventPacketProxy.INSTANCE.withTitle(packet, title);
+        BossBarAction action = packet.getAction();
+        if (action == BossBarAction.ADD) {
+            Bar bar = this.bars.computeIfAbsent(id, key -> new Bar());
+            bar.health = packet.getHealth();
+            bar.style(packet);
+            bar.flags(packet);
+            return this.filterTitle(bar, packet);
         }
         Bar bar = this.bars.get(id);
         if (bar == null) {
-            if (packet.getAction() == BossBarAction.UPDATE_TITLE) {
+            if (action == BossBarAction.UPDATE_TITLE) {
                 Object original = BossEventPacketProxy.INSTANCE.title(packet);
                 if (this.isHudTitle(original)) {
                     Object merged = this.mergedTitle(original);
@@ -100,24 +100,9 @@ public final class BetterHudSession {
             }
             return packet;
         }
-        switch (packet.getAction()) {
+        switch (action) {
             case UPDATE_TITLE -> {
-                Object original = BossEventPacketProxy.INSTANCE.title(packet);
-                Object title = this.title(bar, original);
-                boolean visible = bar.visible;
-                Object previous = bar.merged;
-                bar.updateTitle(title);
-                if (title == null) {
-                    return visible ? new ClientboundBossEventPacket(id) : null;
-                }
-                if (!visible) {
-                    // 同一 UUID 可在普通标题与 HUD 之间切换。恢复时必须用最新进度和样式重建完整的 ADD。
-                    return bar.restore(packet, title);
-                }
-                if (bar.hud && title.equals(previous)) {
-                    return null;
-                }
-                return title == original ? packet : BossEventPacketProxy.INSTANCE.withTitle(packet, title);
+                return this.filterTitle(bar, packet);
             }
             case UPDATE_HEALTH -> {
                 bar.health = packet.getHealth();
@@ -136,28 +121,81 @@ public final class BetterHudSession {
         return bar.visible ? packet : null;
     }
 
-    private void hide(@Nullable Bar bar) {
-        if (bar != null && bar == this.active) {
-            bar.source = null;
-            this.active = null;
-            if (this.projecting) {
-                for (Bar candidate : this.bars.values()) {
-                    if (candidate.source != null && (this.active == null || candidate.revision > this.active.revision)) {
-                        this.active = candidate;
-                    }
-                }
-                if (this.active != null) {
-                    this.display(this.active.source);
-                    return;
-                }
+    @Nullable
+    private ClientboundBossEventPacket filterTitle(Bar bar, ClientboundBossEventPacket packet) {
+        boolean update = packet.getAction() == BossBarAction.UPDATE_TITLE;
+        Object original = BossEventPacketProxy.INSTANCE.title(packet);
+        boolean unchanged = bar.source != null && original.equals(bar.source);
+        if (update && unchanged) {
+            return null;
+        }
+        boolean visible = bar.visible;
+        Object previous = bar.merged;
+        Object title = unchanged ? previous : this.title(bar, original, update);
+        bar.visible = title != null;
+        bar.merged = bar.hud ? title : null;
+        if (title == null) {
+            return visible ? new ClientboundBossEventPacket(packet.getUuid()) : null;
+        }
+        if (update) {
+            // 同一 UUID 从 HUD 切回普通条时，客户端需要带最新进度和样式的完整 ADD。
+            if (!visible) {
+                return bar.restore(packet, title);
             }
-            this.displayed = "";
-            this.titles.updateHud("", this.write);
+            if (bar.hud && title.equals(previous)) {
+                return null;
+            }
+        }
+        return title == original ? packet : BossEventPacketProxy.INSTANCE.withTitle(packet, title);
+    }
+
+    private void hide(Bar bar) {
+        if (bar.source == null) {
+            return;
+        }
+        int index = this.sources.indexOf(bar);
+        this.sources.remove(index);
+        bar.clearSource();
+        if (index < MAX_SOURCES) {
+            this.display(null);
         }
     }
 
-    private void display(Object title) {
-        String frame = this.projector.project(title, this.locale, this.displayed);
+    private boolean waiting(Bar bar) {
+        if (this.sources.size() <= MAX_SOURCES) {
+            return false;
+        }
+        for (int i = 0; i < MAX_SOURCES; i++) {
+            if (this.sources.get(i) == bar) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean display(@Nullable Bar changed) {
+        if (!this.projecting || (changed != null && this.waiting(changed))) {
+            return true;
+        }
+        if (this.sources.isEmpty()) {
+            this.send("");
+            return false;
+        }
+        // 按首次加入 HUD 的顺序绘制。更新不改变层叠顺序，移除时从等待的来源中补位。
+        this.projector.begin();
+        boolean merged = false;
+        for (int i = 0, size = Math.min(MAX_SOURCES, this.sources.size()); i < size; i++) {
+            Bar bar = this.sources.get(i);
+            boolean hasTitle = this.projector.collect(bar.source, this.locale, bar.cacheFor(size));
+            if (bar == changed) {
+                merged = hasTitle;
+            }
+        }
+        this.send(this.projector.finish(this.displayed));
+        return merged;
+    }
+
+    private void send(String frame) {
         if (!this.displayed.equals(frame)) {
             this.displayed = frame;
             this.titles.updateHud(frame, this.write);
@@ -165,27 +203,25 @@ public final class BetterHudSession {
     }
 
     @Nullable
-    private Object title(Bar bar, Object title) {
-        if (bar.source != null && title.equals(bar.source)) {
-            return bar.merged;
-        }
+    private Object title(Bar bar, Object title, boolean update) {
         if (!this.isHudTitle(title)) {
             this.hide(bar);
-            bar.source = null;
-            if (bar.hud && AdventureComponentProxy.INSTANCE.text("").equals(title)) {
+            if (update && bar.hud && AdventureComponentProxy.INSTANCE.text("").equals(title)) {
                 return null;
             }
             bar.hud = false;
             return title;
         }
         bar.hud = true;
-        // CLEAR 只停止投影，BetterHud 仍会发送 Java 字形，合并的普通标题仍需还原。
-        if (this.projecting) {
-            this.active = bar;
-            bar.revision = ++this.revision;
+        // BossBar 可能先于布局握手到达。只保留各条仍有效的最新组件，握手通过后再投影。
+        if (this.projector != null) {
+            if (bar.source == null) {
+                this.sources.add(bar);
+            } else if (bar.cache != null) {
+                bar.cache.clear();
+            }
             bar.source = title;
-            this.display(title);
-            if (!this.projector.merged()) {
+            if (!this.display(bar)) {
                 return null;
             }
         }
@@ -195,8 +231,11 @@ public final class BetterHudSession {
 
     @Nullable
     private Object mergedTitle(Object component) {
+        if (this.layout.defaultFont() == null) {
+            return null;
+        }
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
-        if (this.layout.defaultFont() != null && this.layout.defaultFont().equals(proxy.font(component))) {
+        if (this.layout.defaultFont().equals(proxy.font(component))) {
             return this.restoreFont(component);
         }
         Object first = null;
@@ -236,16 +275,10 @@ public final class BetterHudSession {
 
     private boolean isHudTitle(Object component) {
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
-        Object font = proxy.font(component);
-        if (font != null && AdventureTextComponentProxy.CLASS.isInstance(component)) {
+        if (this.layout.spaceFont().equals(proxy.font(component)) && AdventureTextComponentProxy.CLASS.isInstance(component)) {
             String text = AdventureTextComponentProxy.INSTANCE.content(component);
             if (!text.isEmpty() && text.codePointAt(0) == 0xCFFFF) {
-                boolean matches = this.layout.spaceFont() == null
-                        ? AdventureKeyProxy.INSTANCE.asString(font).startsWith(this.layout.fontPrefix())
-                        : font.equals(this.layout.spaceFont());
-                if (matches) {
-                    return true;
-                }
+                return true;
             }
         }
         List<Object> children = proxy.children(component);
@@ -265,16 +298,10 @@ public final class BetterHudSession {
         private boolean showFog;
         private float health;
         private Object source;
-        private long revision;
+        private BetterHudProjector.Cache cache;
         private Object merged;
         private boolean visible;
         private boolean hud;
-
-        private Bar(ClientboundBossEventPacket add) {
-            this.health = add.getHealth();
-            this.style(add);
-            this.flags(add);
-        }
 
         private void style(ClientboundBossEventPacket packet) {
             this.color = packet.getColor();
@@ -287,9 +314,20 @@ public final class BetterHudSession {
             this.showFog = packet.isShowFog();
         }
 
-        private void updateTitle(@Nullable Object title) {
-            this.visible = title != null;
-            this.merged = this.hud ? title : null;
+        private void clearSource() {
+            this.source = null;
+            this.cache = null;
+        }
+
+        @Nullable
+        private BetterHudProjector.Cache cacheFor(int activeSources) {
+            // 单条标题的重复更新已在入口过滤，只有多条合成才会重绘未变化的来源。
+            if (activeSources == 1) {
+                this.cache = null;
+            } else if (this.cache == null) {
+                this.cache = new BetterHudProjector.Cache();
+            }
+            return this.cache;
         }
 
         private ClientboundBossEventPacket restore(ClientboundBossEventPacket packet, Object title) {
@@ -300,7 +338,7 @@ public final class BetterHudSession {
         }
     }
 
-    public record Layout(String fontPrefix, String prefix, @Nullable Object defaultFont, @Nullable Object spaceFont, @Nullable BetterHudMapping mapping) {
+    public record Layout(String prefix, @Nullable Object defaultFont, Object spaceFont, @Nullable BetterHudMapping mapping) {
         @Nullable
         public static Layout read(JsonObject styles) {
             JsonObject data = styles.getAsJsonObject("better_hud");
@@ -315,11 +353,15 @@ public final class BetterHudSession {
             AdventureKeyProxy keys = AdventureKeyProxy.INSTANCE;
             if (!data.has("mapping")) {
                 String defaultFont = data.has("default_font") ? data.get("default_font").getAsString() : namespace + ":default";
-                return new Layout(namespace + ':', prefix, keys.key(defaultFont), null, null);
+                if (!data.has("space_font") && !defaultFont.equals(namespace + ":default")) {
+                    throw new IllegalArgumentException("Missing space_font for obfuscated BetterHud layout");
+                }
+                String spaceFont = data.has("space_font") ? data.get("space_font").getAsString() : namespace + ":space";
+                return new Layout(prefix, keys.key(defaultFont), keys.key(spaceFont), null);
             }
             BetterHudMapping mapping = BetterHudMapping.decode(Base64.getDecoder().decode(data.get("mapping").getAsString()));
             Object defaultFont = mapping.defaultFont().isEmpty() ? null : keys.key(mapping.defaultFont());
-            return new Layout(namespace + ':', prefix, defaultFont, keys.key(mapping.spaceFont()), mapping);
+            return new Layout(prefix, defaultFont, keys.key(mapping.spaceFont()), mapping);
         }
     }
 }

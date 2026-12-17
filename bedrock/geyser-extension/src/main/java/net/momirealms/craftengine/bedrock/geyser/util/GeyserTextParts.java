@@ -8,6 +8,7 @@ import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public final class GeyserTextParts {
     private static final Object RESOLVED_FONT = AdventureKeyProxy.INSTANCE.key(GeyserGlyphSerializer.RESOLVED_FONT);
@@ -78,29 +79,58 @@ public final class GeyserTextParts {
         }
         // 将片段的装饰位标记还原为 Adventure 样式，再交给 Geyser 序列化
         for (Object decoration : AdventureTextDecorationProxy.VALUES) {
-            int flag = switch (((Enum<?>) decoration).name()) {
-                case "OBFUSCATED" -> 1;
-                case "BOLD" -> 2;
-                case "STRIKETHROUGH" -> 4;
-                case "UNDERLINED" -> 8;
-                case "ITALIC" -> 16;
-                default -> 0;
-            };
-            if ((part.decorations() & flag) != 0) {
+            if ((part.decorations() & decorationFlag(decoration)) != 0) {
                 component = proxy.decorate(component, decoration);
             }
         }
         return component;
     }
 
-    public static boolean collectParts(Object component,
-                                       String inheritedFont,
-                                       int inheritedColor,
-                                       int inheritedDecorations,
-                                       List<GuiTitlePart> parts,
-                                       String locale) {
+    private static int decorationFlag(Object decoration) {
+        return switch (((Enum<?>) decoration).name()) {
+            case "OBFUSCATED" -> 1;
+            case "BOLD" -> 2;
+            case "STRIKETHROUGH" -> 4;
+            case "UNDERLINED" -> 8;
+            case "ITALIC" -> 16;
+            default -> 0;
+        };
+    }
+
+    private static int decorations(int inherited, Map<?, ?> states) {
+        // Adventure 按位保存装饰状态，直接查枚举可避免为每个文字组件展开 entrySet。
+        int result = inherited;
+        for (Object decoration : AdventureTextDecorationProxy.VALUES) {
+            Enum<?> state = (Enum<?>) states.get(decoration);
+            if (state != null) {
+                switch (state.name()) {
+                    case "TRUE" -> result |= decorationFlag(decoration);
+                    case "FALSE" -> result &= ~decorationFlag(decoration);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static boolean collectParts(
+            Object component,
+            String inheritedFont,
+            int inheritedColor,
+            int inheritedDecorations,
+            List<GuiTitlePart> parts,
+            String locale
+    ) {
         GuiTitlePart.Builder builder = new GuiTitlePart.Builder(parts);
-        boolean complete = collectParts(component, inheritedFont, inheritedColor, inheritedDecorations, Shadow.DEFAULT, builder::appendFormatted, locale, true);
+        boolean complete = collectParts(
+                component,
+                inheritedFont,
+                inheritedColor,
+                inheritedDecorations,
+                Shadow.DEFAULT,
+                builder::appendFormatted,
+                locale,
+                true
+        );
         builder.finish();
         return complete;
     }
@@ -138,16 +168,22 @@ public final class GeyserTextParts {
             return false;
         }
 
+        default void translated() {
+        }
+
         void append(String font, String text, int color, int decorations, Shadow shadow);
     }
 
-    private static boolean collectParts(Object component,
-                                        String inheritedFont,
-                                        int inheritedColor,
-                                        int inheritedDecorations,
-                                        Shadow inheritedShadow,
-                                        PartSink parts,
-                                        String locale, boolean hud) {
+    private static boolean collectParts(
+            Object component,
+            String inheritedFont,
+            int inheritedColor,
+            int inheritedDecorations,
+            Shadow inheritedShadow,
+            PartSink parts,
+            String locale,
+            boolean hud
+    ) {
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
         // 当前组件显式设置的样式覆盖父级；未设置的样式继续继承
         Object ownFont = proxy.font(component);
@@ -158,7 +194,7 @@ public final class GeyserTextParts {
         Object style = proxy.style(component);
         Object ownColor = AdventureStyleProxy.INSTANCE.color(style);
         int color = ownColor == null ? inheritedColor : AdventureTextColorProxy.INSTANCE.value(ownColor);
-        int decorations = GuiTitlePart.decorations(inheritedDecorations, AdventureStyleProxy.INSTANCE.decorations(style));
+        int decorations = decorations(inheritedDecorations, AdventureStyleProxy.INSTANCE.decorations(style));
         Shadow shadow = inheritedShadow;
         if (hud) {
             Object ownShadow = AdventureStyleProxy.INSTANCE.shadowColor(style);
@@ -176,8 +212,18 @@ public final class GeyserTextParts {
                 return false;
             }
             // 只翻译当前节点，子组件留到下方逐个检查，避免绕过带参数翻译的限制
+            parts.translated();
             Object translated = AdventureTranslationRendererProxy.INSTANCE.render(MessageTranslatorProxy.INSTANCE.renderer(), proxy.children(component, List.of()), locale);
-            if (!AdventureTextComponentProxy.CLASS.isInstance(translated) || !collectParts(translated, font, color, decorations, shadow, parts, locale, hud)) {
+            if (!AdventureTextComponentProxy.CLASS.isInstance(translated) || !collectParts(
+                    translated,
+                    font,
+                    color,
+                    decorations,
+                    shadow,
+                    parts,
+                    locale,
+                    hud
+            )) {
                 return false;
             }
         } else if (hud && AdventureScoreComponentProxy.CLASS.isInstance(component)) {
@@ -193,7 +239,16 @@ public final class GeyserTextParts {
         List<?> children = proxy.children(component);
         for (int i = 0, size = children.size(); i < size; i++) {
             Object child = children.get(i);
-            if (!collectParts(child, font, color, decorations, shadow, parts, locale, hud)) {
+            if (!collectParts(
+                    child,
+                    font,
+                    color,
+                    decorations,
+                    shadow,
+                    parts,
+                    locale,
+                    hud
+            )) {
                 return false;
             }
         }

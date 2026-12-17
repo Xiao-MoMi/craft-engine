@@ -44,8 +44,9 @@ public final class BetterHudSession {
             }
         } else if (this.frame == null || (this.failed && Integer.compareUnsigned(tick - this.failedAt, RETRY_TICKS) < 0)) {
             return null;
+        } else {
+            this.frame.clear();
         }
-        this.frame.clear();
         try {
             this.renderer.render(playerId, this.frame);
             this.failed = false;

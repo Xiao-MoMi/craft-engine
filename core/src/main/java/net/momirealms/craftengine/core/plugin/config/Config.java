@@ -336,6 +336,7 @@ public final class Config {
     private boolean bedrock$ui$integration$betterhud$enable;
     private boolean bedrock$ui$integration$betterhud$rendered;
     private int bedrock$ui$integration$betterhud$refresh_interval_ticks = 2;
+    private int bedrock$ui$integration$betterhud$static_gui_scale = 1;
     private Set<Key> bedrock$font$exclude_fonts = Set.of();
     private List<Pattern> bedrock$font$exclude_font_patterns = List.of();
     private Map<Key, List<GuiGlyphSelector>> bedrock$font$guiOnly = Map.of();
@@ -877,6 +878,13 @@ public final class Config {
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
         this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
+        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", value -> {
+            double scale = value.getAsDouble(1, Integer.MAX_VALUE);
+            if (scale != (int) scale || value.value() instanceof Boolean) {
+                throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
+            }
+            return (int) scale;
+        }, 1);
         this.bedrock$font$exclude_fonts = Set.copyOf(config.getList("bedrock.font.exclude-fonts", CollectingConfigReader::identifier));
         this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
@@ -1698,6 +1706,10 @@ public final class Config {
 
     public static int bedrockBetterHudRefreshIntervalTicks() {
         return instance.bedrock$ui$integration$betterhud$refresh_interval_ticks;
+    }
+
+    public static int bedrockBetterHudStaticGuiScale() {
+        return instance.bedrock$ui$integration$betterhud$static_gui_scale;
     }
 
     public static String bedrockPackName() {

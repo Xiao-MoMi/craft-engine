@@ -6,11 +6,7 @@ import net.momirealms.craftengine.core.util.ImageUtils;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 public final class BetterHudTextures {
     static final int MAX_TEXTURES = 10_000;

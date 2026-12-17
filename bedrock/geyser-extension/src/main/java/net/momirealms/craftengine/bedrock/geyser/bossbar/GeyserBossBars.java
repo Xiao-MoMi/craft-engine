@@ -75,6 +75,14 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
             if (packet == null) {
                 return;
             }
+            if (packet.getAction() == BossBarAction.ADD) {
+                // 相同 UUID 再次 ADD 时，先移除旧的基岩实体，避免 Geyser 直接覆盖缓存后留下旧条。
+                BossBar previous = session.getEntityCache().getBossBar(packet.getUuid());
+                if (previous != null) {
+                    this.titles.remove(previous);
+                    original.translate(session, new ClientboundBossEventPacket(packet.getUuid()));
+                }
+            }
         }
         if (!this.javaLayout) {
             original.translate(session, packet);

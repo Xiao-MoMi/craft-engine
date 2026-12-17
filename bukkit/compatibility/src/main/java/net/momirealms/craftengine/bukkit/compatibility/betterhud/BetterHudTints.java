@@ -7,7 +7,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 
-import java.io.File;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -17,9 +16,8 @@ import java.util.function.BooleanSupplier;
 final class BetterHudTints {
     private final Set<Integer> colors = new LinkedHashSet<>();
 
-    static Set<Integer> collect(File directory, PluginLogger logger, BooleanSupplier cancelled) {
+    static Set<Integer> collect(BetterHudConfig resources, PluginLogger logger, BooleanSupplier cancelled) {
         BetterHudTints tints = new BetterHudTints();
-        BetterHudConfig resources = BetterHudConfig.read(directory, true, cancelled);
         resources.layouts.forEach((name, layout) -> {
             if (cancelled.getAsBoolean()) {
                 return;

@@ -20,6 +20,7 @@ import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -32,6 +33,7 @@ public final class BetterHudBridge implements Listener {
     private final Consumer<BetterHudBridge> detach;
     private final BetterHudSnapshots snapshots;
     private final BetterHudPointers pointers;
+    private Map<String, List<String>> loadedLayouts;
     private boolean closed;
 
     public BetterHudBridge(BukkitCraftEngine plugin, Plugin betterHud, Consumer<BetterHudBridge> detach) {
@@ -71,6 +73,7 @@ public final class BetterHudBridge implements Listener {
         String namespace = BetterHudAPI.inst().getEncodedNamespace();
         Map<String, byte[]> resources = success.resourcePack();
         Set<Key> fonts = BetterHudCompiler.fontIds(namespace, resources.keySet().stream());
+        this.loadedLayouts = null;
         BetterHudSnapshots.Loader rendered = Config.bedrockBetterHudRendered() ? cancelled -> this.compile(namespace, resources, cancelled) : null;
         this.snapshots.finishReload(fonts, rendered);
     }
@@ -85,6 +88,7 @@ public final class BetterHudBridge implements Listener {
     public synchronized void close() {
         if (!this.closed) {
             this.closed = true;
+            this.loadedLayouts = null;
             this.snapshots.clear();
             HandlerList.unregisterAll(this);
             this.detach.accept(this);
@@ -105,13 +109,39 @@ public final class BetterHudBridge implements Listener {
         }
     }
 
+    private BetterHudConfig readConfig(boolean rendered, BooleanSupplier cancelled) {
+        BetterHudConfig config = BetterHudConfig.read(this.betterHud.getDataFolder(), rendered, cancelled);
+        // 仅重载 CE 时，磁盘上的 HUD 可能已指向另一个布局。按 BetterHud 加载轮次核对引用，避免把 follow 误画为本人。
+        synchronized (this) {
+            if (!cancelled.getAsBoolean()) {
+                if (this.loadedLayouts == null) {
+                    this.loadedLayouts = config.huds.layoutNames();
+                } else {
+                    config.huds.verifyAgainst(this.loadedLayouts);
+                }
+            }
+        }
+        return config;
+    }
+
     @Nullable
     private BetterHudProvider compile(String namespace, Map<String, byte[]> resources, BooleanSupplier cancelled) {
         try {
             PluginLogger logger = this.plugin.logger();
             BetterHudConfig.checkSettings(logger);
-            Set<Integer> colors = BetterHudTints.collect(this.betterHud.getDataFolder(), logger, cancelled);
-            BetterHudPack pack = BetterHudCompiler.compile(namespace, resources, logger, colors, cancelled);
+            BetterHudConfig config = this.readConfig(true, cancelled);
+            Set<Integer> colors = BetterHudTints.collect(config, logger, cancelled);
+            Map<String, Set<Integer>> selfHeads = BetterHudHeads.collect(config, logger, cancelled);
+            BetterHudPack pack = BetterHudCompiler.compile(
+                    namespace,
+                    resources,
+                    logger,
+                    colors,
+                    selfHeads,
+                    BetterHudHeads.imageFiles(),
+                    Config.bedrockBetterHudStaticGuiScale(),
+                    cancelled
+            );
             if (pack == null && !cancelled.getAsBoolean()) {
                 throw new IllegalStateException("Invalid BetterHud mapping");
             }
@@ -129,15 +159,15 @@ public final class BetterHudBridge implements Listener {
                 return null;
             }
             PluginLogger logger = this.plugin.logger();
-            BetterHudAdapter adapter = new BetterHudAdapter(this.betterHud, Config.bedrockBetterHudRefreshIntervalTicks(), this.pointers);
+            BetterHudAdapter adapter = new BetterHudAdapter(Config.bedrockBetterHudRefreshIntervalTicks(), this.pointers, Config.bedrockBetterHudStaticGuiScale());
             BetterHudConfig.checkSettings(logger);
-            BetterHudPack pack = adapter.load(logger, cancelled);
+            BetterHudPack pack = adapter.load(this.readConfig(false, cancelled), logger, cancelled);
             if (pack == null) {
                 return null;
             }
             if (pack.slots().isEmpty()) {
                 logger.warn("BetterHud has no supported HUD layouts for Bedrock");
-                return null;
+                return () -> pack;
             }
             return new Snapshot(pack, adapter, logger);
         } catch (RuntimeException | LinkageError e) {

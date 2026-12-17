@@ -2,18 +2,19 @@ package net.momirealms.craftengine.bedrock.geyser.title;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
+import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Glyph;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Group;
+import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Kind;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
 final class BetterHudProjector implements GeyserTextParts.PartSink {
-    private static final System.Logger LOGGER = System.getLogger(BetterHudProjector.class.getName());
     private final BetterHudMapping mapping;
     private final Object defaultFont;
     private final BetterHudFrame frame;
@@ -21,6 +22,7 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
     private final int[] indices;
     private final int[] groupBytes;
     private final StringBuilder text = new StringBuilder();
+    private final BetterHudHeadRun head = new BetterHudHeadRun();
     private Draw[] draws = new Draw[32];
     private int size;
     private int cursor;
@@ -32,6 +34,8 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
     private boolean warned;
     private boolean warnedBudget;
     private boolean started;
+    private boolean discarded;
+    private boolean translated;
 
     BetterHudProjector(String prefix, BetterHudMapping mapping, @Nullable Object defaultFont) {
         this.mapping = mapping;
@@ -42,50 +46,80 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
         this.groupBytes = new int[this.counts.length];
     }
 
-    String project(Object component, String locale, String previous) {
+    void begin() {
         this.size = 0;
-        this.cursor = 0;
+        this.discarded = false;
         this.available = BetterHudFrame.MAX_BYTES - BetterHudFrame.PREFIX_BYTES - this.counts.length * BetterHudMapping.GROUP_BYTES;
-        this.merged = false;
-        this.started = false;
-        this.text.setLength(0);
         Arrays.fill(this.counts, 0);
         Arrays.fill(this.groupBytes, 0);
+    }
+
+    boolean collect(Object component, String locale, @Nullable Cache cache) {
+        // 淘汰组会改变后续文字的拼接方式。只有整条能原样放入、且本帧尚未淘汰任何组时才复用。
+        if (cache != null && !this.discarded && cache.fits(this.size, this.available)) {
+            for (int i = 0; i < cache.size; i++) {
+                Draw draw = cache.draws[i];
+                this.allocate(draw.glyph, draw.bytes).copyFrom(draw);
+            }
+            return cache.merged;
+        }
+        int first = this.size;
+        int before = this.available;
+        // 各 BossBar 从独立原点开始，不能跨条拼接文字或头像。槽位和字节预算由整帧共享。
+        this.cursor = 0;
+        this.merged = false;
+        this.translated = false;
+        this.started = false;
+        this.head.reset();
+        this.text.setLength(0);
         if (!GeyserTextParts.collectHud(component, this, locale)) {
             if (!this.warned) {
                 this.warned = true;
-                LOGGER.log(System.Logger.Level.WARNING, "Unsupported BetterHud component for {0}", this.mapping.spaceFont());
+                CraftEngineGeyserExtension.instance().logger().warning("Unsupported BetterHud component for " + this.mapping.spaceFont());
             }
             this.merged = true;
         }
         this.flushText();
+        if (cache != null && cache.size == 0 && !this.discarded && !this.translated) {
+            int bytes = before - this.available;
+            if (bytes <= Cache.MAX_BYTES) {
+                cache.save(this.draws, first, this.size, bytes, this.merged);
+            }
+        }
+        return this.merged;
+    }
+
+    @Override
+    public void translated() {
+        // Geyser 可能异步加载语言文件，组件本身不变也要重新翻译。
+        this.translated = true;
+    }
+
+    String finish(String previous) {
         this.frame.beginGroups(this.counts, this.indices);
         for (int i = 0; i < this.size; i++) {
             Draw draw = this.draws[i];
             Glyph glyph = draw.glyph;
             int index = this.indices[glyph.group()]++;
-            if (glyph.texture() >= 0) {
+            if (this.mapping.groups().get(glyph.group()).kind() != Kind.TEXT) {
                 this.frame.image(
                         index,
                         draw.x,
                         glyph.y(),
                         glyph.width(),
                         glyph.height(),
-                        this.mapping.texture(glyph.texture(), draw.color)
+                        glyph.texture() < 0 ? 0 : this.mapping.texture(glyph.texture(), draw.color)
                 );
             } else {
-                this.frame.text(index, draw.x, glyph.y(), draw.text);
+                this.frame.text(index, draw.x, glyph.y(), draw.text, draw.bytes);
                 draw.text = null;
             }
         }
         return this.frame.matches(previous) ? previous : this.frame.encode();
     }
 
-    boolean merged() {
-        return this.merged;
-    }
-
     private void discardLargest(int[] usage) {
+        this.discarded = true;
         // 超额时只移除占用相应预算最多的组，原地压紧槽位供后续 Popup 复用。
         int group = 0;
         for (int i = 1; i < usage.length; i++) {
@@ -95,7 +129,7 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
         }
         if (!this.warnedBudget) {
             this.warnedBudget = true;
-            LOGGER.log(System.Logger.Level.WARNING, "BetterHud frame budget exceeded. Skipping draw group {0}", group);
+            CraftEngineGeyserExtension.instance().logger().warning("BetterHud frame budget exceeded. Skipping draw group " + group);
         }
         this.available += this.groupBytes[group];
         this.groupBytes[group] = -1;
@@ -116,6 +150,7 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
     @Override
     public boolean skip(Object font) {
         if (font.equals(this.defaultFont)) {
+            this.head.reset();
             this.merged = true;
             return true;
         }
@@ -150,10 +185,20 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
                 }
             }
             int advance = (missing ? 1 : glyph.advance()) + ((decorations & 2) != 0 ? 1 : 0);
-            if (glyph.group() >= 0 && this.groupBytes[glyph.group()] >= 0) {
-                Group group = this.mapping.groups().get(glyph.group());
+            Group group = glyph.group() < 0 ? null : this.mapping.groups().get(glyph.group());
+            boolean pixel = group != null && group.kind() == Kind.HEAD;
+            if (pixel || this.head.active()) {
+                if (this.head.accept(glyphs, glyph, group, this.cursor)) {
+                    Glyph first = this.head.first();
+                    if (this.groupBytes[first.group()] >= 0) {
+                        this.flushText();
+                        this.place(first, this.head.x(), 0);
+                    }
+                }
+            }
+            if (group != null && !pixel && this.groupBytes[glyph.group()] >= 0) {
                 int x = (int) Math.round((this.cursor + glyph.x() - group.pivotX()) * group.scaleX() + group.pivotX());
-                if (group.image()) {
+                if (group.kind() == Kind.IMAGE) {
                     this.flushText();
                     this.place(glyph, x, color);
                 } else {
@@ -172,16 +217,20 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
     }
 
     private void missing(String font, int code) {
+        this.head.reset();
         // 无法推断宽度时断开当前文本，后续组件从最后已知的位置继续。
         this.flushText();
         if (!this.warned) {
             this.warned = true;
             String missing = code < 0 ? "font " + font : "glyph U+" + Integer.toHexString(code) + " in " + font;
-            LOGGER.log(System.Logger.Level.WARNING, "Missing BetterHud {0}. Skipping it without advancing. Check the loaded .cedata.", missing);
+            CraftEngineGeyserExtension.instance().logger().warning("Missing BetterHud " + missing + ". Skipping it without advancing. Check the loaded .cedata.");
         }
     }
 
     private boolean place(Glyph glyph, int x, int color) {
+        if (!BetterHudFrame.validImageSize(glyph.width(), glyph.height()) && this.mapping.groups().get(glyph.group()).kind() != Kind.TEXT) {
+            return false;
+        }
         if (this.size == BetterHudFrame.MAX_DYNAMIC_SLOTS) {
             this.discardLargest(this.counts);
         } else if (this.available < BetterHudFrame.SLOT_BYTES) {
@@ -190,6 +239,13 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
         if (this.groupBytes[glyph.group()] < 0) {
             return false;
         }
+        Draw draw = this.allocate(glyph, 0);
+        draw.x = x;
+        draw.color = color;
+        return true;
+    }
+
+    private Draw allocate(Glyph glyph, int textBytes) {
         if (this.size == this.draws.length) {
             this.draws = Arrays.copyOf(this.draws, this.size * 2);
         }
@@ -197,14 +253,13 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
         if (draw == null) {
             this.draws[this.size] = draw = new Draw();
         }
-        draw.x = x;
-        draw.color = color;
         draw.glyph = glyph;
+        draw.bytes = textBytes;
         this.size++;
         this.counts[glyph.group()]++;
-        this.groupBytes[glyph.group()] += BetterHudFrame.SLOT_BYTES;
-        this.available -= BetterHudFrame.SLOT_BYTES;
-        return true;
+        this.groupBytes[glyph.group()] += BetterHudFrame.SLOT_BYTES + textBytes;
+        this.available -= BetterHudFrame.SLOT_BYTES + textBytes;
+        return draw;
     }
 
     private void letter(
@@ -264,8 +319,45 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
             }
             if (this.groupBytes[group] >= 0) {
                 draw.text = this.text.toString();
+                draw.bytes = bytes;
             }
             this.text.setLength(0);
+        }
+    }
+
+    static final class Cache {
+        // 按七条均分一帧的字节预算，只限制缓存大小，不影响大布局的正常绘制。
+        private static final int MAX_BYTES = BetterHudFrame.MAX_BYTES / BetterHudSession.MAX_SOURCES;
+        private Draw[] draws = new Draw[0];
+        private int size;
+        private int bytes;
+        private boolean merged;
+
+        private boolean fits(int used, int available) {
+            return this.size > 0 && used + this.size <= BetterHudFrame.MAX_DYNAMIC_SLOTS && this.bytes <= available;
+        }
+
+        void clear() {
+            for (int i = 0; i < this.size; i++) {
+                this.draws[i].text = null;
+            }
+            this.size = 0;
+        }
+
+        private void save(Draw[] source, int first, int end, int bytes, boolean merged) {
+            this.size = end - first;
+            this.bytes = bytes;
+            this.merged = merged;
+            if (this.draws.length < this.size) {
+                int previous = this.draws.length;
+                this.draws = Arrays.copyOf(this.draws, this.size);
+                for (int i = previous; i < this.size; i++) {
+                    this.draws[i] = new Draw();
+                }
+            }
+            for (int i = 0; i < this.size; i++) {
+                this.draws[i].copyFrom(source[first + i]);
+            }
         }
     }
 
@@ -274,5 +366,14 @@ final class BetterHudProjector implements GeyserTextParts.PartSink {
         private int x;
         private int color;
         private String text;
+        private int bytes;
+
+        private void copyFrom(Draw source) {
+            this.glyph = source.glyph;
+            this.x = source.x;
+            this.color = source.color;
+            this.text = source.text;
+            this.bytes = source.bytes;
+        }
     }
 }

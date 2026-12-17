@@ -21,8 +21,7 @@ record BetterHudShader(
         double opacity,
         Axis x,
         Axis y,
-        int property,
-        boolean screenScale
+        int property
 ) {
     private static final String CORE = "assets/minecraft/shaders/core/";
     private static final String SWITCH = "switch(id){";
@@ -36,7 +35,7 @@ record BetterHudShader(
             + "(?:yGui=ui\\.y\\*(?<guiY>" + NUMBER + ")/100\\.0;)?"
             + "(?:layer=(?<layer>-?\\d+);)?(?:outline=true;)?break;");
 
-    static Map<Integer, BetterHudShader> read(Map<String, byte[]> resources, PluginLogger logger) {
+    static Map<Integer, BetterHudShader> read(Map<String, byte[]> resources, PluginLogger logger, int staticGuiScale) {
         Set<String> targets = new HashSet<>();
         byte[] metadata = resources.get("pack.mcmeta");
         if (metadata != null) {
@@ -65,7 +64,7 @@ record BetterHudShader(
             if (metadata == null ? !directory.isEmpty() && !directory.startsWith("betterhud_") : !targets.contains(directory)) {
                 continue;
             }
-            Map<Integer, BetterHudShader> layouts = parse(new String(entry.getValue(), StandardCharsets.UTF_8), path);
+            Map<Integer, BetterHudShader> layouts = parse(new String(entry.getValue(), StandardCharsets.UTF_8), path, staticGuiScale);
             if (!result.isEmpty() && !result.equals(layouts)) {
                 throw new IllegalArgumentException("Conflicting BetterHud shaders at " + path);
             }
@@ -77,14 +76,16 @@ record BetterHudShader(
         result.forEach((id, shader) -> {
             if (shader.x.scale <= 0 || shader.y.scale <= 0) {
                 logger.warn("BetterHud layout " + id + " has a non-positive scale. Only advances will be retained.");
-            } else if (shader.property != 0 || shader.screenScale) {
-                logger.warn("BetterHud layout " + id + " uses shader effects or screen-dependent scaling. Bedrock will use static UI units.");
+            } else if (staticGuiScale == 1 && (shader.x.screenScale || shader.y.screenScale)) {
+                logger.warn("BetterHud layout " + id + " uses static-scale. Set static-gui-scale to match the reference Java GUI scale.");
+            } else if (shader.property != 0) {
+                logger.warn("BetterHud layout " + id + " uses shader effects. Bedrock will use static UI units.");
             }
         });
         return result;
     }
 
-    private static Map<Integer, BetterHudShader> parse(String shader, String path) {
+    private static Map<Integer, BetterHudShader> parse(String shader, String path, int staticGuiScale) {
         Matcher constant = CONSTANT.matcher(shader);
         Map<String, String> constants = new HashMap<>();
         while (constant.find()) {
@@ -122,10 +123,9 @@ record BetterHudShader(
                     decimal(layout, "guiY", 0),
                     integer(layout, "layer"),
                     decimal(layout, "opacity", 1),
-                    axis(layout, "x"),
-                    axis(layout, "y"),
-                    integer(layout, "property"),
-                    layout.group("screenx") != null || layout.group("screeny") != null
+                    axis(layout, "x", staticGuiScale),
+                    axis(layout, "y", staticGuiScale),
+                    integer(layout, "property")
             );
             if (id < 1 || id >= 1024 || value.opacity < 0 || value.opacity > 1 || result.put(id, value) != null) {
                 throw new IllegalArgumentException("Invalid or duplicate BetterHud layout " + id + " in " + path);
@@ -144,8 +144,11 @@ record BetterHudShader(
                 + "\\+\\(\\k<pivot" + axis + ">\\);)?";
     }
 
-    private static Axis axis(Matcher matcher, String name) {
-        return new Axis(decimal(matcher, "scale" + name, 1), integer(matcher, "pivot" + name));
+    private static Axis axis(Matcher matcher, String name, int staticGuiScale) {
+        // Java 的 uiScreen 为逻辑尺寸与屏幕像素之比，只有公式包含它的轴才需要折算。
+        boolean screenScale = matcher.group("screen" + name) != null;
+        double scale = decimal(matcher, "scale" + name, 1);
+        return new Axis(screenScale ? scale / staticGuiScale : scale, integer(matcher, "pivot" + name), screenScale);
     }
 
     private static int integer(Matcher matcher, String name) {
@@ -162,10 +165,10 @@ record BetterHudShader(
         return result;
     }
 
-    record Axis(double scale, int pivot) {
+    record Axis(double scale, int pivot, boolean screenScale) {
 
-        int position(int value) {
-            return Math.toIntExact(Math.round((value - (double) this.pivot) * this.scale + this.pivot));
+        int position(double value) {
+            return Math.toIntExact(Math.round((value - this.pivot) * this.scale + this.pivot));
         }
     }
 }

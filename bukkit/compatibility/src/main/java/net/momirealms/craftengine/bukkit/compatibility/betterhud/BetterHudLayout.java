@@ -6,6 +6,7 @@ import kr.toxicity.hud.api.listener.HudListener;
 import kr.toxicity.hud.api.player.HudPlayer;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
+import net.momirealms.craftengine.core.util.DefaultStringReader;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.DecimalFormat;
@@ -13,11 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.DoubleUnaryOperator;
-import java.util.function.Function;
-import java.util.function.Predicate;
-import java.util.function.ToDoubleFunction;
-import java.util.function.ToIntFunction;
+import java.util.function.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -65,11 +62,10 @@ record BetterHudLayout(
                     entry.update(layer, player, tick, update);
                 }
                 if (entry.content != null) {
-                    int left = this.x + position.x + offset.x;
                     entry.content.draw(
                             frame,
                             position.slot,
-                            left + offset.pivot - position.scale.x(offset.pivot),
+                            this.x + position.x + offset.x,
                             this.y + position.y + offset.y,
                             this.align,
                             this.width,
@@ -278,6 +274,11 @@ record BetterHudLayout(
     }
 
     record Scale(double horizontal, double vertical) {
+        int positionX(int local, Offset offset) {
+            // 与 BetterHud 着色器一致，先扣除布局偏移再缩放，避免分别舍入引入 1px 误差。
+            return this.x(local - offset.pivot);
+        }
+
         int x(int pixels) {
             return this.horizontal == 1 ? pixels : (int) Math.round(pixels * this.horizontal);
         }
@@ -328,8 +329,45 @@ record BetterHudLayout(
         );
     }
 
-    record Picture(int texture, int width, int height, int xOffset) implements Content {
+    record Head(Position position, int size, Align align) implements Layer, Content {
+        @Override
+        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, LayerCache cache) {
+            return this;
+        }
+
+        @Override
+        public void draw(
+                BetterHudFrame frame,
+                int slot,
+                int x,
+                int y,
+                Align groupAlign,
+                int width,
+                Scale scale,
+                Offset offset
+        ) {
+            frame.image(
+                    slot,
+                    x + scale.positionX(groupAlign.shift(width - this.size) - this.align.shift(this.size), offset),
+                    y,
+                    scale.x(this.size),
+                    scale.y(this.size),
+                    0
+            );
+        }
+    }
+
+    record Picture(int texture, int width, int height, int xOffset, double bitmapWidth) implements Content {
         static final Picture EMPTY = new Picture(0, 0, 0, 0);
+
+        Picture(int texture, double bitmapWidth, int height, int xOffset) {
+            this(texture, (int) Math.round(bitmapWidth), height, xOffset, bitmapWidth);
+        }
+
+        int drawWidth(Scale scale) {
+            // 排版使用整数步进，位图几何宽度则在应用着色器缩放之后才舍入。
+            return scale.horizontal == 1 ? this.width : (int) Math.round(this.bitmapWidth * scale.horizontal);
+        }
 
         @Override
         public void draw(
@@ -342,11 +380,31 @@ record BetterHudLayout(
                 Scale scale,
                 Offset offset
         ) {
+            this.drawAt(
+                    frame,
+                    slot,
+                    x,
+                    y,
+                    align.shift(width - this.width),
+                    scale,
+                    offset
+            );
+        }
+
+        void drawAt(
+                BetterHudFrame frame,
+                int slot,
+                int x,
+                int y,
+                int localX,
+                Scale scale,
+                Offset offset
+        ) {
             frame.image(
                     slot,
-                    x + scale.x(this.xOffset + align.shift(width - this.width)),
+                    x + scale.positionX(localX + this.xOffset, offset),
                     y,
-                    scale.x(this.width),
+                    this.drawWidth(scale),
                     scale.y(this.height),
                     offset.texture(this.texture)
             );
@@ -420,9 +478,9 @@ record BetterHudLayout(
                 left += this.gap;
                 frame.image(
                         slot + i,
-                        x + scale.x(left),
+                        x + scale.positionX(left, offset),
                         y,
-                        scale.x(picture.width),
+                        picture.drawWidth(scale),
                         scale.y(picture.height),
                         offset.texture(picture.texture)
                 );
@@ -492,6 +550,15 @@ record BetterHudLayout(
         }
 
         String apply(String text) {
+            for (int i = 0; i < text.length(); i++) {
+                if (DefaultStringReader.isNumber(text.charAt(i))) {
+                    return this.formatNumbers(text);
+                }
+            }
+            return text;
+        }
+
+        private String formatNumbers(String text) {
             Matcher matcher = TOKENS.matcher(text);
             StringBuilder result = null;
             int start = 0;

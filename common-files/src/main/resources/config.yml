@@ -842,10 +842,17 @@ bedrock:
       betterhud:
         # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
         enable: false
-        # direct uses the BetterHud API. rendered also projects event popups from BetterHud's final output.
-        # After changing renderer or layouts reload BetterHud, regenerate .cedata and update Geyser.
+        # After a CraftEngine upgrade or layout/renderer change, reload BetterHud and redeploy a fresh .cedata to Geyser.
+        # direct uses the BetterHud API and layouts to draw persistent HUDs and compasses.
+        # You can tune refresh-interval-ticks. This mode skips event-triggered popups.
+        # rendered follows BetterHud's BossBar updates, including event-triggered popups.
+        # It relies on BetterHud's Java resource pack format and may break if that format changes.
         renderer: direct
         refresh-interval-ticks: 2
+        # Reference Java GUI scale for BetterHud render-scale.static-scale layers only.
+        # 1 keeps the original size. 2 halves the scale around the layer pivot.
+        # After changing this value reload BetterHud and regenerate .cedata.
+        static-gui-scale: 1
   flipbook:
     # Maximum height in pixels of one vertical block-animation texture, including all frames.
     # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.

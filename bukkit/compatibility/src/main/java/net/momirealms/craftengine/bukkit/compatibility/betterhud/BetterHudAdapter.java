@@ -23,10 +23,7 @@ import kr.toxicity.hud.equation.TEquation;
 import kr.toxicity.hud.image.LoadedImage;
 import kr.toxicity.hud.image.NamedLoadedImage;
 import kr.toxicity.hud.image.enums.ImageType;
-import kr.toxicity.hud.layout.HudLayout;
-import kr.toxicity.hud.layout.ImageLayout;
-import kr.toxicity.hud.layout.LayoutGroup;
-import kr.toxicity.hud.layout.TextLayout;
+import kr.toxicity.hud.layout.*;
 import kr.toxicity.hud.location.GuiLocation;
 import kr.toxicity.hud.location.PixelLocation;
 import kr.toxicity.hud.manager.LayoutManager;
@@ -35,23 +32,27 @@ import kr.toxicity.hud.manager.PlayerManagerImpl;
 import kr.toxicity.hud.placeholder.ConditionBuilder;
 import kr.toxicity.hud.placeholder.Placeholder;
 import kr.toxicity.hud.placeholder.PlaceholderSource;
-import kr.toxicity.hud.shader.RenderScale;
 import kr.toxicity.hud.shaded.kotlin.Pair;
+import kr.toxicity.hud.shader.RenderScale;
+import kr.toxicity.hud.text.HudTextArray;
 import kr.toxicity.hud.text.ImageTextScale;
 import kr.toxicity.hud.text.TextScale;
-import kr.toxicity.hud.util.FilesKt;
 import kr.toxicity.hud.util.ImagesKt;
 import kr.toxicity.hud.util.SerializersKt;
 import kr.toxicity.hud.util.YamlsKt;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
+import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudLayout.*;
-import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudText.*;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudText.Background;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudText.Icon;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudText.Legacy;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudText.Options;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack.ImageProperties;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudTextures;
 import net.momirealms.craftengine.core.plugin.compatibility.BetterHudProvider;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import net.momirealms.craftengine.core.util.ImageUtils;
-import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,47 +61,35 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.BooleanSupplier;
-import java.util.function.DoubleUnaryOperator;
-import java.util.function.Function;
-import java.util.function.IntUnaryOperator;
-import java.util.function.Predicate;
-import java.util.function.ToDoubleFunction;
-import java.util.function.ToIntFunction;
+import java.util.*;
+import java.util.function.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class BetterHudAdapter {
     private final BetterHud api;
-    private final File directory;
     private final int refreshTicks;
     private final BetterHudPointers pointers;
+    private final int staticGuiScale;
     private Map<HudObject.Identifier, Definition> definitions = Map.of();
 
-    BetterHudAdapter(Plugin betterHud, int refreshTicks, BetterHudPointers pointers) {
+    BetterHudAdapter(int refreshTicks, BetterHudPointers pointers, int staticGuiScale) {
         this.api = BetterHudAPI.inst();
-        this.directory = betterHud.getDataFolder();
         this.refreshTicks = refreshTicks;
         this.pointers = pointers;
+        this.staticGuiScale = staticGuiScale;
     }
 
     @Nullable
-    BetterHudPack load(PluginLogger logger, BooleanSupplier cancelled) {
-        Loader loader = new Loader(logger, cancelled);
+    BetterHudPack load(BetterHudConfig settings, PluginLogger logger, BooleanSupplier cancelled) {
+        Loader loader = new Loader(settings, logger, cancelled);
         Map<HudObject.Identifier, Definition> result = new HashMap<>();
-        loader.config.huds.forEach((name, section) -> {
+        loader.config.huds.entries.forEach((name, section) -> {
             if (cancelled.getAsBoolean()) {
                 return;
             }
             Hud hud = this.api.getHudManager().getHud(name);
+            boolean allowHeads = loader.config.huds.allowHeads(name, logger);
             if (hud instanceof PlaceholderSource source && section.get("layouts") instanceof YamlObject layouts) {
                 try {
                     Predicate<HudPlayer> visible = YamlsKt.toConditions(section, source).build(UpdateEvent.EMPTY)::invoke;
@@ -109,7 +98,7 @@ final class BetterHudAdapter {
                         if (entry.getValue() instanceof YamlObject placement) {
                             LayoutGroup group = LayoutManager.INSTANCE.getLayout(placement.getAsString("name", ""));
                             if (group != null) {
-                                loader.compile(compiled, hud, group, placement);
+                                loader.compile(compiled, hud, group, placement, allowHeads);
                             }
                         }
                     }
@@ -125,11 +114,11 @@ final class BetterHudAdapter {
                 return;
             }
             Compass compass = this.api.getCompassManager().getCompass(name);
-            if (compass instanceof PlaceholderSource) {
+            if (compass instanceof PlaceholderSource source) {
                 int slots = loader.slots.size();
                 int textures = loader.textures.images().size();
                 try {
-                    BetterHudCompass compiled = BetterHudCompass.compile(compass, config.section(), config.assets(), loader);
+                    BetterHudCompass compiled = BetterHudCompass.compile(compass, source, config.section(), config.assets(), loader);
                     if (compiled != null) {
                         result.put(compiled.identifier(), new Definition(null, compiled, new Diagnostic("compass " + name)));
                         return;
@@ -140,12 +129,12 @@ final class BetterHudAdapter {
                 loader.rollback(slots, textures);
             }
         });
+        loader.appendHeads();
         if (cancelled.getAsBoolean()) {
             return null;
         }
         String namespace = this.api.getEncodedNamespace();
-        String defaultFont = BetterHudConfig.defaultFont(this.api, namespace);
-        BetterHudPack pack = new BetterHudPack(namespace, defaultFont, loader.slots, loader.textures.images());
+        BetterHudPack pack = new BetterHudPack(namespace, BetterHudConfig.fonts(namespace), loader.slots, loader.textures.images());
         this.definitions = Map.copyOf(result);
         return pack;
     }
@@ -250,35 +239,41 @@ final class BetterHudAdapter {
     private record ColorRule(Predicate<HudPlayer> condition, int color) {
     }
 
+    private record PendingHead(List<Layer> layers, GuiLocation gui, HeadLayout head, double opacity, String description) {
+    }
+
     private final class Loader implements BetterHudCompass.Assets {
         private static final Pattern INLINE = Pattern.compile("<(?:image|img|shift|space):", Pattern.CASE_INSENSITIVE);
         private final Animation loop = Animation.loop(BetterHudAdapter.this.refreshTicks, BetterHudConfig.tickSpeed());
         private final BetterHudConfig config;
         private final List<BetterHudPack.Slot> slots = new ArrayList<>();
+        private final List<PendingHead> pendingHeads = new ArrayList<>();
         private final BetterHudTextures textures = new BetterHudTextures();
         private final BooleanSupplier cancelled;
         private final Set<Integer> layerTextures = new LinkedHashSet<>();
         private final PluginLogger logger;
 
-        private Loader(PluginLogger logger, BooleanSupplier cancelled) {
+        private Loader(BetterHudConfig config, PluginLogger logger, BooleanSupplier cancelled) {
             this.logger = logger;
             this.cancelled = cancelled;
-            this.config = BetterHudConfig.read(BetterHudAdapter.this.directory, false, cancelled);
+            this.config = config;
         }
 
-        private void compile(List<BetterHudLayout> result, Hud hud, LayoutGroup group, YamlObject placement) {
+        private void compile(List<BetterHudLayout> result, Hud hud, LayoutGroup group, YamlObject placement, boolean allowHeads) {
             int slots = this.slots.size();
             int textures = this.textures.images().size();
+            int heads = this.pendingHeads.size();
             String name = hud.getName() + "/" + group.getId();
             try {
-                result.add(this.layout(group, placement, name, hud.tick()));
+                result.add(this.layout(group, placement, name, hud.tick(), allowHeads));
             } catch (RuntimeException | LinkageError failure) {
                 this.rollback(slots, textures);
+                this.pendingHeads.subList(heads, this.pendingHeads.size()).clear();
                 this.warn("Skipping BetterHud layout " + name + " on Bedrock. " + failure);
             }
         }
 
-        private BetterHudLayout layout(LayoutGroup group, YamlObject placement, String name, long interval) {
+        private BetterHudLayout layout(LayoutGroup group, YamlObject placement, String name, long interval, boolean allowHeads) {
             GuiLocation gui = new GuiLocation(placement);
             if (placement.get("gui") instanceof YamlObject extra) {
                 gui = gui.plus(new GuiLocation(extra));
@@ -298,23 +293,35 @@ final class BetterHudAdapter {
                     peak = Math.max(peak, alpha);
                 }
             }
-            if (levels.size() > 1 && !group.getText().isEmpty()) {
-                this.warn("BetterHud " + name + " uses animated text opacity. Direct labels use peak opacity on visible frames");
+            if (levels.size() > 1 && (!group.getText().isEmpty() || (allowHeads && !group.getHead().isEmpty()))) {
+                this.warn("BetterHud " + name + " uses animated opacity. Direct labels and player heads use peak opacity on visible frames");
             }
             int width = 0;
-            for (String path : List.of("images", "texts")) {
-                List<? extends HudLayout<?>> elements = path.equals("images") ? group.getImage() : group.getText();
-                List<YamlObject> options = section != null && section.get(path) instanceof YamlObject raw
-                        ? FilesKt.mapSubConfiguration(raw, (key, value) -> value) : List.of();
+            for (String path : List.of("images", "texts", "heads")) {
+                List<? extends HudLayout<?>> elements = switch (path) {
+                    case "images" -> group.getImage();
+                    case "texts" -> group.getText();
+                    default -> allowHeads ? group.getHead() : List.of();
+                };
+                Iterator<Map.Entry<String, YamlElement>> options = section != null && section.get(path) instanceof YamlObject raw
+                        ? raw.iterator() : Collections.emptyIterator();
                 for (int i = 0; i < elements.size(); i++) {
                     HudLayout<?> element = elements.get(i);
-                    YamlObject config = i < options.size() ? options.get(i) : null;
+                    YamlObject config = nextLayerConfig(options);
                     int slots = this.slots.size();
                     int textures = this.textures.images().size();
                     String description = name + "/" + path + "[" + i + "] " + element.getSource().getId();
                     try {
-                        Position position = this.position(element, description);
                         double opacity = element.getLocation().getOpacity() * pixel.getOpacity() * peak;
+                        if (element instanceof HeadLayout head) {
+                            if (head.getFollow() != null) {
+                                this.warn("Skipping BetterHud player head " + description + " on Bedrock. Direct mode does not support follow for player heads");
+                            } else {
+                                this.pendingHeads.add(new PendingHead(layers, gui, head, opacity, description));
+                            }
+                            continue;
+                        }
+                        Position position = this.position(element, description);
                         if (element instanceof ImageLayout image) {
                             Image layer = this.image(
                                     gui,
@@ -342,14 +349,11 @@ final class BetterHudAdapter {
                     }
                 }
             }
-            if (!group.getHead().isEmpty()) {
-                this.warn("BetterHud player heads require dynamic textures and are omitted in direct mode for " + name);
-            }
             int pivot = Align.valueOf(group.getOffset().name()).shift(width);
             Map<Double, Int2IntMap> variants = new HashMap<>();
             if (levels.size() > 1 && !this.textures.fitsVariants(this.layerTextures, levels.size() - 1)) {
                 this.warn("BetterHud " + name + " opacity animation exceeds the texture budget. Using peak opacity on visible frames");
-            } else if (levels.size() > 1) {
+            } else if (levels.size() > 1 && !this.layerTextures.isEmpty()) {
                 for (double alpha : levels) {
                     if (this.cancelled.getAsBoolean()) {
                         break;
@@ -364,23 +368,37 @@ final class BetterHudAdapter {
                     }
                 }
             }
+            for (Layer layer : layers) {
+                if (layer instanceof Image image) {
+                    this.configureImageSlots(image, !variants.isEmpty());
+                }
+            }
             List<Offset> offsets = new ArrayList<>(animation.getLocation().size());
             for (PixelLocation offset : animation.getLocation()) {
                 offsets.add(new Offset(offset.getX(), offset.getY(), offset.getOpacity() > 0 && pixel.getOpacity() > 0, pivot, variants.get(offset.getOpacity())));
             }
-            int x = pixel.getX() - pivot;
             return new BetterHudLayout(
-                    x,
+                    pixel.getX(),
                     pixel.getY(),
                     width,
                     Align.valueOf(group.getAlign().name()),
                     List.copyOf(offsets),
                     animation.getType() == AnimationType.PLAY_ONCE ? Animation.PLAY_ONCE : this.loop,
-                    List.copyOf(layers),
+                    Collections.unmodifiableList(layers),
                     group.getConditions().build(UpdateEvent.EMPTY)::invoke,
                     interval,
                     new Diagnostic(name)
             );
+        }
+
+        @Nullable
+        private static YamlObject nextLayerConfig(Iterator<Map.Entry<String, YamlElement>> options) {
+            while (options.hasNext()) {
+                if (options.next().getValue() instanceof YamlObject layer) {
+                    return layer;
+                }
+            }
+            return null;
         }
 
         private Position position(HudLayout<?> layer, String name) {
@@ -391,18 +409,9 @@ final class BetterHudAdapter {
                 Placeholder<?> placeholder = PlaceholderManagerImpl.INSTANCE.find(layer.getFollow(), layer).build(UpdateEvent.EMPTY);
                 follow = new Follow(viewer -> PlayerManagerImpl.INSTANCE.getHudPlayer(placeholder.value(viewer).toString()), layer.getCancelIfFollowerNotExists());
             }
-            RenderScale.Scale render = layer.getRenderScale().getScale();
-            double x = render.getX();
-            double y = render.getY();
-            if (!Double.isFinite(x) || !Double.isFinite(y) || x <= 0 || y <= 0) {
-                throw new IllegalArgumentException("Unsupported render-scale " + x + " x " + y);
-            }
-            if (render.getStaticScale()) {
-                this.warn("BetterHud " + name + " uses static-scale. Screen-dependent scaling is unavailable in direct mode");
-            }
-            if (layer instanceof TextLayout && x != y) {
-                this.warn("BetterHud " + name + " uses non-uniform text scaling. Direct labels use render-scale.y for both axes");
-                x = y;
+            Scale scale = this.scale(layer.getRenderScale().getScale(), name);
+            if (layer instanceof TextLayout && scale.horizontal() != scale.vertical()) {
+                this.warn("BetterHud " + name + " uses non-uniform text scaling. Bedrock uses X for positioning and Y for font size");
             }
             return new Position(
                     this.slots.size(),
@@ -412,8 +421,85 @@ final class BetterHudAdapter {
                     layer.getTick(),
                     follow,
                     new Diagnostic(name),
-                    new Scale(x, y)
+                    scale
             );
+        }
+
+        @Override
+        public Scale scale(RenderScale.Scale render, String name) {
+            int divisor = render.getStaticScale() ? BetterHudAdapter.this.staticGuiScale : 1;
+            double x = render.getX() / divisor;
+            double y = render.getY() / divisor;
+            if (!Double.isFinite(x) || !Double.isFinite(y) || x <= 0 || y <= 0) {
+                throw new IllegalArgumentException("Unsupported render-scale " + x + " x " + y);
+            }
+            if (render.getStaticScale() && divisor == 1) {
+                this.warn("BetterHud " + name + " uses static-scale. Set static-gui-scale to the reference Java GUI scale for Bedrock");
+            }
+            return new Scale(x, y);
+        }
+
+        private void appendHeads() {
+            // 动态堆叠图片和罗盘会按可用槽位缩减数量，头像只使用它们编译后剩余的槽位。
+            for (int i = 0; i < this.pendingHeads.size(); i++) {
+                if (this.cancelled.getAsBoolean()) {
+                    return;
+                }
+                if (this.remainingSlots() == 0) {
+                    this.warn("Skipping " + (this.pendingHeads.size() - i) + " BetterHud player heads on Bedrock. No remaining slots");
+                    return;
+                }
+                PendingHead pending = this.pendingHeads.get(i);
+                try {
+                    HeadLayout head = pending.head;
+                    Position position = this.position(head, pending.description);
+                    Head layer = new Head(position, Math.multiplyExact(head.getSource().getPixel(), 8), Align.valueOf(head.getAlign().name()));
+                    this.reserve(1, new BetterHudPack.Slot(
+                            pending.gui.getX(),
+                            pending.gui.getY(),
+                            head.getLayer(),
+                            BetterHudMapping.Kind.HEAD,
+                            1,
+                            pending.opacity,
+                            ImageProperties.include(null, position.scale().x(layer.size()), position.scale().y(layer.size()), -1)
+                    ));
+                    pending.layers.add(layer);
+                } catch (RuntimeException | LinkageError failure) {
+                    this.warn("Skipping BetterHud layer " + pending.description + " on Bedrock. " + failure);
+                }
+            }
+        }
+
+        private void configureImageSlots(Image image, boolean animatedOpacity) {
+            if (!image.pictures().children().isEmpty()) {
+                return;
+            }
+            // 染色和透明度只会替换纹理。堆叠与单图都按最终绘制尺寸判断，不能使用排版宽度。
+            boolean dynamicTexture = animatedOpacity || !image.tints().isEmpty();
+            Scale scale = image.position().scale();
+            ImageProperties properties = null;
+            for (Picture picture : image.pictures().frames()) {
+                int texture = dynamicTexture ? -1 : picture.texture();
+                properties = ImageProperties.include(properties, picture.drawWidth(scale), scale.y(picture.height()), texture);
+            }
+            if (properties == null || (properties.width() == 0 && properties.height() == 0 && properties.texture() < 0)) {
+                return;
+            }
+            int first = image.position().slot();
+            int count = image.stacking() == null ? 1 : image.stacking().capacity();
+            BetterHudPack.Slot slot = this.slots.get(first);
+            BetterHudPack.Slot fixed = new BetterHudPack.Slot(
+                    slot.guiX(),
+                    slot.guiY(),
+                    slot.layer(),
+                    slot.kind(),
+                    slot.scale(),
+                    slot.opacity(),
+                    properties
+            );
+            for (int i = 0; i < count; i++) {
+                this.slots.set(first + i, fixed);
+            }
         }
 
         private Image image(
@@ -427,7 +513,7 @@ final class BetterHudAdapter {
             ImageElement source = image.getSource();
             Stacking stacking = this.stacking(image, config);
             int count = stacking == null ? 1 : stacking.capacity();
-            this.reserve(count, new BetterHudPack.Slot(gui.getX(), gui.getY(), image.getLayer(), true, 1));
+            this.reserve(count, new BetterHudPack.Slot(gui.getX(), gui.getY(), image.getLayer(), BetterHudMapping.Kind.IMAGE, 1));
             HudListener listener = source.getListener() == null ? null : source.getListener().invoke(new ListenerEvent());
             int color = this.color(config);
             Pictures pictures = this.pictures(source, image.getScale(), color, opacity, new IdentityHashMap<>());
@@ -524,8 +610,15 @@ final class BetterHudAdapter {
                 @Nullable YamlObject section,
                 double opacity
         ) {
-            Integer fontSize = text.getSource().getTextScale();
-            double scale = text.getScale() * (fontSize == null ? 1.0 : fontSize / 8.0);
+            // BetterHud 先将各字库的位图高度取整。与 rendered 一致，使用最小有效行高作为标签字号。
+            int nominal = Integer.MAX_VALUE;
+            for (HudTextArray font : text.getSource().getArray()) {
+                int height = (int) Math.round(font.getHeight() * text.getScale());
+                if (height > 0) {
+                    nominal = Math.min(nominal, height);
+                }
+            }
+            double scale = nominal == Integer.MAX_VALUE ? 1 : nominal / 8.0;
             NumberFormatter numbers = null;
             if (!text.getDisableNumberFormat()) {
                 TEquation equation = text.getNumberEquation();
@@ -564,14 +657,14 @@ final class BetterHudAdapter {
                     gui.getX(),
                     gui.getY(),
                     text.getLayer(),
-                    false,
+                    BetterHudMapping.Kind.TEXT,
                     scale * position.scale().vertical(),
                     opacity
             ));
             int pictures = inline + (background == null ? 0 : text.getLine() * 3);
             if (pictures > 0) {
                 int layer = background == null ? text.getLayer() : text.getLayer() - 1;
-                this.reserve(pictures, new BetterHudPack.Slot(gui.getX(), gui.getY(), layer, true, 1));
+                this.reserve(pictures, new BetterHudPack.Slot(gui.getX(), gui.getY(), layer, BetterHudMapping.Kind.IMAGE, 1));
             }
             Options options = new Options(
                     Align.valueOf(text.getLineAlign().name()),
@@ -632,7 +725,6 @@ final class BetterHudAdapter {
         }
 
         private IntUnaryOperator advance(TextLayout layout) {
-            BetterHud api = BetterHudAdapter.this.api;
             Int2ObjectMap<TextScale> widths = layout.getSource().getCharWidth();
             double scale = layout.getScale();
             return code -> {
@@ -640,11 +732,11 @@ final class BetterHudAdapter {
                     return 4;
                 }
                 TextScale metric = widths.get(code);
-                if (metric != null) {
-                    return 1 + (int) Math.round(metric.getWidth() / metric.getHeight() * Math.round(metric.getHeight() * scale));
+                if (metric == null) {
+                    // BetterHud 按当前布局的字宽表排版，缺字只占 1 像素字间距。
+                    return 1;
                 }
-                int width = api.getWidth(code);
-                return width > 0 ? width + 1 : 6;
+                return 1 + (int) Math.round(metric.getWidth() / metric.getHeight() * Math.round(metric.getHeight() * scale));
             };
         }
 
@@ -675,7 +767,9 @@ final class BetterHudAdapter {
                     ImageTextScale scaled = scale.times(layout.getScale()).times(layout.getEmoji().getScale());
                     int texture = this.texture(this.tint(loaded.getImage(), 0xffffff, opacity));
                     this.layerTextures.add(texture);
-                    Picture picture = new Picture(texture, scaled.getNormalizedWidth(), scaled.getNormalizedHeight(), 0);
+                    int height = scaled.getNormalizedHeight();
+                    double bitmapWidth = loaded.getImage().getWidth() * ((double) height / loaded.getImage().getHeight());
+                    Picture picture = new Picture(texture, scaled.getNormalizedWidth(), height, 0, bitmapWidth);
                     icons.put(entry.getKey(), new Icon(picture, scaled.getLocation().getY() + scaled.getAscent()));
                     codes.put(scale.getName(), entry.getKey());
                 } catch (IOException | RuntimeException failure) {
@@ -726,7 +820,7 @@ final class BetterHudAdapter {
             this.layerTextures.add(id);
             int height = (int) Math.round(image.getHeight() * scale);
             double factor = (double) height / image.getHeight();
-            return new Picture(id, (int) Math.round(image.getWidth() * factor), height, cropped ? (int) Math.round(loaded.getXOffset() * factor) : 0);
+            return new Picture(id, image.getWidth() * factor, height, cropped ? (int) Math.round(loaded.getXOffset() * factor) : 0);
         }
 
         private BufferedImage tint(BufferedImage source, int color, double opacity) {
@@ -757,7 +851,7 @@ final class BetterHudAdapter {
         @Override
         public int slot(double guiX, double guiY, int layer) {
             int slot = this.slots.size();
-            this.reserve(1, new BetterHudPack.Slot(guiX, guiY, layer, true, 1));
+            this.reserve(1, new BetterHudPack.Slot(guiX, guiY, layer, BetterHudMapping.Kind.IMAGE, 1));
             return slot;
         }
 

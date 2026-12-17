@@ -1,23 +1,9 @@
 package net.momirealms.craftengine.bedrock.text;
 
-import it.unimi.dsi.fastutil.ints.Int2IntMap;
-import it.unimi.dsi.fastutil.ints.Int2IntMaps;
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.*;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.io.*;
+import java.util.*;
 
 public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyph>> fonts, String spaceFont, String defaultFont, Map<Integer, Integer> tintOffsets) {
     public static final int MAX_GROUPS = 256;
@@ -25,7 +11,7 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
     public static final int MAX_FONTS = 8192;
     public static final int GROUP_BYTES = 8;
     public static final int MAX_TINTS = 32;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     public BetterHudMapping {
         if (groups.isEmpty() || groups.size() > MAX_GROUPS || fonts.size() > MAX_FONTS || spaceFont.isEmpty() || tintOffsets.size() > MAX_TINTS) {
@@ -42,7 +28,7 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
             }
             for (Glyph glyph : font.values()) {
                 if (glyph.group < -1 || glyph.group >= groups.size() || glyph.texture < -1 || glyph.texture > 9999
-                        || (glyph.group >= 0 && groups.get(glyph.group).image != (glyph.texture >= 0))) {
+                        || (glyph.group >= 0 && (groups.get(glyph.group).kind == Kind.IMAGE) != (glyph.texture >= 0))) {
                     throw new IllegalArgumentException("Invalid BetterHud glyph");
                 }
             }
@@ -66,7 +52,7 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
     public byte[] encode() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(VERSION);
+            out.writeInt(this.groups.stream().anyMatch(group -> group.kind == Kind.HEAD) ? VERSION : 1);
             out.writeUTF(this.spaceFont);
             out.writeUTF(this.defaultFont);
             out.writeInt(this.tintOffsets.size());
@@ -79,7 +65,7 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
                 out.writeDouble(group.guiX);
                 out.writeDouble(group.guiY);
                 out.writeInt(group.layer);
-                out.writeBoolean(group.image);
+                out.writeByte(group.kind.id);
                 out.writeDouble(group.scale);
                 out.writeDouble(group.scaleX);
                 out.writeInt(group.pivotX);
@@ -113,7 +99,8 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
 
     public static BetterHudMapping decode(byte[] bytes) {
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readInt() != VERSION) {
+            int version = in.readInt();
+            if (version != 1 && version != VERSION) {
                 throw new IllegalArgumentException("Unsupported BetterHud mapping version");
             }
             String spaceFont = in.readUTF();
@@ -132,7 +119,7 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
                         in.readDouble(),
                         in.readDouble(),
                         in.readInt(),
-                        in.readBoolean(),
+                        Kind.read(in.readUnsignedByte(), version),
                         in.readDouble(),
                         in.readDouble(),
                         in.readInt(),
@@ -182,11 +169,36 @@ public record BetterHudMapping(List<Group> groups, Map<String, Map<Integer, Glyp
         return value;
     }
 
+    public enum Kind {
+        TEXT(0), IMAGE(1), HEAD(2);
+
+        private final byte id;
+
+        Kind(int id) {
+            this.id = (byte) id;
+        }
+
+        public byte id() {
+            return this.id;
+        }
+
+        private static Kind read(int id, int version) {
+            if (id == HEAD.id && version >= 2) {
+                return HEAD;
+            }
+            return switch (id) {
+                case 0 -> TEXT;
+                case 1 -> IMAGE;
+                default -> throw new IllegalArgumentException("Invalid BetterHud group type");
+            };
+        }
+    }
+
     public record Group(
             double guiX,
             double guiY,
             int layer,
-            boolean image,
+            Kind kind,
             double scale,
             double scaleX,
             int pivotX,

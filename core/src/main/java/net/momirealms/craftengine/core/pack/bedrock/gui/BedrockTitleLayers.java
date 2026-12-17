@@ -19,12 +19,13 @@ public final class BedrockTitleLayers {
     private BedrockTitleLayers() {
     }
 
-    static void bind(JsonArray bindings, String expression, String target) {
+    static JsonObject bind(JsonArray bindings, String expression, String target) {
         JsonObject binding = new JsonObject();
         binding.addProperty("binding_type", "view");
         binding.addProperty("source_property_name", expression);
         binding.addProperty("target_property_name", target);
         bindings.add(binding);
+        return binding;
     }
 
     static JsonArray layerBindings(String collection, String sourceControl) {

@@ -10,9 +10,11 @@ import kr.toxicity.hud.api.yaml.YamlObject;
 import kr.toxicity.hud.location.GuiLocation;
 import kr.toxicity.hud.location.PixelLocation;
 import kr.toxicity.hud.placeholder.PlaceholderSource;
+import kr.toxicity.hud.shader.RenderScale;
 import kr.toxicity.hud.util.YamlsKt;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudCompassImages.Glyph;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudLayout.Scale;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,9 +45,9 @@ final class BetterHudCompass {
     }
 
     @Nullable
-    static BetterHudCompass compile(Compass compass, YamlObject config, File directory, Assets output) {
+    static BetterHudCompass compile(Compass compass, PlaceholderSource source, YamlObject config, File directory, Assets output) {
         try {
-            if (!(compass instanceof PlaceholderSource source) || !config.getAsString("type", "").equalsIgnoreCase("circle")) {
+            if (!config.getAsString("type", "").equalsIgnoreCase("circle")) {
                 throw new IllegalArgumentException("Unsupported compass type");
             }
             return new BetterHudCompass(compass, source, config, directory, output);
@@ -64,15 +66,11 @@ final class BetterHudCompass {
         GuiLocation gui = new GuiLocation(config.get("gui").asObject());
         PixelLocation pixel = new PixelLocation(config.get("pixel").asObject()).plus(PixelLocation.Companion.getHotBarHeight());
         int layer = config.getAsInt("layer", 0);
-        YamlObject render = config.get("render-scale") instanceof YamlObject section ? section : null;
+        Scale render = output.scale(RenderScale.Companion.fromConfig(pixel, config).getScale(), "compass " + compass.getName());
         this.origin = pixel.getX();
-        this.scale = render == null ? 1 : render.getAsDouble("x", 1);
-        double scaleY = render == null ? 1 : render.getAsDouble("y", 1);
-        if (render != null && render.getAsBoolean("static-scale", false)) {
-            output.warn("BetterHud compass " + compass.getName() + " uses static-scale, screen-dependent scaling is unavailable");
-        }
+        this.scale = render.horizontal();
         int available = output.remainingSlots();
-        if (available <= 0 || pixel.getOpacity() <= 0 || this.scale <= 0 || scaleY <= 0) {
+        if (available <= 0 || pixel.getOpacity() <= 0) {
             throw new IllegalArgumentException("No available slots or invisible compass");
         }
         this.images = new BetterHudCompassImages(
@@ -82,7 +80,7 @@ final class BetterHudCompass {
                 this.length,
                 pixel,
                 this.scale,
-                scaleY
+                render.vertical()
         );
         int requested = this.images.slots(this.length);
         int markers = this.images.hasPointers() ? POINTER_SLOTS : 0;
@@ -266,6 +264,8 @@ final class BetterHudCompass {
     }
 
     interface Assets {
+        Scale scale(RenderScale.Scale render, String name);
+
         int texture(BufferedImage image);
 
         int slot(double guiX, double guiY, int layer);

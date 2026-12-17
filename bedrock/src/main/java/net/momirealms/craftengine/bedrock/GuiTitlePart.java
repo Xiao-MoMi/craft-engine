@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bedrock;
 
 import java.util.List;
-import java.util.Map;
 
 public record GuiTitlePart(String font, String text, int color, int decorations, Shadow shadow) {
 
@@ -127,25 +126,5 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
 
     private boolean sameStyle(String font, int color, int decorations, Shadow shadow) {
         return this.font.equals(font) && this.color == color && this.decorations == decorations && this.shadow == shadow;
-    }
-
-    public static int decorations(int inherited, Map<?, ?> states) {
-        int result = inherited;
-        for (Map.Entry<?, ?> entry : states.entrySet()) {
-            int flag = switch (((Enum<?>) entry.getKey()).name()) {
-                case "OBFUSCATED" -> 1;
-                case "BOLD" -> 2;
-                case "STRIKETHROUGH" -> 4;
-                case "UNDERLINED" -> 8;
-                case "ITALIC" -> 16;
-                default -> 0;
-            };
-            switch (((Enum<?>) entry.getValue()).name()) {
-                case "TRUE" -> result |= flag;
-                case "FALSE" -> result &= ~flag;
-                default -> { }
-            }
-        }
-        return result;
     }
 }

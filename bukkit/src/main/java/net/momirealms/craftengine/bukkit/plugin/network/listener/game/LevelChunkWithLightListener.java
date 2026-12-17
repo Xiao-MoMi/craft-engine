@@ -24,11 +24,7 @@ import net.momirealms.craftengine.core.world.chunk.client.light.UniformLightStor
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.OccludingSection;
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.PackedOcclusionStorage;
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.UniformOcclusionStorage;
-import net.momirealms.craftengine.core.world.chunk.packet.BiomeContainer;
-import net.momirealms.craftengine.core.world.chunk.packet.GlobalPaletteSection;
-import net.momirealms.craftengine.core.world.chunk.packet.LocalPaletteSection;
-import net.momirealms.craftengine.core.world.chunk.packet.PacketSection;
-import net.momirealms.craftengine.core.world.chunk.packet.SingleValueSection;
+import net.momirealms.craftengine.core.world.chunk.packet.*;
 import net.momirealms.sparrow.nbt.CompoundTag;
 
 import java.util.Arrays;

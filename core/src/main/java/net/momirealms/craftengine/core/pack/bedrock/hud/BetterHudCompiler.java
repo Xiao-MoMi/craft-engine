@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Group;
+import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Kind;
 import net.momirealms.craftengine.core.pack.bedrock.font.Glyph;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import net.momirealms.craftengine.core.util.ImageUtils;
@@ -16,13 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -35,18 +30,22 @@ public final class BetterHudCompiler {
     private final BooleanSupplier cancelled;
     private final Map<Integer, BetterHudShader> shaders;
     private final BetterHudBitmaps bitmaps;
+    private final Set<String> imageFiles;
+    private final List<HeadRow> heads = new ArrayList<>();
+    private final Map<Integer, List<String>> headFonts = new HashMap<>();
     private final Map<Group, Integer> groups = new LinkedHashMap<>();
     private final Map<String, Map<Integer, BetterHudMapping.Glyph>> fonts = new HashMap<>();
     private String spaceFont = "";
     private String defaultFont = "";
     private int glyphCount;
 
-    private BetterHudCompiler(Map<String, byte[]> resources, PluginLogger logger, BooleanSupplier cancelled) {
+    private BetterHudCompiler(Map<String, byte[]> resources, PluginLogger logger, Set<String> imageFiles, int staticGuiScale, BooleanSupplier cancelled) {
         this.logger = logger;
         this.cancelled = cancelled;
         this.checkCancelled();
-        this.shaders = BetterHudShader.read(resources, logger);
+        this.shaders = BetterHudShader.read(resources, logger, staticGuiScale);
         this.bitmaps = new BetterHudBitmaps(resources);
+        this.imageFiles = imageFiles;
     }
 
     public static Set<Key> fontIds(String namespace, Stream<String> paths) {
@@ -66,9 +65,18 @@ public final class BetterHudCompiler {
     }
 
     @Nullable
-    public static BetterHudPack compile(String namespace, Map<String, byte[]> resources, PluginLogger logger, Set<Integer> colors, BooleanSupplier cancelled) {
+    public static BetterHudPack compile(
+            String namespace,
+            Map<String, byte[]> resources,
+            PluginLogger logger,
+            Set<Integer> colors,
+            Map<String, Set<Integer>> selfHeads,
+            Set<String> imageFiles,
+            int staticGuiScale,
+            BooleanSupplier cancelled
+    ) {
         try {
-            BetterHudCompiler compiler = new BetterHudCompiler(resources, logger, cancelled);
+            BetterHudCompiler compiler = new BetterHudCompiler(resources, logger, imageFiles, staticGuiScale, cancelled);
             String prefix = "assets/" + namespace + "/font/";
             // 以实际资源键稳定分配组与纹理编号，避免依赖混淆器的注册顺序。
             List<String> paths = resources.keySet().stream().filter(path -> path.startsWith(prefix) && path.endsWith(".json")).sorted().toList();
@@ -78,6 +86,11 @@ public final class BetterHudCompiler {
                 compiler.font(name, resources.get(path));
             }
             compiler.checkCancelled();
+            compiler.finishHeads(selfHeads);
+            if (compiler.groups.isEmpty() && !compiler.heads.isEmpty() && !compiler.spaceFont.isEmpty()) {
+                // 即使所有头像均不可见，也要给 Geyser 保留识别并过滤原始 BetterHud 条的字体键。
+                return new BetterHudPack(namespace, new BetterHudPack.Fonts(compiler.defaultFont, compiler.spaceFont), List.of(), List.of());
+            }
             if (compiler.spaceFont.isEmpty() || compiler.groups.isEmpty()) {
                 throw new IllegalArgumentException("Missing BetterHud global spacing font or visible glyphs in " + namespace);
             }
@@ -165,9 +178,9 @@ public final class BetterHudCompiler {
                 throw new IllegalArgumentException("Invalid or ambiguous BetterHud global spacing font " + name);
             }
             this.spaceFont = name;
-        } else if (bitmaps.isEmpty()) {
+        } else if (bitmaps.isEmpty() && ordinary) {
             BetterHudMapping.Glyph space = glyphs.get(' ');
-            if (ordinary && space != null && space.advance() == 4 && glyphs.size() == 1) {
+            if (space != null && space.advance() == 4 && glyphs.size() == 1) {
                 if (!this.defaultFont.isEmpty()) {
                     throw new IllegalArgumentException("Ambiguous BetterHud default fonts " + this.defaultFont + " and " + name);
                 }
@@ -175,6 +188,10 @@ public final class BetterHudCompiler {
             }
             return;
         } else {
+            Set<Integer> sizes = headSizes(glyphs);
+            if (bitmaps.isEmpty() && sizes.isEmpty()) {
+                return;
+            }
             // 全局间距字体可以排在所有图层之后。保留它的预算，超限只略过当前字体。
             int reserved = this.spaceFont.isEmpty() ? GLOBAL_SPACES : 0;
             long count = glyphs.size();
@@ -186,7 +203,10 @@ public final class BetterHudCompiler {
                 this.logger.warn("Skipping BetterHud font " + name + " because the font or glyph budget is exhausted");
                 return;
             }
-            this.layout(name, bitmaps, glyphs);
+            for (int pixel : sizes) {
+                this.headFonts.computeIfAbsent(pixel, key -> new ArrayList<>()).add(name);
+            }
+            this.layout(name, bitmaps, glyphs, sizes);
         }
         this.glyphCount += glyphs.size();
         this.fonts.put(name, glyphs);
@@ -236,8 +256,9 @@ public final class BetterHudCompiler {
         return columns;
     }
 
-    private void layout(String name, List<Bitmap> bitmaps, Int2ObjectOpenHashMap<BetterHudMapping.Glyph> glyphs) {
+    private void layout(String name, List<Bitmap> bitmaps, Int2ObjectOpenHashMap<BetterHudMapping.Glyph> glyphs, Set<Integer> sizes) {
         boolean text = glyphs.containsKey(' ');
+        Map<Key, Integer> pixels = sizes.isEmpty() ? Map.of() : this.headPixels(bitmaps, sizes);
         int nominal = text ? bitmaps.stream().filter(bitmap -> !bitmap.inline() && bitmap.columns > 0 && bitmap.height > 0)
                 .mapToInt(Bitmap::height).min().orElse(8) : 0;
         int failures = 0;
@@ -245,6 +266,13 @@ public final class BetterHudCompiler {
         for (Bitmap bitmap : bitmaps) {
             this.checkCancelled();
             try {
+                if (pixels.getOrDefault(bitmap.file, 0) == bitmap.height && bitmap.height > 0 && bitmap.inline()) {
+                    int code = singleton(bitmap.rows);
+                    if (glyphs.putIfAbsent(code, spacing(bitmap.height + 1)) == null) {
+                        this.heads.add(new HeadRow(name, bitmap, code));
+                    }
+                    continue;
+                }
                 duplicates += this.bitmap(bitmap, text && !bitmap.inline() ? nominal : 0, glyphs);
             } catch (CancellationException cancelled) {
                 throw cancelled;
@@ -260,6 +288,129 @@ public final class BetterHudCompiler {
         if (duplicates > 0) {
             this.logger.warn("Skipped " + duplicates + " duplicate BetterHud glyphs in " + name + ". Keeping the first definition");
         }
+    }
+
+    private static Set<Integer> headSizes(Int2ObjectOpenHashMap<BetterHudMapping.Glyph> glyphs) {
+        // 449 会跨字体复用整张脸。即便本字体没有位图，仍会声明三种回退间距。
+        if (glyphs.size() < 3 || glyphs.containsKey(' ')) {
+            return Set.of();
+        }
+        Set<Integer> gaps = new HashSet<>();
+        for (BetterHudMapping.Glyph glyph : glyphs.values()) {
+            if (glyph.advance() < 0) {
+                gaps.add(glyph.advance());
+            }
+        }
+        if (!gaps.contains(-1)) {
+            return Set.of();
+        }
+        Set<Integer> sizes = new HashSet<>();
+        for (int gap : gaps) {
+            int pixel = -gap - 1;
+            if (pixel > 0 && pixel <= 8191 / 7 && gaps.contains(-8 * pixel - 1)) {
+                sizes.add(pixel);
+            }
+        }
+        return sizes;
+    }
+
+    private Map<Key, Integer> headPixels(List<Bitmap> bitmaps, Set<Integer> sizes) {
+        Map<Key, Integer> result = new HashMap<>();
+        for (Bitmap bitmap : bitmaps) {
+            int pixel = bitmap.height;
+            if (!sizes.contains(pixel) || !bitmap.inline() || result.containsKey(bitmap.file) || this.imageFiles.contains(bitmap.file.value())) {
+                continue;
+            }
+            try {
+                BufferedImage source = this.bitmaps.source(bitmap.file);
+                if (source.getWidth() == pixel && source.getHeight() == pixel) {
+                    result.put(bitmap.file, white(source) ? pixel : 0);
+                }
+            } catch (IOException | IllegalArgumentException ignored) {
+                // 由正常的位图加载路径报告损坏的贴图。
+            }
+        }
+        return result;
+    }
+
+    private void finishHeads(Map<String, Set<Integer>> selfHeads) {
+        if (this.heads.isEmpty()) {
+            return;
+        }
+        // 先分配普通 HUD 的组。缺少授权的行只保留间距，不生成图片或模型。
+        Map<Integer, Set<Integer>> shared = new HashMap<>();
+        boolean warned = false;
+        for (HeadRow row : this.heads) {
+            this.checkCancelled();
+            Bitmap bitmap = row.bitmap;
+            if (this.headFonts.get(bitmap.height).size() > 1) {
+                shared.computeIfAbsent(bitmap.height, key -> new HashSet<>()).add(row.code);
+            }
+            if (!selfHeads.getOrDefault(row.font, Set.of()).contains(bitmap.height)) {
+                continue;
+            }
+            BetterHudShader shader = this.shaders.get(bitmap.layout());
+            if (shader == null || shader.opacity() <= 0 || shader.x().scale() <= 0 || shader.y().scale() <= 0) {
+                continue;
+            }
+            Group key = new Group(
+                    shader.guiX(),
+                    shader.guiY(),
+                    shader.layer(),
+                    Kind.HEAD,
+                    shader.y().scale(),
+                    shader.x().scale(),
+                    shader.x().pivot(),
+                    shader.opacity()
+            );
+            int group = this.groups.getOrDefault(key, this.groups.size());
+            if (group >= BetterHudMapping.MAX_GROUPS) {
+                if (!warned) {
+                    this.logger.warn("BetterHud layout group budget exhausted. Skipping excess player heads");
+                    warned = true;
+                }
+                continue;
+            }
+            this.groups.putIfAbsent(key, group);
+            this.fonts.get(row.font).put(row.code, new BetterHudMapping.Glyph(
+                    group,
+                    bitmap.height + 1,
+                    0,
+                    shader.y().position(bitmap.y()),
+                    (int) Math.round(8.0 * bitmap.height * shader.x().scale()),
+                    (int) Math.round(8.0 * bitmap.height * shader.y().scale()),
+                    -1
+            ));
+        }
+        shared.forEach(this::sharedAdvances);
+    }
+
+    private void sharedAdvances(int pixel, Set<Integer> codes) {
+        // 缺行时仅补步进，不能借用其他字体的头像权限或覆盖本字体的普通图标。
+        BetterHudMapping.Glyph advance = spacing(pixel + 1);
+        for (String font : this.headFonts.get(pixel)) {
+            this.checkCancelled();
+            Map<Integer, BetterHudMapping.Glyph> target = this.fonts.get(font);
+            for (int code : codes) {
+                if (this.glyphCount >= BetterHudMapping.MAX_GLYPHS) {
+                    return;
+                }
+                if (target.putIfAbsent(code, advance) == null) {
+                    this.glyphCount++;
+                }
+            }
+        }
+    }
+
+    private static boolean white(BufferedImage source) {
+        for (int y = 0; y < source.getHeight(); y++) {
+            for (int x = 0; x < source.getWidth(); x++) {
+                if (source.getRGB(x, y) != 0xffffffff) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private int bitmap(Bitmap bitmap, int nominal, Int2ObjectOpenHashMap<BetterHudMapping.Glyph> glyphs) throws IOException {
@@ -278,14 +429,16 @@ public final class BetterHudCompiler {
         Group key = null;
         if (visible) {
             // 字库的混合行高共享基线。逆转 BetterHud 的 ascent 补偿后再应用图层缩放。
-            int baseline = nominal == 0 ? 0 : bitmap.height - (bitmap.height - 8) / 4 - nominal;
-            y = shader.y().position(bitmap.y() + baseline);
+            if (nominal > 0) {
+                int baseline = bitmap.height - (bitmap.height - 8) / 4 - nominal;
+                y = shader.y().position(bitmap.y() + baseline);
+            }
             double scale = nominal == 0 ? 1 : nominal / 8.0 * shader.y().scale();
             key = new Group(
                     shader.guiX(),
                     shader.guiY(),
                     shader.layer(),
-                    nominal == 0,
+                    nominal == 0 ? Kind.IMAGE : Kind.TEXT,
                     scale,
                     shader.x().scale(),
                     shader.x().pivot(),
@@ -351,14 +504,14 @@ public final class BetterHudCompiler {
                     }
                     double ratio = (double) bitmap.height / cellHeight;
                     int left = (int) Math.round(region.left() * ratio);
-                    int top = (int) Math.round(region.top() * ratio * shader.y().scale());
+                    int top = shader.y().position(bitmap.y() + region.top() * ratio);
                     int width = (int) Math.round(region.width() * ratio * shader.x().scale());
                     int height = (int) Math.round(region.height() * ratio * shader.y().scale());
                     value = new BetterHudMapping.Glyph(
                             group,
                             advance,
                             left,
-                            y + top,
+                            top,
                             width,
                             height,
                             region.texture()
@@ -377,6 +530,9 @@ public final class BetterHudCompiler {
             throw new IllegalArgumentException("BetterHud texture limit exceeded, keeping advances for skipped textures");
         }
         return duplicates;
+    }
+
+    private record HeadRow(String font, Bitmap bitmap, int code) {
     }
 
     private record Bitmap(Key file, int encoded, int height, JsonArray rows, int columns) {

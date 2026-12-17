@@ -1,14 +1,15 @@
 package net.momirealms.craftengine.bukkit.compatibility.betterhud;
 
-import kr.toxicity.hud.api.BetterHud;
 import kr.toxicity.hud.api.BetterHudAPI;
+import kr.toxicity.hud.api.yaml.YamlElement;
 import kr.toxicity.hud.api.yaml.YamlObject;
 import kr.toxicity.hud.manager.ConfigManagerImpl;
 import kr.toxicity.hud.pack.PackType;
+import kr.toxicity.hud.resource.KeyResource;
 import kr.toxicity.hud.shaded.kotlin.Unit;
-import kr.toxicity.hud.util.FilesKt;
 import kr.toxicity.hud.util.YamlsKt;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudCompiler;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -19,11 +20,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -31,8 +28,9 @@ import java.util.zip.ZipFile;
 
 final class BetterHudConfig {
     private static final List<String> DIRECT = List.of("huds", "layouts", "images", "texts", "compasses");
-    private static final List<String> RENDERED = List.of("images", "layouts", "compasses");
-    final Map<String, YamlObject> huds = new LinkedHashMap<>();
+    private static final List<String> RENDERED = List.of("images", "layouts", "compasses", "huds", "popups");
+    final Definitions huds = new Definitions("HUD");
+    final Definitions popups = new Definitions("Popup");
     final Map<String, YamlObject> layouts = new LinkedHashMap<>();
     final Map<String, YamlObject> images = new HashMap<>();
     final Map<String, Source> texts = new HashMap<>();
@@ -46,11 +44,12 @@ final class BetterHudConfig {
         return ConfigManagerImpl.INSTANCE.getTickSpeed();
     }
 
-    static String defaultFont(BetterHud api, String namespace) {
+    static BetterHudPack.Fonts fonts(String namespace) {
         if (ConfigManagerImpl.INSTANCE.getResourcePackObfuscation()) {
-            return BetterHudProxy.defaultKey(BetterHud.class, api);
+            KeyResource keys = ConfigManagerImpl.INSTANCE.getKey();
+            return new BetterHudPack.Fonts(BetterHudProxy.defaultKey(keys), BetterHudProxy.spaceKey(keys));
         }
-        return namespace + ":default";
+        return new BetterHudPack.Fonts(namespace + ":default", namespace + ":space");
     }
 
     static Set<Key> existingFonts(File directory, PluginLogger logger) {
@@ -82,11 +81,10 @@ final class BetterHudConfig {
     }
 
     static void checkSettings(PluginLogger logger) {
-        ConfigManagerImpl settings = ConfigManagerImpl.INSTANCE;
-        if (settings.getDisableToBedrockPlayer()) {
+        if (ConfigManagerImpl.INSTANCE.getDisableToBedrockPlayer()) {
             logger.warn("Set disable-to-bedrock-player to false in BetterHud/config.yml and reconnect Bedrock players so BetterHud registers them");
         }
-        if (settings.getBossbarLine() > 1) {
+        if (BetterHudAPI.inst().getConfigManager().getBossbarLine() > 1) {
             logger.warn("Set bossbar-line to 1 in BetterHud/config.yml to avoid blank spacer bars on Bedrock");
         }
     }
@@ -94,12 +92,18 @@ final class BetterHudConfig {
     static BetterHudConfig read(File directory, boolean rendered, BooleanSupplier cancelled) {
         BetterHudConfig config = new BetterHudConfig();
         List<String> paths = rendered ? RENDERED : DIRECT;
-        FilesKt.forEach(new File(directory, "packs"), pack -> {
-            if (!cancelled.getAsBoolean() && pack.isDirectory() && !pack.getName().startsWith("-")) {
-                config.readPack(pack, paths, cancelled);
+        File[] packs = new File(directory, "packs").listFiles();
+        if (packs != null) {
+            Arrays.sort(packs, Comparator.comparing(File::getName));
+            for (File pack : packs) {
+                if (cancelled.getAsBoolean()) {
+                    return config;
+                }
+                if (!pack.getName().startsWith("-") && pack.isDirectory()) {
+                    config.readPack(pack, paths, cancelled);
+                }
             }
-            return Unit.INSTANCE;
-        });
+        }
         config.readPack(directory, paths, cancelled);
         return config;
     }
@@ -115,18 +119,74 @@ final class BetterHudConfig {
                 continue;
             }
             // 同一目录内重名条目取首个。跨包时图片和罗盘可由后加载的包覆盖，其他定义保留首个。
-            Map<String, YamlObject> entries = new LinkedHashMap<>();
+            Definitions definitions = switch (path) {
+                case "huds" -> this.huds;
+                case "popups" -> this.popups;
+                default -> null;
+            };
+            Map<String, YamlObject> entries = definitions == null ? new LinkedHashMap<>() : definitions.entries;
             YamlsKt.forEachAllYaml(directory, BetterHudAPI.inst().bootstrap().consoleSource(), (file, name, section) -> {
-                entries.putIfAbsent(name, section);
+                if (entries.putIfAbsent(name, section) != null && definitions != null) {
+                    definitions.duplicates.add(name);
+                }
                 return Unit.INSTANCE;
             });
             switch (path) {
-                case "huds" -> entries.forEach(this.huds::putIfAbsent);
                 case "layouts" -> entries.forEach(this.layouts::putIfAbsent);
                 case "texts" -> entries.forEach((name, section) -> this.texts.putIfAbsent(name, new Source(section, assets)));
                 case "images" -> this.images.putAll(entries);
                 case "compasses" -> entries.forEach((name, section) -> this.compasses.put(name, new Source(section, assets)));
             }
+        }
+    }
+
+    static final class Definitions {
+        final Map<String, YamlObject> entries = new LinkedHashMap<>();
+        private final Set<String> duplicates = new HashSet<>();
+        private Map<String, List<String>> loaded;
+        private final String type;
+
+        private Definitions(String type) {
+            this.type = type;
+        }
+
+        Map<String, List<String>> layoutNames() {
+            Map<String, List<String>> names = new HashMap<>();
+            this.entries.forEach((name, section) -> {
+                if (!this.duplicates.contains(name)) {
+                    names.put(name, layoutNames(section));
+                }
+            });
+            return names;
+        }
+
+        private static List<String> layoutNames(YamlObject section) {
+            if (!(section.get("layouts") instanceof YamlObject layouts)) {
+                return List.of();
+            }
+            List<String> names = new ArrayList<>();
+            for (Map.Entry<String, YamlElement> entry : layouts) {
+                if (entry.getValue() instanceof YamlObject placement) {
+                    names.add(placement.getAsString("name", ""));
+                }
+            }
+            return names;
+        }
+
+        void verifyAgainst(Map<String, List<String>> loaded) {
+            this.loaded = loaded;
+        }
+
+        boolean allowHeads(String name, PluginLogger logger) {
+            if (this.duplicates.contains(name)) {
+                logger.warn("Hiding BetterHud player heads on Bedrock for " + this.type + " " + name + " because multiple definitions share this name");
+                return false;
+            }
+            if (this.loaded != null && (!this.entries.containsKey(name) || !layoutNames(this.entries.get(name)).equals(this.loaded.get(name)))) {
+                logger.warn("Hiding BetterHud player heads on Bedrock for " + name + " because its layout references changed. Reload BetterHud");
+                return false;
+            }
+            return true;
         }
     }
 

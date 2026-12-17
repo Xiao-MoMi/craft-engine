@@ -64,6 +64,10 @@ public final class BetterHudFrame {
         this.visible = false;
     }
 
+    public static boolean validImageSize(int width, int height) {
+        return width > 0 && height > 0 && width <= 9999 && height <= 9999;
+    }
+
     public void image(
             int slot,
             int x,
@@ -72,7 +76,7 @@ public final class BetterHudFrame {
             int height,
             int texture
     ) {
-        if (width <= 0 || height <= 0 || width > 9999 || height > 9999 || texture < 0 || texture > 9999) {
+        if (!validImageSize(width, height) || texture < 0 || texture > 9999) {
             return;
         }
         int offset = this.place(slot, x, y);
@@ -97,15 +101,12 @@ public final class BetterHudFrame {
         return MAX_BYTES - this.length;
     }
 
-    public void text(int slot, int x, int y, String text) {
-        if (text.isEmpty() || text.length() > MAX_BYTES - this.length) {
+    public void text(int slot, int x, int y, String text, int utf8Bytes) {
+        // 两种模式在排版时都已计算过 UTF-8 长度。JSON UI 使用绝对字节位置截取文字。
+        if (utf8Bytes == 0 || utf8Bytes > this.remainingBytes()) {
             return;
         }
-        // JSON UI 按 UTF-8 字节截取。记录绝对端点，文字变化不移动其他控件的索引。
-        int end = this.length + ContainerTitleCodec.utf8Length(text, 0);
-        if (end > MAX_BYTES) {
-            return;
-        }
+        int end = this.length + utf8Bytes;
         int offset = this.place(slot, x, y);
         this.number(offset + 8, this.length, 5);
         this.number(offset + 13, end, 5);
