@@ -842,13 +842,12 @@ bedrock:
       betterhud:
         # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
         enable: false
-        # After a CraftEngine upgrade or layout/renderer change, reload BetterHud and redeploy a fresh .cedata to Geyser.
-        # direct uses the BetterHud API and layouts to draw persistent HUDs and compasses.
-        # You can tune refresh-interval-ticks. This mode skips event-triggered popups.
-        # rendered follows BetterHud's BossBar updates, including event-triggered popups.
-        # It relies on BetterHud's Java resource pack format and may break if that format changes.
-        renderer: direct
         refresh-interval-ticks: 2
+        # direct: uses the BetterHud API and layouts to draw persistent HUDs and compasses.
+        # You can tune refresh-interval-ticks. This mode skips event-triggered popups.
+        # rendered: follows BetterHud's BossBar updates, including event-triggered popups.
+        # It relies on BetterHud's Java resource pack and may break if that format changes.
+        renderer: direct
         # Reference Java GUI scale for BetterHud render-scale.static-scale layers only.
         # 1 keeps the original size. 2 halves the scale around the layer pivot.
         # After changing this value reload BetterHud and regenerate .cedata.
