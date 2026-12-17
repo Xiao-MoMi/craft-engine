@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.font;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Maps;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.pack.Identifier;
@@ -45,7 +46,7 @@ public abstract class AbstractFontManager implements FontManager {
     private final Map<Key, BitmapImage> bitmapImages = new ConcurrentHashMap<>();
     private final Map<Key, Image> images = new ConcurrentHashMap<>();
     private final Map<String, Image> imagesByValue = new ConcurrentHashMap<>();
-    private final Map<Key, Image> bedrockUiImages = new ConcurrentHashMap<>();
+    private final Map<Key, BedrockImageRenderMode> bedrockImageModes = new ConcurrentHashMap<>();
     private volatile Set<Integer> illegalChars = Set.of();
     private final ConfigParser imageParser;
     private final ConfigParser emojiParser;
@@ -116,15 +117,21 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public Map<Key, Image> bedrockUiImages() {
-        return Collections.unmodifiableMap(this.bedrockUiImages);
+        return Maps.filterKeys(this.loadedImages(), id -> this.bedrockImageModes.getOrDefault(id, BedrockImageRenderMode.GLYPH) != BedrockImageRenderMode.GLYPH);
     }
 
-    private void registerImage(Key id, Image image, boolean bedrockUiImage) {
+    @Override
+    public Map<Key, BedrockImageRenderMode> bedrockImageModes() {
+        return Collections.unmodifiableMap(this.bedrockImageModes);
+    }
+
+    private void registerImage(Key id, Image image, @Nullable BedrockImageRenderMode mode) {
         this.images.put(id, image);
         this.imagesByValue.put(id.value(), image);
         this.cachedImagesSuggestions.add(Suggestion.suggestion(id.asString()));
-        if (bedrockUiImage) {
-            this.bedrockUiImages.put(id, image);
+        // 只记录显式用途，未配置的引用不能把原图的 image 模式升级为 both。
+        if (mode != null) {
+            this.bedrockImageModes.put(id, mode);
         }
     }
 
@@ -139,7 +146,7 @@ public abstract class AbstractFontManager implements FontManager {
         this.bitmapImages.clear();
         this.images.clear();
         this.imagesByValue.clear();
-        this.bedrockUiImages.clear();
+        this.bedrockImageModes.clear();
         this.cachedImagesSuggestions.clear();
         this.illegalChars = Set.of();
         this.emojis.clear();
@@ -518,12 +525,10 @@ public abstract class AbstractFontManager implements FontManager {
         private static final String[] HEIGHT = ConfigKeys.of("height|scale|scale_ratio");
         private static final String[] ASCENT = ConfigKeys.of("ascent|y_position");
         private static final String[] GRID_SIZE = ConfigKeys.of("grid_size");
-        private static final String[] UI_IMAGE = ConfigKeys.of("ui_image");
 
         @Override
         public void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            ConfigSection bedrock = section.getSection("bedrock");
-            boolean uiImage = bedrock != null && bedrock.getBoolean(UI_IMAGE);
+            BedrockImageRenderMode mode = BedrockImageRenderMode.read(section.getSection("bedrock"));
             // 引用类型的
             boolean special = false; // 只填了个id没填命名空间的傻缺
             String ref = section.getString("ref");
@@ -575,7 +580,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }), refId, row, col);
                 }
 
-                AbstractFontManager.this.registerImage(id, referenceImage, uiImage);
+                AbstractFontManager.this.registerImage(id, referenceImage, mode);
                 return;
             }
 
@@ -748,7 +753,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }
 
                     AbstractFontManager.this.bitmapImages.put(id, bitmapImage);
-                    AbstractFontManager.this.registerImage(id, bitmapImage, uiImage);
+                    AbstractFontManager.this.registerImage(id, bitmapImage, mode);
 
                 }, super.errorHandler);
             }, AbstractFontManager.this.plugin.scheduler().async()));

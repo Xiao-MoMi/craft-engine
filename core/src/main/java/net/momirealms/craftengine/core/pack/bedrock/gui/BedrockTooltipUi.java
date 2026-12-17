@@ -5,9 +5,7 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
 import net.momirealms.craftengine.core.util.GsonHelper;
 
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.bind;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.collectionBindings;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.fromSibling;
+import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.*;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 final class BedrockTooltipUi {

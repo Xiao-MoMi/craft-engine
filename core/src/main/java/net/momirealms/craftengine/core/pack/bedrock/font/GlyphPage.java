@@ -48,9 +48,11 @@ final class GlyphPage {
             int width = this.widths[slot];
             int left = slot % CELLS_PER_ROW * this.cellSize + (this.cellSize - width) / 2;
             int top = slot / CELLS_PER_ROW * this.cellSize + this.cellSize / 2 + BASELINE_OFFSET - glyph.ascent();
-            int markerY = top + drawGlyph(glyph, pixels, this.side, width, left, top);
-            markEdge(pixels, markerY * this.side + left);
-            markEdge(pixels, markerY * this.side + left + width - 1);
+            int offset = top * this.side + left;
+            drawGlyph(glyph, pixels, this.side, width, offset);
+            int marker = firstInkRowOffset(pixels, this.side, width, glyph.height(), offset);
+            markEdge(pixels, marker);
+            markEdge(pixels, marker + width - 1);
         }
         try (OutputStream output = Files.newOutputStream(file(directory, this.index))) {
             PngOptimizer.writeArgbPrefix(output, this.side, this.side, pixels);
@@ -68,23 +70,41 @@ final class GlyphPage {
         return this.index * CELLS_PER_PAGE + slot;
     }
 
-    static int drawGlyph(Glyph glyph, int[] pixels, int stride, int width, int left, int top) {
-        int firstInkRow = -1;
+    static void drawGlyph(Glyph glyph, int[] pixels, int stride, int width, int offset) {
+        if (glyph.height() == glyph.sourceHeight()) {
+            glyph.image().getRGB(
+                    glyph.x(),
+                    glyph.y(),
+                    width,
+                    glyph.height(),
+                    pixels,
+                    offset,
+                    stride
+            );
+            return;
+        }
         float scale = (float) glyph.height() / glyph.sourceHeight();
         // 将目标像素的中心映回源字形，直接取该位置的像素颜色，缩放时保留像素边缘。
         for (int y = 0; y < glyph.height(); y++) {
             int sourceY = Math.min(glyph.sourceHeight() - 1, (int) ((y + 0.5) * glyph.sourceHeight() / glyph.height()));
             for (int x = 0; x < width; x++) {
                 int sourceX = Math.min(glyph.width() - 1, (int) ((x + 0.5) / scale));
-                int pixel = glyph.image().getRGB(glyph.x() + sourceX, glyph.y() + sourceY);
-                if (firstInkRow < 0 && (pixel >>> 24) != 0) {
-                    firstInkRow = y;
+                pixels[offset + x] = glyph.image().getRGB(glyph.x() + sourceX, glyph.y() + sourceY);
+            }
+            offset += stride;
+        }
+    }
+
+    private static int firstInkRowOffset(int[] pixels, int stride, int width, int height, int offset) {
+        for (int y = 0; y < height; y++) {
+            int row = offset + y * stride;
+            for (int x = 0; x < width; x++) {
+                if ((pixels[row + x] >>> 24) != 0) {
+                    return row;
                 }
-                pixels[(top + y) * stride + left + x] = pixel;
             }
         }
-
-        return Math.max(firstInkRow, 0);
+        return offset;
     }
 
     private static void markEdge(int[] pixels, int index) {
