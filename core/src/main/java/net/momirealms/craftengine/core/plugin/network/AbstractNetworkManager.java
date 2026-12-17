@@ -39,15 +39,12 @@ public abstract class AbstractNetworkManager implements NetworkManager {
 
     private static final Set<String> NETWORK_TAGS = MiscUtils.init(new HashSet<>(), it -> {
         it.add("image");
+        it.add("glyph");
         it.add("l10n");
         it.add("shift");
         it.add("global");
         it.add("papi");
     });
-
-    private static String imageTag(String text) {
-        return "<image:" + text + ">";
-    }
 
     private static String globalTag(String text) {
         return "<global:" + text + ">";
@@ -80,22 +77,27 @@ public abstract class AbstractNetworkManager implements NetworkManager {
         }
     }
 
+    private void cacheImageTags(String args, ComponentProvider provider) {
+        this.networkTagMapper.put("<image:" + args + ">", provider);
+        this.networkTagMapper.put("<glyph:" + args + ">", provider);
+    }
+
     private void registerImageTags() {
-        for (Image image : this.plugin.fontManager().loadedImages().values()) {
-            Key key = image.id();
+        for (Map.Entry<Key, Image> entry : this.plugin.fontManager().loadedImages().entrySet()) {
+            Key key = entry.getKey();
+            Image image = entry.getValue();
             String id = key.toString();
-            String simpleImageTag = imageTag(id);
-            this.networkTagMapper.put(simpleImageTag, ComponentProvider.constant(image.componentAt(0, 0)));
-            String simplerImageTag = imageTag(key.value());
-            this.networkTagMapper.put(simplerImageTag, ComponentProvider.constant(image.componentAt(0, 0)));
+            ComponentProvider provider = ComponentProvider.constant(image.componentAt(0, 0));
+            this.cacheImageTags(id, provider);
+            this.cacheImageTags(key.value(), provider);
             if (image instanceof BitmapImage bitmapImage) {
-                for (int i = 0; i < bitmapImage.rows(); i++) {
-                    String partialArgs = id + ":" + i;
-                    this.networkTagMapper.put(imageTag(partialArgs), ComponentProvider.constant(image.componentAt(i, 0)));
-                    for (int j = 0; j < bitmapImage.columns(); j++) {
-                        String imageArgs = id + ":" + i + ":" + j;
-                        String imageTag = imageTag(imageArgs);
-                        this.networkTagMapper.put(imageTag, ComponentProvider.constant(image.componentAt(i, j)));
+                for (int row = 0; row < bitmapImage.rows(); row++) {
+                    String rowArgs = id + ":" + row;
+                    ComponentProvider rowProvider = row == 0 ? provider : ComponentProvider.constant(bitmapImage.componentAt(row, 0));
+                    this.cacheImageTags(rowArgs, rowProvider);
+                    this.cacheImageTags(rowArgs + ":0", rowProvider);
+                    for (int column = 1; column < bitmapImage.columns(); column++) {
+                        this.cacheImageTags(rowArgs + ":" + column, ComponentProvider.constant(bitmapImage.componentAt(row, column)));
                     }
                 }
             }
