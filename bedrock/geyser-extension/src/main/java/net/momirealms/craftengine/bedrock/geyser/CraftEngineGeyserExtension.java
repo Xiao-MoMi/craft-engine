@@ -33,6 +33,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -78,7 +79,12 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.languageManager = new GeyserLanguageManager();
         this.itemManager = new GeyserItemManager(this);
         try {
-            GeyserExtensionData.Startup data = GeyserExtensionData.read(this.config.dataFile(), this.dataFolder().resolve("cache"));
+            Path dataFile = this.config.dataFile();
+            if (Files.notExists(dataFile)) {
+                GeyserTranslationManager.warn("extension.data_missing", dataFile);
+                return;
+            }
+            GeyserExtensionData.Startup data = GeyserExtensionData.read(dataFile, this.dataFolder().resolve("cache"));
             this.entityManager = new GeyserEntityManager(this.playerManager, data.nativeModels());
             this.languageManager.load(data.runtime().languages());
             this.glyphManager.load(data.runtime().glyphs(), data.runtime().chatImages());
@@ -86,7 +92,7 @@ public final class CraftEngineGeyserExtension implements Extension {
             this.startup = data;
             CraftEngineBedrockImages.load(this.extensionData.glyphs());
         } catch (IOException exception) {
-            throw new IllegalStateException(GeyserTranslationManager.message("extension.data_failed"), exception);
+            throw new IllegalStateException(GeyserTranslationManager.message("extension.data_failed", exception.getMessage()), exception);
         } catch (RuntimeException | Error failure) {
             this.glyphManager.disable();
             this.languageManager.disable();

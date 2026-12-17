@@ -14,10 +14,10 @@ config_factory#basic:
       # The folder path where the textures are located
       asset_path_prefix: minecraft:block/custom/
       # When generating blocks such as doors, an unused state of the vanilla block needs to be replaced.
-      # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, bamboo, warped, crimson, iron
+      # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, poplar, bamboo, warped, crimson, iron
       # copper, waxed_copper, exposed_copper, waxed_exposed_copper, weathered_copper, waxed_weathered_copper, oxidized_copper, waxed_oxidized_copper
       replaced_door_type: oak
-      # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, bamboo, warped, crimson
+      # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, poplar, bamboo, warped, crimson
       replaced_fence_gate_type: oak
       # Optional base fence/button type
       # They are based on the block entity renderer, so the base block is not that important.

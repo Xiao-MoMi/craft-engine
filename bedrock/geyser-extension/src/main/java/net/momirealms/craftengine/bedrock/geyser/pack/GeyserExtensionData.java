@@ -72,9 +72,6 @@ public record GeyserExtensionData(
     }
 
     public static Startup read(Path path, Path cacheDirectory) throws IOException {
-        if (Files.notExists(path)) {
-            return new Startup(EMPTY, null, null, null, null, null, null, null);
-        }
         try (ZipFile archive = new ZipFile(path.toFile())) {
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
             GeyserRegistrationPlan blocks = readPlan(archive, RegistrationPlanKind.BLOCK);
@@ -117,6 +114,8 @@ public record GeyserExtensionData(
                     playerPack
             );
             return new Startup(runtime, items, blocks, displays, elytra, nativeModels, sounds, bossBars);
+        } catch (GeyserRegistrationPlan.FormatException exception) {
+            throw exception;
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Failed to load " + path + ". Regenerate the Bedrock pack and update the Geyser extension together.", exception);
         }

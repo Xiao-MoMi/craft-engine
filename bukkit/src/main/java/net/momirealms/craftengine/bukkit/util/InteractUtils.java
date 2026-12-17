@@ -579,20 +579,9 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MAGENTA_SHULKER_BOX, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PINK_SHULKER_BOX, (player, item, blockState, result) -> true);
         // 按钮
-        registerInteraction(BlockKeys.OAK_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.SPRUCE_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.BIRCH_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.JUNGLE_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.ACACIA_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.DARK_OAK_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.MANGROVE_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.CHERRY_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.PALE_OAK_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.BAMBOO_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.CRIMSON_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.WARPED_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.STONE_BUTTON, (player, item, blockState, result) -> true);
-        registerInteraction(BlockKeys.POLISHED_BLACKSTONE_BUTTON, (player, item, blockState, result) -> true);
+        for (Key button : BlockKeys.BUTTONS) {
+            registerInteraction(button, (player, item, blockState, result) -> true);
+        }
         // 门
         registerInteraction(BlockKeys.OAK_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.SPRUCE_DOOR, (player, item, blockState, result) -> true);
@@ -603,6 +592,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_DOOR, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_DOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_DOOR, (player, item, blockState, result) -> true);
@@ -625,6 +615,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_TRAPDOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_TRAPDOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_TRAPDOOR, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_TRAPDOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_TRAPDOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_TRAPDOOR, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_TRAPDOOR, (player, item, blockState, result) -> true);
@@ -647,6 +638,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_FENCE_GATE, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_FENCE_GATE, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_FENCE_GATE, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_FENCE_GATE, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_FENCE_GATE, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_FENCE_GATE, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_FENCE_GATE, (player, item, blockState, result) -> true);
@@ -660,6 +652,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_SIGN, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_SIGN, (player, item, blockState, result) -> true);
@@ -673,6 +666,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_WALL_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_WALL_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_WALL_SIGN, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_WALL_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_WALL_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_WALL_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_WALL_SIGN, (player, item, blockState, result) -> true);
@@ -686,6 +680,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_HANGING_SIGN, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_HANGING_SIGN, (player, item, blockState, result) -> true);
@@ -699,6 +694,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CHERRY_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.PALE_OAK_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
+        registerInteraction(BlockKeys.POPLAR_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.BAMBOO_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.CRIMSON_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
         registerInteraction(BlockKeys.WARPED_WALL_HANGING_SIGN, (player, item, blockState, result) -> true);
@@ -712,6 +708,7 @@ public final class InteractUtils {
         registerInteraction(BlockKeys.MANGROVE_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));
         registerInteraction(BlockKeys.CHERRY_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));
         registerInteraction(BlockKeys.PALE_OAK_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));
+        registerInteraction(BlockKeys.POPLAR_SHELF, INTERACTIONS.get(BlockKeys.OAK_SHELF));
         registerInteraction(BlockKeys.BAMBOO_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));
         registerInteraction(BlockKeys.CRIMSON_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));
         registerInteraction(BlockKeys.WARPED_SHELF, (player, item, blockState, result) -> blockState instanceof Directional directional && DirectionUtils.toBlockFace(result.direction()).equals(directional.getFacing()));

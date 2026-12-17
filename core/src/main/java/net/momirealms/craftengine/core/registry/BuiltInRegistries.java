@@ -14,6 +14,7 @@ import net.momirealms.craftengine.core.attribute.sync.SyncValueProvider;
 import net.momirealms.craftengine.core.attribute.sync.SyncValueProviderType;
 import net.momirealms.craftengine.core.attribute.transform.ValueTransformer;
 import net.momirealms.craftengine.core.attribute.transform.ValueTransformerType;
+import net.momirealms.craftengine.core.block.AutoStateGroup;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.behavior.BlockBehavior;
 import net.momirealms.craftengine.core.block.behavior.BlockBehaviorType;
@@ -114,6 +115,7 @@ import java.util.function.Supplier;
 public final class BuiltInRegistries {
     public static final Registry<ConfigParser> CONFIG_PARSER = createConstantBoundRegistry(Registries.CONFIG_PARSER, 32);
     public static final Registry<BlockDefinition> BLOCK = new BlockRegistry<>(Registries.BLOCK, 512);
+    public static final Registry<AutoStateGroup> AUTO_STATE_GROUP = createConstantBoundRegistry(Registries.AUTO_STATE_GROUP, 32);
     public static final Registry<BlockBehaviorType<? extends BlockBehavior>> BLOCK_BEHAVIOR_TYPE = createConstantBoundRegistry(Registries.BLOCK_BEHAVIOR_TYPE, 64);
     public static final Registry<BlockEntityTintSourceType<? extends BlockEntityTintSource>> BLOCK_ENTITY_TINT_SOURCE_TYPE = createConstantBoundRegistry(Registries.BLOCK_ENTITY_TINT_SOURCE_TYPE, 16);
     public static final Registry<ItemProcessorType<? extends ItemProcessor>> ITEM_PROCESSOR_TYPE = createConstantBoundRegistry(Registries.ITEM_PROCESSOR_TYPE, 64);

@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.ByteArrayInputStream;
@@ -34,6 +35,8 @@ public final class GeyserRegistrationPlan {
         this.utf8 = utf8;
         try {
             this.sourceVersion = this.visit(null);
+        } catch (FormatException exception) {
+            throw exception;
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Invalid registration plan " + kind.file(), exception);
         }
@@ -60,9 +63,13 @@ public final class GeyserRegistrationPlan {
         try (JsonReader reader = new JsonReader(new InputStreamReader(new ByteArrayInputStream(this.utf8), StandardCharsets.UTF_8))) {
             reader.setStrictness(Strictness.STRICT);
             reader.beginObject();
-            if (!KIND.equals(reader.nextName()) || !this.kind.id().equals(reader.nextString())
-                    || !FORMAT_VERSION.equals(reader.nextName()) || reader.nextInt() != this.kind.formatVersion()) {
-                throw new IOException("Unsupported registration plan format");
+            if (!reader.hasNext() || !KIND.equals(reader.nextName()) || !this.kind.id().equals(reader.nextString()) || !reader.hasNext() || !FORMAT_VERSION.equals(reader.nextName()) || reader.peek() != JsonToken.NUMBER) {
+                throw new FormatException(GeyserTranslationManager.message("registration.invalid_format", this.kind.file()));
+            }
+            int currentVersion = reader.nextInt();
+            int targetVersion = this.kind.formatVersion();
+            if (currentVersion != targetVersion) {
+                throw new FormatException(GeyserTranslationManager.message("registration.version_mismatch", this.kind.file(), currentVersion, targetVersion));
             }
             int version = 0;
             if (this.kind == RegistrationPlanKind.ITEM) {
@@ -146,5 +153,11 @@ public final class GeyserRegistrationPlan {
             }
         }
         reader.endArray();
+    }
+
+    static final class FormatException extends IOException {
+        private FormatException(String message) {
+            super(message);
+        }
     }
 }

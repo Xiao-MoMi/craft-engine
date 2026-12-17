@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.plugin;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.advancement.AdvancementManager;
 import net.momirealms.craftengine.core.attribute.AttributeManager;
+import net.momirealms.craftengine.core.block.AutoStateGroups;
 import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.setting.BlockSettingsModifiers;
 import net.momirealms.craftengine.core.entity.EntityManager;
@@ -155,6 +156,7 @@ public abstract class CraftEngine implements Plugin {
         SlotDisplayTypes.init();
         LegacyRecipeTypes.init();
         ItemSettingsModifiers.init();
+        AutoStateGroups.init();
         BlockSettingsModifiers.init();
         FurnitureSettingsModifiers.init();
         EntitySettingsModifiers.init();

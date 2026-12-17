@@ -40,9 +40,13 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                 .required("id", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING).suggestionProvider(new SuggestionProvider<>() {
                     @Override
                     public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
+                        if (plugin().isReloading()) {
+                            return CompletableFuture.completedFuture(List.of());
+                        }
                         List<String> suggestions = new ArrayList<>();
-                        for (AutoStateGroup stateGroup : AutoStateGroup.values()) {
-                            if (!stateGroup.candidates().isEmpty()) {
+                        VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
+                        for (AutoStateGroup stateGroup : allocator.groups()) {
+                            if (!allocator.candidates(stateGroup).isEmpty()) {
                                 suggestions.addAll(stateGroup.ids());
                             }
                         }
@@ -50,15 +54,20 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                     }
                 }))
                 .handler(context -> {
+                    if (this.plugin().isReloading()) {
+                        context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        return;
+                    }
                     String group = context.get("id");
                     BukkitBlockManager blockManager = plugin().blockManager();
-                    AutoStateGroup stateGroup = AutoStateGroup.byId(group);
+                    VisualBlockStateAllocator allocator = blockManager.visualBlockStateAllocator();
+                    AutoStateGroup stateGroup = allocator.groupById(group);
                     Sender sender = plugin().senderFactory().wrap(context.sender());
                     if (stateGroup == null) {
                         sender.sendMessage(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
                         return;
                     }
-                    List<BlockStateCandidate> candidates = stateGroup.candidates();
+                    List<BlockStateCandidate> candidates = allocator.candidates(stateGroup);
                     if (candidates.isEmpty()) {
                         sender.sendMessage(DebugCommandOutput.warning("Auto-state group '" + group + "' has no candidates"));
                         return;
@@ -68,7 +77,6 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                     sender.sendMessage(DebugCommandOutput.value("Group", stateGroup.id()));
                     sender.sendMessage(DebugCommandOutput.value("Candidates", candidates.size()));
                     sender.sendMessage(DebugCommandOutput.stateLegend());
-                    VisualBlockStateAllocator allocator = blockManager.visualBlockStateAllocator();
                     Map<String, BlockStateWrapper> cachedStates = allocator.cachedBlockStates();
                     Map<BlockStateWrapper, String> reversed = new HashMap<>(cachedStates.size());
                     for (Map.Entry<String, BlockStateWrapper> entry : cachedStates.entrySet()) {
