@@ -55,8 +55,8 @@ public final class ItemModelBindingCompiler {
     static ModernItemModel readDefinition(Key definitionId, JsonObject json) throws IOException {
         try {
             return ModernItemModel.fromJson(json);
-        } catch (Throwable t) {
-            throw new IOException("Failed to parse item definition " + definitionId + " at " + ResourcePackUtils.itemDefinitionPath(definitionId) + ": " + t.getMessage(), t);
+        } catch (RuntimeException exception) {
+            throw new IOException("Failed to parse item definition " + definitionId + " at " + ResourcePackUtils.itemDefinitionPath(definitionId) + ": " + exception.getMessage(), exception);
         }
     }
 

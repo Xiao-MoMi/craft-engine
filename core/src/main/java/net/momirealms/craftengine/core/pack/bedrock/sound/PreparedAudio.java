@@ -1,7 +1,9 @@
 package net.momirealms.craftengine.core.pack.bedrock.sound;
 
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.BoundedInputStream;
+import org.apache.commons.io.input.ProxyInputStream;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
@@ -22,7 +24,7 @@ final class PreparedAudio implements Closeable {
         if (!(resource instanceof SoundResource.Archived archive)) {
             return resource;
         }
-        try (InputStream input = archive.open()) {
+        try (InputStream input = this.openSample(archive)) {
             long size = archive.entry().getSize();
             if (cacheSmall && size >= 0 && size < this.remainingBytes) {
                 // 额外读取一个字节，确保 ZIP 声明的长度偏小时也能读完并校验整个样本。
@@ -35,6 +37,20 @@ final class PreparedAudio implements Closeable {
                 return this.stage(input, bytes);
             }
             return this.stage(input, null);
+        }
+    }
+
+    private InputStream openSample(SoundResource.Archived archive) throws BedrockInputException {
+        try {
+            // copyLarge 同时读 ZIP 和写暂存文件，只把输入端的错误标记为样本不可用。
+            return new ProxyInputStream(archive.open()) {
+                @Override
+                protected void handleIOException(IOException exception) throws BedrockInputException {
+                    throw new BedrockInputException(exception);
+                }
+            };
+        } catch (IOException exception) {
+            throw new BedrockInputException(exception);
         }
     }
 

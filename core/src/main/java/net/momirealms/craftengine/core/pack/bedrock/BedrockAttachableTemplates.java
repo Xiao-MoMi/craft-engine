@@ -49,10 +49,6 @@ final class BedrockAttachableTemplates {
         this.owners.put(path, new Binding(number, template));
     }
 
-    void discard(Key id) {
-        this.owners.remove(path(id));
-    }
-
     private int object(JsonObject object, boolean description) {
         int size = object.size() - (description && object.has("identifier") ? 1 : 0);
         int[] children = new int[size * 2];

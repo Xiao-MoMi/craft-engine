@@ -88,10 +88,7 @@ final class BedrockDisplayAssets {
                 ItemBindingRule rule = new ItemBindingRule(List.of(), part.target(), part.transforms(), "");
                 partsCubes.add(part.geometry() == null ? mesh.build(rule, true) : mesh.build(rule, true, part.geometry()));
             }
-        } catch (BedrockResourceException exception) {
-            if (!"resource_pack.bedrock.reason.tint_source".equals(exception.getMessage())) {
-                throw exception;
-            }
+        } catch (BedrockResourceException.UnsupportedTint exception) {
             TranslationManager.warn("resource_pack.bedrock.item.tint_fallback", parts.getFirst().target().model().asString(), "display_entity");
             mesh = new BedrockItemGeometryBuilder(this.resources.models(), this.resources.textures(), textureUsage);
             partsCubes.clear();

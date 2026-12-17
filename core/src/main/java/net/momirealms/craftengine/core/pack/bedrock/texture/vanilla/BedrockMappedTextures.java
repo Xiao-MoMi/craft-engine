@@ -20,7 +20,7 @@ final class BedrockMappedTextures implements BedrockTextureConverter {
     }
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         for (BedrockTextureRule rule : this.rules) {
             String source = rule.source();
             if (!context.changedTexture(source)) {
@@ -49,6 +49,8 @@ final class BedrockMappedTextures implements BedrockTextureConverter {
                         context.output().writeMappedTexture(source, target, data);
                     }
                 }
+            } catch (VanillaTextureWriter.OutputException exception) {
+                throw exception;
             } catch (IOException | RuntimeException exception) {
                 CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + source + ": " + exception.getMessage());
             }

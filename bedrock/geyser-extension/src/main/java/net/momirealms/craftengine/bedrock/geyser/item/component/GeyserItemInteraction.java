@@ -4,7 +4,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.cloudburstmc.nbt.NbtMap;
 
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.ANIMATION;
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.NATIVE_USE_ON_RELEASE;
 
 final class GeyserItemInteraction {
     private static final NbtMap USE_BUTTON = NbtMap.builder().putString("value", "action.interact.use").build();

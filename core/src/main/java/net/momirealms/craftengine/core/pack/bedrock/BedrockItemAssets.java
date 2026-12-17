@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
 import net.momirealms.craftengine.core.util.*;
+import org.apache.commons.io.function.IORunnable;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -19,6 +20,7 @@ import java.util.*;
 
 public final class BedrockItemAssets {
     private final Path root;
+    private final BedrockResourceIds identifiers;
     private final BedrockItemTextures textures;
     private final BedrockAttachableTemplates attachables;
     private final Definitions blocks;
@@ -26,13 +28,24 @@ public final class BedrockItemAssets {
     private final JsonContentIndex<Entry> entityGeometryIndex = new JsonContentIndex<>(Entry::geometryKey);
     private final Definitions animations;
     private final Definitions controllers;
+    private final List<IORunnable> pending = new ArrayList<>();
+    private boolean collecting;
 
     public BedrockItemAssets(Path root) {
-        this(root, null);
+        this(root, null, new BedrockResourceIds());
+    }
+
+    public BedrockItemAssets(Path root, BedrockResourceIds identifiers) {
+        this(root, null, identifiers);
     }
 
     BedrockItemAssets(Path root, @Nullable BedrockDefinitionIndex index) {
+        this(root, index, new BedrockResourceIds());
+    }
+
+    private BedrockItemAssets(Path root, @Nullable BedrockDefinitionIndex index, BedrockResourceIds identifiers) {
         this.root = root;
+        this.identifiers = identifiers;
         this.attachables = index == null ? null : index.templates;
         this.textures = new BedrockItemTextures(root);
         this.blocks = new Definitions(root.resolve("models/blocks/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", index);
@@ -45,11 +58,39 @@ public final class BedrockItemAssets {
         return this.root;
     }
 
+    public BedrockResourceIds identifiers() {
+        return this.identifiers;
+    }
+
     public BedrockItemTextures textures() {
         return this.textures;
     }
 
+    public void beginItem() {
+        this.collecting = true;
+    }
+
+    public void commitItem() throws IOException {
+        // 分片和内容索引只追加。按构建顺序先解析共享定义的别名，再写入引用它们的模板。
+        this.collecting = false;
+        for (IORunnable write : this.pending) {
+            write.run();
+        }
+        this.pending.clear();
+    }
+
+    public void discardItem() {
+        this.pending.clear();
+        this.collecting = false;
+    }
+
     public void writeAttachable(Key id, JsonObject description) throws IOException {
+        if (this.collecting) {
+            this.pending.add(() -> this.writeAttachable(id, description));
+            return;
+        }
+        // 同一份描述可用于手持和头槽，写出时再设置各自的 ID。
+        description.addProperty("identifier", id.asString());
         if (this.attachables != null) {
             this.attachables.put(id, description);
         } else {
@@ -66,29 +107,34 @@ public final class BedrockItemAssets {
         this.blocks.append(identifier, Definitions.encode(geometry), true);
     }
 
-    public void discardAttachable(Key id) throws IOException {
-        if (this.attachables != null) {
-            this.attachables.discard(id);
-        } else {
-            Files.deleteIfExists(this.root.resolve(BedrockAttachableTemplates.path(id)));
-        }
+    public String writeEntityGeometry(JsonObject geometry) throws IOException {
+        return this.writeEntityGeometry(null, geometry);
     }
 
-    public String writeEntityGeometry(JsonObject geometry) throws IOException {
+    private String writeEntityGeometry(@Nullable Key source, JsonObject geometry) throws IOException {
         JsonObject description = geometry.getAsJsonObject("description");
         // 保留已有几何文件的字段顺序；比较时只忽略顶层 description 中的 identifier。
         String id = description.remove("identifier").getAsString();
         description.addProperty("identifier", id);
         JsonObject shape = BedrockResourceSharing.geometryShape(geometry);
-        return this.entityGeometryIndex.intern(shape, () -> this.entities.append(id, Definitions.encode(geometry), true)).id();
+        return this.entityGeometryIndex.intern(shape, () -> {
+            if (source != null) {
+                this.identifiers.claimDefinition(id, source);
+            }
+            return this.entities.append(id, Definitions.encode(geometry), true);
+        }).id();
     }
 
-    public void entityGeometries(JsonArray geometries, JsonObject references) throws IOException {
+    public void entityGeometries(Key source, JsonArray geometries, JsonObject references) throws IOException {
+        if (this.collecting) {
+            this.pending.add(() -> this.entityGeometries(source, geometries, references));
+            return;
+        }
         Map<String, String> aliases = new HashMap<>();
         for (JsonElement element : geometries) {
             JsonObject geometry = element.getAsJsonObject();
             String id = geometry.getAsJsonObject("description").get("identifier").getAsString();
-            String shared = this.writeEntityGeometry(geometry);
+            String shared = this.writeEntityGeometry(source, geometry);
             if (!shared.equals(id)) {
                 aliases.put(id, shared);
             }
@@ -96,17 +142,25 @@ public final class BedrockItemAssets {
         GsonHelper.replaceStringValues(references, aliases);
     }
 
-    public void animations(JsonObject definitions, JsonObject references) throws IOException {
-        Map<String, String> aliases = this.animations.named(definitions, true);
+    public void animations(Key source, JsonObject definitions, JsonObject references) throws IOException {
+        if (this.collecting) {
+            this.pending.add(() -> this.animations(source, definitions, references));
+            return;
+        }
+        Map<String, String> aliases = this.animations.named(source, definitions, true);
         GsonHelper.replaceStringValues(references, aliases);
     }
 
-    public void controllers(JsonObject definitions, JsonArray references) throws IOException {
-        Map<String, String> aliases = this.controllers.named(definitions, false);
+    public void controllers(Key source, JsonObject definitions, JsonArray references) throws IOException {
+        if (this.collecting) {
+            this.pending.add(() -> this.controllers(source, definitions, references));
+            return;
+        }
+        Map<String, String> aliases = this.controllers.named(source, definitions, false);
         GsonHelper.replaceStrings(references, aliases, aliases);
     }
 
-    private static final class Definitions {
+    private final class Definitions {
         private static final byte[] COMMA = {','};
         private static final int TARGET_FILE_SIZE = 1024 * 1024;
         private final Path directory;
@@ -129,7 +183,7 @@ public final class BedrockItemAssets {
             this.footer = (geometry ? "]}" : "}}").getBytes(StandardCharsets.UTF_8);
         }
 
-        private Map<String, String> named(JsonObject definitions, boolean animation) throws IOException {
+        private Map<String, String> named(Key source, JsonObject definitions, boolean animation) throws IOException {
             if (definitions.isEmpty()) {
                 return Map.of();
             }
@@ -139,6 +193,7 @@ public final class BedrockItemAssets {
                 String id = definition.getKey();
                 byte[] body = encode(definition.getValue());
                 if (animation && !BedrockAttachableSharing.isStaticPose(definition.getValue())) {
+                    BedrockItemAssets.this.identifiers.claimDefinition(id, source);
                     this.append(id, body, false);
                     continue;
                 }
@@ -152,6 +207,7 @@ public final class BedrockItemAssets {
                     }
                 }
                 if (shared == null) {
+                    BedrockItemAssets.this.identifiers.claimDefinition(id, source);
                     entries.add(this.append(id, body, false));
                     used.add(id);
                 } else {

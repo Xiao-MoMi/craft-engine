@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -149,14 +150,7 @@ final class JavaSoundEvents implements Closeable {
             SoundResource file = this.audio.get(sample);
             // 自定义 OGG 已在上面缓存，这里补查原版 OGG，也记录找不到的结果
             if (file == null && !this.audio.containsKey(sample)) {
-                try {
-                    file = this.resources.soundResource(sample.namespace(), audioPath(sample), false);
-                    if (file != null) {
-                        file = this.prepared.prepare(file, true);
-                    }
-                } catch (IOException unavailable) {
-                    file = null;
-                }
+                file = this.vanillaAudio(sample);
                 this.audio.put(sample, file);
             }
             if (file == null) {
@@ -164,6 +158,21 @@ final class JavaSoundEvents implements Closeable {
             }
         }
         return new Event(id.asString(), List.copyOf(samples), false);
+    }
+
+    @Nullable
+    private SoundResource vanillaAudio(Key key) throws IOException {
+        SoundResource resource;
+        try {
+            resource = this.resources.soundResource(key.namespace(), audioPath(key), false);
+        } catch (IOException unavailable) {
+            return null;
+        }
+        try {
+            return resource == null ? null : this.prepared.prepare(resource, true);
+        } catch (BedrockInputException unavailable) {
+            return null;
+        }
     }
 
     @Nullable

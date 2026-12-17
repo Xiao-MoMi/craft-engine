@@ -2,7 +2,9 @@ package net.momirealms.craftengine.core.pack.bedrock.item;
 
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlan;
@@ -33,7 +35,6 @@ public final class BedrockItemResourceGenerator {
     private final int limit = Config.bedrockItemMaxVariants();
     private final Set<Key> skipped = new HashSet<>();
     private final Map<Key, List<GeneratedItemVariant>> items;
-    private boolean discardedDisplays;
 
     private BedrockItemResourceGenerator(JavaModelResources resources, BedrockItemGenerationContext context, int size) {
         this.writer = new BedrockItemWriter(resources, new BedrockItemIconRenderer(resources));
@@ -42,7 +43,7 @@ public final class BedrockItemResourceGenerator {
     }
 
     public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        return write(resources, plan, new BedrockItemAssets(root), atlas, blockDefinitions);
+        return write(resources, plan, new BedrockItemAssets(root, blockDefinitions.identifiers()), atlas, blockDefinitions);
     }
 
     public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, BedrockItemAssets assets, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
@@ -52,21 +53,9 @@ public final class BedrockItemResourceGenerator {
             generator.writeItems(plan.explicitItems(), false);
             generator.writeItems(plan.vanillaOverrides(), true);
             writeSharedResources(context, generator.items);
-            Map<String, String> aliases = displays.finish(generator.discardedDisplays ? generator.usedDisplays() : null);
+            Map<String, String> aliases = displays.finish();
             return new Result(generator.items, context.elytraEquipment().variants(), aliases, Set.copyOf(generator.skipped));
         }
-    }
-
-    private Set<String> usedDisplays() {
-        Set<String> used = new HashSet<>();
-        for (List<GeneratedItemVariant> variants : this.items.values()) {
-            for (GeneratedItemVariant variant : variants) {
-                if (variant.displayBlock() != null) {
-                    used.add(variant.displayBlock().name());
-                }
-            }
-        }
-        return used;
     }
 
     private void writeItems(List<ResolvedItemBinding> entries, boolean vanilla) throws IOException {
@@ -78,7 +67,6 @@ public final class BedrockItemResourceGenerator {
                 this.skipped.add(id);
                 TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(this.limit));
             } catch (BedrockFlipbookSettings.Oversized exception) {
-                this.discardedDisplays = true;
                 this.skipped.add(id);
                 TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", entry.itemId().asString(), exception.getMessage());
             } catch (JavaResourcePack.MissingModel exception) {
@@ -86,9 +74,10 @@ public final class BedrockItemResourceGenerator {
                 TranslationManager.warn("resource_pack.bedrock.item.missing_model", entry.itemId().asString(), ResourcePackUtils.itemDefinitionPath(entry.itemModel()), exception.path());
             } catch (IOException | RuntimeException exception) {
                 String path = ResourcePackUtils.itemDefinitionPath(entry.itemModel());
-                if (!vanilla) {
+                if (!vanilla || !(exception instanceof BedrockInputException || exception instanceof BedrockResourceException)) {
                     throw new IOException("Failed to generate item resources for " + entry.itemModel() + " at " + path + ": " + exception.getMessage(), exception);
                 }
+                this.skipped.add(id);
                 TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", id.asString(), entry.itemModel().asString(), path, exception.getLocalizedMessage());
             }
         }

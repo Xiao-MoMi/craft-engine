@@ -5,10 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockEntityDye;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
-import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.*;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
@@ -196,7 +193,7 @@ public final class BedrockItemDisplayGenerator {
                         converted.add(vanillaParts(resources, model, context, List.of()));
                     }
                 }
-            } catch (JavaResourcePack.MissingModel exception) {
+            } catch (JavaResourcePack.MissingModel | BedrockInputException exception) {
                 TranslationManager.warn("resource_pack.bedrock.item.display_skipped", id.asString(), "*", exception.getMessage());
                 converted = List.of();
             } catch (BedrockResourceException exception) {

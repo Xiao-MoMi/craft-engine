@@ -88,7 +88,6 @@ public final class BedrockItem3DAttachables {
         JsonObject description = writer.writeAttachable(pose.scripts());
         if (headId != null) {
             // 头槽和手持使用不同物品 ID，但引用同一套几何、动画和贴图。
-            description.addProperty("identifier", headId.asString());
             assets.writeAttachable(headId, description);
         }
     }
@@ -116,8 +115,8 @@ public final class BedrockItem3DAttachables {
             this.activeControllers.add(name);
         }
         this.equipmentAppearance.addResources(this.prefix, this.textureNames, this.geometryNames, this.renderControllers, this.activeControllers);
-        this.assets.entityGeometries(this.geometries, this.geometryNames);
-        this.assets.controllers(this.renderControllers, this.activeControllers);
+        this.assets.entityGeometries(this.id, this.geometries, this.geometryNames);
+        this.assets.controllers(this.id, this.renderControllers, this.activeControllers);
     }
 
     private void groupContextGeometries() {
@@ -324,7 +323,7 @@ public final class BedrockItem3DAttachables {
             this.animate.add("local");
         }
         this.animate.addAll(poseAnimate);
-        this.assets.animations(animations, this.animationNames);
+        this.assets.animations(this.id, animations, this.animationNames);
     }
 
     private JsonObject writeAttachable(JsonArray preAnimation) throws IOException {

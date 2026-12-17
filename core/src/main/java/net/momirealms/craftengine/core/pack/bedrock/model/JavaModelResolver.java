@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.model.generation.GuiLight;
 import net.momirealms.craftengine.core.pack.model.generation.display.DisplayPosition;
@@ -38,7 +39,11 @@ public final class JavaModelResolver {
     public JavaModel resolve(Key model) throws IOException {
         JavaModel resolved = this.models.get(model);
         if (resolved == null) {
-            resolved = this.resolve(model, false);
+            try {
+                resolved = this.resolve(model, false);
+            } catch (RuntimeException exception) {
+                throw new BedrockInputException(exception);
+            }
             this.models.put(model, resolved);
         }
         return resolved;
@@ -91,7 +96,7 @@ public final class JavaModelResolver {
             return cached;
         }
         if (!parents.add(model)) {
-            throw new IOException("Cyclic model parent " + model);
+            throw new BedrockInputException("Cyclic model parent " + model);
         }
         String path = ResourcePackUtils.modelPath(model);
         JsonObject vanilla = this.pack.readVanillaJson(path);
@@ -144,10 +149,17 @@ public final class JavaModelResolver {
             return cached;
         }
         if (!parents.add(model)) {
-            throw new IOException("Cyclic model parent " + model);
+            throw new BedrockInputException("Cyclic model parent " + model);
         }
         try {
-            JsonObject json = vanilla ? this.pack.readVanillaModel(model) : this.pack.readModel(model);
+            JsonObject json;
+            try {
+                json = vanilla ? this.pack.readVanillaModel(model) : this.pack.readModel(model);
+            } catch (JavaResourcePack.MissingModel exception) {
+                throw exception;
+            } catch (IOException exception) {
+                throw new BedrockInputException(exception);
+            }
             String parentId = json.has(PARENT) ? json.get(PARENT).getAsString() : "";
             InheritedModel parent = parentId.isEmpty() ? null : this.inherit(Key.of(parentId), vanilla, parents);
             Map<String, JsonElement> textures = new Object2ObjectArrayMap<>();
@@ -198,8 +210,11 @@ public final class JavaModelResolver {
             if (!model.textures().containsKey(slot)) {
                 break;
             }
-            Texture texture = this.resolveTexture(model.id(), slot, model.textures());
-            layers.add(texture);
+            try {
+                layers.add(this.resolveTexture(model.id(), slot, model.textures()));
+            } catch (RuntimeException exception) {
+                throw new BedrockInputException(exception);
+            }
         }
         return layers;
     }
@@ -245,11 +260,11 @@ public final class JavaModelResolver {
                 case "x" -> new Vector3f(angle, 0, 0);
                 case "y" -> new Vector3f(0, angle, 0);
                 case "z" -> new Vector3f(0, 0, angle);
-                default -> throw new IOException("Unknown element rotation axis " + json.get(AXIS));
+                default -> throw new BedrockInputException("Unknown element rotation axis " + json.get(AXIS));
             };
         } else {
             if (this.pack.version().isBelow(MinecraftVersion.V1_21_11)) {
-                throw new IOException("Euler element rotations require Java 1.21.11 or newer");
+                throw new BedrockInputException("Euler element rotations require Java 1.21.11 or newer");
             }
             angles = new Vector3f(
                     json.has(X) ? json.get(X).getAsFloat() : 0,
@@ -298,7 +313,7 @@ public final class JavaModelResolver {
                 if (currentSlot.equals("missing")) {
                     return new Texture(MISSING_NO, false);
                 }
-                throw new IOException("Missing texture #" + currentSlot + " in model " + model);
+                throw new BedrockInputException("Missing texture #" + currentSlot + " in model " + model);
             }
             if (texture.isJsonPrimitive() && texture.getAsString().startsWith("#")) {
                 currentSlot = texture.getAsString().substring(1);
@@ -312,7 +327,7 @@ public final class JavaModelResolver {
             }
             return new Texture(Key.of(texture.getAsString()), false);
         }
-        throw new IOException("Cyclic texture reference #" + currentSlot + " in model " + model);
+        throw new BedrockInputException("Cyclic texture reference #" + currentSlot + " in model " + model);
     }
 
     private record InheritedModel(GeometryKind kind,

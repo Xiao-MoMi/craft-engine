@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.core.pack.atlas.Atlas;
 import net.momirealms.craftengine.core.pack.atlas.UnstitchSource;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
@@ -73,7 +74,7 @@ public final class JavaPackTextureSource {
             double temperature = grass.temperature();
             double downfall = grass.downfall();
             if (!(temperature >= 0 && temperature <= 1 && downfall >= 0 && downfall <= 1)) {
-                throw new IOException("Grass tint temperature and downfall must be between 0 and 1");
+                throw new BedrockInputException("Grass tint temperature and downfall must be between 0 and 1");
             }
             if (this.grassColormap == null) {
                 String path = "assets/minecraft/textures/colormap/grass.png";
@@ -83,13 +84,15 @@ public final class JavaPackTextureSource {
                         throw new IOException("Expected a 256x256 grass colormap at " + path);
                     }
                     this.grassColormap = image;
+                } catch (IOException exception) {
+                    throw new BedrockInputException(exception);
                 }
             }
             int x = (int) ((1 - temperature) * 255);
             int y = (int) ((1 - downfall * temperature) * 255);
             return this.grassColormap.getRGB(x, y) & 0xffffff;
         }
-        throw new BedrockResourceException("resource_pack.bedrock.reason.tint_source", tint.get().get("type").getAsString());
+        throw new BedrockResourceException.UnsupportedTint(tint.get().get("type").getAsString());
     }
 
     public static int tintSource(@Nullable Tint tint) {

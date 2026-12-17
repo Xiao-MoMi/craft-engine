@@ -18,7 +18,7 @@ import java.util.function.UnaryOperator;
 final class BedrockUiTextures implements BedrockTextureConverter {
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         if (!context.output().convertsUiTextures()) {
             return;
         }
@@ -62,31 +62,19 @@ final class BedrockUiTextures implements BedrockTextureConverter {
         this.experience(context, "progress", "experiencebarfull");
     }
 
-    private void hotbar(VanillaTextureContext context) {
+    private void hotbar(VanillaTextureContext context) throws IOException {
         String path = "gui/sprites/hud/hotbar.png";
-        try {
-            BufferedImage image = this.sprite(context, path, 182, 22);
-            if (image == null) {
-                return;
-            }
-            int scale = image.getHeight() / 22;
-            for (int index = 0; index < 9; index++) {
-                context.output().writeImage(path,
-                        "textures/ui/hotbar_" + index + ".png",
-                        ImageUtils.crop(image, (index * 20 + 1) * scale, 0, 20 * scale, image.getHeight())
-                );
-            }
-            context.output().writeImage(path,
-                    "textures/ui/hotbar_start_cap.png",
-                    ImageUtils.crop(image, 0, 0, scale, image.getHeight())
-            );
-            context.output().writeImage(path,
-                    "textures/ui/hotbar_end_cap.png",
-                    ImageUtils.crop(image, image.getWidth() - scale, 0, scale, image.getHeight())
-            );
-        } catch (IOException | RuntimeException exception) {
-            CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + path + ": " + exception.getMessage());
+        BufferedImage image = this.sprite(context, path, 182, 22);
+        if (image == null) {
+            return;
         }
+        int scale = image.getHeight() / 22;
+        for (int index = 0; index < 9; index++) {
+            BufferedImage slot = ImageUtils.crop(image, (index * 20 + 1) * scale, 0, 20 * scale, image.getHeight());
+            context.output().writeImage(path, "textures/ui/hotbar_" + index + ".png", slot);
+        }
+        context.output().writeImage(path, "textures/ui/hotbar_start_cap.png", ImageUtils.crop(image, 0, 0, scale, image.getHeight()));
+        context.output().writeImage(path, "textures/ui/hotbar_end_cap.png", ImageUtils.crop(image, image.getWidth() - scale, 0, scale, image.getHeight()));
     }
 
     private BufferedImage selection(BufferedImage image) {
@@ -106,61 +94,58 @@ final class BedrockUiTextures implements BedrockTextureConverter {
     }
 
     @Nullable
-    private BufferedImage sprite(VanillaTextureContext context, String source, int width, int height) throws IOException {
+    private BufferedImage sprite(VanillaTextureContext context, String source, int width, int height) {
         String path = ResourcePackUtils.vanillaTexturePath(source);
         if (!context.pack().hasCustomResource(path) && !context.pack().hasCustomResource(path + ".mcmeta")) {
             return null;
         }
-        JsonObject metadata = context.pack().readResourceMetadata(path);
         try (InputStream input = context.pack().openResource(path)) {
             if (input == null) {
                 throw new IOException("Missing texture " + path);
             }
-            TextureData data = JavaTextureAnimation.read(ClientPngReader.read(input), metadata,
-                    context.pack().version().isAtOrAbove(MinecraftVersion.V1_21_11));
+            JsonObject metadata = context.pack().readResourceMetadata(path);
+            TextureData data = JavaTextureAnimation.read(ClientPngReader.read(input), metadata, context.pack().version().isAtOrAbove(MinecraftVersion.V1_21_11));
             if (data.animation() != null) {
                 throw new IOException("UI animations are not supported: " + source);
             }
             return GuiSpriteUtils.render(data.image(), metadata, width, height);
-        }
-    }
-
-    private void writeSprite(VanillaTextureContext context, String source, String target, int width, int height,
-                             UnaryOperator<BufferedImage> transform) {
-        try {
-            BufferedImage image = this.sprite(context, source, width, height);
-            if (image != null) {
-                context.output().writeImage(source, target, transform.apply(image));
-            }
         } catch (IOException | RuntimeException exception) {
             CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + source + ": " + exception.getMessage());
+            return null;
         }
     }
 
-    private void experience(VanillaTextureContext context, String source, String target) {
+    private void writeSprite(
+            VanillaTextureContext context,
+            String source,
+            String target,
+            int width,
+            int height,
+            UnaryOperator<BufferedImage> transform
+    ) throws IOException {
+        BufferedImage image = this.sprite(context, source, width, height);
+        if (image != null) {
+            context.output().writeImage(source, target, transform.apply(image));
+        }
+    }
+
+    private void experience(VanillaTextureContext context, String source, String target) throws IOException {
         String path = "gui/sprites/hud/experience_bar_" + source + ".png";
-        try {
-            BufferedImage image = this.sprite(context, path, 182, 5);
-            if (image == null || !context.output().writeImage(path, "textures/ui/" + target + ".png", image)) {
-                return;
-            }
-            JsonObject definition = new JsonObject();
-            JsonArray size = new JsonArray();
-            size.add(182);
-            size.add(5);
-            definition.add("base_size", size);
-            JsonArray slices = new JsonArray();
-            slices.add(1);
-            slices.add(0);
-            slices.add(1);
-            slices.add(0);
-            definition.add("nineslice_size", slices);
-            GsonHelper.writeJsonFile(definition, context.root().resolve("textures/ui/" + target + ".json"));
-            if (source.equals("background")) {
-                context.output().writeImage(path, "textures/ui/experiencenub.png", new BufferedImage(11, 5, BufferedImage.TYPE_INT_ARGB));
-            }
-        } catch (IOException | RuntimeException exception) {
-            CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + path + ": " + exception.getMessage());
+        BufferedImage image = this.sprite(context, path, 182, 5);
+        if (image == null || !context.output().writeImage(path, "textures/ui/" + target + ".png", image)) {
+            return;
+        }
+        JsonObject definition = new JsonObject();
+        definition.add("base_size", GsonHelper.createArray(182, 5));
+        JsonArray slices = new JsonArray(4);
+        slices.add(1);
+        slices.add(0);
+        slices.add(1);
+        slices.add(0);
+        definition.add("nineslice_size", slices);
+        GsonHelper.writeJsonFile(definition, context.root().resolve("textures/ui/" + target + ".json"));
+        if (source.equals("background")) {
+            context.output().writeImage(path, "textures/ui/experiencenub.png", new BufferedImage(11, 5, BufferedImage.TYPE_INT_ARGB));
         }
     }
 }

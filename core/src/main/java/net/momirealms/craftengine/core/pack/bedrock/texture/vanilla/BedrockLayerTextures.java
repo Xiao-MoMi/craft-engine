@@ -44,7 +44,7 @@ final class BedrockLayerTextures implements BedrockTextureConverter {
     }
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         JavaItemTintSource itemTints = new JavaItemTintSource(context.pack());
         for (LayerRule rule : RULES) {
             List<Layer> layers = rule.layers();
@@ -58,8 +58,8 @@ final class BedrockLayerTextures implements BedrockTextureConverter {
             if (!changed) {
                 continue;
             }
+            int[] colors = new int[layers.size()];
             try {
-                int[] colors = new int[layers.size()];
                 for (int index = 0; index < layers.size(); index++) {
                     Layer layer = layers.get(index);
                     if (layer.itemTint() != null) {
@@ -70,11 +70,11 @@ final class BedrockLayerTextures implements BedrockTextureConverter {
                         colors[index] = tint;
                     }
                 }
-                context.transform(rule.target(), rule.sources(), true,
-                        images -> this.combine(rule, images, colors));
             } catch (IOException | RuntimeException exception) {
                 CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + rule.target() + ": " + exception.getMessage());
+                continue;
             }
+            context.transform(rule.target(), rule.sources(), true, images -> this.combine(rule, images, colors));
         }
     }
 

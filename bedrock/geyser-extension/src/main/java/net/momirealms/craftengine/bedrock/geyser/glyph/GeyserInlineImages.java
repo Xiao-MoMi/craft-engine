@@ -3,7 +3,10 @@ package net.momirealms.craftengine.bedrock.geyser.glyph;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
-import net.momirealms.craftengine.bedrock.text.*;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
+import net.momirealms.craftengine.bedrock.text.FontData;
+import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import net.momirealms.craftengine.bedrock.text.InlineIcon;
 
 import java.util.ArrayList;
 import java.util.List;

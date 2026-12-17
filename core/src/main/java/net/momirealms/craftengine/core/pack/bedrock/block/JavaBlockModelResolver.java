@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.block;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
@@ -138,12 +139,16 @@ public final class JavaBlockModelResolver {
         JsonObject definition = cache.get(block);
         if (definition == null && !cache.containsKey(block)) {
             String path = blockStatePath(block);
-            if (vanilla) {
-                definition = this.resources.readVanillaJson(path);
-            } else if (this.resources.hasCustomResource(path)) {
-                definition = this.resources.readJson(path);
-            } else if (!this.resources.filtersVanilla(path)) {
-                definition = this.definition(block, true);
+            if (!vanilla && !this.resources.hasCustomResource(path)) {
+                if (!this.resources.filtersVanilla(path)) {
+                    definition = this.definition(block, true);
+                }
+            } else {
+                try {
+                    definition = vanilla ? this.resources.readVanillaJson(path) : this.resources.readJson(path);
+                } catch (IOException exception) {
+                    throw new BedrockInputException(exception);
+                }
             }
             cache.put(block, definition);
         }

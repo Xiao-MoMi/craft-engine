@@ -49,8 +49,8 @@ public final class ItemRegistrationPlanGenerator {
                     continue;
                 }
                 entries.add(binding);
-            } catch (Throwable t) {
-                TranslationManager.warn("resource_pack.bedrock.item.binding", definition.id().asString(), definition.material().asString(), t.toString());
+            } catch (RuntimeException exception) {
+                TranslationManager.warn("resource_pack.bedrock.item.binding", definition.id().asString(), definition.material().asString(), exception.toString());
             }
         }
         if (externalModels.isEmpty() && vanillaItems.isEmpty()) {

@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
@@ -33,8 +34,10 @@ public final class BedrockWorldBlocks {
     private final JavaPackTextureSource textures;
     private final JavaBlockModelResolver models;
     private final BedrockTerrainAtlas atlas;
+    private final BedrockResourceIds identifiers;
 
-    private BedrockWorldBlocks(JavaModelResources resources, BedrockTerrainAtlas atlas) {
+    private BedrockWorldBlocks(JavaModelResources resources, BedrockTerrainAtlas atlas, BedrockResourceIds identifiers) {
+        this.identifiers = identifiers;
         this.atlas = atlas;
         this.textures = resources.textures();
         this.models = resources.blockModels();
@@ -46,7 +49,7 @@ public final class BedrockWorldBlocks {
 
     public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, Map<Key, Key> replacements) throws IOException {
         try (BedrockSounds sounds = new BedrockSounds(resources.pack(), replacements)) {
-            JsonArray blocks = new BedrockWorldBlocks(resources, atlas).writeBlocks(sources, root, blockDefinitions, sounds);
+            JsonArray blocks = new BedrockWorldBlocks(resources, atlas, blockDefinitions.identifiers()).writeBlocks(sources, root, blockDefinitions, sounds);
             sounds.write(root, new JsonObject());
             return blocks;
         }
@@ -54,7 +57,7 @@ public final class BedrockWorldBlocks {
 
     public static Result write(JavaModelResources resources, WorldBlockPlan plan, Path root, BedrockTerrainAtlas atlas,
                                BedrockBlockDefinitions definitions, BedrockSounds sounds) throws IOException {
-        BedrockWorldBlocks writer = new BedrockWorldBlocks(resources, atlas);
+        BedrockWorldBlocks writer = new BedrockWorldBlocks(resources, atlas, definitions.identifiers());
         JsonArray customBlocks = writer.writeBlocks(plan.customBlocks(), root, definitions, sounds);
         return new Result(customBlocks, writer.writeVanillaOverrides(plan.vanillaOverrides(), root, definitions, sounds));
     }
@@ -91,7 +94,7 @@ public final class BedrockWorldBlocks {
         for (Map.Entry<String, JsonElement> property : properties.entrySet()) {
             entry.add(property.getKey(), property.getValue());
         }
-        definitions.register(name, sounds.register(sound));
+        definitions.register(name, sounds.register(sound), block);
         return entry;
     }
 
@@ -152,7 +155,7 @@ public final class BedrockWorldBlocks {
         }
         entry.add("server_states", serverStatesToJson(sources));
 
-        blockDefinitions.register(name, sounds.register(group));
+        blockDefinitions.register(name, sounds.register(group), first.id());
         return entry;
     }
 
@@ -214,7 +217,9 @@ public final class BedrockWorldBlocks {
         JsonArray cubes = this.buildCubes(parts, visual, bindings);
         // 每个部件先应用自己的变换，再统一缩放整个方块以保留部件之间的相对位置。
         float scale = BedrockElementGeometry.fitWorldBlock(cubes);
-        String id = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(Key.of(NAMESPACE, name.substring(PATH_PREFIX.length()))) + ".world";
+        Key source = Key.of(NAMESPACE, name.substring(PATH_PREFIX.length()));
+        String id = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(source) + ".world";
+        this.identifiers.claimDefinition(id, source);
         writeGeometryFile(root.resolve("models/blocks/" + name + ".geo.json"), id, cubes);
         JsonObject entry = new JsonObject();
         entry.addProperty(NAME, name);

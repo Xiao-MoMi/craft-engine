@@ -14,7 +14,9 @@ import java.util.zip.Inflater;
 
 public final class ClientPngReader {
     private static final long SIGNATURE = 0x89504e470d0a1a0aL;
+    private static final int IHDR = 0x49484452;
     private static final int IDAT = 0x49444154;
+    private static final int IEND = 0x49454e44;
 
     private ClientPngReader() {
     }
@@ -38,11 +40,39 @@ public final class ClientPngReader {
         return image;
     }
 
-    private static void restoreChecksums(byte[] png) throws IOException {
+    public static void validateStructure(byte[] png) throws IOException {
+        ByteBuffer buffer = pngBuffer(png);
+        if (chunkLength(buffer, 8) != 13 || buffer.getInt(12) != IHDR || buffer.getInt(16) <= 0 || buffer.getInt(20) <= 0) {
+            throw new IOException("Invalid PNG header");
+        }
+        // 直拷时只检查数据块边界，保留保护过的 CRC 和 Adler 校验值。
+        int dataLength = 0;
+        for (int offset = 33; offset < png.length;) {
+            int length = chunkLength(buffer, offset);
+            int type = buffer.getInt(offset + 4);
+            if (type == IDAT) {
+                dataLength += length;
+            } else if (type == IEND) {
+                if (length != 0 || dataLength < 6) {
+                    throw new IOException("Incomplete PNG data");
+                }
+                return;
+            }
+            offset += length + 12;
+        }
+        throw new IOException("Missing PNG end chunk");
+    }
+
+    private static ByteBuffer pngBuffer(byte[] png) throws IOException {
         ByteBuffer buffer = ByteBuffer.wrap(png);
         if (png.length < 8 || buffer.getLong(0) != SIGNATURE) {
             throw new IOException("Invalid PNG signature");
         }
+        return buffer;
+    }
+
+    private static void restoreChecksums(byte[] png) throws IOException {
+        ByteBuffer buffer = pngBuffer(png);
         ByteArrayOutputStream compressed = new ByteArrayOutputStream();
         for (int offset = 8; offset < png.length;) {
             int length = chunkLength(buffer, offset);

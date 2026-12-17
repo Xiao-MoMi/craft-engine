@@ -75,9 +75,13 @@ final class BedrockItemContextWriter {
             }
             BedrockItemPresentation variant = variants.get(i);
             Key id = variant.id();
-            Key headId = features.usesHeadModel() ? Key.of(id.namespace(), id.value() + "_view_head") : null;
+            Key headId = features.usesHeadModel() ? BedrockItemGenerationContext.headId(id) : null;
             if (equipmentAppearance == null) {
                 equipmentAppearance = this.equipmentResources.resolve(entry, features.equipmentSlot(), features.equipmentAssetId(), context.root());
+            }
+            context.assets().identifiers().claimItem(id, entry.itemId());
+            if (headId != null) {
+                context.assets().identifiers().claimItem(headId, entry.itemId());
             }
             GeneratedItemVariant item = this.writeVariant(variant, headId, equipmentAppearance, features, tints, context);
             if (features.hasDye()) {

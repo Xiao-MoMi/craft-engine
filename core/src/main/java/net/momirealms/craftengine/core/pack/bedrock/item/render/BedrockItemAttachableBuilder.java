@@ -45,12 +45,12 @@ final class BedrockItemAttachableBuilder {
         // 没有匹配阶段时 ce_stage 为 -1，必须关闭控制器，避免数组取到错误模型。
         this.controllers.add(GsonHelper.createObject(controller, new JsonPrimitive("(" + IN_HAND + ") && variable.ce_stage >= 0")));
         JsonObject definition = BedrockItemAttachables.stageController(geometryFrames, textureFrames);
-        assets.controllers(GsonHelper.createObject(controller, definition), this.controllers);
+        assets.controllers(this.id, GsonHelper.createObject(controller, definition), this.controllers);
     }
 
     void write(BedrockItemAssets assets, @Nullable JsonArray preAnimation) throws IOException {
-        assets.entityGeometries(this.geometries, this.geometryNames);
-        assets.animations(this.animations, this.animationNames);
+        assets.entityGeometries(this.id, this.geometries, this.geometryNames);
+        assets.animations(this.id, this.animations, this.animationNames);
 
         JsonObject description = new JsonObject();
         description.addProperty("identifier", this.id.asString());

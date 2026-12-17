@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.bedrock.item;
 
 import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.animation.BedrockPlayerAnimations;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockAnimalEquipment;
@@ -20,7 +21,7 @@ public final class BedrockItemGenerationContext {
     private final BedrockPlayerAnimations playerAnimations = new BedrockPlayerAnimations();
 
     public BedrockItemGenerationContext(Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
-        this.assets = new BedrockItemAssets(root);
+        this.assets = new BedrockItemAssets(root, blockDefinitions.identifiers());
         this.itemDisplayBlocks = new BedrockItemDisplayBlocks(atlas, blockDefinitions);
     }
 
@@ -33,11 +34,26 @@ public final class BedrockItemGenerationContext {
         return this.animalEquipment;
     }
 
-    public void discardVariant(Key id, boolean head) throws IOException {
-        this.assets.discardAttachable(id);
-        if (head) {
-            this.assets.discardAttachable(id.withSameNamespace(id.value() + "_view_head"));
+    public static Key headId(Key id) {
+        return id.withSameNamespace(id.value() + "_view_head");
+    }
+
+    public void commitItem(Key base, Key source) throws IOException {
+        BedrockResourceIds identifiers = this.assets.identifiers();
+        if (!identifiers.belongsTo(base, source)) {
+            identifiers.claimItem(base, source);
         }
+        this.itemDisplayBlocks.commitItem(this.root());
+        this.assets.commitItem();
+    }
+
+    public void discardItem(Key source) {
+        this.assets.discardItem();
+        this.itemDisplayBlocks.discardItem();
+        this.assets.identifiers().discardItem(source, this::discardVariant);
+    }
+
+    private void discardVariant(Key id) {
         this.playerAnimations.discard(id);
         this.animalEquipment.discard(id);
         this.elytraEquipment.discard(id);

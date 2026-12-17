@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.MiscUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -40,38 +41,73 @@ final class VanillaTextureWriter {
     }
 
     void copyMappedTextures(String owner, List<BedrockTextureRule.Target> targets, int firstTarget, byte[] png) throws IOException {
+        ClientPngReader.validateStructure(png);
         BufferedImage image = null;
         for (int index = firstTarget; index < targets.size(); index++) {
             BedrockTextureRule.Target target = targets.get(index);
             if (!this.needsMappedTexture(target.path())) {
                 continue;
             }
-            this.textures.claim(target.path(), owner);
             BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(target.path());
             if (tga != null) {
                 if (image == null) {
                     image = ClientPngReader.read(new ByteArrayInputStream(png));
+                    if (image == null) {
+                        throw new IOException("Invalid PNG for " + target.path());
+                    }
                 }
-                ImageUtils.writeTga(image, this.root.resolve(tga.path()));
+                this.writeTga(tga.path(), image);
                 if (!tga.keep()) {
+                    this.textures.written(target.path(), owner);
                     continue;
                 }
             }
-
             this.copyPng(target.path(), png);
+            if (target.firstFrame() != null && this.textures.canWrite(target.firstFrame(), owner)) {
+                this.copyPng(target.firstFrame(), png);
+                this.textures.written(target.firstFrame(), owner);
+            }
+            this.textures.written(target.path(), owner);
             if (target.firstFrame() != null) {
-                if (this.textures.claim(target.firstFrame(), owner)) {
-                    this.copyPng(target.firstFrame(), png);
-                }
                 this.registerStaticFlipbook(target);
             }
         }
     }
 
-    private void copyPng(String output, byte[] png) throws IOException {
-        Path path = this.root.resolve(output);
-        Files.createDirectories(path.getParent());
-        Files.write(path, png);
+    private void copyPng(String output, byte[] png) throws OutputException {
+        try {
+            Path path = this.root.resolve(output);
+            Files.createDirectories(path.getParent());
+            Files.write(path, png);
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
+    }
+
+    private void writeTga(String output, BufferedImage image) throws IOException {
+        if (image.getWidth() > 65535 || image.getHeight() > 65535) {
+            throw new IOException("TGA dimensions exceed 65535");
+        }
+        try {
+            ImageUtils.writeTga(image, this.root.resolve(output));
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
+    }
+
+    private void writeImageFile(String output, BufferedImage image) throws IOException {
+        BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(output);
+        if (tga != null) {
+            this.writeTga(tga.path(), image);
+            if (!tga.keep()) {
+                return;
+            }
+        }
+        try {
+            ImageUtils.writePng(image, this.root.resolve(output));
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
     }
 
     void writeMappedTexture(String owner, BedrockTextureRule.Target target, TextureData data) throws IOException {
@@ -97,8 +133,7 @@ final class VanillaTextureWriter {
         }
     }
 
-    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs,
-                     Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
+    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
         // 先用各输入的静态图片或动画首帧合成，供静态输出和动画尺寸计算使用。
         List<BufferedImage> frames = new ObjectArrayList<>(inputs.size());
         int interval = 0;
@@ -113,8 +148,7 @@ final class VanillaTextureWriter {
         BufferedImage first = transform.apply(frames);
         // interval 仍为 0 表示没有动画输入，只需写出一次合成结果。
         if (interval == 0) {
-            if (this.writeImage(owner, target.path(), first) && target.firstFrame() != null) {
-                this.writeImage(owner, target.firstFrame(), first);
+            if (this.writeImages(owner, target.path(), first, target.firstFrame(), first) && target.firstFrame() != null) {
                 this.registerStaticFlipbook(target);
             }
             return;
@@ -174,26 +208,31 @@ final class VanillaTextureWriter {
     }
 
     boolean writeImage(String owner, String output, BufferedImage image) throws IOException {
-        if (!this.textures.claim(output, owner)) {
+        return this.writeImages(owner, output, image, null, image);
+    }
+
+    private boolean writeImages(String owner, String output, BufferedImage image, @Nullable String firstPath, BufferedImage firstFrame) throws IOException {
+        if (!this.textures.canWrite(output, owner)) {
             return false;
         }
-        BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(output);
-        if (tga != null) {
-            ImageUtils.writeTga(image, this.root.resolve(tga.path()));
-            if (!tga.keep()) {
-                return true;
-            }
+        this.writeImageFile(output, image);
+        // 动画条带和首帧都写入成功后，才让后续转换器跳过这个目标。
+        if (firstPath != null && this.textures.canWrite(firstPath, owner)) {
+            this.writeImageFile(firstPath, firstFrame);
+            this.textures.written(firstPath, owner);
         }
-        ImageUtils.writePng(image, this.root.resolve(output));
+        this.textures.written(output, owner);
         return true;
     }
 
     private boolean writeAnimationImages(String owner, BedrockTextureRule.Target target, BufferedImage strip, BufferedImage firstFrame) throws IOException {
-        if (!this.writeImage(owner, target.animationPath(), strip)) {
-            return false;
+        return this.writeImages(owner, target.animationPath(), strip, target.firstFramePath(), firstFrame);
+    }
+
+    static final class OutputException extends IOException {
+        private OutputException(String output, Exception cause) {
+            super("Failed to write Bedrock vanilla texture " + output, cause);
         }
-        this.writeImage(owner, target.firstFramePath(), firstFrame);
-        return true;
     }
 
     private void registerStaticFlipbook(BedrockTextureRule.Target target) {

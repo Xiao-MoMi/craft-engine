@@ -13,8 +13,8 @@ final class VanillaTextureRegistry {
     private final Map<String, String> outputs = new HashMap<>();
     private final Map<String, JsonObject> flipbooks = new LinkedHashMap<>();
 
-    boolean claim(String path, String owner) {
-        String previous = this.outputs.putIfAbsent(path, owner);
+    boolean canWrite(String path, String owner) {
+        String previous = this.outputs.get(path);
         if (previous == null) {
             return true;
         }
@@ -22,6 +22,10 @@ final class VanillaTextureRegistry {
             CraftEngine.instance().logger().warn("Conflicting Bedrock texture " + path + ": " + previous + " and " + owner);
         }
         return false;
+    }
+
+    void written(String path, String owner) {
+        this.outputs.put(path, owner);
     }
 
     boolean contains(String path) {

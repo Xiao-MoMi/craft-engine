@@ -5,6 +5,7 @@ import net.momirealms.craftengine.core.util.LegacyChatFormatter;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.util.List;
 
 final class BedrockLayoutTextures implements BedrockTextureConverter {
@@ -41,7 +42,7 @@ final class BedrockLayoutTextures implements BedrockTextureConverter {
     );
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         context.transform("textures/blocks/bamboo_fence_gate.png",
                 List.of("block/bamboo_fence_gate.png"),
                 images -> this.bambooFenceGate(images.getFirst())

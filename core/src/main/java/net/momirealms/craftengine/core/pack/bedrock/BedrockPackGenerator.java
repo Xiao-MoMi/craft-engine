@@ -155,7 +155,7 @@ public final class BedrockPackGenerator {
     private static BlockInputs writeItems(JavaModelResources models, BedrockPackPlan plan, Path pack, Path data, BedrockDefinitionIndex index, BedrockRegistrationPlans plans, boolean protection) throws IOException {
         BedrockItemAssets assets = new BedrockItemAssets(pack, index);
         BedrockTerrainAtlas atlas = new BedrockTerrainAtlas(assets.textures(), Config.bedrockFlipbook());
-        BedrockBlockDefinitions definitions = new BedrockBlockDefinitions();
+        BedrockBlockDefinitions definitions = new BedrockBlockDefinitions(assets.identifiers());
         Path itemPlanPath = data.resolve(RegistrationPlanKind.ITEM.file());
         Files.createDirectories(itemPlanPath.getParent());
         BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), assets, atlas, definitions);

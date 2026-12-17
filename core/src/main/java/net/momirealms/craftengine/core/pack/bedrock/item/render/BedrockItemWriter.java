@@ -13,7 +13,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDispl
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
-import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -41,15 +40,16 @@ public final class BedrockItemWriter {
 
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
         BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
+        List<GeneratedItemVariant> variants;
+        context.assets().beginItem();
         try {
-            return this.writePlan(plan, context);
-        } catch (BedrockFlipbookSettings.Oversized exception) {
-            // A later variant or world view can fail after earlier variants registered their player visuals.
-            for (BedrockItemPresentation variant : plan.variants()) {
-                context.discardVariant(variant.id(), plan.features().usesHeadModel());
-            }
+            variants = this.writePlan(plan, context);
+        } catch (IOException | RuntimeException exception) {
+            context.discardItem(entry.itemId());
             throw exception;
         }
+        context.commitItem(entry.bedrockId(), entry.itemId());
+        return variants;
     }
 
     private List<GeneratedItemVariant> writePlan(BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
@@ -62,11 +62,13 @@ public final class BedrockItemWriter {
         ItemVisualType type = ItemVisualType.classify(entry.definition().rules(), this.renderer, this.resources.models());
         List<GeneratedItemVariant> variants = new ObjectArrayList<>(plan.variants().size());
         for (BedrockItemPresentation presentation : plan.variants()) {
+            context.assets().identifiers().claimItem(presentation.id(), entry.itemId());
             try {
                 GeneratedItemVariant variant = this.writeVariant(presentation, context, type);
                 this.visuals.writeWorldAliases(variant, false, context, variants);
                 variants.add(variant);
             } catch (BedrockResourceException exception) {
+                context.assets().identifiers().discardVariant(presentation.id());
                 ItemBindingRule rule = presentation.rulesByContext().get(ItemDisplayContext.GUI).getFirst();
                 TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", presentation.id().asString(), entry.itemModel().asString(), rule.sourcePath(), exception.getLocalizedMessage());
             }

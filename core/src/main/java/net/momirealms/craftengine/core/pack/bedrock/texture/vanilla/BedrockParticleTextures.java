@@ -23,7 +23,7 @@ import java.util.List;
 final class BedrockParticleTextures implements BedrockTextureConverter {
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         Map<BedrockParticleDefinition, List<Source>> targets = new LinkedHashMap<>();
         Map<String, Source> definitions = new HashMap<>();
         for (BedrockParticleRule rule : BedrockParticleRules.ALL) {
@@ -85,6 +85,9 @@ final class BedrockParticleTextures implements BedrockTextureConverter {
                 // 与原有效果的运动阶段使用同一个时钟，每个阶段只在自己的纹理范围内随机选帧。
                 frame = "variable.particle_age < variable.stuck_time ? (" + frame + ") : (" + hangingCount + " + " + falling.rule().selection().frame(falling.paths().size()) + ")";
             }
+            String texture = BedrockPackLayout.CRAFTENGINE_PARTICLE_TEXTURES + '/' + target.file();
+            BufferedImage image;
+            JsonObject definition;
             try {
                 List<BufferedImage> frames = new ArrayList<>(paths.size());
                 for (String path : paths) {
@@ -99,18 +102,18 @@ final class BedrockParticleTextures implements BedrockTextureConverter {
                     }
                     frames.add(data.image());
                 }
-                BufferedImage image = this.stitch(frames, first.rule());
-                String texture = BedrockPackLayout.CRAFTENGINE_PARTICLE_TEXTURES + '/' + target.file();
-                JsonObject definition = target.create(texture, first.rule().selection(), frames.size(), frame);
-                if (!context.output().writeImage(first.rule().source(), texture + ".png", image)) {
-                    continue;
-                }
-                Path file = context.root().resolve("particles/" + target.file() + ".json");
-                Files.createDirectories(file.getParent());
-                GsonHelper.writeJsonFile(GsonHelper.sortObjectKeys(definition), file);
+                image = this.stitch(frames, first.rule());
+                definition = target.create(texture, first.rule().selection(), frames.size(), frame);
             } catch (IOException | IllegalArgumentException | IllegalStateException | ArithmeticException exception) {
                 CraftEngine.instance().logger().warn("Keeping original Bedrock particle " + target.identifier() + ": " + exception.getMessage());
+                continue;
             }
+            if (!context.output().writeImage(first.rule().source(), texture + ".png", image)) {
+                continue;
+            }
+            Path file = context.root().resolve("particles/" + target.file() + ".json");
+            Files.createDirectories(file.getParent());
+            GsonHelper.writeJsonFile(GsonHelper.sortObjectKeys(definition), file);
         }
     }
 

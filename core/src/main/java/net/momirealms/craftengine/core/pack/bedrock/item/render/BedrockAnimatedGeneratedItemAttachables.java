@@ -129,7 +129,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         animations.add(animationPrefix + "mesh_pose", poseAnimation);
         names.addProperty("mesh_pose", animationPrefix + "mesh_pose");
         animate.add("mesh_pose");
-        assets.animations(animations, names);
+        assets.animations(id, animations, names);
 
         JsonObject controller = new JsonObject();
         controller.addProperty("geometry", "Geometry.default");
@@ -155,7 +155,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         attachment.add("textures", textures);
         JsonObject geometryNames = new JsonObject();
         geometryNames.addProperty("default", geometryId);
-        assets.entityGeometries(geometries, geometryNames);
+        assets.entityGeometries(id, geometries, geometryNames);
         attachment.add("geometry", geometryNames);
         attachment.add("animations", names);
         JsonObject scripts = new JsonObject();
@@ -165,7 +165,7 @@ public final class BedrockAnimatedGeneratedItemAttachables {
         activeController.addProperty(controllerId, "context.item_slot == 'main_hand' || context.item_slot == 'off_hand'");
         JsonArray activeControllers = new JsonArray();
         activeControllers.add(activeController);
-        assets.controllers(controllers, activeControllers);
+        assets.controllers(id, controllers, activeControllers);
         attachment.add("render_controllers", activeControllers);
         assets.writeAttachable(id, attachment);
     }

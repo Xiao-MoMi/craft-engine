@@ -65,9 +65,9 @@ record BedrockItemPresentation(ResolvedItemBinding item,
             // 将各显示位置的耐久、组件等物品栈条件求交，组合出可同时成立的注册变体
             // 一个变体包含所有显示位置的规则列表，拉弓等使用阶段仍保留在列表中，不在这里单独注册
             List<DisplayContextVariants.Variant> variants = byStrategy.get(i);
-            for (int z = 0, size2 = variants.size(); z < size2; z++) {
-                Key id = strategy.variantId(size2 == 1 ? base : base.withSameNamespace(base.value() + "_variant_" + z));
-                DisplayContextVariants.Variant variant = variants.get(z);
+            for (int index = 0, count = variants.size(); index < count; index++) {
+                Key id = strategy.variantId(count == 1 ? base : base.withSameNamespace(base.value() + "_v" + index));
+                DisplayContextVariants.Variant variant = variants.get(index);
                 result.add(new BedrockItemPresentation(item, id, variant.conditions(), variant.rules(), variant.idleRules(strategy), strategy, explicitViews, separateWorldViews));
             }
         }

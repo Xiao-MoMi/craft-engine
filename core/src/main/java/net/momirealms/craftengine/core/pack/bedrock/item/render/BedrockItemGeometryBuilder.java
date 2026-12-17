@@ -111,14 +111,14 @@ public final class BedrockItemGeometryBuilder {
         Tint tint = tintIndex >= 0 && tintIndex < target.tints().size() ? target.tints().get(tintIndex) : null;
         int source = JavaPackTextureSource.tintSource(tint);
         if (preserveDye && this.preserveComponentTints && tint instanceof CustomModelDataTint custom && custom.index() < 0) {
-            throw new BedrockResourceException("resource_pack.bedrock.reason.tint_source", "custom_model_data index " + custom.index());
+            throw new BedrockResourceException.UnsupportedTint("custom_model_data index " + custom.index());
         }
         boolean dynamic = preserveDye && (source == BedrockTintSource.DYED_COLOR || (this.preserveComponentTints && BedrockTintSource.isDynamic(source)));
         Integer dye = dynamic ? this.textures.resolveTint(tint) : null;
         if (dynamic && this.preserveComponentTints && this.singleTintSource) {
             // 展示实体共用一组 RGB 属性；只检查几何实际使用的染色源，防止把不同来源错误合并。
             if (this.tintSource != null && this.tintSource != source) {
-                throw new BedrockResourceException("resource_pack.bedrock.reason.tint_source", "multiple dynamic color sources");
+                throw new BedrockResourceException.UnsupportedTint("multiple dynamic color sources");
             }
             this.tintSource = source;
         }

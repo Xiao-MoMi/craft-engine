@@ -28,7 +28,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
     private static final JsonObject SMITHING_UI = GsonHelper.readJsonFromResource("/bedrock/atlas/ui/smithing_table_2_screen.json").getAsJsonObject();
 
     @Override
-    public void convert(VanillaTextureContext context) {
+    public void convert(VanillaTextureContext context) throws IOException {
         for (Sheet sheet : SHEETS) {
             List<String> inputs = new ArrayList<>(sheet.frames());
             for (int index = 0; index < sheet.frames(); index++) {
@@ -78,7 +78,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
         }
     }
 
-    private void smithing(VanillaTextureContext context) {
+    private void smithing(VanillaTextureContext context) throws IOException {
         JsonObject ui = SMITHING_UI.deepCopy();
         boolean uiChanged = this.slots(
                 context,
@@ -126,17 +126,13 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
                 "smithing_template_armor_trim"
         );
         if (uiChanged) {
-            try {
-                Path file = context.root().resolve("ui/smithing_table_2_screen.json");
-                Files.createDirectories(file.getParent());
-                GsonHelper.writeJsonFile(ui, file);
-            } catch (IOException exception) {
-                CraftEngine.instance().logger().warn("Could not write Bedrock smithing UI: " + exception.getMessage());
-            }
+            Path file = context.root().resolve("ui/smithing_table_2_screen.json");
+            Files.createDirectories(file.getParent());
+            GsonHelper.writeJsonFile(ui, file);
         }
     }
 
-    private boolean slots(VanillaTextureContext context, JsonObject ui, String control, String target, String... names) {
+    private boolean slots(VanillaTextureContext context, JsonObject ui, String control, String target, String... names) throws IOException {
         boolean changed = false;
         for (String name : names) {
             if (context.changedTexture("gui/sprites/container/slot/" + name + ".png")) {
@@ -147,6 +143,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
         if (!changed) {
             return false;
         }
+        BufferedImage image;
         try {
             List<BufferedImage> inputs = new ArrayList<>(names.length);
             for (String name : names) {
@@ -156,23 +153,30 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
                 }
                 inputs.add(data.image());
             }
-            BufferedImage image = this.stitch(inputs, true);
-            if (!context.output().writeImage(target, "textures/ui/" + target + ".png", image)) {
-                return false;
-            }
-            // UI 的 uv_size 使用像素尺寸，必须与高清图集的每格宽高同步。
-            JsonArray size = new JsonArray();
-            size.add(image.getWidth() / names.length);
-            size.add(image.getHeight());
-            ui.getAsJsonObject(control + "@smithing_table_2.smithing_image").add("uv_size", size);
-            return true;
+            image = this.stitch(inputs, true);
         } catch (IOException | RuntimeException exception) {
             CraftEngine.instance().logger().warn("Skipping Bedrock slot atlas " + target + ": " + exception.getMessage());
             return false;
         }
+        if (!context.output().writeImage(target, "textures/ui/" + target + ".png", image)) {
+            return false;
+        }
+        // UI 的 uv_size 使用像素尺寸，必须与高清图集的每格宽高同步。
+        JsonArray size = new JsonArray();
+        size.add(image.getWidth() / names.length);
+        size.add(image.getHeight());
+        ui.getAsJsonObject(control + "@smithing_table_2.smithing_image").add("uv_size", size);
+        return true;
     }
 
-    private void grid(VanillaTextureContext context, String target, int columns, int rows, @Nullable String background, String... paths) {
+    private void grid(
+            VanillaTextureContext context,
+            String target,
+            int columns,
+            int rows,
+            @Nullable String background,
+            String... paths
+    ) throws IOException {
         List<String> inputs = new ArrayList<>();
         List<Integer> positions = new ArrayList<>();
         for (int index = 0; index < paths.length; index++) {
