@@ -14,9 +14,9 @@ public final class BukkitCraftEnginePlugin extends JavaPlugin {
     public BukkitCraftEnginePlugin() {
         this.plugin = new BukkitCraftEngine(this);
         this.plugin.applyDependencies();
-        RuntimePatcher.checkAgentEnv(this.plugin);
         this.plugin.setUpConfigAndLocale();
         this.plugin.setupProxy();
+        RuntimePatcher.checkAgentEnv(this.plugin);
     }
 
     @Override

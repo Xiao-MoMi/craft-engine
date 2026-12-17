@@ -163,11 +163,17 @@ final class BlockReflections {
             takeArguments(PropertyProxy.CLASS, Comparable.class));
     static final Method GET_DROPS = method(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, "getDrops", List.class,
             takeArguments(LootParamsProxy.BuilderProxy.CLASS));
-    static final Method IS_BLOCK = VersionHelper.isOrAbove26_1
-            ? method(TypedInstanceProxy.CLASS, "is", boolean.class, takeArguments(Object.class))
-            : method(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, "is", boolean.class, takeArguments(BlockProxy.CLASS));
+    static final Method IS_BLOCK = resolveIsBlock();
 
     private BlockReflections() {
+    }
+
+    private static Method resolveIsBlock() {
+        Method isBlock = lookup(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, boolean.class, takeArguments(BlockProxy.CLASS), !VersionHelper.isOrAbove26_1, "is");
+        if (isBlock != null) {
+            return isBlock;
+        }
+        return method(TypedInstanceProxy.CLASS, "is", boolean.class, takeArguments(Object.class));
     }
 
     private static MethodMatcher bonemealTargetArguments() {

@@ -68,16 +68,19 @@ public final class RuntimePatcher {
             plugin.logger().warn("Runtime agents are unavailable; skipping all agent installations for this startup", failure);
             return;
         }
-        try {
-            BlockMethodAgent.install(instrumentation, plugin.logger());
-        } catch (RuntimeException | LinkageError failure) {
-            plugin.logger().warn("Failed to install Block method transformer", failure);
-        }
     }
 
     public static void installBootstrapHooks(BukkitCraftEngine plugin) {
         if (instrumentation == null) {
             return;
+        }
+
+        if (VersionHelper.isOrAbove26_3 && VersionHelper.hasPaperPatch) {
+            try {
+                BlockIdentityAgent.install(instrumentation, plugin.logger());
+            } catch (RuntimeException | LinkageError t) {
+                plugin.logger().warn("Failed to install BlockStateBase#is(Block) transformer", t);
+            }
         }
 
         boolean registryInjection = !isDatapackDiscoveryAvailable();
