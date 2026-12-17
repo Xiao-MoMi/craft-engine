@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bedrock.GuiTitlePart.Shadow;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphSerializer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.*;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,9 +34,13 @@ public final class GeyserTextParts {
     }
 
     public static String serializeLayer(List<ContainerTitleLayout.Run> layer, List<GuiTitlePart> parts, String locale) {
+        return serializeLayer(layer, parts, locale, null);
+    }
+
+    public static String serializeLayer(List<ContainerTitleLayout.Run> layer, List<GuiTitlePart> parts, String locale, @Nullable Map<ContainerTitleLayout.Run, String> serialized) {
         if (layer.size() == 1) {
             ContainerTitleLayout.Run run = layer.getFirst();
-            return run.part() < 0 ? "§r" + run.text() : serializePart(parts.get(run.part()), run.text(), locale);
+            return run.part() < 0 ? "§r" + run.text() : serializeRun(run, parts, locale, serialized);
         }
         StringBuilder text = new StringBuilder();
         for (ContainerTitleLayout.Run run : layer) {
@@ -43,10 +48,16 @@ public final class GeyserTextParts {
                 // 间距字符不继承文本装饰，尤其不能受粗体的额外宽度影响
                 text.append("§r").append(run.text());
             } else {
-                text.append(serializePart(parts.get(run.part()), run.text(), locale));
+                text.append(serializeRun(run, parts, locale, serialized));
             }
         }
         return text.toString();
+    }
+
+    private static String serializeRun(ContainerTitleLayout.Run run, List<GuiTitlePart> parts, String locale, @Nullable Map<ContainerTitleLayout.Run, String> serialized) {
+        // 仅复用同一行、同一原片段且映射后文字完全相同的结果。重排拆开的文字仍需单独序列化。
+        String text = serialized == null ? null : serialized.get(run);
+        return text == null ? serializePart(parts.get(run.part()), run.text(), locale) : text;
     }
 
     public static String serializePart(GuiTitlePart part, String text, String locale) {

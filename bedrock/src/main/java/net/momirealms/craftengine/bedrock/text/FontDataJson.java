@@ -14,7 +14,7 @@ import java.util.*;
 
 final class FontDataJson extends TypeAdapter<FontData> {
     static final FontDataJson INSTANCE = new FontDataJson();
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     @Override
     public void write(JsonWriter writer, FontData data) throws IOException {
@@ -155,7 +155,12 @@ final class FontDataJson extends TypeAdapter<FontData> {
                         Int2ObjectMap<String> images = new Int2ObjectOpenHashMap<>();
                         reader.beginObject();
                         while (reader.hasNext()) {
-                            images.put(Integer.parseInt(reader.nextName(), 16), reader.nextString());
+                            int code = Integer.parseInt(reader.nextName(), 16);
+                            String descriptor = reader.nextString();
+                            if (!Character.isValidCodePoint(code) || !GuiGlyphImage.valid(descriptor)) {
+                                throw new IllegalArgumentException("Invalid GUI image in " + font + " at U+" + Integer.toHexString(code));
+                            }
+                            images.put(code, descriptor);
                         }
                         reader.endObject();
                         guiImages.put(font, images);

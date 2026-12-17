@@ -892,8 +892,8 @@ bedrock:
     # Java regular expressions matched against the entire font ID.
     exclude-font-patterns: []
     # Bitmap glyphs drawn in their source colors as standalone images in CraftEngine container titles and HUDs.
-    # Select only backgrounds/icons used exclusively in these layouts. Chat, books, text displays
-    # and native UI cannot draw the image. Use the original font for glyphs also needed there.
+    # Chat and tooltips can also show images when their Java layouts are enabled.
+    # Use render_mode: both on icons that also need glyphs in books, text displays or native UI.
     # Each font accepts one value or a list. Inclusive ranges select visible bitmap glyphs present in the font.
     # Example: {"minecraft:gui": ["U+E001..U+E010", "U+E020", "0xE021", '\uE022', 57379, "★"]}
     gui-only-glyphs: {}
@@ -965,13 +965,18 @@ bedrock:
     # native: uses the native pocket two-column layout and removes the images
     pocket-layout: classic
   tooltip:
-    # Show Java tooltip backgrounds, frames and standalone images in item names and lore.
-    # Uses ui_common.json when styles or images are present. Regenerate and sync .cedata after changes.
+    # Show Java tooltip styles and negative spacing in item names. Name layers and lore images share 99 slots.
+    # Generates ui_common.json for styles, images or negative spacing. Regenerate and sync .cedata after changes.
     use-java-layout: false
   title:
     # Draw layer of the custom Bedrock title panel in the generated resource pack.
     layer: 1
     # Use Java layout even for titles and subtitles that could use native Bedrock layout.
+    use-java-layout: false
+  chat:
+    # Show standalone images in HUD chat and chat history. Locks chat to Bedrock's default font and size.
+    # Up to 99 images per message. Images past the 160 px safe width fall back to glyphs or spacing.
+    # Regenerate the Bedrock pack after changing this.
     use-java-layout: false
   player-list:
     # Show the Java TAB list on Bedrock clients. Regenerate the Bedrock pack after changing this.

@@ -28,10 +28,10 @@ final class BedrockTooltipTextures {
     private BedrockTooltipTextures() {
     }
 
-    static int write(JavaResourcePack resources, Path pack, Path data, boolean images) throws IOException {
+    static int write(JavaResourcePack resources, Path pack, Path data, boolean tooltipLayers) throws IOException {
         JsonObject styles = new JsonObject();
         for (Map.Entry<String, String> entry : resources.customTooltipStyles().entrySet()) {
-            if (styles.size() == BedrockTooltip.MAX_STYLES - (images ? 1 : 0)) {
+            if (styles.size() == BedrockTooltip.MAX_STYLES - (tooltipLayers ? 1 : 0)) {
                 CraftEngine.instance().logger().warn("Skipping remaining Bedrock tooltip styles after reaching the limit of " + styles.size());
                 break;
             }
@@ -54,8 +54,8 @@ final class BedrockTooltipTextures {
             frame.write(pack, BedrockTooltip.FRAME + id);
             styles.addProperty(style, index);
         }
-        if (images) {
-            // 普通物品只在实际带图时才使用此样式。保留已有自定义样式的编号。
+        if (tooltipLayers) {
+            // 普通物品需要图层时才使用此样式。保留已有自定义样式的编号。
             int index = styles.size() + 1;
             String id = BedrockTooltip.id(index);
             String path = "assets/minecraft/textures/gui/sprites/tooltip/";

@@ -37,9 +37,8 @@ public record GeyserExtensionData(
         SidebarProfiles scoreboard,
         boolean javaPlayerList,
         int playerListRefreshTicks,
-        boolean playerListRowBackgrounds,
-        boolean playerListImages,
         boolean forceJavaTitleLayout,
+        boolean chatImages,
         boolean pocketClassicMenus,
         Map<String, Integer> verticalOffsets,
         Map<String, String> tooltipStyles,
@@ -52,7 +51,6 @@ public record GeyserExtensionData(
             SidebarProfiles.EMPTY,
             false,
             1,
-            false,
             false,
             false,
             false,
@@ -86,18 +84,20 @@ public record GeyserExtensionData(
             JsonObject sounds = readJson(archive, BedrockPackLayout.SOUND_MAPPINGS);
             JsonObject bossBars = readJson(archive, BedrockPackLayout.BOSS_BARS);
             JsonObject title = readJson(archive, BedrockPackLayout.TITLE);
-            boolean forceJavaTitleLayout = title != null && title.has(BedrockPackLayout.FORCE_JAVA_LAYOUT) && title.get(BedrockPackLayout.FORCE_JAVA_LAYOUT).getAsBoolean();
-            boolean pocketClassicMenus = title != null && title.has(BedrockPackLayout.POCKET_CLASSIC_MENUS) && title.get(BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
+            if (title == null || !title.has(BedrockPackLayout.UI_VERSION) || title.get(BedrockPackLayout.UI_VERSION).getAsInt() != BedrockPackLayout.CURRENT_UI_VERSION) {
+                throw new IOException("Unsupported Bedrock UI version. Regenerate .cedata with the installed CraftEngine version.");
+            }
+            boolean forceJavaTitleLayout = title.has(BedrockPackLayout.FORCE_JAVA_LAYOUT) && title.get(BedrockPackLayout.FORCE_JAVA_LAYOUT).getAsBoolean();
+            boolean chatImages = title.has(BedrockPackLayout.CHAT_IMAGES) && title.get(BedrockPackLayout.CHAT_IMAGES).getAsBoolean();
+            boolean pocketClassicMenus = title.has(BedrockPackLayout.POCKET_CLASSIC_MENUS) && title.get(BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
             Map<String, Integer> verticalOffsets = readVerticalOffsets(title);
             JsonObject metadata = readJson(archive, BedrockPackLayout.PLAYER_PACK);
             BedrockPlayerPack playerPack = metadata == null ? BedrockPlayerPack.DEFAULT : new BedrockPlayerPack(metadata.get("name").getAsString(), metadata.get("description").getAsString());
             GeyserGlyphData glyphs = readFonts(archive, verticalOffsets);
             GeyserLanguageData languages = GeyserTranslations.parse(readJson(archive, BedrockPackLayout.TRANSLATIONS));
             SidebarProfiles scoreboard = SidebarProfiles.parse(readJson(archive, BedrockPackLayout.SCOREBOARD));
-            boolean javaPlayerList = title != null && title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean();
-            int refreshTicks = title != null && title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
-            boolean rowBackgrounds = title != null && title.has(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS) && title.get(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS).getAsBoolean();
-            boolean playerListImages = javaPlayerList && title.has(BedrockPackLayout.PLAYER_LIST_IMAGES) && title.get(BedrockPackLayout.PLAYER_LIST_IMAGES).getAsBoolean();
+            boolean javaPlayerList = title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean();
+            int refreshTicks = title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
             Path clientPack = extractClientPack(archive, cacheDirectory);
             GeyserExtensionData runtime = new GeyserExtensionData(
                     glyphs,
@@ -105,9 +105,8 @@ public record GeyserExtensionData(
                     scoreboard,
                     javaPlayerList,
                     refreshTicks,
-                    rowBackgrounds,
-                    playerListImages,
                     forceJavaTitleLayout,
+                    chatImages,
                     pocketClassicMenus,
                     verticalOffsets,
                     readTooltipStyles(readJson(archive, BedrockPackLayout.TOOLTIP_STYLES)),
@@ -226,8 +225,8 @@ public record GeyserExtensionData(
         return Map.copyOf(prefixes);
     }
 
-    private static Map<String, Integer> readVerticalOffsets(@Nullable JsonObject title) {
-        if (title == null || !title.has(BedrockPackLayout.TEXT_VERTICAL_OFFSETS)) {
+    private static Map<String, Integer> readVerticalOffsets(JsonObject title) {
+        if (!title.has(BedrockPackLayout.TEXT_VERTICAL_OFFSETS)) {
             return Map.of();
         }
         Map<String, Integer> offsets = new HashMap<>();

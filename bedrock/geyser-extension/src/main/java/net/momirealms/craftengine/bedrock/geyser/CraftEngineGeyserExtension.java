@@ -80,7 +80,7 @@ public final class CraftEngineGeyserExtension implements Extension {
             GeyserExtensionData.Startup data = GeyserExtensionData.read(this.config.dataFile(), this.dataFolder().resolve("cache"));
             this.entityManager = new GeyserEntityManager(this.playerManager, data.nativeModels());
             this.languageManager.load(data.runtime().languages());
-            this.glyphManager.load(data.runtime().glyphs());
+            this.glyphManager.load(data.runtime().glyphs(), data.runtime().chatImages());
             this.extensionData = data.runtime();
             this.startup = data;
         } catch (IOException exception) {

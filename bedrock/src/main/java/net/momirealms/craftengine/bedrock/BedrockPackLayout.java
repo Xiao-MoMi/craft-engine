@@ -17,13 +17,14 @@ public final class BedrockPackLayout {
     public static final String NATIVE_MODELS = "craftengine/native_models.json";
     public static final String TRANSLATIONS = "craftengine/translations.json";
     public static final String PLAYER_LIST_REFRESH_TICKS = "player_list_refresh_ticks";
-    public static final String PLAYER_LIST_ROW_BACKGROUNDS = "player_list_row_backgrounds";
-    public static final String PLAYER_LIST_IMAGES = "player_list_images";
+    public static final String UI_VERSION = "ui_version";
+    public static final int CURRENT_UI_VERSION = 1;
     public static final String JAVA_PLAYER_LIST = "java_player_list";
     public static final String PLAYER_PACK = "craftengine/player-pack.json";
     public static final String SCOREBOARD = "craftengine/scoreboard.json";
     public static final String TITLE = "craftengine/title.json";
     public static final String FORCE_JAVA_LAYOUT = "force_java_layout";
+    public static final String CHAT_IMAGES = "chat_images";
     public static final String POCKET_CLASSIC_MENUS = "pocket_classic_menus";
     public static final String TEXT_VERTICAL_OFFSETS = "vertical_offsets";
     public static final String FONTS = "craftengine/fonts.json";

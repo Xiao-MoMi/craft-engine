@@ -1,7 +1,11 @@
 package net.momirealms.craftengine.core.pack.bedrock.gui;
 
 import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.text.FontData;
+import net.momirealms.craftengine.bedrock.text.FontGlyph;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarGenerator;
@@ -48,13 +52,21 @@ public final class BedrockGuiGenerator {
         ui.write(root);
     }
 
-    public static void writeHud(JavaResourcePack resources, Path root, Path data, boolean javaPlayerList, @Nullable BetterHudPack betterHud) throws IOException {
+    public static void writeHud(
+            JavaResourcePack resources,
+            Path root,
+            Path data,
+            FontData fonts,
+            boolean javaPlayerList,
+            @Nullable BetterHudPack betterHud
+    ) throws IOException {
         Path ui = Files.createDirectories(root.resolve("ui"));
         boolean images = BedrockTitleLayers.hasImages(root);
         if (Config.bedrockTooltipUseJavaLayout()) {
-            int styles = BedrockTooltipTextures.write(resources, root, data, images);
+            boolean tooltipLayers = images || hasNegativeSpaces(fonts);
+            int styles = BedrockTooltipTextures.write(resources, root, data, tooltipLayers);
             if (styles > 0) {
-                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles, images), root.resolve(BedrockPackLayout.UI_COMMON));
+                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles, tooltipLayers), root.resolve(BedrockPackLayout.UI_COMMON));
             }
         }
         JsonObject hud = new JsonObject();
@@ -74,10 +86,24 @@ public final class BedrockGuiGenerator {
             GsonHelper.writeJsonFile(styles, data.resolve(BedrockPackLayout.BOSS_BARS));
         }
         BedrockTitle.add(hud, Config.bedrockTitleLayer(), images, betterHud);
+        if (Config.bedrockChatUseJavaLayout()) {
+            BedrockChat.write(ui, hud, images);
+        }
         if (javaPlayerList) {
             BedrockPlayerList.write(resources, root, hud, images);
         }
         GsonHelper.writeJsonFile(hud, ui.resolve("hud_screen.json"));
+    }
+
+    private static boolean hasNegativeSpaces(FontData fonts) {
+        for (FontData.Font font : fonts.fonts().values()) {
+            for (Int2ObjectMap.Entry<FontGlyph> glyph : Int2ObjectMaps.fastIterable(font.mappedGlyphs())) {
+                if (!glyph.getValue().visible() && font.advance(glyph.getIntKey(), false) < 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void drawContainer(BufferedImage image, Graphics2D graphics, int rows) {

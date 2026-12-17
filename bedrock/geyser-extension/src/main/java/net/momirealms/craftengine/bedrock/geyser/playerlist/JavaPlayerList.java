@@ -9,7 +9,6 @@ import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.FixedNumberPro
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.MessageTranslatorProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.PlayerListEntryProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.TabListPacketProxy;
-import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.PlayerListFrame;
 import net.momirealms.craftengine.bedrock.text.PlayerListText;
 import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
@@ -38,7 +37,6 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundPlayerInfoUpdatePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundTabListPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.*;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ScheduledFuture;
@@ -52,7 +50,6 @@ public final class JavaPlayerList {
             .thenComparing(entry -> entry.name, String.CASE_INSENSITIVE_ORDER);
     private final GeyserPlayer player;
     private final PlayerListFrame frame;
-    @Nullable
     private final PlayerListFormatter formatter;
     private final long refreshMillis;
     private final List<Entry> visible = new ArrayList<>();
@@ -78,10 +75,10 @@ public final class JavaPlayerList {
     private PlayerListFrame.Layout previous;
     private List<ScoreInfo> previousHeads = List.of();
 
-    public JavaPlayerList(GeyserPlayer player, FontData.Font font, int refreshTicks, boolean rowBackgrounds, @Nullable GeyserGlyphData glyphs) {
+    public JavaPlayerList(GeyserPlayer player, GeyserGlyphData glyphs, int refreshTicks) {
         this.player = player;
-        this.frame = new PlayerListFrame(font, rowBackgrounds);
-        this.formatter = glyphs != null && rowBackgrounds && glyphs.hasImages() ? new PlayerListFormatter(glyphs) : null;
+        this.frame = new PlayerListFrame(glyphs.font("minecraft:default"));
+        this.formatter = new PlayerListFormatter(glyphs);
         this.refreshMillis = refreshTicks * 50L;
     }
 
@@ -134,9 +131,7 @@ public final class JavaPlayerList {
                 list.bannerLocale = null;
                 list.header = PlayerListText.EMPTY;
                 list.footer = PlayerListText.EMPTY;
-                if (list.formatter != null) {
-                    list.formatter.clear();
-                }
+                list.formatter.clear();
                 list.objective = null;
                 list.clearChanges();
                 list.reorder();
@@ -145,10 +140,11 @@ public final class JavaPlayerList {
         packets.intercept(ClientboundSetPlayerTeamPacket.class, (player, packet, original) -> {
             original.translate(player.session(), packet);
             JavaPlayerList list = player.playerList();
-            if (list != null && list.formatter != null) {
-                list.formatter.updateTeam(packet);
+            if (list == null) {
+                return;
             }
-            if (list != null && !list.orderDirty && list.changedTeams.size() < list.visible.size()) {
+            list.formatter.updateTeam(packet);
+            if (!list.orderDirty && list.changedTeams.size() < list.visible.size()) {
                 list.changedTeams.add(packet.getTeamName());
                 list.queue();
             }
@@ -306,7 +302,7 @@ public final class JavaPlayerList {
         PlayerListText name = null;
         if (entry.display != null) {
             name = this.text(entry.display, false, entry.spectator);
-        } else if (entry.team != null && this.formatter != null) {
+        } else if (entry.team != null) {
             name = this.formatter.teamName(entry.team.id(), entry.name, entry.spectator, this.player.locale());
         }
         if (name == null) {
@@ -334,11 +330,9 @@ public final class JavaPlayerList {
 
     private PlayerListText text(Object component, boolean banner, boolean spectator) {
         String locale = this.player.locale();
-        if (this.formatter != null) {
-            PlayerListText formatted = this.formatter.component(component, banner, spectator, locale);
-            if (formatted != null) {
-                return formatted;
-            }
+        PlayerListText formatted = this.formatter.component(component, banner, spectator, locale);
+        if (formatted != null) {
+            return formatted;
         }
         String plain = MessageTranslatorProxy.INSTANCE.convertMessage(component, locale);
         return new PlayerListText(spectator ? "§o" + plain : plain);

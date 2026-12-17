@@ -35,18 +35,18 @@ public final class BedrockFontGenerator {
         write(resources, root, fontFile, Set.of());
     }
 
-    public static void write(JavaResourcePack resources, Path root, Path fontFile, Set<Key> managedFonts) throws IOException {
+    public static FontData write(JavaResourcePack resources, Path root, Path fontFile, Set<Key> managedFonts) throws IOException {
         JavaFontResolver fonts = new JavaFontResolver(resources, JavaFontResolver.FontOptions.DEFAULT, Config.createBedrockFontExclusionFilter(), managedFonts);
         FontManager manager = CraftEngine.instance().fontManager();
         GuiGlyphSelection selected = GuiGlyphSelection.resolve(fonts, Config.bedrockGuiOnlyGlyphs(), manager.loadedImages(), manager.bedrockImageModes());
-        write(fonts, Config.bedrockFontVerticalOffsets().keySet(), selected, root, fontFile);
+        return write(fonts, Config.bedrockFontVerticalOffsets().keySet(), selected, root, fontFile);
     }
 
     static void write(JavaFontResolver fonts, Set<Key> nativeFonts, Path root, Path fontFile) throws IOException {
         write(fonts, nativeFonts, new GuiGlyphSelection(fonts), root, fontFile);
     }
 
-    static void write(JavaFontResolver fonts, Set<Key> nativeFonts, GuiGlyphSelection selection, Path root, Path fontFile) throws IOException {
+    static FontData write(JavaFontResolver fonts, Set<Key> nativeFonts, GuiGlyphSelection selection, Path root, Path fontFile) throws IOException {
         // 所有字体共用的位图页和码位
         GlyphAtlas atlas = new GlyphAtlas();
         GuiGlyphAssets images = new GuiGlyphAssets(root);
@@ -66,9 +66,11 @@ public final class BedrockFontGenerator {
         atlas.writePages(directory);
         copySpacerPage(directory);
         Files.createDirectories(fontFile.getParent());
+        FontData data = new FontData(entries, images.fonts());
         try (JsonWriter writer = new JsonWriter(Files.newBufferedWriter(fontFile))) {
-            new FontData(entries, images.fonts()).write(writer);
+            data.write(writer);
         }
+        return data;
     }
 
     private static void copySpacerPage(Path directory) throws IOException {

@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureKeyProxy;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.inventory.AnvilContainer;
@@ -75,19 +76,67 @@ final class GeyserTooltipStyles {
         if (prefix == null || length == 0 || !name.regionMatches(0, prefix, 0, prefix.length() - 2)) {
             return name;
         }
-        String text = name.substring(length);
         String original = anvil.bedrockInputName(session);
+        GeyserSelectedItemHandler inventory = player.inventoryItems();
+        String displayed = inventory == null ? null : inventory.displayedName(input.getNetId());
+        if (name.equals(displayed)) {
+            return original;
+        }
+        String text = name.substring(length);
         if (original.isEmpty()) {
             return text.equals(localizedName(input, session.locale())) ? "" : text;
         }
-        // 客户端可能先用背包里的占位名称填充铁砧，只有未编辑的名称才还原为原文。
-        if (player.tooltipStyles().containsKey(BedrockTooltip.DEFAULT_STYLE) && player.glyphs().mayContainImage(original)) {
+        if (displayed != null && displayed.regionMatches(0, name, 0, length)) {
+            String rendered = displayed.substring(length);
+            // 只移除背包中实际显示过的药水附加行，物品名本身可以包含换行。
+            int suffix = rendered.indexOf('\n');
+            if (suffix >= 0 && input.getComponent(DataComponentTypes.POTION_CONTENTS) != null) {
+                for (int line = original.indexOf('\n'); line >= 0 && suffix >= 0; line = original.indexOf('\n', line + 1)) {
+                    suffix = rendered.indexOf('\n', suffix + 1);
+                }
+                if (suffix >= 0) {
+                    String effects = rendered.substring(suffix);
+                    int start = text.lastIndexOf(effects);
+                    if (start >= 0) {
+                        text = text.substring(0, start) + text.substring(start + effects.length());
+                    }
+                }
+            }
+            return editedName(text, rendered, original);
+        }
+        // 物品进入铁砧时网络 ID 可能已变化。用原组件重建背包名称，识别未编辑的回传结果。
+        if (player.tooltipStyles().containsKey(BedrockTooltip.DEFAULT_STYLE) && player.glyphs().mayNeedInlineLayout(original)) {
             GeyserTooltipImages images = new GeyserTooltipImages(player.glyphs(), session.locale(), length > prefix.length());
-            if (text.equals(images.replaceName(input, original))) {
+            String rendered = images.replaceName(input, original);
+            if (text.equals(rendered)) {
                 return original;
             }
+            return editedName(text, rendered, original);
         }
         return text;
+    }
+
+    private static String editedName(String text, String rendered, String original) {
+        if (rendered.equals(original)) {
+            return text;
+        }
+        if (rendered.endsWith(BedrockTooltip.NAME_END)) {
+            return text.replace(BedrockTooltip.NAME_END, "");
+        }
+        StringBuilder result = null;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char code = text.charAt(i);
+            if (code >= ContainerTitleLayout.SPACER_FIRST && code < ContainerTitleLayout.SPACER_FIRST + ContainerTitleLayout.MAX_SPACER - 1
+                    && rendered.indexOf(code) >= 0 && original.indexOf(code) < 0) {
+                if (result == null) {
+                    result = new StringBuilder(text.length());
+                }
+                result.append(text, start, i);
+                start = i + 1;
+            }
+        }
+        return result == null ? text : result.append(text, start, text.length()).toString();
     }
 
     @Nullable

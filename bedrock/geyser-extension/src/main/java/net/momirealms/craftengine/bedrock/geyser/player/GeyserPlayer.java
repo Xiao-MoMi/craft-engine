@@ -10,7 +10,6 @@ import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserDisplayModelOwners;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.item.*;
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
@@ -18,6 +17,7 @@ import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
 import net.momirealms.craftengine.bedrock.geyser.network.protocol.ServerboundBedrockHandshakePacket;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
 import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
@@ -155,7 +155,7 @@ public final class GeyserPlayer {
                 DeviceOs os = this.session.getClientData().getDeviceOs();
                 if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
                     GeyserExtensionData data = this.extension.extensionData();
-                    this.playerList = new JavaPlayerList(this, data.glyphs().font("minecraft:default"), data.playerListRefreshTicks(), data.playerListRowBackgrounds(), data.playerListImages() ? data.glyphs() : null);
+                    this.playerList = new JavaPlayerList(this, data.glyphs(), data.playerListRefreshTicks());
                 }
             }
             this.setClientPackLoaded(this.clientPackOffered);

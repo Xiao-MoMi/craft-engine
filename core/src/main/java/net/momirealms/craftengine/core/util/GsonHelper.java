@@ -37,6 +37,14 @@ public final class GsonHelper {
         return array;
     }
 
+    public static JsonArray createArray(String... values) {
+        JsonArray array = new JsonArray(values.length);
+        for (String value : values) {
+            array.add(value);
+        }
+        return array;
+    }
+
     public static JsonObject createObject(String key, JsonElement value) {
         JsonObject object = new JsonObject();
         object.add(key, value);

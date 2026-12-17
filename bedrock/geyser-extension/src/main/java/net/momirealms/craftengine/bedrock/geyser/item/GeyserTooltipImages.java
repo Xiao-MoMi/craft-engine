@@ -1,41 +1,36 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
-import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserInlineImages;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
-import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
-import net.momirealms.craftengine.bedrock.text.FontData;
-import net.momirealms.craftengine.bedrock.text.FontGlyph;
-import net.momirealms.craftengine.bedrock.text.GuiGlyphImage;
+import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 
 final class GeyserTooltipImages {
     private static final int LINE_HEIGHT = 10;
-    private static final int BASELINE = 7;
-    private static final int MAX_SPACERS = BedrockTooltip.MAX_IMAGES * Math.ceilDiv(2 * BedrockTooltip.OFFSET_BIAS, ContainerTitleLayout.MAX_SPACER);
     private final GeyserGlyphData glyphs;
     private final String locale;
-    private final List<GuiTitlePart> parts = new ArrayList<>();
-    private final List<BedrockTooltip.Icon> icons = new ArrayList<>(BedrockTooltip.MAX_IMAGES);
-    private final int limit;
-    private int spacersLeft = MAX_SPACERS;
-    private boolean overflow;
+    private final GeyserInlineImages images;
+    private final boolean showImages;
+    private int contentHeight;
+    private BedrockTooltip.NameLayout nameLayout;
 
     GeyserTooltipImages(GeyserGlyphData glyphs, String locale, boolean showImages) {
         this.glyphs = glyphs;
         this.locale = locale;
-        this.limit = showImages ? BedrockTooltip.MAX_IMAGES : 0;
+        this.showImages = showImages;
+        this.images = new GeyserInlineImages(glyphs, locale, showImages ? InlineIcon.MAX_IMAGES : 0, LINE_HEIGHT, false);
     }
 
     @Nullable
@@ -43,9 +38,9 @@ final class GeyserTooltipImages {
         GeyserGlyphData glyphs = player.glyphs();
         NbtMap display = tag.getCompound("display");
         List<String> lore = display.getList("Lore", NbtType.STRING);
-        if (!glyphs.mayContainImage(name)) {
+        if (!glyphs.mayNeedInlineLayout(name)) {
             int i = 0;
-            while (i < lore.size() && !glyphs.mayContainImage(lore.get(i))) {
+            while (i < lore.size() && !glyphs.mayNeedInlineLayout(lore.get(i))) {
                 i++;
             }
             if (i == lore.size()) {
@@ -59,8 +54,9 @@ final class GeyserTooltipImages {
     @Nullable
     private NbtMap render(NbtMap tag, GeyserItemStack stack, String name, String prefix, List<String> lore) {
         NbtMap display = tag.getCompound("display");
-        String rendered = display.containsKey("Name") && this.glyphs.mayContainImage(name) ? this.replaceName(stack, name) : name;
-        List<String> lines = lore;
+        String rendered = display.containsKey("Name") ? this.replaceName(stack, name) : name;
+        int nameCount = this.images.icons().size();
+        String[] lines = null;
         if (!lore.isEmpty()) {
             TooltipDisplay visibility = stack.getComponent(DataComponentTypes.TOOLTIP_DISPLAY);
             if (visibility == null || !visibility.hiddenComponents().contains(DataComponentTypes.LORE)) {
@@ -71,49 +67,82 @@ final class GeyserTooltipImages {
                 }
             }
         }
-        if (rendered == name && lines == lore) {
+        if (rendered == name && lines == null) {
             return null;
         }
         String header = prefix;
-        if (this.limit > 0) {
-            header = this.overflow ? null : BedrockTooltip.withImages(prefix, this.icons);
+        if (this.showImages) {
+            boolean alignLore = lines != null && nameCount < this.images.icons().size() && this.contentHeight < 10000;
+            header = this.images.overflow() ? null : BedrockTooltip.withImages(prefix, this.images.icons(), nameCount, alignLore ? this.contentHeight : 0, this.nameLayout);
             if (header == null) {
                 return new GeyserTooltipImages(this.glyphs, this.locale, false).render(tag, stack, name, prefix, lore);
             }
+            if (alignLore) {
+                // 客户端可能在 Lore 前后插入描述行，只有尾标记仍在末尾时才能按底边定位。
+                lines[lines.length - 1] += BedrockTooltip.LORE_END;
+            }
         }
         NbtMapBuilder result = display.toBuilder().putString("Name", header + rendered);
-        if (lines != lore) {
+        if (lines != null) {
             result.putList("Lore", NbtType.STRING, lines);
         }
         return result.build();
     }
 
-    String replaceName(GeyserItemStack stack, String name) {
-        Object source = stack.getComponent(DataComponentTypes.CUSTOM_NAME);
-        if (source == null) {
-            source = stack.getComponent(DataComponentTypes.ITEM_NAME);
+    private static int nameColor(GeyserItemStack stack) {
+        Integer id = stack.getComponent(DataComponentTypes.RARITY);
+        Rarity rarity = id == null ? Rarity.COMMON : Rarity.fromId(id);
+        ItemEnchantments enchantments = stack.getComponent(DataComponentTypes.ENCHANTMENTS);
+        if (enchantments != null && !enchantments.getEnchantments().isEmpty()) {
+            rarity = rarity.raised();
         }
-        return source != null && this.collect(source) && this.matches(name, true) ? this.replace(name, 0) : name;
+        return switch (rarity) {
+            case UNCOMMON -> 0xffff55;
+            case RARE -> 0x55ffff;
+            case EPIC -> 0xff55ff;
+            default -> 0xffffff;
+        };
     }
 
-    private List<String> replaceLore(List<?> source, List<String> lore, int y) {
-        List<String> result = lore;
+    String replaceName(GeyserItemStack stack, String name) {
+        if (!this.glyphs.mayNeedInlineLayout(name)) {
+            return name;
+        }
+        Object custom = stack.getComponent(DataComponentTypes.CUSTOM_NAME);
+        Object source = custom != null ? custom : stack.getComponent(DataComponentTypes.ITEM_NAME);
+        if (source == null || !this.images.collect(source, nameColor(stack), custom != null ? 16 : 0) || !this.images.matches(name, true)) {
+            return name;
+        }
+        if (this.showImages && name.indexOf('\n') < 0 && this.glyphs.hasNegativeAdvance(this.images.parts())) {
+            GeyserTooltipName layers = GeyserTooltipName.create(this.glyphs, this.images.parts(), this.locale);
+            if (layers != null) {
+                this.nameLayout = layers.layout();
+                this.images.icons().addAll(layers.entries());
+                return layers.text();
+            }
+        }
+        return this.images.replace(name, 0);
+    }
+
+    @Nullable
+    private String[] replaceLore(List<?> source, List<String> lore, int y) {
+        String[] result = null;
         // Geyser 会在 Lore 前插入 Java 独有的附魔，末尾追加属性和耐久。只替换能与原组件对上的行。
         int extra = lore.size() - source.size();
         int offset = 0;
         int next = 0;
         for (int i = 0; i < lore.size(); i++) {
             String line = lore.get(i);
-            if (this.glyphs.mayContainImage(line)) {
+            if (this.glyphs.mayNeedInlineLayout(line)) {
                 for (int shift = offset; shift <= Math.min(i - next, extra); shift++) {
                     int index = i - shift;
-                    if (index < source.size() && this.collect(source.get(index)) && this.matches(line, false)) {
-                        String rendered = this.replace(line, y);
+                    if (index < source.size() && this.images.collect(source.get(index)) && this.images.matches(line, false)) {
+                        String rendered = this.images.replace(line, y);
                         if (rendered != line) {
-                            if (result == lore) {
-                                result = new ArrayList<>(lore);
+                            if (result == null) {
+                                result = lore.toArray(new String[lore.size()]);
                             }
-                            result.set(i, rendered);
+                            result[i] = rendered;
                         }
                         offset = shift;
                         next = index + 1;
@@ -123,138 +152,8 @@ final class GeyserTooltipImages {
             }
             y += height(line);
         }
+        this.contentHeight = y;
         return result;
-    }
-
-    private boolean collect(Object component) {
-        this.parts.clear();
-        return GeyserTextParts.collectParts(
-                component,
-                "minecraft:default",
-                0xffffff,
-                0,
-                this.parts,
-                this.locale
-        ) && this.glyphs.layout().hasMenuImage(this.parts, false);
-    }
-
-    private boolean matches(String line, boolean name) {
-        int position = 0;
-        // 不同版本的 Geyser 可能保留原字符，也可能已经将其转换为图集码点。
-        for (GuiTitlePart part : this.parts) {
-            FontData.Font font = this.glyphs.font(part.font());
-            String text = part.text();
-            for (int i = 0; i < text.length();) {
-                int code = text.codePointAt(i);
-                i += Character.charCount(code);
-                position = skipFormatting(line, position);
-                int actual = position < line.length() ? line.codePointAt(position) : -1;
-                if (code != actual) {
-                    FontGlyph glyph = font.glyph(code);
-                    if (glyph != null && !glyph.visible() && font.advance(code, false) < 0) {
-                        continue;
-                    }
-                    if (glyph == null || !glyph.visible() || glyph.character(code) != actual) {
-                        return false;
-                    }
-                }
-                position += Character.charCount(actual);
-            }
-        }
-        position = skipFormatting(line, position);
-        return position == line.length() || (name && line.charAt(position) == '\n');
-    }
-
-    private String replace(String line, int top) {
-        StringBuilder output = new StringBuilder(line.length());
-        int position = 0;
-        float x = 0;
-        float gap = 0;
-        boolean bold = false;
-        for (GuiTitlePart part : this.parts) {
-            FontData.Font font = this.glyphs.font(part.font());
-            String text = part.text();
-            bold = (part.decorations() & 2) != 0;
-            for (int i = 0; i < text.length();) {
-                int code = text.codePointAt(i);
-                i += Character.charCount(code);
-                int start = skipFormatting(line, position);
-                output.append(line, position, start);
-                position = start;
-                int actual = position < line.length() ? line.codePointAt(position) : -1;
-                FontGlyph glyph = font.glyph(code);
-                float advance = font.advance(code, bold);
-                if (glyph != null && !glyph.visible()) {
-                    if (actual == code) {
-                        position += Character.charCount(code);
-                    }
-                    x += advance;
-                    gap += advance;
-                    continue;
-                }
-                position += Character.charCount(actual);
-                String image = this.glyphs.image(part.font(), code);
-                if (image != null) {
-                    boolean draw = this.icons.size() < this.limit;
-                    if (draw) {
-                        int ascent = GuiGlyphImage.ascent(image);
-                        this.icons.add(new BedrockTooltip.Icon(Math.round(x), top + BASELINE - ascent, image));
-                    }
-                    if (draw || glyph == null || !glyph.usesAtlas(code)) {
-                        x += advance;
-                        gap += advance;
-                        continue;
-                    }
-                }
-                gap = this.appendGap(output, gap, bold);
-                output.appendCodePoint(glyph == null ? actual : glyph.character(code));
-                if (code == '\n') {
-                    x = 0;
-                    gap = 0;
-                    top += LINE_HEIGHT;
-                } else {
-                    x += advance;
-                }
-            }
-        }
-        this.appendGap(output, gap, bold);
-        return output.append(line, position, line.length()).toString();
-    }
-
-    private static int skipFormatting(String line, int start) {
-        while (start + 1 < line.length() && line.charAt(start) == '§') {
-            start += 2;
-        }
-        return start;
-    }
-
-    private float appendGap(StringBuilder output, float gap, boolean bold) {
-        int width = Math.round(gap);
-        if (width <= 0) {
-            return gap;
-        }
-        // 在展开前限制整个物品的间距字符数量，避免异常 space 字宽生成巨大的字符串。
-        int count = Math.ceilDiv(width, ContainerTitleLayout.MAX_SPACER + (bold ? 1 : 0));
-        if (count > this.spacersLeft) {
-            this.overflow = true;
-            return 0;
-        }
-        this.spacersLeft -= count;
-        if (!bold) {
-            width = Math.max(2, width);
-            ContainerTitleLayout.appendSpacers(output, width);
-            return gap - width;
-        }
-        width = Math.max(3, width);
-        for (int remaining = width; remaining > 0;) {
-            int step = Math.min(remaining, ContainerTitleLayout.MAX_SPACER + 1);
-            if (remaining > step && remaining - step < 3) {
-                step = remaining - 3;
-            }
-            output.appendCodePoint(ContainerTitleLayout.SPACER_FIRST + step - 3);
-            remaining -= step;
-        }
-        return gap - width;
     }
 
     private static int height(String line) {

@@ -107,8 +107,9 @@ final class BedrockBossBarTitle {
             // 图片正文没有百分号。直接用 Boss 名称表中的绝对端点读取，避免将以数字开头的正文再次切片。
             String widthEnd = "(#ce_from + " + GuiGlyphImage.DIMENSION_BYTES + ")";
             String heightEnd = "(#ce_from + " + (2 * GuiGlyphImage.DIMENSION_BYTES) + ")";
-            String ascentEnd = "(#ce_from + " + (2 * GuiGlyphImage.DIMENSION_BYTES + GuiGlyphImage.ASCENT_BYTES) + ")";
-            BedrockTitleLayers.imageFields(bindings, slice("#ce_from", widthEnd), slice(widthEnd, heightEnd), slice(heightEnd, ascentEnd), slice(ascentEnd, "(#ce_body + #ce_end_code)"));
+            String ascentEnd = "(#ce_from + " + GuiGlyphImage.TEXTURE_START + ")";
+            String texture = slice(ascentEnd, "(#ce_body + #ce_end_code)", GuiGlyphImage.DIRECTORY + "/");
+            BedrockTitleLayers.imageFields(bindings, slice("#ce_from", widthEnd), slice(widthEnd, heightEnd), slice(heightEnd, ascentEnd), texture);
         }
         data.add("bindings", bindings);
 
@@ -162,8 +163,12 @@ final class BedrockBossBarTitle {
     }
 
     private static String slice(String from, String to) {
+        return slice(from, to, "");
+    }
+
+    private static String slice(String from, String to, String prefix) {
         // 编码名称里没有百分号，给前缀加上 % 可确保字符串减法只移除开头一次。
-        return "(('%' + (('%.' + " + to + " + 's') * #bossName)) - ('%' + (('%.' + " + from + " + 's') * #bossName)))";
+        return "(('" + prefix + "%' + (('%.' + " + to + " + 's') * #bossName)) - ('%' + (('%.' + " + from + " + 's') * #bossName)))";
     }
 
     private static JsonObject topPanel(int width, int height) {

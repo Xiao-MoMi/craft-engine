@@ -1,13 +1,13 @@
 package net.momirealms.craftengine.bedrock.text;
 
+import java.util.Arrays;
 import java.util.List;
 
 public final class PlayerListFrame {
-    public static final String PREFIX = "CEtab/";
-    public static final String ROW_PREFIX = PREFIX + "~b/";
+    public static final String PREFIX = "CEtab/~l/";
     public static final int RULER_COUNT = 6;
     public static final int RULER_BYTES = 96;
-    public static final int BODY_START = ROW_PREFIX.length() + RULER_COUNT * RULER_BYTES;
+    public static final int HEADER_START = PREFIX.length() + RULER_COUNT * RULER_BYTES;
     public static final int ROW_HEIGHT = 9;
     public static final int COLUMN_GAP = 5;
     public static final int PING_LEVELS = 6;
@@ -15,23 +15,23 @@ public final class PlayerListFrame {
     public static final int COLUMN_ROWS = 20;
     public static final int PING_FIRST = ContainerTitleLayout.SPACER_FIRST + ContainerTitleLayout.MAX_SPACER - 1;
     public static final int POSITION_STRIDE = 4096;
+    private static final PlayerListOverlays EMPTY = new PlayerListOverlays();
 
     private final FontData.Font font;
-    private final boolean rowBackgrounds;
     private boolean showHeads;
     private final Banner header = new Banner();
     private final Banner footer = new Banner();
     private int nameWidth;
     private int scoreWidth;
-    private boolean tableImages;
-    private int tableLeft = -1;
-    private String table = "";
+    private PlayerListOverlays tableOverlays = EMPTY;
+    private StringBuilder table = new StringBuilder();
+    private Row[] previousRows;
+    private int[] pingOffsets;
     private int rulerCount = -1;
     private String rulers;
     private Layout last;
 
-    public PlayerListFrame(FontData.Font font, boolean rowBackgrounds) {
-        this.rowBackgrounds = rowBackgrounds;
+    public PlayerListFrame(FontData.Font font) {
         this.font = font;
     }
 
@@ -50,10 +50,6 @@ public final class PlayerListFrame {
         }
     }
 
-    public Row measure(Row previous, String name, String score, int ping) {
-        return this.measure(previous, new PlayerListText(name), new PlayerListText(score), ping);
-    }
-
     public Row measure(Row previous, PlayerListText name, PlayerListText score, int ping) {
         boolean sameName = previous != null && previous.name.equals(name);
         boolean sameScore = previous != null && previous.score.equals(score);
@@ -65,70 +61,87 @@ public final class PlayerListFrame {
         return new Row(name, score, ping, nameWidth, scoreWidth);
     }
 
-    public Layout encode(String header, String footer, List<Row> rows, boolean rowsChanged, boolean showHeads) {
-        return this.encode(new PlayerListText(header), new PlayerListText(footer), rows, rowsChanged, showHeads);
-    }
-
     public Layout encode(PlayerListText header, PlayerListText footer, List<Row> rows, boolean rowsChanged, boolean showHeads) {
-        if (this.showHeads != showHeads) {
-            this.showHeads = showHeads;
-            rowsChanged = true;
-        }
+        boolean headsChanged = this.showHeads != showHeads;
+        this.showHeads = showHeads;
         boolean headerChanged = this.header.update(this.font, header);
         boolean footerChanged = this.footer.update(this.font, footer);
-        if (this.last != null && !rowsChanged && !headerChanged && !footerChanged) {
+        if (this.last != null && !rowsChanged && !headsChanged && !headerChanged && !footerChanged) {
             return this.last;
         }
-        if (rowsChanged || this.last == null) {
-            this.nameWidth = 0;
-            this.scoreWidth = 0;
-            this.tableImages = false;
-            for (int i = 0; i < rows.size(); i++) {
+        int count = rows.size();
+        boolean rebuild = this.last == null || headsChanged || (rowsChanged && !this.updatePings(rows));
+        if (rebuild) {
+            boolean positioned = false;
+            for (int i = 0; i < count; i++) {
                 Row row = rows.get(i);
-                this.nameWidth = Math.max(this.nameWidth, row.nameWidth);
-                this.scoreWidth = Math.max(this.scoreWidth, row.scoreWidth);
-                this.tableImages |= row.name.hasImages() || row.score.hasImages();
+                if (row.name.positioned() || row.score.positioned()) {
+                    positioned = true;
+                    break;
+                }
+            }
+            if (!positioned) {
+                this.tableOverlays = EMPTY;
+            } else if (this.tableOverlays == EMPTY) {
+                this.tableOverlays = new PlayerListOverlays();
             }
         }
-        int count = rows.size();
         int columns = Math.max(1, Math.ceilDiv(count, COLUMN_ROWS));
         int height = Math.ceilDiv(count, columns);
+        PlayerListOverlays topLayers = this.header.reserve(EMPTY);
+        PlayerListOverlays overlays = this.tableOverlays;
+        if (overlays != EMPTY && (rebuild || !overlays.sameBudget(topLayers))) {
+            overlays.resetBudget(topLayers);
+            rebuild = true;
+        }
+        if (rebuild) {
+            this.nameWidth = 0;
+            this.scoreWidth = 0;
+            for (int y = 0; y < height; y++) {
+                for (int index = y; index < count; index += height) {
+                    Row row = rows.get(index);
+                    int name = row.name.positioned() ? overlays.reserve(row.name.lines().getFirst()) : row.nameWidth;
+                    int score = row.score.positioned() ? overlays.reserve(row.score.lines().getFirst()) : row.scoreWidth;
+                    this.nameWidth = Math.max(this.nameWidth, name);
+                    this.scoreWidth = Math.max(this.scoreWidth, score);
+                }
+            }
+        }
+        PlayerListOverlays beforeFooter = overlays == EMPTY ? topLayers : overlays;
+        PlayerListOverlays bottomLayers = this.footer.reserve(beforeFooter);
         int scoreSpace = this.scoreWidth == 0 ? 0 : (int) Math.ceil(this.font.advance(' ', false));
         int columnWidth = (this.showHeads ? 9 : 0) + this.nameWidth + scoreSpace + this.scoreWidth + 13 + COLUMN_GAP;
         int tableWidth = columns * columnWidth - COLUMN_GAP;
         int totalWidth = Math.max(tableWidth, Math.max(this.header.width, this.footer.width));
         int left = (totalWidth - tableWidth) / 2;
-        PlayerListImages images = this.rowBackgrounds && (this.tableImages || header.hasImages() || footer.hasImages()) ? new PlayerListImages() : null;
-        String top = this.header.centered(this.font, totalWidth, images, 0);
-        // 带图的表格依赖页眉行数和当前帧剩余的图片容量，纯文本表格可以复用。
-        if (rowsChanged || left != this.tableLeft || this.tableImages) {
-            this.table = this.table(
+        String top = this.header.centered(this.font, totalWidth, topLayers, 0);
+        // 页眉改变但图层预算、起始字节和坐标未变时，整段表格可直接复用。
+        if (rebuild || left != this.last.left
+                || (overlays != EMPTY && (this.header.lines != this.last.headerLines || !overlays.sameStart(topLayers)))) {
+            if (overlays != EMPTY) {
+                overlays.resetPlacement(topLayers);
+            }
+            this.table(
                     rows,
                     columns,
                     height,
                     left,
                     scoreSpace,
                     columnWidth,
-                    images
+                    overlays
             );
-            this.tableLeft = left;
         }
-        String bottom = this.footer.centered(this.font, totalWidth, images, this.header.lines + height);
-        String prefix = PREFIX;
-        if (this.rowBackgrounds) {
-            if (this.rulerCount != count || this.last == null || this.last.left != left
-                    || this.last.columnWidth != columnWidth || this.last.headerLines != this.header.lines) {
-                this.rulers = rulers(count, height, left, columnWidth, this.header.lines);
-                this.rulerCount = count;
-            }
-            prefix = this.rulers;
+        if (bottomLayers != EMPTY) {
+            bottomLayers.resetPlacement(beforeFooter);
         }
-        StringBuilder text = new StringBuilder(prefix.length() + top.length() + this.table.length() + bottom.length());
-        if (images == null) {
-            text.append(prefix);
-        } else {
-            images.appendHeader(text, prefix);
+        String bottom = this.footer.centered(this.font, totalWidth, bottomLayers, this.header.lines + height);
+        if (this.rulerCount != count || this.last == null || this.last.left != left
+                || this.last.columnWidth != columnWidth || this.last.headerLines != this.header.lines) {
+            this.rulers = rulers(count, height, left, columnWidth, this.header.lines);
+            this.rulerCount = count;
         }
+        int bodyLength = top.length() + this.table.length() + bottom.length();
+        StringBuilder text = PlayerListOverlays.begin(this.rulers, bodyLength, topLayers, overlays, bottomLayers);
         int prefixLength = text.length();
         text.append(top).append(this.table).append(bottom);
         if (text.length() > prefixLength) {
@@ -140,7 +153,7 @@ public final class PlayerListFrame {
 
     private static String rulers(int count, int rows, int left, int width, int headerLines) {
         // Native labels measure these transparent glyphs with the same font and line spacing as the table.
-        StringBuilder prefix = new StringBuilder(BODY_START).append(ROW_PREFIX);
+        StringBuilder prefix = new StringBuilder(HEADER_START).append(PREFIX);
         for (int i = 0; i < RULER_COUNT; i++) {
             int lines;
             int rulerWidth;
@@ -171,16 +184,50 @@ public final class PlayerListFrame {
         return prefix.toString();
     }
 
-    private String table(
+    private boolean updatePings(List<Row> rows) {
+        if (this.rulerCount != rows.size()) {
+            return false;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Row current = rows.get(i);
+            Row previous = this.previousRows[i];
+            if (current == previous) {
+                continue;
+            }
+            if (current.name != previous.name || current.score != previous.score
+                    || current.nameWidth != previous.nameWidth || current.scoreWidth != previous.scoreWidth) {
+                return false;
+            }
+            // 延迟图标固定占一个字符，保留有无分数对应的图标区间。
+            int index = this.pingOffsets[i];
+            this.table.setCharAt(index, (char) (this.table.charAt(index) + current.ping - previous.ping));
+            this.previousRows[i] = current;
+        }
+        return true;
+    }
+
+    private void table(
             List<Row> rows,
             int columns,
             int height,
             int left,
             int scoreSpace,
             int columnWidth,
-            PlayerListImages images
+            PlayerListOverlays overlays
     ) {
-        StringBuilder text = new StringBuilder(rows.size() * 32);
+        int count = rows.size();
+        if (this.previousRows == null || this.previousRows.length < count) {
+            this.previousRows = new Row[Math.max(MAX_PLAYERS, count)];
+            this.pingOffsets = new int[this.previousRows.length];
+        } else if (this.rulerCount > count) {
+            Arrays.fill(this.previousRows, count, this.rulerCount, null);
+        }
+        if (this.table.capacity() > ContainerTitleCodec.MAX_BYTES) {
+            this.table = new StringBuilder(count * 32);
+        }
+        StringBuilder text = this.table;
+        text.setLength(0);
+        text.ensureCapacity(count * 32);
         for (int y = 0; y < height; y++) {
             pad(text, left);
             for (int x = 0; x < columns; x++) {
@@ -194,35 +241,42 @@ public final class PlayerListFrame {
                 }
                 int nameX = (left == 1 ? 0 : left) + x * columnWidth + (this.showHeads ? 9 : 0);
                 int line = this.header.lines + y;
-                text.append(cell(row.name, images, nameX, line)).append("§r");
-                int gap = this.nameWidth - row.nameWidth + scoreSpace + this.scoreWidth - row.scoreWidth;
-                int scoreX = nameX + row.nameWidth + gap + 1;
-                if (row.scoreWidth > 0) {
-                    pad(text, gap + 1);
-                    text.append(cell(row.score, images, scoreX, line)).append("§r").appendCodePoint(PING_FIRST + PING_LEVELS + row.ping);
+                int nameWidth = row.name.positioned() ? overlays.nextWidth(row.name.lines().getFirst()) : row.nameWidth;
+                String name = cell(row.name, overlays, nameX, line);
+                text.append(name).append("§r");
+                int scoreWidth = row.score.positioned() ? overlays.nextWidth(row.score.lines().getFirst()) : row.scoreWidth;
+                int gap = this.nameWidth - nameWidth + scoreSpace + this.scoreWidth - scoreWidth;
+                int scoreX = nameX + nameWidth + gap + 1;
+                String score = cell(row.score, overlays, scoreX, line);
+                // 被图层替代的正文只保留占位。合并相邻间距，避免单独的 1px 间距被丢弃。
+                if (name.isEmpty()) {
+                    gap += nameWidth;
+                }
+                if (scoreWidth > 0) {
+                    pad(text, gap + 1 + (score.isEmpty() ? scoreWidth : 0));
+                    text.append(score).append("§r").appendCodePoint(PING_FIRST + PING_LEVELS + row.ping);
                 } else {
-                    // 负间距可以抵消图片的全部宽度。只叠加图片，保留空分数的延迟图标和间距。
-                    if (row.score.hasImages() && images != null) {
-                        images.place(row.score.lines().getFirst(), scoreX, line);
-                    }
                     pad(text, gap + 2);
+                    if (!score.isEmpty()) {
+                        text.append(score).append("§r");
+                    }
                     text.appendCodePoint(PING_FIRST + row.ping);
                 }
+                this.previousRows[index] = row;
+                this.pingOffsets[index] = text.length() - 1;
                 if (x + 1 < columns) {
                     pad(text, COLUMN_GAP);
                 }
             }
             text.append('\n');
         }
-        return text.toString();
     }
 
-    private static String cell(PlayerListText value, PlayerListImages images, int x, int row) {
-        if (!value.hasImages()) {
+    private static String cell(PlayerListText value, PlayerListOverlays overlays, int x, int row) {
+        if (!value.positioned()) {
             return value.plain();
         }
-        PlayerListText.Line line = value.lines().getFirst();
-        return images == null ? line.fallback() : images.place(line, x, row);
+        return overlays.place(value.lines().getFirst(), x, row);
     }
 
     private static final class Banner {
@@ -242,14 +296,29 @@ public final class PlayerListFrame {
             return true;
         }
 
-        private String centered(FontData.Font font, int width, PlayerListImages images, int firstRow) {
-            if (this.raw.hasImages()) {
+        private PlayerListOverlays reserve(PlayerListOverlays previous) {
+            if (!this.raw.positioned()) {
+                return EMPTY;
+            }
+            PlayerListOverlays overlays = new PlayerListOverlays();
+            overlays.resetBudget(previous);
+            this.width = 0;
+            for (PlayerListText.Line line : this.raw.lines()) {
+                this.width = Math.max(this.width, overlays.reserve(line));
+            }
+            return overlays;
+        }
+
+        private String centered(FontData.Font font, int width, PlayerListOverlays overlays, int firstRow) {
+            if (this.raw.positioned()) {
                 this.lines = this.raw.lines().size();
                 StringBuilder text = new StringBuilder();
                 for (PlayerListText.Line line : this.raw.lines()) {
-                    int x = (width - line.width()) / 2;
-                    pad(text, x);
-                    text.append(images == null ? line.fallback() : images.place(line, x == 1 ? 0 : x, firstRow)).append('\n');
+                    int lineWidth = overlays.nextWidth(line);
+                    int x = (width - lineWidth) / 2;
+                    String body = overlays.place(line, x == 1 ? 0 : x, firstRow);
+                    pad(text, x + (body.isEmpty() ? lineWidth : 0));
+                    text.append(body.isEmpty() ? "§r" : body).append('\n');
                     firstRow++;
                 }
                 return text.toString();
@@ -287,7 +356,7 @@ public final class PlayerListFrame {
     }
 
     private static int width(FontData.Font font, PlayerListText value) {
-        if (!value.hasImages()) {
+        if (!value.positioned()) {
             return width(font, value.plain(), 0, value.plain().length());
         }
         int max = 0;
@@ -318,7 +387,12 @@ public final class PlayerListFrame {
                 line += font.advance(code, bold);
             }
         }
-        return (int) Math.ceil(Math.max(widest, line));
+        return boundedWidth(Math.max(widest, line));
+    }
+
+    public static int boundedWidth(double width) {
+        // 自定义间距可能远超协议范围。先限制行宽，避免居中和列对齐把它展开为巨量占位字符。
+        return Math.clamp((long) Math.ceil(width), 0, PlayerListOverlays.POSITION_BIAS);
     }
 
     public static int pingIcon(int latency) {

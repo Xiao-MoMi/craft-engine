@@ -4,13 +4,16 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class GeyserGlyphData {
@@ -18,7 +21,9 @@ public final class GeyserGlyphData {
     private final FontData data;
     private final Map<String, Integer> verticalOffsets;
     private final Map<String, Int2IntMap> replacements = new HashMap<>();
-    private final BitSet imageCharacters = new BitSet();
+    private final Map<String, InlineIcon.Image> inlineImages = new HashMap<>();
+    private final BitSet inlineCharacters = new BitSet();
+    private final BitSet negativeSpaces = new BitSet();
     @Nullable
     private final ContainerTitleLayout layout;
 
@@ -37,17 +42,26 @@ public final class GeyserGlyphData {
             for (Int2ObjectMap.Entry<FontGlyph> entry : Int2ObjectMaps.fastIterable(glyphs)) {
                 int code = entry.getIntKey();
                 FontGlyph glyph = entry.getValue();
-                if (glyph.character() != code && (glyph.visible() || font.getValue().advance(code, false) < 0)) {
+                if (!glyph.visible()) {
+                    if (font.getValue().advance(code, false) >= 0) {
+                        continue;
+                    }
+                    this.negativeSpaces.set(code);
+                    this.inlineCharacters.set(code);
+                }
+                if (glyph.character() != code) {
                     this.replacements.computeIfAbsent(font.getKey(), key -> new Int2IntOpenHashMap()).put(code, glyph.character());
                 }
             }
         }
         data.guiImages().forEach((font, images) -> {
             Int2IntMap mapped = this.replacements.get(font);
-            images.keySet().forEach((int code) -> {
-                this.imageCharacters.set(code);
+            Int2ObjectMaps.fastForEach(images, entry -> {
+                int code = entry.getIntKey();
+                this.inlineImages.computeIfAbsent(entry.getValue(), InlineIcon.Image::of);
+                this.inlineCharacters.set(code);
                 if (mapped != null && mapped.containsKey(code)) {
-                    this.imageCharacters.set(mapped.get(code));
+                    this.inlineCharacters.set(mapped.get(code));
                 }
             });
         });
@@ -70,10 +84,28 @@ public final class GeyserGlyphData {
         return !this.data.guiImages().isEmpty();
     }
 
-    public boolean mayContainImage(String text) {
+    public boolean hasNegativeSpaces() {
+        return !this.negativeSpaces.isEmpty();
+    }
+
+    public boolean hasNegativeAdvance(List<GuiTitlePart> parts) {
+        for (GuiTitlePart part : parts) {
+            String text = part.text();
+            for (int i = 0; i < text.length();) {
+                int code = text.codePointAt(i);
+                if (this.negativeSpaces.get(code) && this.font(part.font()).advance(code, (part.decorations() & 2) != 0) < 0) {
+                    return true;
+                }
+                i += Character.charCount(code);
+            }
+        }
+        return false;
+    }
+
+    public boolean mayNeedInlineLayout(String text) {
         for (int i = 0; i < text.length();) {
             int code = text.codePointAt(i);
-            if (this.imageCharacters.get(code)) {
+            if (this.inlineCharacters.get(code)) {
                 return true;
             }
             i += Character.charCount(code);
@@ -83,11 +115,25 @@ public final class GeyserGlyphData {
 
     @Nullable
     public String image(String font, int codepoint) {
-        Int2ObjectMap<String> images = this.data.guiImages().get(font);
+        Int2ObjectMap<String> images = this.images(font);
         return images == null ? null : images.get(codepoint);
+    }
+
+    public InlineIcon.Image inlineImage(String descriptor) {
+        InlineIcon.Image image = this.inlineImages.get(descriptor);
+        return image == null ? InlineIcon.Image.of(descriptor) : image;
+    }
+
+    @Nullable
+    Int2ObjectMap<String> images(String font) {
+        return this.data.guiImages().get(font);
     }
 
     public int verticalOffset(String id) {
         return this.verticalOffsets.getOrDefault(id, 0);
+    }
+
+    public Map<String, Integer> verticalOffsets() {
+        return this.verticalOffsets;
     }
 }

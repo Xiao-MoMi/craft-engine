@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockWorldBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.block.BlockRegistrationPlanWriter;
@@ -122,17 +123,26 @@ public final class BedrockPackGenerator {
         if (!translations.isEmpty()) {
             GsonHelper.writeJsonFile(translations, data.resolve(BedrockPackLayout.TRANSLATIONS));
         }
-        BedrockFontGenerator.write(resources, pack, data.resolve(BedrockPackLayout.FONTS), betterHud.fonts());
+        FontData fonts = BedrockFontGenerator.write(resources, pack, data.resolve(BedrockPackLayout.FONTS), betterHud.fonts());
         boolean pocketClassicMenus = Config.bedrockPocketClassicMenus();
         BedrockGuiGenerator.write(resources, pack, pocketClassicMenus);
         boolean javaPlayerList = Config.bedrockPlayerListUseJavaLayout();
-        BedrockGuiGenerator.writeHud(resources, pack, data, javaPlayerList, betterHud.pack());
+        BedrockGuiGenerator.writeHud(
+                resources,
+                pack,
+                data,
+                fonts,
+                javaPlayerList,
+                betterHud.pack()
+        );
         JsonObject title = new JsonObject();
+        title.addProperty(BedrockPackLayout.UI_VERSION, BedrockPackLayout.CURRENT_UI_VERSION);
         if (javaPlayerList) {
             title.addProperty(BedrockPackLayout.JAVA_PLAYER_LIST, true);
-            title.addProperty(BedrockPackLayout.PLAYER_LIST_ROW_BACKGROUNDS, true);
-            title.addProperty(BedrockPackLayout.PLAYER_LIST_IMAGES, BedrockTitleLayers.hasImages(pack));
             title.addProperty(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS, Config.bedrockPlayerListRefreshIntervalTicks());
+        }
+        if (Config.bedrockChatUseJavaLayout() && BedrockTitleLayers.hasImages(pack)) {
+            title.addProperty(BedrockPackLayout.CHAT_IMAGES, true);
         }
         JsonObject offsets = new JsonObject();
         Config.bedrockFontVerticalOffsets().forEach((font, offset) -> offsets.addProperty(font.asString(), offset));

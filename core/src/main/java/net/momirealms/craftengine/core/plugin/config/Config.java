@@ -322,6 +322,7 @@ public final class Config {
     private int bedrock$title$layer;
     private boolean bedrock$title$use_java_layout;
     private boolean bedrock$tooltip$use_java_layout;
+    private boolean bedrock$chat$use_java_layout;
     private boolean bedrock$player_list$use_java_layout;
     private int bedrock$player_list$refresh_interval_ticks = 1;
     private boolean bedrock$bossbar$use_java_layout = true;
@@ -861,6 +862,7 @@ public final class Config {
         this.bedrock$title$layer = config.getInt("bedrock.title.layer", 1);
         this.bedrock$title$use_java_layout = config.getBoolean("bedrock.title.use-java-layout", config.getBoolean("bedrock.title.force-java-layout", false));
         this.bedrock$tooltip$use_java_layout = config.getBoolean("bedrock.tooltip.use-java-layout", config.getBoolean("bedrock.ui.tooltip-style", false));
+        this.bedrock$chat$use_java_layout = config.getBoolean("bedrock.chat.use-java-layout", false);
         this.bedrock$player_list$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.player-list.refresh-interval-ticks", 1));
         this.bedrock$player_list$use_java_layout = config.getBoolean("bedrock.player-list.use-java-layout", false);
         this.bedrock$bossbar$use_java_layout = config.getBoolean("bedrock.bossbar.use-java-layout", true);
@@ -1683,6 +1685,10 @@ public final class Config {
 
     public static boolean bedrockTitleUseJavaLayout() {
         return instance.bedrock$title$use_java_layout;
+    }
+
+    public static boolean bedrockChatUseJavaLayout() {
+        return instance.bedrock$chat$use_java_layout;
     }
 
     public static BedrockSidebarConfig bedrockScoreboard() {

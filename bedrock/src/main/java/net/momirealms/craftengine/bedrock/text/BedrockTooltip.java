@@ -9,11 +9,13 @@ public final class BedrockTooltip {
     public static final String BACKGROUND = "textures/ce_tooltip/bg_";
     public static final String FRAME = "textures/ce_tooltip/frame_";
     public static final String DEFAULT_STYLE = "";
-    public static final int MAX_IMAGES = 8;
-    public static final int OFFSET_BIAS = 5000;
-    public static final int NAME_LENGTH = 4;
-    public static final int ICON_DIGITS = 16 + 2 * NAME_LENGTH;
-    private static final int STYLE_END = MARKER.length() + 8;
+    public static final String LORE_END = "§0§8§7§0§r";
+    public static final String NAME_END = "§0§8§0§6§r";
+    public static final int NAME_DIGITS = 8;
+    public static final int MAX_NAME_WIDTH = 512;
+    public static final int STYLE_DIGITS = MARKER.length() / 2 + 4;
+    public static final int LAYOUT_DIGITS = InlineIcon.COUNT_DIGITS + 4;
+    private static final int STYLE_END = STYLE_DIGITS * 2;
 
     private BedrockTooltip() {
     }
@@ -31,44 +33,30 @@ public final class BedrockTooltip {
         return prefix.append("§r").toString();
     }
 
-    public record Icon(int x, int y, String descriptor) {
+    public static String withImages(String prefix, List<InlineIcon> images, int nameCount, int height) {
+        return withImages(prefix, images, nameCount, height, null);
     }
 
-    public static String withImages(String prefix, List<Icon> images) {
+    public record NameLayout(int bytes, int width) {
+    }
+
+    public static String withImages(String prefix, List<InlineIcon> images, int nameCount, int height, NameLayout name) {
         if (images.isEmpty()) {
             return prefix;
         }
-        if (images.size() > MAX_IMAGES) {
+        StringBuilder output = InlineIcon.prefix(prefix, STYLE_END, images, LAYOUT_DIGITS + (name == null ? 0 : NAME_DIGITS));
+        if (output == null) {
             return null;
         }
-        // 元数据仅用有效的颜色码，原版手持物品提示不会显示坐标或贴图路径。
-        StringBuilder output = new StringBuilder(prefix.length() + 2 + images.size() * ICON_DIGITS * 2);
-        output.append(prefix, 0, STYLE_END).append('§').append(images.size());
-        for (Icon icon : images) {
-            String value = icon.descriptor;
-            int name = value.lastIndexOf('/') + 1;
-            if (icon.x < -OFFSET_BIAS || icon.x >= OFFSET_BIAS || icon.y < -OFFSET_BIAS || icon.y >= OFFSET_BIAS
-                    || value.length() - name > NAME_LENGTH) {
-                return null;
-            }
-            digits(output, icon.x + OFFSET_BIAS, 1000);
-            digits(output, icon.y + OFFSET_BIAS, 1000);
-            int width = GuiGlyphImage.DIMENSION_BYTES;
-            digits(output, Integer.parseInt(value, 0, width, 10), 1000);
-            digits(output, Integer.parseInt(value, width, width * 2, 10), 1000);
-            // 贴图名为 36 进制，00 表示补位，01..36 对应 0..z。
-            for (int i = 0; i < NAME_LENGTH; i++) {
-                int digit = name + i < value.length() ? Character.digit(value.charAt(name + i), 36) + 1 : 0;
-                digits(output, digit, 10);
-            }
+        InlineIcon.digits(output, nameCount, 10);
+        InlineIcon.digits(output, height, 1000);
+        if (name != null) {
+            InlineIcon.digits(output, name.bytes, 1000);
+            int blocks = (name.width - 2) / 16;
+            InlineIcon.digits(output, blocks, 10);
+            InlineIcon.digits(output, name.width - blocks * 16 - 2, 10);
         }
         return output.append("§r").toString();
-    }
-
-    private static void digits(StringBuilder output, int value, int divisor) {
-        for (; divisor > 0; divisor /= 10) {
-            output.append('§').append((char) ('0' + value / divisor % 10));
-        }
     }
 
     public static int prefixLength(String name) {
@@ -77,13 +65,19 @@ public final class BedrockTooltip {
         }
         int end = STYLE_END;
         if (!name.startsWith("§r", end)) {
-            int count = name.charAt(end + 1) - '0';
-            if (count < 1 || count > MAX_IMAGES) {
+            if (name.length() < end + 2 * InlineIcon.COUNT_DIGITS) {
                 return 0;
             }
-            end += 2 + 2 * ICON_DIGITS * count;
-            if (!name.startsWith("§r", end)) {
+            int count = (name.charAt(end + 1) - '0') * 10 + name.charAt(end + 3) - '0';
+            if (count < 1 || count > InlineIcon.MAX_IMAGES) {
                 return 0;
+            }
+            end += 2 * (InlineIcon.COUNT_DIGITS + InlineIcon.ICON_DIGITS * count + LAYOUT_DIGITS);
+            if (!name.startsWith("§r", end)) {
+                end += 2 * NAME_DIGITS;
+                if (!name.startsWith("§r", end)) {
+                    return 0;
+                }
             }
         }
         for (int i = MARKER.length(); i < end; i += 2) {

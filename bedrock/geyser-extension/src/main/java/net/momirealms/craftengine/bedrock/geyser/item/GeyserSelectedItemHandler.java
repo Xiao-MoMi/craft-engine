@@ -72,6 +72,13 @@ public final class GeyserSelectedItemHandler {
         return !this.originals.isEmpty();
     }
 
+    @Nullable
+    String displayedName(int netId) {
+        Replacement replacement = this.originals.get(netId);
+        NbtMap tag = replacement == null ? null : replacement.display().tag();
+        return tag == null ? null : tag.getCompound("display").getString("Name");
+    }
+
     public void onWorldChanged() {
         if (this.player.isClosed()) {
             return;

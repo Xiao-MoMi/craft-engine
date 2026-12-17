@@ -3,9 +3,10 @@ package net.momirealms.craftengine.core.pack.bedrock.gui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.GuiGlyphImage;
 import net.momirealms.craftengine.bedrock.text.PlayerListFrame;
-import net.momirealms.craftengine.bedrock.text.PlayerListImages;
+import net.momirealms.craftengine.bedrock.text.PlayerListOverlays;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -26,6 +27,11 @@ import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 public final class BedrockPlayerList {
     private static final String SOURCE = "ce_tab_data";
     private static final String IMAGES = "ce_tab_images";
+    private static final String LAYERS = "ce_tab_layers";
+    private static final int IMAGE_COUNT = PlayerListFrame.HEADER_START;
+    private static final int LAYER_COUNT = IMAGE_COUNT + PlayerListOverlays.COUNT_BYTES;
+    private static final int LAYER_BYTES = LAYER_COUNT + PlayerListOverlays.COUNT_BYTES;
+    private static final int IMAGE_START = IMAGE_COUNT + PlayerListOverlays.HEADER_BYTES;
 
     private BedrockPlayerList() {
     }
@@ -39,11 +45,14 @@ public final class BedrockPlayerList {
         String marker = "('%." + PlayerListFrame.PREFIX.length() + "s' * #ce_wire)";
         bind(data, "(" + marker + " = '" + PlayerListFrame.PREFIX + "')", "#ce_active");
         JsonArray bindings = hud.getAsJsonObject("ce_tab_board").getAsJsonArray("bindings");
+        bindPositions(data);
+        bind(data, number(LAYER_BYTES, IMAGE_START), "#ce_layer_bytes");
+        bind(data, "(#ce_content_start + #ce_layer_bytes)", "#ce_body_start");
+        bind(data, "(('^' + #ce_wire) - ('^' + (('%.' + #ce_body_start + 's') * #ce_wire)))", "#ce_body");
         if (images) {
-            writeImages(hud, data);
-        } else {
-            bind(data, "(('^' + #ce_wire) - ('^' + ('%." + PlayerListFrame.BODY_START + "s' * #ce_wire)))", "#ce_body");
+            writeImages(hud);
         }
+        writeLayers(hud, images);
         bind(data, "#ce_body", "#text");
         bindings.add(fromControl(SOURCE, "#ce_body", "#text"));
         bind(bindings, "(not (#text = ''))", "#visible");
@@ -69,52 +78,83 @@ public final class BedrockPlayerList {
         return binding;
     }
 
-    private static void bindImageCount(JsonArray bindings, String target) {
-        int start = PlayerListFrame.BODY_START;
-        String marker = PlayerListImages.PREFIX;
-        bind(bindings, "(('%." + marker.length() + "s' * #ce_wire) = '" + marker + "')", "#ce_has_images");
-        bind(bindings, "(" + start + " + (#ce_has_images * " + PlayerListImages.COUNT_BYTES + "))", "#ce_first");
-        String header = "(('%.' + #ce_first + 's') * #ce_wire)";
-        bind(bindings, "(('^' + " + header + ") - ('^' + ('%." + start + "s' * #ce_wire)) + 0)", target);
+    private static String number(int start, int end) {
+        return "(('^' + ('%." + end + "s' * #ce_wire)) - ('^' + ('%." + start + "s' * #ce_wire)) + 0)";
     }
 
-    private static void writeImages(JsonObject hud, JsonArray data) {
-        int start = PlayerListFrame.BODY_START;
-        int stride = PlayerListImages.ENTRY_BYTES;
-        bindImageCount(data, "#ce_image_count");
-        bind(data, "(#ce_first + (#ce_image_count * " + stride + "))", "#ce_body_start");
-        bind(data, "(('^' + #ce_wire) - ('^' + (('%.' + #ce_body_start + 's') * #ce_wire)))", "#ce_body");
+    private static void bindPositions(JsonArray bindings) {
+        // 强制在单独的绑定中把定长字符串转为数值，避免乘法被当作字符串格式化。
+        bind(bindings, number(IMAGE_COUNT, LAYER_COUNT), "#ce_image_count");
+        bind(bindings, number(LAYER_COUNT, LAYER_BYTES), "#ce_layer_count");
+        bind(bindings, "(" + IMAGE_START + " + (#ce_image_count * " + PlayerListOverlays.ENTRY_BYTES + "))", "#ce_index_start");
+        bind(bindings, "(#ce_index_start + (#ce_layer_count * " + PlayerListOverlays.LAYER_ENTRY_BYTES + "))", "#ce_content_start");
+    }
 
+    private static JsonObject factory(JsonObject hud, String collection, String template, int countStart) {
         JsonObject stack = topLeft("stack_panel", 0);
         stack.addProperty("orientation", "horizontal");
-        stack.addProperty("collection_name", IMAGES);
+        stack.addProperty("collection_name", collection);
         stack.addProperty("layer", 1);
         JsonObject factory = new JsonObject();
-        factory.addProperty("name", IMAGES + "_factory");
-        factory.addProperty("control_name", "hud.ce_tab_image");
-        factory.addProperty("max_children_size", PlayerListImages.MAX_IMAGES);
+        factory.addProperty("name", collection + "_factory");
+        factory.addProperty("control_name", template);
+        factory.addProperty("max_children_size", PlayerListOverlays.MAX_ELEMENTS);
         stack.add("factory", factory);
-        // TAB 隐藏时列表可能已更新。首次按下时直接读取当前报文，监听已缓存的数量会漏建图片控件。
-        JsonArray counts = new JsonArray(4);
+        // 首次按下 TAB 时直接读取当前报文，避免隐藏期间的数据更新导致工厂漏建控件。
+        JsonArray counts = new JsonArray(2);
         counts.add(visibleTitle("#ce_wire"));
-        bindImageCount(counts, "#collection_length");
+        bind(counts, number(countStart, countStart + PlayerListOverlays.COUNT_BYTES), "#collection_length");
         stack.add("bindings", counts);
-        hud.getAsJsonObject("ce_tab_board").getAsJsonArray("controls").add(createObject(IMAGES, stack));
+        hud.getAsJsonObject("ce_tab_board").getAsJsonArray("controls").add(createObject(collection, stack));
+        return stack;
+    }
 
+    private static String slice(String start, String end, String prefix) {
+        String before = "(('%.' + " + start + " + 's') * #ce_wire)";
+        String after = "(('%.' + " + end + " + 's') * #ce_wire)";
+        return "(('" + prefix + "^' + " + after + ") - ('^' + " + before + "))";
+    }
+
+    private static void writeLayers(JsonObject hud, boolean images) {
+        JsonObject stack = factory(hud, LAYERS, "hud.ce_tab_layer", LAYER_COUNT);
+        stack.add("offset", GsonHelper.createArray(-ContainerTitleLayout.ORIGIN, 0));
+        JsonArray bindings = BedrockTitleLayers.collectionBindings(LAYERS);
+        bindings.add(visibleTitle("#ce_wire"));
+        bindPositions(bindings);
+        int stride = PlayerListOverlays.LAYER_ENTRY_BYTES;
+        bind(bindings, "(#ce_index_start + (#ce_collection_index * " + stride + "))", "#ce_pos");
+        bind(bindings, slice("#ce_pos", "(#ce_pos + " + stride + ")", "!"), "#ce_slot");
+        int middle = PlayerListOverlays.OFFSET_BYTES;
+        bind(bindings, "(" + field(0, middle, "") + " + 0)", "#ce_relative_begin");
+        bind(bindings, "(" + field(middle, stride, "") + " + 0)", "#ce_relative_end");
+        bind(bindings, "(#ce_content_start + #ce_relative_begin)", "#ce_begin");
+        bind(bindings, "(#ce_content_start + #ce_relative_end)", "#ce_end");
+        bind(bindings, slice("#ce_begin", "#ce_end", ""), "#ce_line");
+        JsonObject label = new JsonObject();
+        label.addProperty("type", "label");
+        label.addProperty("localize", false);
+        label.addProperty("shadow", true);
+        JsonArray size = new JsonArray(2);
+        size.add("default");
+        size.add(10);
+        label.add("size", size);
+        hud.add("ce_tab_layer", BedrockTitleLayers.positionedLayer(label, bindings, true, images));
+    }
+
+    private static void writeImages(JsonObject hud) {
+        factory(hud, IMAGES, "hud.ce_tab_image", IMAGE_COUNT);
+        int stride = PlayerListOverlays.ENTRY_BYTES;
         JsonArray bindings = BedrockTitleLayers.collectionBindings(IMAGES);
-        bindings.add(visibleTitle("#ce_payload"));
-        bind(bindings, "((" + stride + " * #ce_collection_index) + " + (start + PlayerListImages.COUNT_BYTES) + ")", "#ce_pos");
-        String before = "(('%.' + #ce_pos + 's') * #ce_payload)";
-        String after = "(('%.' + (#ce_pos + " + stride + ") + 's') * #ce_payload)";
-        // 用 ! 保留纯数字记录的前导零；每个工厂项的坐标都相对于表格左上角。
-        bind(bindings, "(('!^' + " + after + ") - ('^' + " + before + "))", "#ce_slot");
-        int x = PlayerListImages.POSITION_BYTES;
-        int y = x + PlayerListImages.POSITION_BYTES;
+        bindings.add(visibleTitle("#ce_wire"));
+        bind(bindings, "((" + stride + " * #ce_collection_index) + " + IMAGE_START + ")", "#ce_pos");
+        bind(bindings, slice("#ce_pos", "(#ce_pos + " + stride + ")", "!"), "#ce_slot");
+        int x = PlayerListOverlays.POSITION_BYTES;
+        int y = x + PlayerListOverlays.POSITION_BYTES;
         int width = y + GuiGlyphImage.DIMENSION_BYTES;
         int height = width + GuiGlyphImage.DIMENSION_BYTES;
         bind(bindings, "(" + field(0, x, "") + " + 0)", "#ce_x");
-        bind(bindings, "($ce_half_scale * (#ce_x - " + PlayerListImages.POSITION_BIAS + "))", "#anchored_offset_value_x");
-        bind(bindings, "(" + field(x, y, "") + " + 0 - " + PlayerListImages.POSITION_BIAS + ")", "#anchored_offset_value_y");
+        bind(bindings, "($ce_half_scale * (#ce_x - " + PlayerListOverlays.POSITION_BIAS + "))", "#anchored_offset_value_x");
+        bind(bindings, "(" + field(x, y, "") + " + 0 - " + PlayerListOverlays.POSITION_BIAS + ")", "#anchored_offset_value_y");
         bind(bindings, "(" + field(y, width, "") + " + 0)", "#size_binding_x");
         bind(bindings, "(" + field(width, height, "") + " + 0)", "#size_binding_y");
         bind(bindings, "(" + field(height, stride, GuiGlyphImage.DIRECTORY + "/") + " - '|')", "#texture").addProperty("binding_condition", "visible");
@@ -158,13 +198,15 @@ public final class BedrockPlayerList {
             JsonObject ruler = new JsonObject();
             JsonArray bindings = new JsonArray();
             String field = "#ce_ruler_" + i;
-            int start = PlayerListFrame.ROW_PREFIX.length() + i * PlayerListFrame.RULER_BYTES;
+            int start = PlayerListFrame.PREFIX.length() + i * PlayerListFrame.RULER_BYTES;
             String before = "('%." + start + "s' * #ce_wire)";
             String after = "('%." + (start + PlayerListFrame.RULER_BYTES) + "s' * #ce_wire)";
             bind(data, "((('^' + " + after + ") - ('^' + " + before + ")) - '|')", field);
             bindings.add(fromControl(SOURCE, field, "#text"));
             ruler.add("bindings", bindings);
             if (i == 0) {
+                ruler.addProperty("visible", false);
+                bind(bindings, "(not (#text = ''))", "#visible");
                 hud.add("ce_tab_top@hud.ce_tab_ruler", ruler);
             } else {
                 columns.add(createObject("ruler_" + i + (i == 1 ? "@hud.ce_tab_ruler" : "@hud.ce_tab_column"), ruler));

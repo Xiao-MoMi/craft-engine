@@ -3,13 +3,20 @@ package net.momirealms.craftengine.core.pack.bedrock.gui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
+import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import net.momirealms.craftengine.core.util.GsonHelper;
 
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.*;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 final class BedrockTooltipUi {
-    private static final String HEADER = "('%.24s' * " + stripFormats(72) + ")";
+    private static final String ICONS = "ce_tooltip_icons";
+    private static final int ICON_START = 1 + BedrockTooltip.STYLE_DIGITS + InlineIcon.COUNT_DIGITS;
+    private static final int HEADER_BYTES = 3 * BedrockTooltip.STYLE_DIGITS;
+    private static final int NAME_END_BYTES = ContainerTitleCodec.utf8Length(BedrockTooltip.NAME_END, 0);
+    private static final String HEADER = "('%." + HEADER_BYTES + "s' * " + stripFormats(72) + ")";
     private static final String CODE = "(('^' + #ce_header) - '^" + BedrockTooltip.MARKER + "')";
     private static final String RECIPE_SCREEN = "(($screen_content = 'crafting.recipe_inventory_screen_content') or ($screen_content = 'furnace.furnace_panel'))";
     private static final int CURSOR_GAP = 10;
@@ -21,18 +28,18 @@ final class BedrockTooltipUi {
     private BedrockTooltipUi() {
     }
 
-    static JsonObject create(int styles, boolean images) {
+    static JsonObject create(int styles, boolean layers) {
         JsonObject common = new JsonObject();
         common.addProperty("namespace", "common");
-        if (images) {
-            common.add("ce_tooltip_icon", BedrockTooltipIcons.template());
+        if (layers) {
+            common.add("ce_tooltip_icon", BedrockInlineIcons.template(ICONS, ICON_START, true));
         }
         JsonObject highlight = new JsonObject();
         highlight.addProperty("type", "panel");
         JsonArray children = new JsonArray();
         JsonObject slot = bundleVisibility();
         slot.addProperty("$hover_text_binding_name|default", "#hover_text");
-        slot.add("controls", controls(false, styles, images));
+        slot.add("controls", controls(false, styles, layers));
         children.add(createObject("highlight@common.highlight_slot", slot));
         children.add(createObject("white_border@common.white_border_slot", bundleVisibility()));
         highlight.add("controls", children);
@@ -46,7 +53,7 @@ final class BedrockTooltipUi {
         JsonObject details = new JsonObject();
         details.addProperty("type", "panel");
         details.add("size", size("100%c"));
-        details.add("controls", controls(true, styles, images));
+        details.add("controls", controls(true, styles, layers));
         replace.add("value", createObject("ce_tooltip", details));
         JsonArray modifications = new JsonArray(1);
         modifications.add(replace);
@@ -77,11 +84,11 @@ final class BedrockTooltipUi {
         return bindings;
     }
 
-    private static JsonArray controls(boolean touch, int styles, boolean images) {
+    private static JsonArray controls(boolean touch, int styles, boolean layers) {
         // 槽位会重复实例化，跨控件查找必须限制在同一槽位，否则每一格都读到第一件物品。
         JsonArray controls = new JsonArray(2);
         controls.add(createObject("vanilla", vanilla(touch, styles)));
-        JsonObject background = background(touch, images);
+        JsonObject background = background(touch, layers);
         controls.add(touch ? createObject("background", background) : createObject("ce_cursor", cursor(background)));
         return controls;
     }
@@ -107,7 +114,7 @@ final class BedrockTooltipUi {
         return original;
     }
 
-    private static JsonObject label(boolean touch, boolean images) {
+    private static JsonObject label(boolean touch, boolean layers) {
         JsonObject label = new JsonObject();
         label.addProperty("type", "label");
         label.addProperty("text", "#text");
@@ -116,14 +123,28 @@ final class BedrockTooltipUi {
         label.addProperty("layer", 1);
         label.add("size", size("default"));
         JsonArray text = header(touch);
-        if (images) {
-            BedrockTooltipIcons.bindPrefix(text, stripFormats(72 + 3 + 3 * BedrockTooltip.MAX_IMAGES * BedrockTooltip.ICON_DIGITS));
+        if (layers) {
+            bindPrefix(text);
+            bindName(text);
             JsonArray data = text.deepCopy();
             bind(data, "(('^' + #ce_hidden) - '§')", "#ce_icons");
+            bind(data, "(" + ICON_START + " + (#ce_count * " + InlineIcon.ICON_DIGITS + "))", "#ce_layout");
+            String records = "(('%.' + #ce_layout + 's') * #ce_icons)";
+            String names = "(('%.' + (#ce_layout + " + InlineIcon.COUNT_DIGITS + ") + 's') * #ce_icons)";
+            bind(data, "(0 + (" + names + " - " + records + "))", "#ce_name_count");
+            // 客户端在 Lore 末尾另加说明时，保留顶部定位，避免把已有图标一起向下推。
+            String end = "(#ce_raw + '!')";
+            String tail = "(not ((" + end + " - '" + BedrockTooltip.LORE_END + "!') = " + end + "))";
+            String layout = "(('%.' + (#ce_layout + " + BedrockTooltip.LAYOUT_DIGITS + ") + 's') * #ce_icons)";
+            bind(data, "(" + tail + " * (0 + (" + layout + " - " + names + ")))", "#ce_expected");
             JsonArray children = new JsonArray(1);
-            children.add(createObject("origin", BedrockTooltipIcons.layer(whenVisible(data))));
+            children.add(BedrockInlineIcons.layer(whenVisible(data), ICONS, "common.ce_tooltip_icon", true));
             label.add("controls", children);
-            bind(text, "(#ce_raw - (#ce_hidden + '§r'))", "#text");
+            bindNamePadding(text);
+            bind(text, "(#ce_raw - (#ce_hidden + '§r'))", "#ce_body");
+            bind(text, "(#ce_valid * " + (HEADER_BYTES + ContainerTitleCodec.MAX_BYTES + NAME_END_BYTES) + ")", "#ce_cut");
+            bind(text, "(('%.' + #ce_cut + 's') * (#ce_lead + #ce_first))", "#ce_remove");
+            bind(text, "(#ce_pad + (#ce_body - #ce_remove))", "#text");
         } else {
             bind(text, "(#ce_raw - (#ce_header + '§r'))", "#text");
         }
@@ -131,8 +152,60 @@ final class BedrockTooltipUi {
         return label;
     }
 
-    private static JsonObject background(boolean touch, boolean images) {
-        JsonObject frame = image("100%c + 24px", "text", label(touch, images));
+    private static void bindPrefix(JsonArray text) {
+        // 原有前缀在 8 个颜色码后直接复位。带图的前缀再写入两位数量和定长记录。
+        bind(text, "((#ce_raw - (#ce_header + '§r')) = #ce_raw)", "#ce_extended");
+        bind(text, stripFormats(72 + 3 * (InlineIcon.COUNT_DIGITS + BedrockTooltip.LAYOUT_DIGITS + BedrockTooltip.NAME_DIGITS + InlineIcon.MAX_IMAGES * InlineIcon.ICON_DIGITS)), "#ce_prefix");
+        bind(text, "(" + HEADER_BYTES + " + (#ce_extended * " + (3 * InlineIcon.COUNT_DIGITS) + "))", "#ce_start");
+        String count = "(('%.' + #ce_start + 's') * #ce_prefix)";
+        bind(text, "(0 + (" + count + " - #ce_header - '§'))", "#ce_count");
+        bind(text, "(#ce_start + (#ce_count * " + (3 * InlineIcon.ICON_DIGITS) + ") + (#ce_extended * " + (3 * BedrockTooltip.LAYOUT_DIGITS) + "))", "#ce_end");
+        bind(text, "(('%.' + #ce_end + 's') * #ce_prefix)", "#ce_base");
+        bind(text, "((#ce_raw - (#ce_base + '§r')) = #ce_raw)", "#ce_layered");
+        bind(text, "(#ce_end + (#ce_layered * " + (3 * BedrockTooltip.NAME_DIGITS) + "))", "#ce_length");
+        bind(text, "(('%.' + #ce_length + 's') * #ce_prefix)", "#ce_hidden");
+    }
+
+    private static void bindName(JsonArray bindings) {
+        bind(bindings, "(('!' + (#ce_hidden - #ce_base)) - '§')", "#ce_meta");
+        // 固定头部全是数字颜色码，剥离后只剩客户端追加的原生颜色和斜体。
+        StringBuilder lead = new StringBuilder("(('%.").append(HEADER_BYTES).append("s' * #ce_raw)");
+        for (char code = '0'; code <= '9'; code++) {
+            lead.append(" - '§").append(code).append("'");
+        }
+        bind(bindings, lead.append(')').toString(), "#ce_lead");
+        bind(bindings, "(#ce_raw - (#ce_lead + #ce_hidden + '§r'))", "#ce_clean");
+        bind(bindings, nameField(1, 5), "#ce_stop");
+        bind(bindings, "(#ce_stop + " + NAME_END_BYTES + ")", "#ce_through");
+        bind(bindings, "(('%.' + #ce_stop + 's') * #ce_clean)", "#ce_name");
+        bind(bindings, "(('%.' + #ce_through + 's') * #ce_clean)", "#ce_first");
+        bind(bindings, "(#ce_layered and ((#ce_name + '" + BedrockTooltip.NAME_END + "') = #ce_first))", "#ce_valid");
+    }
+
+    private static void bindNamePadding(JsonArray bindings) {
+        // 用十六像素的整块和一个 2..17 像素的尾字形撑开底框，不复制可见名称。
+        int spacer = ContainerTitleLayout.SPACER_FIRST;
+        String blocks = String.valueOf((char) (spacer + 14)).repeat(BedrockTooltip.MAX_NAME_WIDTH / 16);
+        StringBuilder tail = new StringBuilder();
+        for (int i = 0; i < 16; i++) {
+            tail.append((char) (spacer + i));
+        }
+        bind(bindings, nameField(5, 7), "#ce_blocks");
+        bind(bindings, nameField(7, 9), "#ce_tail");
+        bind(bindings, "(3 * #ce_blocks)", "#ce_block_bytes");
+        bind(bindings, "(3 * #ce_tail)", "#ce_remainder");
+        bind(bindings, "(#ce_valid * " + (3 * (blocks.length() + 1)) + ")", "#ce_span");
+        String block = "(('%.' + #ce_block_bytes + 's') * '" + blocks + "')";
+        String end = "((('%.' + (#ce_remainder + 3) + 's') * '" + tail + "') - (('%.' + #ce_remainder + 's') * '" + tail + "'))";
+        bind(bindings, "(('%.' + #ce_span + 's') * (" + block + " + " + end + "))", "#ce_pad");
+    }
+
+    private static String nameField(int start, int end) {
+        return "(0 + (('%." + end + "s' * #ce_meta) - ('%." + start + "s' * #ce_meta)))";
+    }
+
+    private static JsonObject background(boolean touch, boolean layers) {
+        JsonObject frame = image("100%c + 24px", "text", label(touch, layers));
         frame.add("bindings", textureBindings(touch, BedrockTooltip.FRAME));
         JsonObject background = image("100%c", "frame", frame);
         if (!touch) {

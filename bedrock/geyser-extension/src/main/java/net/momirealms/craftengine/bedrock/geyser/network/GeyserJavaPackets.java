@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockBreakEffects;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserWorldBlocks;
 import net.momirealms.craftengine.bedrock.geyser.bossbar.GeyserBossBars;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserChat;
 import net.momirealms.craftengine.bedrock.geyser.gui.GeyserGuiMenus;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserHeldDye;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelectedItemHandler;
@@ -23,10 +24,7 @@ import org.geysermc.mcprotocollib.network.event.session.PacketSendingEvent;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundBossEventPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRespawnPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSystemChatPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHeldSlotPacket;
@@ -87,7 +85,20 @@ public final class GeyserJavaPackets {
             this.intercept(ClientboundOpenScreenPacket.class, new GeyserGuiMenus(layout, offsets, extension.extensionData().pocketClassicMenus()));
             GeyserTitle titles = new GeyserTitle(layout, extension.extensionData().forceJavaTitleLayout(), offsets);
             this.intercept(ClientboundSetActionBarTextPacket.class, titles::actionBar);
-            this.intercept(ClientboundSystemChatPacket.class, titles::systemChat);
+            GeyserChat chat = extension.glyphManager().chat();
+            if (chat != null) {
+                this.intercept(ClientboundPlayerChatPacket.class, chat::translate);
+                this.intercept(ClientboundDisguisedChatPacket.class, chat::translate);
+                this.intercept(ClientboundSystemChatPacket.class, (player, packet, original) -> {
+                    if (packet.isOverlay()) {
+                        titles.systemChat(player, packet, original);
+                    } else {
+                        chat.translate(player, packet, original);
+                    }
+                });
+            } else {
+                this.intercept(ClientboundSystemChatPacket.class, titles::systemChat);
+            }
             this.intercept(ClientboundSetTitleTextPacket.class, titles::title);
             this.intercept(ClientboundSetSubtitleTextPacket.class, titles::subtitle);
             if (styles != null) {
