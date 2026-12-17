@@ -211,7 +211,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private boolean enableClientCustomBlock = false;
     private int clientModProtocol = -1;
     private volatile int bedrockProtocol = -1;
-    private volatile BetterHudCapability betterHudCapability = BetterHudCapability.LEGACY;
+    private volatile BetterHudCapability betterHudCapability = BetterHudCapability.UNAVAILABLE;
     private BetterHudSession betterHud;
     private IntIdentityList blockList = new IntIdentityList(BlockStateUtils.vanillaBlockStateCount());
     private IntIdentityList biomeList;
@@ -1425,7 +1425,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void offerBedrockHandshake() {
         this.clearBetterHud();
         this.bedrockProtocol = -1;
-        this.betterHudCapability = BetterHudCapability.LEGACY;
+        this.betterHudCapability = BetterHudCapability.UNAVAILABLE;
         if (!Config.bedrockEnabled()) {
             return;
         }

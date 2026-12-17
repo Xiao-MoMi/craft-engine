@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bedrock.geyser.item.component;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.cloudburstmc.nbt.NbtMap;
-import org.jetbrains.annotations.Nullable;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
@@ -13,21 +12,16 @@ final class GeyserItemInteraction {
     private GeyserItemInteraction() {
     }
 
-    static GeyserItemComponentPatch read(@Nullable JsonObject behavior, JsonObject components) {
-        boolean using = false;
-        if (behavior != null) {
-            JsonObject use = behavior.getAsJsonObject(USE);
-            using = !use.get(ANIMATION).getAsString().equals("NONE")
-                    || GeyserItemUse.maximumDurationTicks(use) > 0
-                    || use.get(NATIVE_USE_ON_RELEASE).getAsBoolean();
-        }
+    static GeyserItemComponentPatch read(JsonObject use, JsonObject components) {
+        boolean useAction = !use.get(ANIMATION).getAsString().equals("NONE")
+                || GeyserItemUse.maximumDurationTicks(use) > 0
+                || use.get(NATIVE_USE_ON_RELEASE).getAsBoolean();
         JsonElement equippable = components.get("minecraft:equippable");
         boolean swappable = true;
         if (equippable != null && !equippable.isJsonNull()) {
             JsonObject equipment = equippable.getAsJsonObject();
             swappable = !equipment.has("swappable") || equipment.get("swappable").getAsBoolean();
         }
-        boolean useAction = using;
         boolean equipAction = swappable;
         return GeyserItemComponents.update((converted, properties) -> {
             NbtMap wearable = (NbtMap) converted.getOrDefault("minecraft:wearable", NbtMap.EMPTY);

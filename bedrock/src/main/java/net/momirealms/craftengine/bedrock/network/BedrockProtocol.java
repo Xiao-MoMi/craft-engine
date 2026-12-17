@@ -19,23 +19,16 @@ public final class BedrockProtocol {
         return ByteBuffer.allocate(Integer.BYTES).putInt(protocolVersion).array();
     }
 
-    public static byte[] handshake(int protocolVersion, int javaProtocol) {
-        return ByteBuffer.allocate(2 * Integer.BYTES).putInt(protocolVersion).putInt(javaProtocol).array();
-    }
-
     public static int readHandshake(ByteBuffer data) {
         return data.remaining() == Integer.BYTES ? data.getInt() : -1;
     }
 
     public record HandshakeResponse(int protocolVersion, int javaProtocol, BetterHudCapability betterHud) {
-        private static final int LEGACY_BYTES = 2 * Integer.BYTES;
+        private static final int HEADER_BYTES = 2 * Integer.BYTES + 1;
         private static final HandshakeResponse INVALID = new HandshakeResponse(-1, -1, BetterHudCapability.UNAVAILABLE);
 
         public byte[] encode() {
-            if (this.betterHud == BetterHudCapability.LEGACY) {
-                return handshake(this.protocolVersion, this.javaProtocol);
-            }
-            ByteBuffer data = ByteBuffer.allocate(LEGACY_BYTES + 1 + this.betterHud.prefix.length());
+            ByteBuffer data = ByteBuffer.allocate(HEADER_BYTES + this.betterHud.prefix.length());
             data.putInt(this.protocolVersion).putInt(this.javaProtocol).put((byte) this.betterHud.mode);
             if (this.betterHud != BetterHudCapability.UNAVAILABLE) {
                 data.put(this.betterHud.prefix.getBytes(StandardCharsets.US_ASCII));
@@ -44,14 +37,11 @@ public final class BedrockProtocol {
         }
 
         public static HandshakeResponse read(ByteBuffer data) {
-            if (data.remaining() < LEGACY_BYTES) {
+            if (data.remaining() < HEADER_BYTES) {
                 return INVALID;
             }
             int version = data.getInt();
             int javaProtocol = data.getInt();
-            if (!data.hasRemaining()) {
-                return new HandshakeResponse(version, javaProtocol, BetterHudCapability.LEGACY);
-            }
             int mode = data.get();
             if (mode == 0 && !data.hasRemaining()) {
                 return new HandshakeResponse(version, javaProtocol, BetterHudCapability.UNAVAILABLE);
@@ -70,7 +60,6 @@ public final class BedrockProtocol {
     public record BetterHudCapability(int mode, String prefix) {
         private static final int DIRECT = 1;
         private static final int RENDERED = 2;
-        public static final BetterHudCapability LEGACY = new BetterHudCapability(-1, "");
         public static final BetterHudCapability UNAVAILABLE = new BetterHudCapability(0, "");
 
         public static BetterHudCapability of(String prefix, boolean rendered) {
@@ -78,7 +67,7 @@ public final class BedrockProtocol {
         }
 
         public boolean matches(String prefix, boolean rendered) {
-            return this == LEGACY || this.mode == (rendered ? RENDERED : DIRECT) && this.prefix.equals(prefix);
+            return this.mode == (rendered ? RENDERED : DIRECT) && this.prefix.equals(prefix);
         }
     }
 }

@@ -78,7 +78,6 @@ public final class BedrockPackLayout {
     public static final String MIN_INCLUSIVE = "min_inclusive";
     public static final String MAX_EXCLUSIVE = "max_exclusive";
 
-    public static final String UNSUPPORTED_REASON = "unsupported_reason";
     public static final String GENERATED = "generated";
     public static final String CLIENT_BEHAVIOR = "client_behavior";
     public static final String PLACES_BLOCK = "places_block";

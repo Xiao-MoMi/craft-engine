@@ -14,10 +14,13 @@ public record ServerboundBedrockHandshakePacket(HandshakeResponse response) impl
     public static final PacketCodec<ServerboundBedrockHandshakePacket> CODEC = PacketCodec.of(packet -> packet.response.encode(), buffer -> new ServerboundBedrockHandshakePacket(HandshakeResponse.read(buffer)));
 
     public ServerboundBedrockHandshakePacket(int protocolVersion, int javaProtocol) {
-        this(new HandshakeResponse(protocolVersion, javaProtocol, BetterHudCapability.LEGACY));
+        this(new HandshakeResponse(protocolVersion, javaProtocol, BetterHudCapability.UNAVAILABLE));
     }
 
     public ServerboundBedrockHandshakePacket withBetterHud(BetterHudCapability capability) {
+        if (this.response.betterHud() == capability) {
+            return this;
+        }
         return new ServerboundBedrockHandshakePacket(new HandshakeResponse(this.response.protocolVersion(), this.response.javaProtocol(), capability));
     }
 

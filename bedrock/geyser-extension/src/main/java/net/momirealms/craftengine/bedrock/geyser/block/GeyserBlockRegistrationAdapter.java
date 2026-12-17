@@ -11,6 +11,7 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
 import java.util.*;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserBlockRegistrationAdapter {
 
@@ -24,24 +25,21 @@ public final class GeyserBlockRegistrationAdapter {
         if (hasJavaBlockState) {
             // CraftEngine 自定义方块由扩展接管挖掘，原版覆盖沿用方块原本的硬度
             float hardness = vanillaOverride ? display.get("hardness").getAsFloat() : -1;
-            components.selectionBox(BoxComponent.fullBox())
-                    .collisionBoxes(BoxComponent.fullBox())
+            JsonArray collision = requireField(display, "collision_boxes").getAsJsonArray();
+            List<BoxComponent> boxes = new ArrayList<>(Math.max(1, collision.size()));
+            for (JsonElement box : collision) {
+                boxes.add(box(box));
+            }
+            if (boxes.isEmpty()) {
+                boxes.add(BoxComponent.emptyBox());
+            }
+            components.selectionBox(box(display.get("selection_box")))
+                    .collisionBoxes(boxes)
                     .destructibleByMining(hardness < 0 ? Float.MAX_VALUE : hardness)
                     .placeAir(false)
+                    .lightDampening(display.get("light_dampening").getAsInt())
+                    .friction(display.get("friction").getAsFloat())
                     .lightEmission(display.get("light_emission").getAsInt());
-            if (display.has("collision_boxes")) {
-                List<BoxComponent> boxes = new ArrayList<>(4);
-                for (JsonElement box : display.getAsJsonArray("collision_boxes")) {
-                    boxes.add(box(box));
-                }
-                if (boxes.isEmpty()) {
-                    boxes.add(BoxComponent.emptyBox());
-                }
-                components.collisionBoxes(boxes)
-                        .selectionBox(box(display.get("selection_box")))
-                        .lightDampening(display.get("light_dampening").getAsInt())
-                        .friction(display.get("friction").getAsFloat());
-            }
         } else {
             // 这个定义只用来渲染物品模型
             components.selectionBox(null)

@@ -13,12 +13,13 @@ import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.translator.collision.BlockCollision;
 import org.geysermc.geyser.translator.collision.OtherCollision;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntUnaryOperator;
+
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserWorldBlocks {
     private static final boolean[] NO_CUSTOM_VISUAL_STATES = new boolean[0];
@@ -42,7 +43,7 @@ public final class GeyserWorldBlocks {
         this.pendingStateMappings = mappings;
     }
 
-    record Definition(String state, ServerState[] servers, @Nullable BlockCollision collision) {
+    record Definition(String state, ServerState[] servers, BlockCollision collision) {
 
         static Definition read(JsonObject display) {
             JsonArray states = display.getAsJsonArray("server_states");
@@ -55,7 +56,7 @@ public final class GeyserWorldBlocks {
                 }
                 servers[i] = new ServerState(id, server.get("state").getAsString());
             }
-            BlockCollision collision = display.has("collision_boxes") ? GeyserWorldBlocks.collision(display.getAsJsonArray("collision_boxes")) : null;
+            BlockCollision collision = GeyserWorldBlocks.collision(requireField(display, "collision_boxes").getAsJsonArray());
             return new Definition(display.get("java_state").getAsString(), servers, collision);
         }
     }
@@ -112,13 +113,11 @@ public final class GeyserWorldBlocks {
             }
             int visualState = visualStateId;
             customStates[visualState] = true;
-            if (definition.collision() != null) {
-                List<BlockCollision> collisions = BlockRegistries.COLLISIONS.get();
-                BlockCollision installed = definition.collision();
-                BlockCollision original = collisions.set(visualState, installed);
-                CollisionOverride previous = this.collisions.get(visualState);
-                this.collisions.put(visualState, new CollisionOverride(previous != null && previous.installed() == original ? previous.original() : original, installed));
-            }
+            List<BlockCollision> collisions = BlockRegistries.COLLISIONS.get();
+            BlockCollision installed = definition.collision();
+            BlockCollision original = collisions.set(visualState, installed);
+            CollisionOverride previous = this.collisions.get(visualState);
+            this.collisions.put(visualState, new CollisionOverride(previous != null && previous.installed() == original ? previous.original() : original, installed));
             for (ServerState server : definition.servers()) {
                 serverToVisualStates.put(server.id(), visualState);
                 String alias = server.alias();

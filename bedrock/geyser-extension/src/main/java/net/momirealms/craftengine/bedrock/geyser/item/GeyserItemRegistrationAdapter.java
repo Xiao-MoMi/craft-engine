@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserItemRegistrationAdapter {
     private final int sourceVersion;
@@ -39,8 +40,8 @@ public final class GeyserItemRegistrationAdapter {
         boolean vanillaOverride = entry.has(VANILLA_MODEL_OVERRIDE) && entry.get(VANILLA_MODEL_OVERRIDE).getAsBoolean();
         String vanillaDisplayName = vanillaOverride ? GeyserVanillaItemNames.nameKey(itemType.toString()) : null;
         GeyserItemText text = vanillaOverride ? null : GeyserItemText.read(entry.getAsJsonObject(COMPONENTS));
-        JsonObject behavior = entry.getAsJsonObject(CLIENT_BEHAVIOR);
-        boolean placesBlock = behavior != null && behavior.has(PLACES_BLOCK) && behavior.get(PLACES_BLOCK).getAsBoolean();
+        JsonObject behavior = requireField(entry, CLIENT_BEHAVIOR).getAsJsonObject();
+        boolean placesBlock = behavior.has(PLACES_BLOCK) && behavior.get(PLACES_BLOCK).getAsBoolean();
         CreativeItemCategory creativeCategory = null;
         if (!vanillaOverride) {
             creativeCategory = placesBlock ? CreativeItemCategory.CONSTRUCTION : CreativeItemCategory.ITEMS;
@@ -82,9 +83,6 @@ public final class GeyserItemRegistrationAdapter {
                                                    @Nullable String displayName,
                                                    @Nullable CreativeItemCategory creativeCategory) {
         JsonObject resources = variant.get(RESOURCES).getAsJsonObject();
-        if (resources.has(UNSUPPORTED_REASON)) {
-            throw new UnsupportedOperationException(resources.get(UNSUPPORTED_REASON).getAsString());
-        }
         if (!resources.has(GENERATED) || !resources.get(GENERATED).getAsBoolean()) {
             throw new UnsupportedOperationException(GeyserTranslationManager.message("item.reason.missing_resource"));
         }

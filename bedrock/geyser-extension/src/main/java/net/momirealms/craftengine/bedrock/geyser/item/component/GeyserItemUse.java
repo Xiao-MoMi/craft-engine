@@ -6,7 +6,6 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,12 +27,7 @@ final class GeyserItemUse {
     private GeyserItemUse() {
     }
 
-    @Nullable
-    static GeyserItemComponentPatch read(@Nullable JsonObject behavior, JsonObject components, String itemType) {
-        if (behavior == null) {
-            return null;
-        }
-        JsonObject use = behavior.getAsJsonObject(USE);
+    static GeyserItemComponentPatch read(JsonObject use, JsonObject components, String itemType) {
         String animation = use.get(ANIMATION).getAsString();
         int ticks = maximumDurationTicks(use);
         int chargeTicks = use.has(CHARGE_DURATION_TICKS) ? use.get(CHARGE_DURATION_TICKS).getAsInt() : 0;

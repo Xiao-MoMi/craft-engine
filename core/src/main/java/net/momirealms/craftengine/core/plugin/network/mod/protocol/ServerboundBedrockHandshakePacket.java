@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.core.plugin.network.mod.protocol;
 
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol;
-import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.HandshakeResponse;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.network.BedrockCreativeItemSender;
@@ -36,9 +35,7 @@ public record ServerboundBedrockHandshakePacket(HandshakeResponse response) impl
         if (this.response.protocolVersion() != BedrockProtocol.VERSION) {
             return;
         }
-        if (this.response.betterHud() != BetterHudCapability.LEGACY) {
-            user.setBetterHudCapability(this.response.betterHud());
-        }
+        user.setBetterHudCapability(this.response.betterHud());
         if (user.hasBedrockExtension()) {
             return;
         }

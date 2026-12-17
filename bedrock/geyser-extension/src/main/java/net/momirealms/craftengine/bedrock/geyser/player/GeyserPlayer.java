@@ -194,9 +194,7 @@ public final class GeyserPlayer {
             return;
         }
         this.handshake = this.creativeInventory == null ? ServerboundBedrockHandshakePacket.WITHOUT_CREATIVE_ITEMS : ServerboundBedrockHandshakePacket.WITH_CREATIVE_ITEMS;
-        // 旧服只识别 8 字节应答。先向新服声明能力，避免首个玩家 tick 在能力到达前渲染。
         this.send(this.handshake.withBetterHud(this.betterHudCapability()));
-        this.send(this.handshake);
     }
 
     private BetterHudCapability betterHudCapability() {

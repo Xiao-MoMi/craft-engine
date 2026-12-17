@@ -87,17 +87,20 @@ public record GeyserExtensionData(
             if (title == null || !title.has(BedrockPackLayout.UI_VERSION) || title.get(BedrockPackLayout.UI_VERSION).getAsInt() != BedrockPackLayout.CURRENT_UI_VERSION) {
                 throw new IOException("Unsupported Bedrock UI version. Regenerate .cedata with the installed CraftEngine version.");
             }
-            boolean forceJavaTitleLayout = title.has(BedrockPackLayout.FORCE_JAVA_LAYOUT) && title.get(BedrockPackLayout.FORCE_JAVA_LAYOUT).getAsBoolean();
+            boolean forceJavaTitleLayout = requireField(title, BedrockPackLayout.FORCE_JAVA_LAYOUT).getAsBoolean();
             boolean chatImages = title.has(BedrockPackLayout.CHAT_IMAGES) && title.get(BedrockPackLayout.CHAT_IMAGES).getAsBoolean();
-            boolean pocketClassicMenus = title.has(BedrockPackLayout.POCKET_CLASSIC_MENUS) && title.get(BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
+            boolean pocketClassicMenus = requireField(title, BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
             Map<String, Integer> verticalOffsets = readVerticalOffsets(title);
             JsonObject metadata = readJson(archive, BedrockPackLayout.PLAYER_PACK);
-            BedrockPlayerPack playerPack = metadata == null ? BedrockPlayerPack.DEFAULT : new BedrockPlayerPack(metadata.get("name").getAsString(), metadata.get("description").getAsString());
+            if (metadata == null) {
+                throw new IOException("Missing " + BedrockPackLayout.PLAYER_PACK);
+            }
+            BedrockPlayerPack playerPack = new BedrockPlayerPack(requireField(metadata, "name").getAsString(), requireField(metadata, "description").getAsString());
             GeyserGlyphData glyphs = readFonts(archive, verticalOffsets);
             GeyserLanguageData languages = GeyserTranslations.parse(readJson(archive, BedrockPackLayout.TRANSLATIONS));
             SidebarProfiles scoreboard = SidebarProfiles.parse(readJson(archive, BedrockPackLayout.SCOREBOARD));
             boolean javaPlayerList = title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean();
-            int refreshTicks = title.has(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS) ? Math.max(1, title.get(BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
+            int refreshTicks = javaPlayerList ? Math.max(1, requireField(title, BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
             Path clientPack = extractClientPack(archive, cacheDirectory);
             GeyserExtensionData runtime = new GeyserExtensionData(
                     glyphs,
@@ -117,6 +120,14 @@ public record GeyserExtensionData(
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Failed to load " + path + ". Regenerate the Bedrock pack and update the Geyser extension together.", exception);
         }
+    }
+
+    public static JsonElement requireField(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        if (value == null || value.isJsonNull()) {
+            throw new IllegalArgumentException("Missing .cedata field " + name);
+        }
+        return value;
     }
 
     private static GeyserRegistrationPlan readPlan(ZipFile archive, RegistrationPlanKind kind) throws IOException {
@@ -226,11 +237,8 @@ public record GeyserExtensionData(
     }
 
     private static Map<String, Integer> readVerticalOffsets(JsonObject title) {
-        if (!title.has(BedrockPackLayout.TEXT_VERTICAL_OFFSETS)) {
-            return Map.of();
-        }
         Map<String, Integer> offsets = new HashMap<>();
-        title.getAsJsonObject(BedrockPackLayout.TEXT_VERTICAL_OFFSETS).asMap().forEach((font, value) -> offsets.put(font, value.getAsInt()));
+        requireField(title, BedrockPackLayout.TEXT_VERTICAL_OFFSETS).getAsJsonObject().asMap().forEach((font, value) -> offsets.put(font, value.getAsInt()));
         return Map.copyOf(offsets);
     }
 }

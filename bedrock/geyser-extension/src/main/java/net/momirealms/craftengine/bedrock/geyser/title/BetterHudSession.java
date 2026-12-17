@@ -17,6 +17,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.function.Consumer;
 
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
+
 public final class BetterHudSession {
     static final int MAX_SOURCES = 7;
     private final Layout layout;
@@ -342,22 +344,17 @@ public final class BetterHudSession {
         @Nullable
         public static Layout read(JsonObject styles) {
             JsonObject data = styles.getAsJsonObject("better_hud");
-            if (data == null || !data.has("namespace") || !data.has("prefix")) {
+            if (data == null) {
                 return null;
             }
-            String namespace = data.get("namespace").getAsString();
-            String prefix = data.get("prefix").getAsString();
+            String namespace = requireField(data, "namespace").getAsString();
+            String prefix = requireField(data, "prefix").getAsString();
             if (namespace.isEmpty() || !BetterHudFrame.validPrefix(prefix)) {
                 throw new IllegalArgumentException("Invalid BetterHud layout");
             }
             AdventureKeyProxy keys = AdventureKeyProxy.INSTANCE;
             if (!data.has("mapping")) {
-                String defaultFont = data.has("default_font") ? data.get("default_font").getAsString() : namespace + ":default";
-                if (!data.has("space_font") && !defaultFont.equals(namespace + ":default")) {
-                    throw new IllegalArgumentException("Missing space_font for obfuscated BetterHud layout");
-                }
-                String spaceFont = data.has("space_font") ? data.get("space_font").getAsString() : namespace + ":space";
-                return new Layout(prefix, keys.key(defaultFont), keys.key(spaceFont), null);
+                return new Layout(prefix, keys.key(requireField(data, "default_font").getAsString()), keys.key(requireField(data, "space_font").getAsString()), null);
             }
             BetterHudMapping mapping = BetterHudMapping.decode(Base64.getDecoder().decode(data.get("mapping").getAsString()));
             Object defaultFont = mapping.defaultFont().isEmpty() ? null : keys.key(mapping.defaultFont());
