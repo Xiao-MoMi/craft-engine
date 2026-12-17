@@ -72,12 +72,12 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
                 new PaperPluginClassPathAppender(this.getClass().getClassLoader())
         );
         this.plugin.applyDependencies();
+        RuntimePatcher.checkAgentEnv(this.plugin);
         this.plugin.setupProxy();
         this.plugin.setUpConfigAndLocale();
         if (RuntimePatcher.isDatapackDiscoveryAvailable()) {
             new ModernEventHandler(context, this.plugin).register();
         }
-        RuntimePatcher.checkAgentEnv(this.plugin);
         RuntimePatcher.installBootstrapHooks(this.plugin);
         this.backupWorldData(logger, context);
     }

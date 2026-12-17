@@ -66,6 +66,12 @@ public final class RuntimePatcher {
             instrumentation = candidate;
         } catch (Exception | LinkageError | InternalError failure) {
             plugin.logger().warn("Runtime agents are unavailable; skipping all agent installations for this startup", failure);
+            return;
+        }
+        try {
+            BlockMethodAgent.install(instrumentation, plugin.logger());
+        } catch (RuntimeException | LinkageError failure) {
+            plugin.logger().warn("Failed to install Block method transformer", failure);
         }
     }
 

@@ -173,33 +173,25 @@ placed_features:
             - type: 'minecraft:any_of'
               predicates:
                 - type: 'minecraft:matching_fluids'
-                  fluids:
-                    - 'minecraft:lava'
-                    - 'minecraft:flowing_lava'
+                  fluids: '#minecraft:lava'
                   offset:
                     - 1
                     - -1
                     - 0
                 - type: 'minecraft:matching_fluids'
-                  fluids:
-                    - 'minecraft:lava'
-                    - 'minecraft:flowing_lava'
+                  fluids: '#minecraft:lava'
                   offset:
                     - -1
                     - -1
                     - 0
                 - type: 'minecraft:matching_fluids'
-                  fluids:
-                    - 'minecraft:lava'
-                    - 'minecraft:flowing_lava'
+                  fluids: '#minecraft:lava'
                   offset:
                     - 0
                     - -1
                     - 1
                 - type: 'minecraft:matching_fluids'
-                  fluids:
-                    - 'minecraft:lava'
-                    - 'minecraft:flowing_lava'
+                  fluids: '#minecraft:lava'
                   offset:
                     - 0
                     - -1
