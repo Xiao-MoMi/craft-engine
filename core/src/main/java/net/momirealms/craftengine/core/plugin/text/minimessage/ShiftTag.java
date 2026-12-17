@@ -12,7 +12,9 @@ import org.jetbrains.annotations.NotNull;
 public final class ShiftTag extends StaticTagResolver {
     public static final ShiftTag INSTANCE = new ShiftTag();
 
-    private ShiftTag() { super("shift"); }
+    private ShiftTag() {
+        super("shift", "offset");
+    }
 
     @Override
     public Tag resolve(@NotNull String name, @NotNull ArgumentQueue arguments, @NotNull Context ctx) throws ParsingException {

@@ -42,6 +42,7 @@ public abstract class AbstractNetworkManager implements NetworkManager {
         it.add("glyph");
         it.add("l10n");
         it.add("shift");
+        it.add("offset");
         it.add("global");
         it.add("papi");
     });
@@ -70,10 +71,13 @@ public abstract class AbstractNetworkManager implements NetworkManager {
 
     private void registerShiftTags() {
         OffsetFont offsetFont = this.plugin.fontManager().offsetFont();
-        if (offsetFont == null) return;
+        if (offsetFont == null) {
+            return;
+        }
         for (int i = -256; i <= 256; i++) {
-            String shiftTag = "<shift:" + i + ">";
-            this.networkTagMapper.put(shiftTag, ComponentProvider.constant(offsetFont.createOffset(i)));
+            ComponentProvider provider = ComponentProvider.constant(offsetFont.createOffset(i));
+            this.networkTagMapper.put("<shift:" + i + ">", provider);
+            this.networkTagMapper.put("<offset:" + i + ">", provider);
         }
     }
 
