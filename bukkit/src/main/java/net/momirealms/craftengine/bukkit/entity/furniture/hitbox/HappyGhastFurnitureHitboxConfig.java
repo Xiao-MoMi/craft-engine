@@ -6,7 +6,6 @@ import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.AbstractFurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfigFactory;
-import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
@@ -26,14 +25,15 @@ public final class HappyGhastFurnitureHitboxConfig extends AbstractFurnitureHitB
     public final boolean hardCollision;
     public final List<Object> cachedValues = new ArrayList<>(3);
 
-    private HappyGhastFurnitureHitboxConfig(SeatConfig[] seats,
-                                           Vector3f position,
-                                           boolean canUseItemOn,
-                                           boolean blocksBuilding,
-                                           boolean canBeHitByProjectile,
-                                           double scale,
-                                           boolean hardCollision) {
-        super(seats, position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
+    private HappyGhastFurnitureHitboxConfig(
+            Vector3f position,
+            boolean canUseItemOn,
+            boolean blocksBuilding,
+            boolean canBeHitByProjectile,
+            double scale,
+            boolean hardCollision
+    ) {
+        super(position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
         this.colliderProperties = ColliderProperties.of(hardCollision, blocksBuilding, canBeHitByProjectile);
         this.scale = scale;
         this.hardCollision = hardCollision;
@@ -81,7 +81,6 @@ public final class HappyGhastFurnitureHitboxConfig extends AbstractFurnitureHitB
         @Override
         public FurnitureHitBoxConfig<HappyGhastFurnitureHitbox> create(ConfigSection section) {
             return new HappyGhastFurnitureHitboxConfig(
-                    section.getList("seats", SeatConfig::fromConfig).toArray(new SeatConfig[0]),
                     section.getVector3f("position", ConfigConstants.ZERO_VECTOR3),
                     section.getBoolean(CAN_USE_ITEM_ON, true),
                     section.getBoolean(BLOCKS_BUILDING, true),

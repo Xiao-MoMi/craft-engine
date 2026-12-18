@@ -2,7 +2,6 @@ package net.momirealms.craftengine.core.entity.furniture.behavior;
 
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureSnapshotState;
-import net.momirealms.craftengine.core.entity.furniture.FurnitureVariant;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.tick.FurnitureTicker;
@@ -90,7 +89,10 @@ public abstract class FurnitureController {
         return InteractionResult.PASS;
     }
 
-    public void onVariantChange(FurnitureVariant previousVariant) {
+    public void onVariantLoad() {
+    }
+
+    public void onVariantUnload() {
     }
 
     public void gatherElements(Consumer<FurnitureElement> consumer) {
@@ -353,9 +355,15 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
-            this.first.onVariantChange(previousVariant);
-            this.second.onVariantChange(previousVariant);
+        public void onVariantUnload() {
+            this.first.onVariantUnload();
+            this.second.onVariantUnload();
+        }
+
+        @Override
+        public void onVariantLoad() {
+            this.first.onVariantLoad();
+            this.second.onVariantLoad();
         }
 
         @Override
@@ -583,9 +591,16 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
+        public void onVariantUnload() {
             for (FurnitureController controller : this.controllers) {
-                controller.onVariantChange(previousVariant);
+                controller.onVariantUnload();
+            }
+        }
+
+        @Override
+        public void onVariantLoad() {
+            for (FurnitureController controller : this.controllers) {
+                controller.onVariantLoad();
             }
         }
 

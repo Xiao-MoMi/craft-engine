@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bukkit.entity.furniture.behavior;
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureDefinition;
 import net.momirealms.craftengine.core.entity.furniture.FurniturePlacement;
-import net.momirealms.craftengine.core.entity.furniture.FurnitureVariant;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorFactory;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorTemplate;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureController;
@@ -46,6 +45,7 @@ public final class SimpleParticleFurnitureBehaviorTemplate extends FurnitureBeha
     private static final class Controller extends FurnitureController implements FurnitureTicker {
         private final SimpleParticleFurnitureBehaviorTemplate behavior;
         private volatile @Nullable Playback playback;
+        private Playback configuredPlayback;
         private int publishedGeneration;
         private int activeGeneration;
         private long[] scheduledTicks = new long[0];
@@ -63,31 +63,24 @@ public final class SimpleParticleFurnitureBehaviorTemplate extends FurnitureBeha
         }
 
         @Override
-        public void onLoad() {
-            this.publishPlayback();
-        }
-
-        @Override
         public void onUnload() {
             this.playback = null;
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
-            this.publishPlayback();
+        public void onVariantUnload() {
+            this.playback = null;
         }
 
-        private void publishPlayback() {
+        @Override
+        public void onVariantLoad() {
             Emitter[] particles = this.behavior.variants.getOrDefault(super.furniture.currentVariant().name(), this.behavior.defaultParticles);
             if (particles.length == 0) {
-                this.playback = null;
-                return;
+                this.configuredPlayback = null;
+            } else if (this.configuredPlayback == null || this.configuredPlayback.particles() != particles) {
+                this.configuredPlayback = new Playback(particles, ++this.publishedGeneration);
             }
-            Playback previous = this.playback;
-            if (previous != null && previous.particles() == particles) {
-                return;
-            }
-            this.playback = new Playback(particles, ++this.publishedGeneration);
+            this.playback = this.configuredPlayback;
         }
 
         private void resetSchedule(Emitter[] particles) {

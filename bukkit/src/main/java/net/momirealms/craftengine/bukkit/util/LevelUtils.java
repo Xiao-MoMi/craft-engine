@@ -9,8 +9,10 @@ import net.momirealms.craftengine.proxy.minecraft.resources.ResourceKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.MinecraftServerProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerChunkCacheProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelAccessorProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
+import net.momirealms.craftengine.proxy.paper.chunk.system.entity.EntityLookupProxy;
 import org.bukkit.Chunk;
 import org.bukkit.GameEvent;
 import org.bukkit.World;
@@ -28,6 +30,11 @@ public final class LevelUtils {
         } else {
             LevelAccessorProxy.INSTANCE.levelEvent$1(target, source, eventId, pos, data);
         }
+    }
+
+    public static boolean canRemoveEntity(Object entity) {
+        Object level = EntityProxy.INSTANCE.getLevel(entity);
+        return EntityLookupProxy.INSTANCE.canRemoveEntity(getEntityLookup(level), entity);
     }
 
     public static Object getEntityLookup(Object level) {

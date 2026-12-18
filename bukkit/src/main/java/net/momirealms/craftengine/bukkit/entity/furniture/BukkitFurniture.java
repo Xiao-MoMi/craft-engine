@@ -48,6 +48,7 @@ public final class BukkitFurniture extends Furniture {
     private final AtomicBoolean isMoving = new AtomicBoolean(false);
     private final WeakReference<ItemDisplay> metaEntity;
     private Location location;
+    private boolean variantLoaded;
     // 仅在构建、行为回调和服务端登记完成后发布，网络线程不会读取构建中的快照。
     private volatile FurnitureSnapshotState clientSnapshot;
 
@@ -116,11 +117,8 @@ public final class BukkitFurniture extends Furniture {
 
         List<Player> trackedBy = this.trackedBy();
         // 服务端实体仍在家具所属线程销毁和登记。
-        BukkitFurnitureManager.instance().unregisterFurniture(this, true);
-        super.setVariantInternal(variant);
-        BukkitFurnitureManager.instance().registerFurniture(this);
-        this.addCollidersToWorld();
-        this.publishClientSnapshot(trackedBy);
+        this.detachVariant();
+        this.rebuildVariant(variant, trackedBy);
         return true;
     }
 
@@ -162,51 +160,42 @@ public final class BukkitFurniture extends Furniture {
                 }
             }
 
-            // 先移除
-            {
-                BukkitFurnitureManager.instance().unregisterFurniture(this, true);
-            }
-
             Location location = LocationUtils.toLocation(position);
-            if (VersionHelper.hasPaperPatch) {
-                return itemDisplay.teleportAsync(location).handle((result, throwable) -> {
-                    try {
-                        if (result != null && result && throwable == null && this.isValid()) {
-                            this.location = location;
-                            super.updatePlacement();
-                            List<Player> afterTrackedBy = trackedBy();
-                            super.setVariantInternal(currentVariant());
-                            BukkitFurnitureManager.instance().registerFurniture(this);
-                            this.addCollidersToWorld();
-                            this.publishClientSnapshot(afterTrackedBy);
-                            return true;
-                        } else {
-                            return false;
+            this.detachVariant();
+            boolean moved;
+            try {
+                if (VersionHelper.hasPaperPatch) {
+                    return itemDisplay.teleportAsync(location).handle((result, throwable) -> {
+                        try {
+                            return this.finishMove(itemDisplay, throwable == null && Boolean.TRUE.equals(result));
+                        } finally {
+                            this.isMoving.set(false);
                         }
-                    } finally {
-                        this.isMoving.set(false); // 解锁
-                    }
-                });
-            } else {
-                itemDisplay.teleport(location);
-                if (!this.isValid()) {
-                    this.isMoving.set(false);
-                    return CompletableFuture.completedFuture(false);
+                    });
                 }
-                this.location = location;
-                super.updatePlacement();
-                List<Player> afterTrackedBy = trackedBy();
-                super.setVariantInternal(currentVariant());
-                BukkitFurnitureManager.instance().registerFurniture(this);
-                this.addCollidersToWorld();
-                this.publishClientSnapshot(afterTrackedBy);
-                this.isMoving.set(false);
-                return CompletableFuture.completedFuture(true);
+                moved = itemDisplay.teleport(location);
+            } catch (Throwable error) {
+                this.finishMove(itemDisplay, false);
+                throw error;
             }
+            boolean success = this.finishMove(itemDisplay, moved);
+            this.isMoving.set(false);
+            return CompletableFuture.completedFuture(success);
         } catch (Throwable e) {
             this.isMoving.set(false); // 因发生异常而解锁
             return CompletableFuture.failedFuture(e);
         }
+    }
+
+    private boolean finishMove(ItemDisplay itemDisplay, boolean moved) {
+        if (!this.isValid()) {
+            return false;
+        }
+        // A cancelled teleport still needs the old variant restored at the actual location.
+        this.location = itemDisplay.getLocation();
+        super.updatePlacement();
+        this.rebuildVariant(super.currentVariant(), this.trackedBy());
+        return moved;
     }
 
     public boolean isMoving() {
@@ -222,14 +211,10 @@ public final class BukkitFurniture extends Furniture {
         if (!this.isMoving.compareAndSet(false, true)) return;
         try {
             List<Player> trackedBy = this.trackedBy();
-            BukkitFurnitureManager manager = BukkitFurnitureManager.instance();
-            manager.unregisterFurniture(this, true);
+            this.detachVariant();
             this.location = actualLocation;
             super.updatePlacement();
-            super.setVariantInternal(this.currentVariant());
-            manager.registerFurniture(this);
-            this.addCollidersToWorld();
-            this.publishClientSnapshot(trackedBy);
+            this.rebuildVariant(super.currentVariant(), trackedBy);
         } finally {
             this.isMoving.set(false);
         }
@@ -263,6 +248,37 @@ public final class BukkitFurniture extends Furniture {
         player.sendPacket(addPacket, false);
     }
 
+    private void detachVariant() {
+        BukkitFurnitureManager.instance().unregisterFurniture(this);
+        this.unloadVariant();
+    }
+
+    private void rebuildVariant(FurnitureVariant variant, List<Player> trackedBy) {
+        super.setVariantInternal(variant);
+        this.loadVariant();
+        BukkitFurnitureManager.instance().registerFurniture(this);
+        this.addCollidersToWorld();
+        this.publishClientSnapshot(trackedBy);
+    }
+
+    void loadVariant() {
+        this.variantLoaded = true;
+        super.controller.onVariantLoad();
+    }
+
+    void unloadVariant() {
+        // Paper can unregister the furniture synchronously during destroy().
+        if (!this.variantLoaded) {
+            return;
+        }
+        this.variantLoaded = false;
+        try {
+            super.controller.onVariantUnload();
+        } finally {
+            super.clearColliders();
+        }
+    }
+
     @Override
     public void destroy(Player player) {
         // 这是 CE 主动拆除（含 preRemove/postRemove）的入口。
@@ -272,12 +288,7 @@ public final class BukkitFurniture extends Furniture {
             this.controller.preRemove(player);
         } finally {
             Optional.ofNullable(this.metaEntity.get()).ifPresent(Entity::remove);
-            List<Collider> colliders = super.snapshot.colliders();
-            for (int colliderIndex = 0, colliderCount = colliders.size(); colliderIndex < colliderCount; colliderIndex++) {
-                Collider entity = colliders.get(colliderIndex);
-                entity.destroy();
-            }
-            destroySeats();
+            this.unloadVariant();
             this.controller.postRemove(player);
         }
     }

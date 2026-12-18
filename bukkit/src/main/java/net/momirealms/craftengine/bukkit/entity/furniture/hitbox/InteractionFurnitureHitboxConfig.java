@@ -6,7 +6,6 @@ import net.momirealms.craftengine.core.entity.furniture.ColliderProperties;
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.AbstractFurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfigFactory;
-import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
@@ -29,15 +28,16 @@ public final class InteractionFurnitureHitboxConfig extends AbstractFurnitureHit
     public final boolean invisible;
     public final List<Object> cachedValues = new ArrayList<>(4);
 
-    private InteractionFurnitureHitboxConfig(SeatConfig[] seats,
-                                            Vector3f position,
-                                            boolean canUseItemOn,
-                                            boolean blocksBuilding,
-                                            boolean canBeHitByProjectile,
-                                            boolean invisible,
-                                            Vector3f size,
-                                            boolean interactive) {
-        super(seats, position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
+    private InteractionFurnitureHitboxConfig(
+            Vector3f position,
+            boolean canUseItemOn,
+            boolean blocksBuilding,
+            boolean canBeHitByProjectile,
+            boolean invisible,
+            Vector3f size,
+            boolean interactive
+    ) {
+        super(position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
         this.colliderProperties = ColliderProperties.of(false, blocksBuilding, canBeHitByProjectile);
         this.size = size;
         this.responsive = interactive;
@@ -51,7 +51,7 @@ public final class InteractionFurnitureHitboxConfig extends AbstractFurnitureHit
     }
 
     private InteractionFurnitureHitboxConfig() {
-        super(new SeatConfig[0], new Vector3f(), false, false, false);
+        super(new Vector3f(), false, false, false);
         this.colliderProperties = ColliderProperties.NONE;
         this.size = new Vector3f(1);
         this.responsive = true;
@@ -122,7 +122,6 @@ public final class InteractionFurnitureHitboxConfig extends AbstractFurnitureHit
                 height = section.getFloat("height", 1f);
             }
             return new InteractionFurnitureHitboxConfig(
-                    section.getList("seats", SeatConfig::fromConfig).toArray(new SeatConfig[0]),
                     section.getVector3f("position", ConfigConstants.ZERO_VECTOR3),
                     section.getBoolean(CAN_USE_ITEM_ON, true),
                     section.getBoolean(BLOCKS_BUILDING, true),

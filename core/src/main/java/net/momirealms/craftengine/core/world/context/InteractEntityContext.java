@@ -19,18 +19,29 @@ public final class InteractEntityContext {
     private final Item itemStack;
     @Nullable
     private final Entity target;
+    @Nullable
+    private final Boolean secondaryUseActive;
 
     public InteractEntityContext(Player player, InteractionHand hand, EntityHitResult hitResult) {
-        this(player, hand, hitResult, null);
+        this(player, hand, hitResult, null, null);
+    }
+
+    public InteractEntityContext(Player player, InteractionHand hand, EntityHitResult hitResult, boolean secondaryUseActive) {
+        this(player, hand, hitResult, null, secondaryUseActive);
     }
 
     public InteractEntityContext(Player player, InteractionHand hand, EntityHitResult hitResult, @Nullable Entity target) {
+        this(player, hand, hitResult, target, null);
+    }
+
+    private InteractEntityContext(Player player, InteractionHand hand, EntityHitResult hitResult, @Nullable Entity target, @Nullable Boolean secondaryUseActive) {
         this.player = player;
         this.hand = hand;
         this.hitResult = hitResult;
         this.level = player.world();
         this.itemStack = player.getItemInHand(hand);
         this.target = target;
+        this.secondaryUseActive = secondaryUseActive;
     }
 
     public Player getPlayer() {
@@ -75,7 +86,7 @@ public final class InteractEntityContext {
     }
 
     public boolean isSecondaryUseActive() {
-        return this.player != null && this.player.isSecondaryUseActive();
+        return this.secondaryUseActive != null ? this.secondaryUseActive : this.player.isSecondaryUseActive();
     }
 
     public float getRotation() {

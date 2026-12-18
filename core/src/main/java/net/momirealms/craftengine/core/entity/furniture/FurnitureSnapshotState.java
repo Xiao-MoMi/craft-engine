@@ -4,8 +4,6 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.entity.seat.Seat;
-import net.momirealms.craftengine.core.entity.seat.SeatOwner;
 import net.momirealms.craftengine.core.util.CustomDataType;
 import net.momirealms.craftengine.core.world.World;
 
@@ -98,15 +96,6 @@ public abstract class FurnitureSnapshotState {
             FurnitureHitBox hitbox = this.hitboxes.get(hitboxIndex);
             if (hitbox != null) {
                 hitbox.hide(player);
-            }
-        }
-    }
-
-    public void destroySeats() {
-        for (int hitboxIndex = 0, hitboxCount = this.hitboxes.size(); hitboxIndex < hitboxCount; hitboxIndex++) {
-            FurnitureHitBox hitbox = this.hitboxes.get(hitboxIndex);
-            for (Seat<SeatOwner> seat : hitbox.seats()) {
-                seat.destroy();
             }
         }
     }

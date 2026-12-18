@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.entity.furniture;
 
 import ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ObjectHashTable;
+import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.entity.culling.CullingData;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorTemplate;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviors;
@@ -13,6 +15,7 @@ import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxCo
 import net.momirealms.craftengine.core.entity.furniture.setting.CustomFurnitureSettingType;
 import net.momirealms.craftengine.core.entity.furniture.setting.FurnitureSettings;
 import net.momirealms.craftengine.core.entity.furniture.tick.TickingFurniture;
+import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.loot.Loot;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -191,6 +194,8 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
 
     protected abstract FurnitureHitBoxConfig<?> defaultHitBox();
 
+    protected abstract void mergeSeatBehavior(FurnitureDefinition furniture, List<FurnitureBehaviorTemplate> behaviors, Map<String, List<List<SeatConfig>>> variantSeats);
+
     private final class FurnitureParser extends IdSectionConfigParser {
         public static final String[] CONFIG_SECTION_NAME = ConfigKeys.of("furniture");
         private final Map<Key, FurnitureDefinition> pendingAliases = new ConcurrentHashMap<>();
@@ -262,6 +267,7 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
             // 读取变体配置
             ConfigSection variantsSection = section.getNonNullSection(VARIANT);
             Map<String, FurnitureVariant> variants = new LinkedHashMap<>();
+            Map<String, List<List<SeatConfig>>> variantSeats = new Object2ObjectArrayMap<>();
 
             for (String variant : variantsSection.keySet()) {
                 ConfigSection variantSection = variantsSection.getNonNullSection(variant);
@@ -280,7 +286,16 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
                 ConfigValue hitboxValue = variantSection.getValue("hitboxes");
                 List<FurnitureHitBoxConfig<? extends FurnitureHitBox>> hitboxes;
                 if (hitboxValue != null) {
-                    hitboxes = variantSection.getList("hitboxes", v -> FurnitureHitBoxConfigs.fromConfig(v.getAsSection()));
+                    List<ConfigValue> entries = hitboxValue.getAsValueList();
+                    hitboxes = new ArrayList<>(entries.size());
+                    for (ConfigValue entry : entries) {
+                        ConfigSection hitbox = entry.getAsSection();
+                        List<SeatConfig> seats = hitbox.getList("seats", SeatConfig::fromConfig);
+                        if (!seats.isEmpty()) {
+                            variantSeats.computeIfAbsent(variant, key -> new ArrayList<>(Collections.nCopies(entries.size(), List.of()))).set(hitboxes.size(), seats);
+                        }
+                        hitboxes.add(FurnitureHitBoxConfigs.fromConfig(hitbox));
+                    }
                 } else {
                     hitboxes = List.of(defaultHitBox());
                 }
@@ -322,12 +337,18 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
 
             // 家具行为
             ConfigValue value = section.getValue(BEHAVIORS);
-            if (value != null) {
-                try {
-                    List<FurnitureBehaviorTemplate> furnitureBehaviorTemplates = value.getAsList(v -> FurnitureBehaviors.fromConfig(furniture, v.getAsSection()));
-                    ((FurnitureDefinitionImpl) furniture).setBehaviors(furnitureBehaviorTemplates);
-                } catch (KnownResourceException e) {
-                    error(e, path);
+            if (value != null || !variantSeats.isEmpty()) {
+                List<FurnitureBehaviorTemplate> behaviors = new ObjectArrayList<>(1);
+                if (value != null) {
+                    try {
+                        behaviors.addAll(value.getAsList(v -> FurnitureBehaviors.fromConfig(furniture, v.getAsSection())));
+                    } catch (KnownResourceException e) {
+                        error(e, path);
+                    }
+                }
+                mergeSeatBehavior(furniture, behaviors, variantSeats);
+                if (!behaviors.isEmpty()) {
+                    ((FurnitureDefinitionImpl) furniture).setBehaviors(behaviors);
                 }
             }
             AbstractFurnitureManager.this.byId.put(id, furniture);

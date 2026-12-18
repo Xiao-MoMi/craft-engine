@@ -31,7 +31,7 @@ public final class CustomFurnitureHitbox extends AbstractFurnitureHitBox {
     private final int entityId;
 
     CustomFurnitureHitbox(Furniture furniture, CustomFurnitureHitboxConfig config) {
-        super(furniture, config);
+        super(furniture);
         this.config = config;
         WorldPosition position = furniture.position();
         Vec3d pos = furniture.getRelativePosition(config.position);

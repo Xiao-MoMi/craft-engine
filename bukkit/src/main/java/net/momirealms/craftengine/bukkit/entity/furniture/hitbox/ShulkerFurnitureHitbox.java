@@ -44,7 +44,7 @@ public final class ShulkerFurnitureHitbox extends AbstractFurnitureHitBox {
     private final int[] entityIds;
 
     ShulkerFurnitureHitbox(Furniture furniture, ShulkerFurnitureHitboxConfig config) {
-        super(furniture, config);
+        super(furniture);
         this.config = config;
         this.entityIds = acquireEntityIds(EntityUtils.ENTITY_COUNTER::incrementAndGet);
         WorldPosition position = furniture.position();
