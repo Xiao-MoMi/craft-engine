@@ -391,6 +391,7 @@ resource_pack.export_finished: 'Ressourcenpaket in <arg:1>ms nach <arg:0> export
 resource_pack.generation_finished: Resource Pack in <arg:0>ms generiert
 resource_pack.generation_started: Generiere Resource Pack...
 resource_pack.invalid_overlay_format: Ungültiges Overlay-Format '<arg:0>'. Overlay-Format muss den Placeholder '{version}' enthalten
+resource_pack.offset_space_version: 'Die Mindestversion des Ressourcenpakets ist <arg:0>. Der Modus modern verwendet den Schriftanbieter space, der Minecraft 1.19 oder neuer erfordert. Das Ressourcenpaket kann trotzdem generiert werden.'
 resource_pack.item_model.conflict: Item-Modell '<arg:0>' konnte nicht generiert werden, da die Datei '<arg:1>' bereits existiert
 resource_pack.json_optimization_started: '> Optimiere JSON-Dateien...'
 resource_pack.malformatted_json: JSON-Datei '<arg:0>' ist fehlerhaft formatiert

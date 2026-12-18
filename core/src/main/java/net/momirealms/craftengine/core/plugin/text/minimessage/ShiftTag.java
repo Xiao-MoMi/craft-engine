@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.core.plugin.text.minimessage;
 
 import net.momirealms.craftengine.core.plugin.CraftEngine;
-import net.momirealms.craftengine.core.util.AdventureHelper;
 import net.momirealms.sparrow.message.Context;
 import net.momirealms.sparrow.message.ParsingException;
 import net.momirealms.sparrow.message.tag.Tag;
@@ -20,8 +19,7 @@ public final class ShiftTag extends StaticTagResolver {
     public Tag resolve(@NotNull String name, @NotNull ArgumentQueue arguments, @NotNull Context ctx) throws ParsingException {
         String shiftAmount = arguments.popOr("No argument shift provided").toString();
         try {
-            int shift = Integer.parseInt(shiftAmount);
-            return Tag.selfClosingInserting(AdventureHelper.miniMessage().deserialize(CraftEngine.instance().fontManager().createMiniMessageOffsets(shift)));
+            return Tag.selfClosingInserting(CraftEngine.instance().fontManager().offsetFont().createOffset(shiftAmount));
         } catch (NumberFormatException e) {
             throw ctx.newException("Invalid shift value", arguments);
         }

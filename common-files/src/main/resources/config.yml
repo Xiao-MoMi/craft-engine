@@ -529,54 +529,22 @@ image:
     overrides:
       minecraft:default: 57344  # 57344 ~ 63743 (U+E000 ~ U+F8FF)
 
-  # Defines Unicode characters used for <shift:xxx> positioning
-  # - Must match the font defined in resource packs
-  # - Warning: Do not modify these values unless you fully understand the underlying text rendering mechanics.
-  offset-characters:
-    enable: true
-    font: minecraft:default
-    -1: '\uf800'
-    -2: '\uf801'
-    -3: '\uf802'
-    -4: '\uf803'
-    -5: '\uf804'
-    -6: '\uf805'
-    -7: '\uf806'
-    -8: '\uf807'
-    -9: '\uf808'
-    -10: '\uf809'
-    -11: '\uf80a'
-    -12: '\uf80b'
-    -13: '\uf80c'
-    -14: '\uf80d'
-    -15: '\uf80e'
-    -16: '\uf80f'
-    -32: '\uf810'
-    -48: '\uf811'
-    -64: '\uf812'
-    -128: '\uf813'
-    -256: '\uf814'
-    1: '\uf830'
-    2: '\uf831'
-    3: '\uf832'
-    4: '\uf833'
-    5: '\uf834'
-    6: '\uf835'
-    7: '\uf836'
-    8: '\uf837'
-    9: '\uf838'
-    10: '\uf839'
-    11: '\uf83a'
-    12: '\uf83b'
-    13: '\uf83c'
-    14: '\uf83d'
-    15: '\uf83e'
-    16: '\uf83f'
-    32: '\uf840'
-    48: '\uf841'
-    64: '\uf842'
-    128: '\uf843'
-    256: '\uf844'
+  # Determine the working mode of <shift>
+  shift:
+    # disabled (no shift glyphs)
+    # legacy (42 bitmap glyphs, based on binary search)
+    # legacy_precise (512 bitmap glyphs, faster, but requires more character slots)
+    # modern (548 characters, based on 1.19+ space provider, up to two decimal places)
+    mode: modern
+    # If your other plugins do not support custom fonts, you can consider using the 'minecraft:default' font.
+    font: minecraft:shift
+    # First character assigned to the shift font.
+    # With the default starting character, modern uses U+E000 through U+E223.
+    # Keep this range free of other glyphs in the same font.
+    starting-char: "\\ue000"
+    # Texture path in the generated pack for legacy and legacy_precise.
+    # An existing texture at this path takes precedence over the bundled image.
+    legacy-texture: minecraft:font/shift/space.png
 
 network:
   # Disables the chat reporting.

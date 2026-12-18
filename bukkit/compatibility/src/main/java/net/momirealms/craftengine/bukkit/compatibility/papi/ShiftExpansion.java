@@ -1,7 +1,9 @@
 package net.momirealms.craftengine.bukkit.compatibility.papi;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+import net.momirealms.craftengine.core.font.OffsetFont;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.util.FormatUtils;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -14,17 +16,20 @@ public final class ShiftExpansion extends PlaceholderExpansion {
     }
 
     @Override
-    public @NotNull String getIdentifier() {
+    @NotNull
+    public String getIdentifier() {
         return "shift";
     }
 
     @Override
-    public @NotNull String getAuthor() {
+    @NotNull
+    public String getAuthor() {
         return "XiaoMoMi";
     }
 
     @Override
-    public @NotNull String getVersion() {
+    @NotNull
+    public String getVersion() {
         return "1.0";
     }
 
@@ -34,41 +39,23 @@ public final class ShiftExpansion extends PlaceholderExpansion {
     }
 
     @Override
-    public @Nullable String onRequest(OfflinePlayer player, @NotNull String params) {
-        String[] split = params.split("_", 2);
-        switch (split[0]) {
-            case "mini", "minimessage", "mm" -> {
-                if (split.length != 2) return null;
-                try {
-                    return plugin.fontManager().createMiniMessageOffsets(Integer.parseInt(split[1]));
-                } catch (NumberFormatException e) {
-                    return null;
-                }
+    @Nullable
+    public String onRequest(OfflinePlayer player, @NotNull String params) {
+        OffsetFont offsets = this.plugin.fontManager().offsetFont();
+        try {
+            int separator = params.indexOf('_');
+            if (separator < 0) {
+                return offsets.createOffset(params, FormatUtils::miniMessageFont);
             }
-            case "md", "minedown" -> {
-                if (split.length != 2) return null;
-                try {
-                    return plugin.fontManager().createMineDownOffsets(Integer.parseInt(split[1]));
-                } catch (NumberFormatException e) {
-                    return null;
-                }
-            }
-            case "raw" -> {
-                if (split.length != 2) return null;
-                try {
-                    return plugin.fontManager().createRawOffsets(Integer.parseInt(split[1]));
-                } catch (NumberFormatException e) {
-                    return null;
-                }
-            }
-            default -> {
-                if (split.length != 1) return null;
-                try {
-                    return plugin.fontManager().createMiniMessageOffsets(Integer.parseInt(split[0]));
-                } catch (NumberFormatException e) {
-                    return null;
-                }
-            }
+            String amount = params.substring(separator + 1);
+            return switch (params.substring(0, separator)) {
+                case "mini", "minimessage", "mm" -> offsets.createOffset(amount, FormatUtils::miniMessageFont);
+                case "md", "minedown" -> offsets.createOffset(amount, FormatUtils::mineDownFont);
+                case "raw" -> offsets.createOffset(amount, (raw, font) -> raw);
+                default -> null;
+            };
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 }

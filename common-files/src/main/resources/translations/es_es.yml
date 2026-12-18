@@ -391,6 +391,7 @@ resource_pack.export_finished: 'Paquete de recursos exportado a <arg:0> en <arg:
 resource_pack.generation_finished: Paquete de recursos generado en <arg:0>ms
 resource_pack.generation_started: Generando paquete de recursos...
 resource_pack.invalid_overlay_format: Formato de superposición no válido '<arg:0>'. El formato debe contener el marcador de posición '{version}'
+resource_pack.offset_space_version: 'La versión mínima del paquete de recursos es <arg:0>. El modo modern usa el proveedor de fuentes space, que requiere Minecraft 1.19 o posterior. El paquete de recursos se puede generar igualmente.'
 resource_pack.item_model.conflict: Error al generar el modelo de objeto '<arg:0>' porque el archivo '<arg:1>' ya existe
 resource_pack.json_optimization_started: '> Optimizando archivos json...'
 resource_pack.malformatted_json: El archivo Json '<arg:0>' tiene un formato incorrecto

@@ -391,6 +391,7 @@ resource_pack.export_finished: '리소스 팩을 <arg:0>(으)로 내보냈습니
 resource_pack.generation_finished: "리소스 팩 생성 완료 (<arg:0>ms)"
 resource_pack.generation_started: "리소스 팩 생성 중..."
 resource_pack.invalid_overlay_format: "잘못된 오버레이 형식 '<arg:0>'. 오버레이에는 '{version}' 플레이스홀더가 포함되어야 합니다."
+resource_pack.offset_space_version: '리소스 팩의 최소 지원 버전은 <arg:0>입니다. modern 모드에서 사용하는 space 글꼴 공급자는 Minecraft 1.19 이상이 필요합니다. 이 설정은 리소스 팩 생성에 영향을 주지 않습니다.'
 resource_pack.item_model.conflict: "아이템 모델 '<arg:0>' 생성 실패: 파일 '<arg:1>'이(가) 이미 존재"
 resource_pack.json_optimization_started: "> JSON 파일 최적화 중..."
 resource_pack.malformatted_json: "JSON 파일 '<arg:0>' 형식이 잘못되었습니다."

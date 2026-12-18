@@ -12,25 +12,13 @@ public final class NetworkTagDataSerializer {
     private NetworkTagDataSerializer() {}
 
     public static void writeOffsetFont(FriendlyByteBuf buf, OffsetFont offsetFont) {
-        buf.writeKey(offsetFont.font);
-        for (int i = 1; i <= 15; i++) {
-            buf.writeUtf(offsetFont.negativeOffsets[i]);
+        buf.writeKey(offsetFont.font());
+        for (int width : OffsetFont.LEGACY_WIDTHS) {
+            buf.writeUtf(offsetFont.rawOffset(-width));
         }
-        buf.writeUtf(offsetFont.NEG_16);
-        buf.writeUtf(offsetFont.NEG_32);
-        buf.writeUtf(offsetFont.NEG_48);
-        buf.writeUtf(offsetFont.NEG_64);
-        buf.writeUtf(offsetFont.NEG_128);
-        buf.writeUtf(offsetFont.NEG_256);
-        for (int i = 1; i <= 15; i++) {
-            buf.writeUtf(offsetFont.positiveOffsets[i]);
+        for (int width : OffsetFont.LEGACY_WIDTHS) {
+            buf.writeUtf(offsetFont.rawOffset(width));
         }
-        buf.writeUtf(offsetFont.POS_16);
-        buf.writeUtf(offsetFont.POS_32);
-        buf.writeUtf(offsetFont.POS_48);
-        buf.writeUtf(offsetFont.POS_64);
-        buf.writeUtf(offsetFont.POS_128);
-        buf.writeUtf(offsetFont.POS_256);
     }
 
     public static void writeImages(FriendlyByteBuf buf, Map<Key, Image> images) {

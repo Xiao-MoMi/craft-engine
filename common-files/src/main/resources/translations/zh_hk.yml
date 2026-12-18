@@ -391,6 +391,7 @@ resource_pack.export_finished: '已匯出資源包至<arg:0>，耗時<arg:1>毫�
 resource_pack.generation_finished: 資源包生成完成，耗時 <arg:0> 毫秒
 resource_pack.generation_started: 正在生成資源包...
 resource_pack.invalid_overlay_format: 無效的疊加資源包格式「<arg:0>」。疊加資源包格式必須包含佔位符「{version}」
+resource_pack.offset_space_version: '資源包最低支援版本為 <arg:0>。modern 偏移模式使用的 space 字型提供器需要 Minecraft 1.19 或以上版本。此設定不影響資源包生成。'
 resource_pack.item_model.conflict: 無法生成物品模型映射「<arg:0>」，因為檔案「<arg:1>」已存在
 resource_pack.json_optimization_started: '> 正在最佳化 json 檔案...'
 resource_pack.malformatted_json: Json 檔案「<arg:0>」的格式不正確

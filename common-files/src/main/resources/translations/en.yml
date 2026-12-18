@@ -405,6 +405,7 @@ resource_pack.export_finished: 'Exported resource pack to <arg:0> in <arg:1>ms'
 resource_pack.generation_finished: Generated resource pack in <arg:0>ms
 resource_pack.generation_started: Generating resource pack...
 resource_pack.invalid_overlay_format: Invalid overlay format '<arg:0>'. Overlay format must contain the placeholder '{version}'
+resource_pack.offset_space_version: 'The minimum resource pack version is <arg:0>. Modern offsets use the space font provider, which requires Minecraft 1.19 or later. This does not prevent resource pack generation.'
 resource_pack.item_model.conflict: Failed to generate item model '<arg:0>' because the file '<arg:1>' already exists
 resource_pack.json_optimization_started: '> Optimizing json files...'
 resource_pack.malformatted_json: Json file '<arg:0>' is malformatted

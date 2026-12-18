@@ -71,7 +71,7 @@ public abstract class AbstractNetworkManager implements NetworkManager {
 
     private void registerShiftTags() {
         OffsetFont offsetFont = this.plugin.fontManager().offsetFont();
-        if (offsetFont == null) {
+        if (offsetFont.mode() == OffsetFont.Mode.DISABLED) {
             return;
         }
         for (int i = -256; i <= 256; i++) {

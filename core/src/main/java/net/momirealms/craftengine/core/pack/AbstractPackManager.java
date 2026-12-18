@@ -2720,7 +2720,20 @@ public abstract class AbstractPackManager implements PackManager {
         }
     }
 
-    private void generateFonts(Path generatedPackPath) {
+    private void generateFonts(Path generatedPackPath) throws IOException {
+        Key texture = this.plugin.fontManager().offsetFont().legacyTexture();
+        if (texture != null) {
+            Path target = generatedPackPath.resolve("assets").resolve(texture.namespace()).resolve("textures").resolve(texture.value());
+            if (Files.notExists(target)) {
+                try (InputStream input = this.plugin.resourceStream("internal/textures/space_split.png")) {
+                    if (input == null) {
+                        throw new IOException("Missing bundled texture internal/textures/space_split.png");
+                    }
+                    Files.createDirectories(target.getParent());
+                    Files.copy(input, target);
+                }
+            }
+        }
         // generate image font json
         for (Font font : this.plugin.fontManager().fonts()) {
             Key namespacedKey = font.key();
@@ -2755,6 +2768,9 @@ public abstract class AbstractPackManager implements PackManager {
                 fontJson.add("providers", providers);
             }
 
+            if (font.hasSpaces()) {
+                providers.add(font.spaceProvider());
+            }
             List<BitmapImage> sortedImages = new ArrayList<>(font.bitmapImages());
             sortedImages.sort(Comparator.comparing((BitmapImage image) -> image.id().namespace).thenComparing(image -> image.id().value));
             for (BitmapImage image : sortedImages) {

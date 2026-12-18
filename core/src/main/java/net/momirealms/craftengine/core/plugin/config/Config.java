@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.attribute.damage.DamageIndicator;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicators;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
 import net.momirealms.craftengine.core.entity.furniture.ColliderType;
+import net.momirealms.craftengine.core.font.OffsetFont;
 import net.momirealms.craftengine.core.item.ItemKeys;
 import net.momirealms.craftengine.core.item.network.encrypt.AESGCM;
 import net.momirealms.craftengine.core.item.network.encrypt.ChaCha20;
@@ -242,6 +243,7 @@ public final class Config {
     private boolean image$illegal_characters_filter$anvil;
     private boolean image$illegal_characters_filter$sign;
     private boolean image$illegal_characters_filter$book;
+    private OffsetFont image$shift;
     private int image$codepoint_starting_value$default;
     private Map<Key, Integer> image$codepoint_starting_value$overrides;
 
@@ -781,6 +783,10 @@ public final class Config {
         this.image$illegal_characters_filter$command = config.getBoolean("image.illegal-characters-filter.command", true);
         this.image$illegal_characters_filter$sign = config.getBoolean("image.illegal-characters-filter.sign", true);
 
+        this.image$shift = OffsetFont.read(config);
+        if (this.image$shift.mode() == OffsetFont.Mode.MODERN && this.resource_pack$supported_version$min.isBelow(MinecraftVersion.V1_19)) {
+            TranslationManager.warn("resource_pack.offset_space_version", this.resource_pack$supported_version$min.version());
+        }
         this.image$codepoint_starting_value$default = config.getInt("image.codepoint-starting-value.default", 0);
         this.image$codepoint_starting_value$overrides = config.getKeyIntMap("image.codepoint-starting-value.overrides");
 
@@ -1433,6 +1439,10 @@ public final class Config {
 
     public static Map<Key, Integer> itemBreakPowerOverrides() {
         return instance.item$break_power;
+    }
+
+    public static OffsetFont offsetFont() {
+        return instance.image$shift;
     }
 
     public static int codepointStartingValue(Key font) {

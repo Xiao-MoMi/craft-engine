@@ -1,14 +1,16 @@
 package net.momirealms.craftengine.core.font;
 
+import com.google.common.collect.Sets;
+import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.util.Key;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class Font {
     private final Key key;
+    private final Map<Integer, Float> spaces = new LinkedHashMap<>();
     private final Map<Integer, BitmapImage> idToCodepoint = new LinkedHashMap<>();
 
     public Font(Key key) {
@@ -16,12 +18,31 @@ public final class Font {
     }
 
     public boolean isCodepointInUse(int codepoint) {
-        if (codepoint == 0) return false;
-        return this.idToCodepoint.containsKey(codepoint);
+        if (codepoint == 0) {
+            return false;
+        }
+        return this.idToCodepoint.containsKey(codepoint) || this.spaces.containsKey(codepoint);
     }
 
     public Collection<Integer> codepointsInUse() {
-        return Collections.unmodifiableCollection(this.idToCodepoint.keySet());
+        return Sets.union(this.idToCodepoint.keySet(), this.spaces.keySet());
+    }
+
+    void addSpace(int codepoint, float advance) {
+        this.spaces.put(codepoint, advance);
+    }
+
+    public boolean hasSpaces() {
+        return !this.spaces.isEmpty();
+    }
+
+    public JsonObject spaceProvider() {
+        JsonObject provider = new JsonObject();
+        provider.addProperty("type", "space");
+        JsonObject advances = new JsonObject();
+        this.spaces.forEach((codepoint, width) -> advances.addProperty(Character.toString(codepoint), width));
+        provider.add("advances", advances);
+        return provider;
     }
 
     public BitmapImage bitmapImageByCodepoint(int codepoint) {

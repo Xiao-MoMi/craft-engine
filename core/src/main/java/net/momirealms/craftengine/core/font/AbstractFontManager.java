@@ -50,7 +50,7 @@ public abstract class AbstractFontManager implements FontManager {
     private volatile Set<Integer> illegalChars = Set.of();
     private final ConfigParser imageParser;
     private final ConfigParser emojiParser;
-    private OffsetFont offsetFont;
+    private OffsetFont offsetFont = new OffsetFont(OffsetFont.Mode.DISABLED, DEFAULT_FONT, 0);
 
     private volatile PayloadTrie<Emoji> emojiKeywordTrie;
     protected List<Emoji> emojiList;
@@ -66,38 +66,36 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public void load() {
-        this.offsetFont = Optional.ofNullable(YamlUtils.reader(plugin.config().settings()).getSection("image.offset-characters"))
-                .map(YamlUtils::reader)
-                .filter(section -> section.getBoolean("enable", true))
-                .map(section -> {
-                    Key font = Key.of(section.getString("font", "minecraft:default"));
-                    String NEG_16 = CharacterUtils.convertIfUnicode(section.getString("-16", ""));
-                    String NEG_32 = CharacterUtils.convertIfUnicode(section.getString("-32", ""));
-                    String NEG_48 = CharacterUtils.convertIfUnicode(section.getString("-48", ""));
-                    String NEG_64 = CharacterUtils.convertIfUnicode(section.getString("-64", ""));
-                    String NEG_128 = CharacterUtils.convertIfUnicode(section.getString("-128", ""));
-                    String NEG_256 = CharacterUtils.convertIfUnicode(section.getString("-256", ""));
-                    String POS_16 = CharacterUtils.convertIfUnicode(section.getString("16", ""));
-                    String POS_32 = CharacterUtils.convertIfUnicode(section.getString("32", ""));
-                    String POS_48 = CharacterUtils.convertIfUnicode(section.getString("48", ""));
-                    String POS_64 = CharacterUtils.convertIfUnicode(section.getString("64", ""));
-                    String POS_128 = CharacterUtils.convertIfUnicode(section.getString("128", ""));
-                    String POS_256 = CharacterUtils.convertIfUnicode(section.getString("256", ""));
-
-                    String[] negativeOffsets = new String[16];
-                    String[] positiveOffsets = new String[16];
-                    for (int i = 1; i <= 15; i++) {
-                        negativeOffsets[i] = CharacterUtils.convertIfUnicode(section.getString("-" + i, ""));
-                        positiveOffsets[i] = CharacterUtils.convertIfUnicode(section.getString(String.valueOf(i), ""));
-                    }
-                    return new OffsetFont(
-                            font,
-                            NEG_16, NEG_32, NEG_48, NEG_64, NEG_128, NEG_256,
-                            POS_16, POS_32, POS_48, POS_64, POS_128, POS_256,
-                            negativeOffsets, positiveOffsets
-                    );
-                })
-                .orElse(null);
+        this.offsetFont = Config.offsetFont();
+        if (this.offsetFont.mode() == OffsetFont.Mode.DISABLED) {
+            return;
+        }
+        Font font = this.getOrCreateFont(this.offsetFont.font());
+        Key texture = this.offsetFont.legacyTexture();
+        String file = texture == null ? null : texture.asString();
+        this.offsetFont.forEachGlyph((character, hundredths) -> {
+            int codepoint = character.codePointAt(0);
+            if (file == null) {
+                font.addSpace(codepoint, hundredths / 100f);
+                return;
+            }
+            int width = hundredths / 100;
+            Key id = Key.of("internal", (width < 0 ? "neg_" : "pos_") + Math.abs(width));
+            // The bitmap provider truncates scaled width + 0.5 before adding one pixel.
+            int height = width > 1 ? width - 1 : width - 2;
+            BitmapImage image = new BitmapImage(
+                    id,
+                    font.key(),
+                    height,
+                    -5000,
+                    file,
+                    new int[][]{{codepoint}},
+                    BedrockImageRenderMode.GLYPH
+            );
+            font.addBitmapImage(codepoint, image);
+            this.bitmapImages.put(id, image);
+            this.registerImage(id, image);
+        });
     }
 
     @Override
@@ -327,7 +325,7 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public String createOffsets(int offset, FontTagFormatter tagFormatter) {
-        return Optional.ofNullable(this.offsetFont).map(it -> it.createOffset(offset, tagFormatter)).orElse("");
+        return this.offsetFont.createOffset(offset, tagFormatter);
     }
 
     @Override
@@ -516,6 +514,10 @@ public abstract class AbstractFontManager implements FontManager {
                     newAllocator.loadFromCache();
                 } catch (IOException e) {
                     AbstractFontManager.this.plugin.logger().warn("Error while loading chars data from cache for font " + k.asString(), e);
+                }
+                OffsetFont offsets = AbstractFontManager.this.offsetFont;
+                if (k.equals(offsets.font())) {
+                    offsets.forEachGlyph((character, hundredths) -> newAllocator.assignFixedId("image.shift:" + hundredths, character.codePointAt(0)));
                 }
                 return newAllocator;
             });
