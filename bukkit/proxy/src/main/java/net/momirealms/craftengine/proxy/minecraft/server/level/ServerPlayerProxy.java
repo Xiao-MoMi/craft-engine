@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 @ReflectionProxy(name = "net.minecraft.server.level.ServerPlayer")
 public interface ServerPlayerProxy extends PlayerProxy {
@@ -64,4 +65,20 @@ public interface ServerPlayerProxy extends PlayerProxy {
 
     @FieldGetter(name = "startingToFallPosition")
     Object getStartingToFallPosition(Object target);
+
+    @MethodInvoker(name = "setMasked", optional = true)
+    void setMasked(Object target, boolean masked);
+
+    @MethodInvoker(name = "setMasked", optional = true)
+    void setMasked(Object target, boolean masked, Predicate<? super Player> viewerPredicate);
+
+    @MethodInvoker(name = "isMasked", optional = true)
+    boolean isMasked(Object target);
+
+    @MethodInvoker(name = "isMaskedFor", optional = true)
+    boolean isMaskedFor(Object target, @Type(clazz = ServerPlayerProxy.class) Object viewer);
+
+    @Nullable
+    @MethodInvoker(name = "getMaskAlias", optional = true)
+    String getMaskAlias(Object target);
 }
