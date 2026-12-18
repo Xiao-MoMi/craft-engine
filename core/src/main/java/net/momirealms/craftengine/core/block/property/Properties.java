@@ -29,6 +29,7 @@ public final class Properties {
     public static final PropertyType<?> SOFA_SHAPE = register(Key.ce("sofa_shape"), EnumProperty.factory(SofaShape.class));
     public static final PropertyType<?> ANCHOR_TYPE = register(Key.ce("anchor_type"), EnumProperty.factory(AnchorType.class));
     public static final PropertyType<?> BED_PART = register(Key.ce("bed_part"), EnumProperty.factory(BedPart.class));
+    public static final PropertyType<?> VERTICAL_PART = register(Key.ce("vertical_part"), EnumProperty.factory(VerticalPart.class));
 
     private Properties() {}
 
