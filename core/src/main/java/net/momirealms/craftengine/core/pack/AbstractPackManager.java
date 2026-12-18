@@ -2725,9 +2725,9 @@ public abstract class AbstractPackManager implements PackManager {
         if (texture != null) {
             Path target = generatedPackPath.resolve("assets").resolve(texture.namespace()).resolve("textures").resolve(texture.value());
             if (Files.notExists(target)) {
-                try (InputStream input = this.plugin.resourceStream("internal/textures/space_split.png")) {
+                try (InputStream input = this.plugin.resourceStream("internal/textures/space.png")) {
                     if (input == null) {
-                        throw new IOException("Missing bundled texture internal/textures/space_split.png");
+                        throw new IOException("Missing bundled texture internal/textures/space.png");
                     }
                     Files.createDirectories(target.getParent());
                     Files.copy(input, target);

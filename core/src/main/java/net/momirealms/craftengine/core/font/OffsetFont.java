@@ -22,7 +22,7 @@ public final class OffsetFont {
     private static final int FRACTION_DIGITS = 9;
     private static final int MODERN_GLYPHS = MAX_WIDTH + 2 * FRACTION_DIGITS;
     private static final int DECIMAL_CACHE_SIZE = 1024;
-    private static final Key DEFAULT_LEGACY_TEXTURE = Key.of("minecraft:font/shift/space_split.png");
+    private static final Key DEFAULT_LEGACY_TEXTURE = Key.of("minecraft:font/shift/space.png");
 
     public enum Mode {
         DISABLED, LEGACY, LEGACY_PRECISE, MODERN
