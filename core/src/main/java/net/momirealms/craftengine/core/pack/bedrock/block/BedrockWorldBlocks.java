@@ -105,7 +105,6 @@ public final class BedrockWorldBlocks {
             try {
                 entries.add(this.writeGroup(group.getKey(), group.getValue(), blockDefinitions, sounds, root));
             } catch (UnsupportedOperationException exception) {
-                // 同一显示状态只能注册一套方块属性；跳过整组，避免其他状态误用首个状态的碰撞箱。
                 for (WorldBlockSource source : group.getValue()) {
                     TranslationManager.warn("resource_pack.bedrock.block.skipped", source.id().asString(), Integer.toString(source.stateIndex()), exception.getLocalizedMessage());
                 }
@@ -127,17 +126,10 @@ public final class BedrockWorldBlocks {
     }
 
     private JsonObject writeGroup(String visualState, List<WorldBlockSource> sources, BedrockBlockDefinitions blockDefinitions, BedrockSounds sounds, Path root) throws IOException {
-        JsonObject properties = sharedComponents(visualState, sources);
+        // 每个显示状态只注册一次，按方块 ID 和状态序号取首项的客户端属性和音效。
         WorldBlockSource first = sources.getFirst();
-        BedrockSounds.Group group = sounds.resolve(first.sounds(), first.id());
-        for (int i = 1; i < sources.size(); i++) {
-            WorldBlockSource source = sources.get(i);
-            BedrockSounds.Group other = sounds.resolve(source.sounds(), source.id());
-            if (!group.equals(other)) {
-                throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.sound_conflict",
-                        visualState, first.id().asString(), group.toString(), source.id().asString(), other.toString()));
-            }
-        }
+        JsonObject properties = components(first.properties());
+        BedrockSounds.Group sound = sounds.resolve(first.sounds(), first.id());
         String name = PATH_PREFIX + "world/" + first.id().namespace() + '/' + first.id().value() + "/state_" + first.stateIndex();
         List<JavaBlockModelResolver.Part> parts = this.models.resolve(first.visual());
 
@@ -155,19 +147,8 @@ public final class BedrockWorldBlocks {
         }
         entry.add("server_states", serverStatesToJson(sources));
 
-        blockDefinitions.register(name, sounds.register(group), first.id());
+        blockDefinitions.register(name, sounds.register(sound), first.id());
         return entry;
-    }
-
-    private static JsonObject sharedComponents(String visualState, List<WorldBlockSource> sources) {
-        WorldBlockSource first = sources.getFirst();
-        JsonObject properties = components(first.properties());
-        for (WorldBlockSource source : sources) {
-            if (source != first && !properties.equals(components(source.properties()))) {
-                throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.conflict", visualState));
-            }
-        }
-        return properties;
     }
 
     private static JsonObject components(WorldBlockProperties source) {

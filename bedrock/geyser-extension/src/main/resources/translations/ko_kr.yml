@@ -6,8 +6,6 @@ registration.invalid_format: '<arg:0>의 등록 계획 형식이 올바르지 �
 registration.version_mismatch: '<arg:0>의 등록 계획 형식 버전이 일치하지 않습니다. 현재 버전: <arg:1>, 필요한 버전: <arg:2>. .cedata 파일을 다시 생성하세요.'
 extension.pocket_packs_failed: 'Pocket 인벤토리 리소스 팩을 만들지 못했습니다. 기본 리소스 팩은 계속 사용됩니다.'
 block.register_failed: '표시 블록 <arg:0>을(를) 등록하지 못했습니다'
-block.registration_failed: '표시 블록을 등록하지 못했습니다'
-item.prepare_failed: '아이템 등록을 준비하지 못했습니다'
 item.skipped: '사용자 지정 아이템 <arg:0>을(를) 건너뛰었습니다 [모델=<arg:1>]: <arg:2>'
 item.register_failed: '사용자 지정 아이템 <arg:0>을(를) 등록하지 못했습니다 [Java=<arg:1>, 모델=<arg:2>]'
 item.registered: '사용자 지정 아이템 변형 <arg:0>개를 등록했습니다. 건너뜀=<arg:1>, 실패=<arg:2>.'

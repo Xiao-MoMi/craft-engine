@@ -6,8 +6,6 @@ registration.invalid_format: 'Ungültiges Format des Registrierungsplans in <arg
 registration.version_mismatch: 'Die Formatversion des Registrierungsplans in <arg:0> stimmt nicht überein. Aktuelle Version: <arg:1>, erwartete Version: <arg:2>. Erstelle die .cedata-Datei neu.'
 extension.pocket_packs_failed: 'Die Ressourcenpakete für das Pocket-Inventar konnten nicht erstellt werden. Das Hauptpaket bleibt aktiv.'
 block.register_failed: 'Darstellungsblock <arg:0> konnte nicht registriert werden'
-block.registration_failed: 'Darstellungsblöcke konnten nicht registriert werden'
-item.prepare_failed: 'Die Gegenstandsregistrierung konnte nicht vorbereitet werden'
 item.skipped: 'Benutzerdefinierter Gegenstand <arg:0> übersprungen [Modell=<arg:1>]: <arg:2>'
 item.register_failed: 'Benutzerdefinierter Gegenstand <arg:0> konnte nicht registriert werden [Java=<arg:1>, Modell=<arg:2>]'
 item.registered: '<arg:0> benutzerdefinierte Gegenstandsvarianten registriert; übersprungen=<arg:1>, fehlgeschlagen=<arg:2>.'

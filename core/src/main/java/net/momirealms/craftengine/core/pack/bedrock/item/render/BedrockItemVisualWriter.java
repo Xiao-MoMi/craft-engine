@@ -17,6 +17,7 @@ import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.pack.model.generation.display.DisplayPosition;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
@@ -81,7 +82,7 @@ final class BedrockItemVisualWriter {
                                      ItemBindingRule model,
                                      @Nullable DisplayPosition view,
                                      BedrockItemGenerationContext context) throws IOException {
-        List<ItemBindingRule> parts = modelParts(model);
+        List<ItemBindingRule> parts = this.modelParts(model);
         if (parts.isEmpty()) {
             // 显式空模型仍是有效分支；透明图标让这个变体可以注册，同时保持该场景不可见。
             return transparent(id, conditions, Map.of(), context);
@@ -121,9 +122,8 @@ final class BedrockItemVisualWriter {
         return BedrockTexture.composite(images);
     }
 
-    static List<ItemBindingRule> modelParts(ItemBindingRule rule) {
-        ItemRenderTarget target = rule.target();
-        return switch (target) {
+    List<ItemBindingRule> modelParts(ItemBindingRule rule) {
+        return switch (rule.target()) {
             case ItemRenderTarget.Builtin.EMPTY -> List.of();
             case ItemRenderTarget.Model ignored -> List.of(rule);
             case ItemRenderTarget.Composite composite -> {
@@ -135,7 +135,12 @@ final class BedrockItemVisualWriter {
                 }
                 yield parts;
             }
-            default -> throw new BedrockResourceException("resource_pack.bedrock.reason.render_target", target.toString());
+            case ItemRenderTarget.Special special -> {
+                MinecraftVersion version = this.resources.pack().version();
+                String type = special.model().toJson(version, version).get("type").getAsString();
+                throw BedrockResourceException.unsupportedSpecialModel(type, special.base());
+            }
+            case ItemRenderTarget.Builtin builtin -> throw new BedrockResourceException("resource_pack.bedrock.reason.render_target", builtin.name());
         };
     }
 

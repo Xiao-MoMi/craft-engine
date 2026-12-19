@@ -6,8 +6,6 @@ registration.invalid_format: 'Formato de plan de registro no válido en <arg:0>.
 registration.version_mismatch: 'La versión del formato del plan de registro en <arg:0> no coincide. Versión actual: <arg:1>, versión esperada: <arg:2>. Vuelve a generar el archivo .cedata.'
 extension.pocket_packs_failed: 'No se pudieron crear los paquetes de recursos del inventario de Pocket. El paquete principal sigue activo.'
 block.register_failed: 'No se pudo registrar el bloque de visualización <arg:0>'
-block.registration_failed: 'No se pudieron registrar los bloques de visualización'
-item.prepare_failed: 'No se pudo preparar el registro de objetos'
 item.skipped: 'Objeto personalizado <arg:0> omitido [modelo=<arg:1>]: <arg:2>'
 item.register_failed: 'No se pudo registrar el objeto personalizado <arg:0> [Java=<arg:1>, modelo=<arg:2>]'
 item.registered: 'Se registraron <arg:0> variantes de objetos personalizados; omitidas=<arg:1>, fallidas=<arg:2>.'

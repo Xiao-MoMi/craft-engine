@@ -314,8 +314,6 @@ resource.unknown_error: 未知錯誤類型
 resource_pack.bad_sprite: '方塊''<arg:0>''使用的精靈''<arg:1>''應位於圖集''<arg:2>''中，但僅在圖集''<arg:3>''中定義'
 resource_pack.bedrock.block.bounds: "形狀 <arg:1> 超出基岩版邊界（高度上限為 <arg:0>）"
 resource_pack.bedrock.block.collision: "基岩版每個狀態最多支援 16 個碰撞箱"
-resource_pack.bedrock.block.conflict: "共用顯示狀態 <arg:0> 的方塊在碰撞、選取範圍、光照或摩擦屬性上存在衝突"
-resource_pack.bedrock.block.sound_conflict: "共用顯示狀態 <arg:0> 的方塊音效不同：<arg:1> <arg:2>，<arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "無法解析 Java 聲音事件 <arg:0> 的音訊"
 resource_pack.bedrock.texture.fallback: "無法載入基岩版材質 <arg:0>，已使用紫黑佔位材質。原因：<arg:1>"
 resource_pack.bedrock.texture.no_sprite: "材質圖集中沒有可用的精靈圖"
@@ -354,6 +352,7 @@ resource_pack.bedrock.item.binding: "無法為基岩版綁定物品 <arg:0>（�
 resource_pack.bedrock.reason.armor_animation: "不支援動畫盔甲紋理：<arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "裝備紋理長寬比不符合要求：<arg:0>"
 resource_pack.bedrock.reason.render_target: "不支援的算繪目標：<arg:0>"
+resource_pack.bedrock.reason.special_model: "不支援特殊模型 <arg:0>（基礎模型 <arg:1>）"
 resource_pack.bedrock.reason.composite_child: "不支援的複合模型子節點：<arg:0>"
 resource_pack.bedrock.reason.static_icon: "模型無法算繪為靜態圖示：<arg:0>"
 resource_pack.bedrock.reason.geometry: "不支援的模型幾何結構：<arg:0>"

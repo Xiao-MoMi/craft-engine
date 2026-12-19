@@ -102,7 +102,7 @@ public final class SignSpecialModel implements SpecialModel {
     private static class Reader implements SpecialModelReader<SignSpecialModel> {
         @Override
         public SignSpecialModel read(JsonObject json) {
-            Key type = Key.of(json.get("type").toString());
+            Key type = Key.of(json.get("type").getAsString());
             String attachment = json.has("attachment") ? json.get("attachment").getAsString() : null;
             String woodType = json.get("wood_type").getAsString();
             String texture = json.has("texture") ? json.get("texture").getAsString() : null;

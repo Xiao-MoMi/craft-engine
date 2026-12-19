@@ -325,8 +325,6 @@ resource.unknown_error: 未知错误类型
 resource_pack.bad_sprite: '方块''<arg:0>''使用的精灵''<arg:1>''应位于图集''<arg:2>''中，但仅在图集''<arg:3>''中定义'
 resource_pack.bedrock.block.bounds: "形状 <arg:1> 超出基岩版边界（高度上限为 <arg:0>）"
 resource_pack.bedrock.block.collision: "基岩版每个状态最多支持 16 个碰撞箱"
-resource_pack.bedrock.block.conflict: "共用显示状态 <arg:0> 的方块在碰撞、选区、光照或摩擦属性上存在冲突"
-resource_pack.bedrock.block.sound_conflict: "共用显示状态 <arg:0> 的方块声音不同：<arg:1> <arg:2>，<arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "无法解析 Java 声音事件 <arg:0> 的音频"
 resource_pack.bedrock.texture.fallback: "无法加载基岩版贴图 <arg:0>，已使用紫黑占位贴图。原因：<arg:1>"
 resource_pack.bedrock.texture.no_sprite: "纹理图集中没有可用的精灵图"
@@ -366,6 +364,7 @@ resource_pack.bedrock.item.vanilla_occupied: "已跳过原版物品 <arg:0> 的�
 resource_pack.bedrock.reason.armor_animation: "不支持动画盔甲纹理：<arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "装备纹理宽高比不符合要求：<arg:0>"
 resource_pack.bedrock.reason.render_target: "不支持的渲染目标：<arg:0>"
+resource_pack.bedrock.reason.special_model: "不支持特殊模型 <arg:0>（基础模型 <arg:1>）"
 resource_pack.bedrock.reason.composite_child: "不支持的复合模型子节点：<arg:0>"
 resource_pack.bedrock.reason.static_icon: "模型无法渲染为静态图标：<arg:0>"
 resource_pack.bedrock.reason.geometry: "不支持的模型几何结构：<arg:0>"

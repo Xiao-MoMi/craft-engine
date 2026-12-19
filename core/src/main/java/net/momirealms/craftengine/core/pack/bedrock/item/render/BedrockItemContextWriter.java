@@ -175,7 +175,7 @@ final class BedrockItemContextWriter {
             if (defaultDye == null) {
                 return this.visuals.writeVisual(id, conditions, gui, plan.separateWorldViews() ? DisplayPosition.GUI : null, context);
             }
-            List<ItemBindingRule> parts = BedrockItemVisualWriter.modelParts(gui);
+            List<ItemBindingRule> parts = this.visuals.modelParts(gui);
             GeneratedItemVariant inventory = BedrockDyedItem.writeIcon(id, conditions, parts, this.resources, context, DisplayPosition.GUI, defaultDye);
             if (plan.item().clientBehavior().placesBlock() && !parts.isEmpty()) {
                 BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
@@ -196,7 +196,7 @@ final class BedrockItemContextWriter {
                                   Map<ItemDisplayContext, BedrockItemTint> tints,
                                   BedrockItemGenerationContext context) throws IOException {
         JsonArray selectors = new JsonArray();
-        Map<Layer, List<String>> layers = collectEquipmentLayers(plan, selectors, hasEquipmentAsset);
+        Map<Layer, List<String>> layers = this.collectEquipmentLayers(plan, selectors, hasEquipmentAsset);
         BedrockItemGeometryBuilder mesh = new BedrockItemGeometryBuilder(this.resources.models(), this.resources.textures(), TextureUsage.ITEM, true, false);
         // 第一和第三人称共用模型规则且动态染色模式相同时，可以复用几何，各自的姿态和显示条件仍按场景生成
         // 材质编号由当前 mesh 分配，几何缓存只在本次 attachable 生成中使用
@@ -235,7 +235,7 @@ final class BedrockItemContextWriter {
         }
     }
 
-    private static Map<Layer, List<String>> collectEquipmentLayers(BedrockItemPresentation plan, JsonArray selectors, boolean hasEquipmentAsset) {
+    private Map<Layer, List<String>> collectEquipmentLayers(BedrockItemPresentation plan, JsonArray selectors, boolean hasEquipmentAsset) {
         // 同一位置的同一模型部件只生成一次，任一对应阶段生效时都显示它
         Map<Layer, List<String>> layers = new LinkedHashMap<>();
         Map<List<ItemBindingRule>, String> expressions = new IdentityHashMap<>();
@@ -265,7 +265,7 @@ final class BedrockItemContextWriter {
                     }
                     String stage = rules.size() == 1 ? expression : selector + " == " + i;
                     String condition = "(" + viewCondition + ") && (" + stage + ")";
-                    for (ItemBindingRule part : BedrockItemVisualWriter.modelParts(rule)) {
+                    for (ItemBindingRule part : this.visuals.modelParts(rule)) {
                         layers.computeIfAbsent(new Layer(view, part), ignored -> new ObjectArrayList<>()).add(condition);
                     }
                 } catch (BedrockResourceException e) {

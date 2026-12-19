@@ -80,7 +80,7 @@ public final class BedrockItemWriter {
                                               BedrockItemGenerationContext context,
                                               ItemVisualType type) throws IOException {
         ItemBindingRule rule = presentation.rulesByContext().get(ItemDisplayContext.GUI).getFirst();
-        List<ItemBindingRule> parts = BedrockItemVisualWriter.modelParts(rule);
+        List<ItemBindingRule> parts = this.visuals.modelParts(rule);
         if (parts.isEmpty()) {
             return BedrockItemVisualWriter.transparent(presentation.id(), presentation.conditions(), presentation.idleRules(), context);
         }

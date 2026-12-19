@@ -41,21 +41,18 @@ public final class JavaBlockModelResolver {
             throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.missing", block.asString()));
         }
         String identifier = state.getAsString();
-        List<JsonElement> selected = this.select(definition, identifier, properties(identifier), null);
+        List<JsonElement> selected = this.select(definition, identifier, properties(identifier));
         if (selected.isEmpty() && definition.has("variants")) {
             throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.no_match", identifier));
         }
         List<Part> parts = new ArrayList<>();
         for (JsonElement value : selected) {
-            if (value.isJsonArray() && value.getAsJsonArray().size() != 1) {
-                throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.weighted"));
-            }
             parts.add(this.part(this.preferredVariant(value)));
         }
         return parts;
     }
 
-    boolean mayHaveVanillaOverride(Key block) throws IOException {
+    private boolean mayHaveVanillaOverride(Key block) throws IOException {
         Boolean changed = this.changedBlocks.get(block);
         if (changed == null) {
             JsonObject vanilla = this.definition(block, true);
@@ -66,17 +63,20 @@ public final class JavaBlockModelResolver {
     }
 
     @Nullable
-    VanillaModelSelection selectVanillaOverride(BlockStateWrapper state, @Nullable String ignoredSelector) throws IOException {
+    VanillaModelSelection selectVanillaOverride(BlockStateWrapper state) throws IOException {
+        Key block = state.ownerId();
+        if (!this.mayHaveVanillaOverride(block)) {
+            return null;
+        }
         String id = state.getAsString();
         Map<String, String> properties = properties(id);
-        JsonObject original = this.definition(state.ownerId(), true);
-        List<JsonElement> vanilla = this.select(original, id, properties, null);
-        JsonObject definition = this.definition(state.ownerId(), false);
+        JsonObject original = this.definition(block, true);
+        List<JsonElement> vanilla = this.select(original, id, properties);
+        JsonObject definition = this.definition(block, false);
         if (definition == null) {
             return null;
         }
-        List<JsonElement> effective = definition == original && ignoredSelector == null
-                ? vanilla : this.select(definition, id, properties, ignoredSelector);
+        List<JsonElement> effective = definition == original ? vanilla : this.select(definition, id, properties);
         // 资源包可以只定义部分状态，未命中的状态继承原版方块状态定义
         if (effective.isEmpty()) {
             effective = vanilla;
@@ -172,7 +172,7 @@ public final class JavaBlockModelResolver {
         return properties;
     }
 
-    private List<JsonElement> select(@Nullable JsonObject definition, String identifier, Map<String, String> properties, @Nullable String ignoredSelector) {
+    private List<JsonElement> select(@Nullable JsonObject definition, String identifier, Map<String, String> properties) {
         if (definition == null) {
             return List.of();
         }
@@ -180,7 +180,7 @@ public final class JavaBlockModelResolver {
             JsonElement selected = null;
             VariantSelector[] variants = this.selectors.computeIfAbsent(definition.getAsJsonObject("variants"), VariantSelector::parse);
             for (VariantSelector variant : variants) {
-                if (variant.name().equals(ignoredSelector) || !variant.matches(properties)) {
+                if (!variant.matches(properties)) {
                     continue;
                 }
                 if (selected != null) {
@@ -208,7 +208,7 @@ public final class JavaBlockModelResolver {
         throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.definition", identifier));
     }
 
-    private record VariantSelector(String name, String[][] tests, JsonElement value) {
+    private record VariantSelector(String[][] tests, JsonElement value) {
         private static VariantSelector[] parse(JsonObject variants) {
             VariantSelector[] selectors = new VariantSelector[variants.size()];
             int index = 0;
@@ -219,13 +219,13 @@ public final class JavaBlockModelResolver {
                 for (int i = 0; i < properties.length; i++) {
                     tests[i] = properties[i].split("=", 2);
                 }
-                selectors[index++] = new VariantSelector(name, tests, variant.getValue());
+                selectors[index++] = new VariantSelector(tests, variant.getValue());
             }
             return selectors;
         }
 
         private boolean matches(Map<String, String> properties) {
-            // 按原顺序求值，忽略或短路跳过的条件不应提前触发格式错误。
+            // 按原顺序求值，短路跳过的条件不应提前触发格式错误。
             for (String[] pair : this.tests) {
                 if (!pair[1].equals(properties.get(pair[0]))) {
                     return false;
