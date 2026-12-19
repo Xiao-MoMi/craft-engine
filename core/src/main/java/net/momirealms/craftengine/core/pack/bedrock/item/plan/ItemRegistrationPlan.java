@@ -18,14 +18,6 @@ public record ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List
         skullSkinHashes = List.copyOf(skullSkinHashes);
     }
 
-    public ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List<ResolvedItemBinding> vanillaOverrides, Map<Key, Set<Key>> entityModels) {
-        this(explicitItems, vanillaOverrides, entityModels, List.of());
-    }
-
-    public ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems) {
-        this(explicitItems, List.of(), Map.of());
-    }
-
     public int size() {
         return this.explicitItems.size() + this.vanillaOverrides.size();
     }

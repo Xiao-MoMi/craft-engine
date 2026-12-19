@@ -6,11 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
-import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.HashUtils;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -26,36 +24,21 @@ public final class BedrockResourceSharing {
     private BedrockResourceSharing() {
     }
 
-    public static void share(Path root) throws IOException {
-        share(root, root.resolve(RegistrationPlanKind.BLOCK.file()), null);
-    }
-
-    static void share(Path root, Path blockPlan, @Nullable BedrockDefinitionIndex index) throws IOException {
-        share(root, blockPlan, index, new HashSet<>());
-    }
-
     static void share(Path root, BedrockRegistrationPlans plans, BedrockDefinitionIndex index) throws IOException {
-        plans.geometryAliases(share(root, null, index, plans.geometries()));
-    }
-
-    private static Map<String, String> share(Path root, @Nullable Path blockPlan, @Nullable BedrockDefinitionIndex index, Set<String> geometries) throws IOException {
         // 展示方块可能在后续场景中补充姿态，必须等所有资源定稿后再共享；缓存只存活于本次生成。
+        Set<String> geometries = plans.geometries();
         Set<String> animatedTiles = new HashSet<>();
-        List<References> references = readReferences(root, blockPlan, animatedTiles);
+        List<References> references = readReferences(root, animatedTiles);
         Set<String> textures = new HashSet<>();
         for (References reference : references) {
             reference.textures().forEach(value -> collectStrings(value.value(), textures));
             reference.geometries().forEach(value -> collectStrings(value.value(), geometries));
         }
-        if (index != null) {
-            index.templates.collectResources(textures, geometries);
-        }
+        index.templates.collectResources(textures, geometries);
         List<Path> redundantFiles = new ArrayList<>();
         Map<String, String> textureAliases = shareTextures(root, textures, animatedTiles, redundantFiles);
         Map<String, String> geometryAliases = shareGeometries(root, geometries, redundantFiles, index);
-        if (index != null) {
-            index.templates.resourceAliases(textureAliases, geometryAliases);
-        }
+        index.templates.resourceAliases(textureAliases, geometryAliases);
         for (References reference : references) {
             boolean changed = false;
             for (Reference value : reference.textures()) {
@@ -67,7 +50,7 @@ public final class BedrockResourceSharing {
             if (reference.path().equals(root.resolve("entity/item_display.entity.json"))) {
                 changed |= BedrockDisplaySharing.share(root, reference.document().getAsJsonObject());
             }
-            if (index != null && reference.path().startsWith(root.resolve("attachables"))) {
+            if (reference.path().startsWith(root.resolve("attachables"))) {
                 String name = root.relativize(reference.path()).toString().replace('\\', '/');
                 index.attachables.put(name, reference.document().getAsJsonObject());
                 if (changed) {
@@ -80,7 +63,7 @@ public final class BedrockResourceSharing {
         for (Path file : redundantFiles) {
             Files.delete(file);
         }
-        return geometryAliases;
+        plans.geometryAliases(geometryAliases);
     }
 
     private static Map<String, String> shareTextures(Path root, Set<String> references, Set<String> animatedTiles, List<Path> redundantFiles) throws IOException {
@@ -112,7 +95,7 @@ public final class BedrockResourceSharing {
         return aliases;
     }
 
-    private static Map<String, String> shareGeometries(Path root, Set<String> references, List<Path> redundantFiles, @Nullable BedrockDefinitionIndex index) throws IOException {
+    private static Map<String, String> shareGeometries(Path root, Set<String> references, List<Path> redundantFiles, BedrockDefinitionIndex index) throws IOException {
         Map<Integer, List<GeometryRef>> geometries = new HashMap<>();
         Map<Path, BitSet> removals = new LinkedHashMap<>();
         Object2IntOpenHashMap<String> numberHashes = new Object2IntOpenHashMap<>();
@@ -125,7 +108,7 @@ public final class BedrockResourceSharing {
             }
             JsonObject header = geometryHeader(document);
             int headerHash = 31 * header.hashCode();
-            boolean shard = index != null && index.geometryEntries.containsKey(file);
+            boolean shard = index.geometryEntries.containsKey(file);
             boolean changed = false;
             int position = 0;
             for (Iterator<JsonElement> iterator = definitions.iterator(); iterator.hasNext(); position++) {
@@ -167,18 +150,16 @@ public final class BedrockResourceSharing {
                 GsonHelper.writeJsonFile(document, file);
             }
         }
-        if (index != null) {
-            // 后续分片仍可能命中已标记删除项之后的定义，全部比较结束前不能移动字节区间。
-            for (Map.Entry<Path, BitSet> removal : removals.entrySet()) {
-                Path file = removal.getKey();
-                if (index.geometryShards.containsKey(file)) {
-                    rewriteShard(file, index.geometryEntries.get(file), removal.getValue());
-                } else {
-                    redundantFiles.add(file);
-                }
+        // 后续分片仍可能命中已标记删除项之后的定义，全部比较结束前不能移动字节区间。
+        for (Map.Entry<Path, BitSet> removal : removals.entrySet()) {
+            Path file = removal.getKey();
+            if (index.geometryShards.containsKey(file)) {
+                rewriteShard(file, index.geometryEntries.get(file), removal.getValue());
+            } else {
+                redundantFiles.add(file);
             }
-            index.geometryEntries.clear();
         }
+        index.geometryEntries.clear();
         return aliases;
     }
 
@@ -239,7 +220,7 @@ public final class BedrockResourceSharing {
         return element.hashCode();
     }
 
-    private static List<References> readReferences(Path root, @Nullable Path blockPlan, Set<String> animatedTiles) throws IOException {
+    private static List<References> readReferences(Path root, Set<String> animatedTiles) throws IOException {
         List<References> result = new ArrayList<>();
         for (String directory : List.of("attachables", "entity")) {
             String type = directory.equals("attachables") ? "minecraft:attachable" : "minecraft:client_entity";
@@ -284,16 +265,6 @@ public final class BedrockResourceSharing {
             }
             result.add(new References(flipbooks, document, textures, List.of()));
         }
-        if (blockPlan != null && Files.exists(blockPlan)) {
-            JsonObject document = GsonHelper.readJsonFromFile(blockPlan).getAsJsonObject();
-            List<Reference> geometries = new ArrayList<>();
-            document.getAsJsonArray(BedrockPackLayout.ENTRIES).forEach(entry -> geometries.add(new Reference(entry.getAsJsonObject(), BedrockPackLayout.GEOMETRY)));
-            JsonArray overrides = document.getAsJsonArray(BedrockPackLayout.VANILLA_OVERRIDES);
-            if (overrides != null) {
-                overrides.forEach(entry -> geometries.add(new Reference(entry.getAsJsonObject(), BedrockPackLayout.GEOMETRY)));
-            }
-            result.add(new References(blockPlan, document, List.of(), geometries));
-        }
         return result;
     }
 
@@ -330,8 +301,8 @@ public final class BedrockResourceSharing {
     }
 
     private record GeometryRef(Path file, String id, int position) {
-        boolean matches(Path currentFile, JsonObject currentDocument, JsonObject header, JsonObject shape, @Nullable BedrockDefinitionIndex index) throws IOException {
-            List<BedrockItemAssets.Entry> entries = index == null ? null : index.geometryEntries.get(this.file);
+        boolean matches(Path currentFile, JsonObject currentDocument, JsonObject header, JsonObject shape, BedrockDefinitionIndex index) throws IOException {
+            List<BedrockItemAssets.Entry> entries = index.geometryEntries.get(this.file);
             if (entries != null) {
                 if (this.file.equals(currentFile)) {
                     JsonObject candidate = currentDocument.getAsJsonArray("minecraft:geometry").get(this.position).getAsJsonObject();

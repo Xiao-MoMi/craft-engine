@@ -199,10 +199,6 @@ public final class JavaModelResolver {
         }
     }
 
-    public Texture resolveTexture(Key model, String slot) throws IOException {
-        return this.resolveTexture(model, slot, this.resolve(model).textures());
-    }
-
     public List<Texture> resolveLayers(JavaModel model) throws IOException {
         List<Texture> layers = new ArrayList<>();
         for (int layer = 0; layer < 5; layer++) {

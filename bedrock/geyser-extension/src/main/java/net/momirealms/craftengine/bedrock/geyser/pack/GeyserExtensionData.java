@@ -6,11 +6,9 @@ import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import net.momirealms.craftengine.bedrock.BedrockPackFiles;
-import net.momirealms.craftengine.bedrock.BedrockPackLayout;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
-import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.bedrock.*;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
+import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.minecraft.GeyserLanguageData;
 import net.momirealms.craftengine.bedrock.geyser.locale.minecraft.GeyserTranslations;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarProfiles;
@@ -45,21 +43,6 @@ public record GeyserExtensionData(
         @Nullable Path clientPack,
         BedrockPlayerPack playerPack
 ) {
-    public static final GeyserExtensionData EMPTY = new GeyserExtensionData(
-            GeyserGlyphData.EMPTY,
-            GeyserLanguageData.EMPTY,
-            SidebarProfiles.EMPTY,
-            false,
-            1,
-            false,
-            false,
-            false,
-            Map.of(),
-            Map.of(),
-            null,
-            BedrockPlayerPack.DEFAULT
-    );
-
     public record Startup(GeyserExtensionData runtime, @Nullable GeyserRegistrationPlan items, @Nullable GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
 
         @Nullable
@@ -74,6 +57,12 @@ public record GeyserExtensionData(
     public static Startup read(Path path, Path cacheDirectory) throws IOException {
         try (ZipFile archive = new ZipFile(path.toFile())) {
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
+            Path playerHeads = path.resolveSibling(PlayerHeadList.FILE_NAME);
+            try {
+                items.skullSkinHashes().addAll(PlayerHeadList.read(playerHeads));
+            } catch (IOException exception) {
+                GeyserTranslationManager.warn("extension.player_heads_failed", exception, playerHeads);
+            }
             GeyserRegistrationPlan blocks = readPlan(archive, RegistrationPlanKind.BLOCK);
             byte[] displays = readDisplays(archive);
             JsonObject elytra = readJson(archive, BedrockPackLayout.ELYTRA_VARIANTS);

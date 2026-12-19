@@ -6,12 +6,9 @@ import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.momirealms.craftengine.bedrock.GuiTitlePart;
-import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.KeyMatcher;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,20 +19,12 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public final class JavaFontResolver {
-    public record FontOptions(boolean uniform, boolean japaneseVariants) {
-        public static final FontOptions DEFAULT = new FontOptions(false, false);
-    }
-
     private record Lookup(Key font, int inheritedFilters, boolean nativeRendering) {
     }
 
     private static final int UNIFORM = 1;
     private static final int JAPANESE_VARIANTS = 2;
     private static final Pattern UNICODE_PAGE = Pattern.compile("font/unicode_page_[0-9a-fA-F]{2}\\.png");
-    private static final Key DEFAULT_FONT = Key.of("minecraft:default");
-    private static final Key UNIFORM_FONT = Key.of("minecraft:uniform");
-    private static final Glyph MISSING = Glyph.space(FontData.MISSING_ADVANCE);
-    private final FontOptions options;
     private final JavaFontSources sources;
     private final @Nullable Predicate<Key> excludedFonts;
     private final Set<Key> managedFonts;
@@ -43,55 +32,10 @@ public final class JavaFontResolver {
     private final Set<Key> resolving = new HashSet<>();
     private int circularReferences;
 
-    public JavaFontResolver(JavaResourcePack resources, List<Pattern> excludedFonts) throws IOException {
-        this(resources, excludedFonts, FontOptions.DEFAULT);
-    }
-
-    public JavaFontResolver(JavaResourcePack resources, List<Pattern> excludedFonts, FontOptions options) throws IOException {
-        this(resources, options, KeyMatcher.create(Set.of(), excludedFonts), Set.of());
-    }
-
-    JavaFontResolver(JavaResourcePack resources, FontOptions options, @Nullable Predicate<Key> excludedFonts, Set<Key> managedFonts) throws IOException {
+    JavaFontResolver(JavaResourcePack resources, @Nullable Predicate<Key> excludedFonts, Set<Key> managedFonts) throws IOException {
         this.sources = new JavaFontSources(resources, managedFonts);
-        this.options = options;
         this.excludedFonts = excludedFonts;
         this.managedFonts = managedFonts;
-    }
-
-    public float advance(Key font, int codepoint, boolean bold) throws IOException {
-        return this.resolve(font).getOrDefault(codepoint, MISSING).advance(bold);
-    }
-
-    public int width(List<GuiTitlePart> parts) throws IOException {
-        float width = 0;
-        for (GuiTitlePart part : parts) {
-            Int2ObjectMap<Glyph> glyphs = this.resolve(Key.of(part.font()));
-            boolean initialBold = (part.decorations() & 2) != 0;
-            boolean bold = initialBold;
-            String text = part.text();
-            for (int i = 0; i < text.length();) {
-                int code = text.codePointAt(i);
-                i += Character.charCount(code);
-                if (code == '§') {
-                    if (i < text.length()) {
-                        char format = Character.toLowerCase(text.charAt(i++));
-                        if (format == 'l') {
-                            bold = true;
-                        } else if (format == 'r') {
-                            bold = initialBold;
-                        } else if ("0123456789abcdef".indexOf(format) >= 0) {
-                            bold = false;
-                        }
-                    }
-                    continue;
-                }
-                if (code >= Character.MIN_SURROGATE && code <= Character.MAX_SURROGATE) {
-                    code = 0xfffd;
-                }
-                width += glyphs.getOrDefault(code, MISSING).advance(bold);
-            }
-        }
-        return (int) Math.ceil(width);
     }
 
     public Set<Key> fonts() {
@@ -112,12 +56,7 @@ public final class JavaFontResolver {
     }
 
     public Int2ObjectMap<Glyph> resolve(Key font) throws IOException {
-        boolean nativeRendering = this.isExcluded(font);
-        if (this.options.uniform() && !this.sources.pack.version().isAtOrAbove(MinecraftVersion.V1_20_5) && DEFAULT_FONT.equals(font)) {
-            font = UNIFORM_FONT;
-            nativeRendering |= this.isExcluded(font);
-        }
-        return this.resolveDefinition(font, 0, nativeRendering);
+        return this.resolveDefinition(font, 0, this.isExcluded(font));
     }
 
     private Int2ObjectMap<Glyph> resolveDefinition(Key font, int inheritedFilters, boolean nativeRendering) throws IOException {
@@ -171,15 +110,14 @@ public final class JavaFontResolver {
     private void mergeProvider(Int2ObjectOpenHashMap<Glyph> destination, JsonObject provider, boolean custom, Key font, int index, int inheritedFilters) throws IOException {
         JsonObject filter = provider.getAsJsonObject("filter");
         if (filter != null && this.sources.pack.version().isAtOrAbove(MinecraftVersion.V1_20_5)) {
-            // 引用者的同名条件优先；已在外层匹配的条件不再用子字体的值重复筛选。
+            // 基岩版按 uniform=false、jp=false 筛选，已在外层匹配的条件不再用子字体的值重复筛选。
             for (Map.Entry<String, JsonElement> entry : filter.entrySet()) {
                 int option = switch (entry.getKey()) {
                     case "uniform" -> UNIFORM;
                     case "jp" -> JAPANESE_VARIANTS;
                     default -> throw new IOException("Unknown font option " + entry.getKey());
                 };
-                boolean enabled = option == UNIFORM ? this.options.uniform() : this.options.japaneseVariants();
-                if ((inheritedFilters & option) == 0 && entry.getValue().getAsBoolean() != enabled) {
+                if ((inheritedFilters & option) == 0 && entry.getValue().getAsBoolean()) {
                     return;
                 }
                 inheritedFilters |= option;

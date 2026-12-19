@@ -20,11 +20,6 @@ public final class BedrockItemGenerationContext {
     private final BedrockItemDisplayBlocks itemDisplayBlocks;
     private final BedrockPlayerAnimations playerAnimations = new BedrockPlayerAnimations();
 
-    public BedrockItemGenerationContext(Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
-        this.assets = new BedrockItemAssets(root, blockDefinitions.identifiers());
-        this.itemDisplayBlocks = new BedrockItemDisplayBlocks(atlas, blockDefinitions);
-    }
-
     public BedrockItemGenerationContext(BedrockItemAssets assets, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
         this.assets = assets;
         this.itemDisplayBlocks = new BedrockItemDisplayBlocks(atlas, blockDefinitions, assets);
@@ -43,7 +38,7 @@ public final class BedrockItemGenerationContext {
         if (!identifiers.belongsTo(base, source)) {
             identifiers.claimItem(base, source);
         }
-        this.itemDisplayBlocks.commitItem(this.root());
+        this.itemDisplayBlocks.commitItem();
         this.assets.commitItem();
     }
 

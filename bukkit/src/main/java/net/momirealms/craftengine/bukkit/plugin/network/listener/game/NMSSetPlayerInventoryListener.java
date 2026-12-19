@@ -5,7 +5,6 @@ import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.util.PacketUtils;
 import net.momirealms.craftengine.core.item.Item;
-import net.momirealms.craftengine.core.item.network.ItemPacketSource;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
 import net.momirealms.craftengine.core.plugin.network.event.NMSPacketEvent;
@@ -19,9 +18,10 @@ public final class NMSSetPlayerInventoryListener implements NMSPacketListener {
     public void onPacketSend(NetWorkUser user, NMSPacketEvent event, Object packet) {
         if (Config.disableItemOperations()) return;
         BukkitServerPlayer serverPlayer = (BukkitServerPlayer) user;
+        int slot = ClientboundSetPlayerInventoryPacketProxy.INSTANCE.getSlot(packet);
         Item item = ItemStackUtils.wrap(ClientboundSetPlayerInventoryPacketProxy.INSTANCE.getContents(packet));
-        BukkitItemManager.instance().s2c(item.copy(), serverPlayer, ItemPacketSource.CONTAINER).ifPresent(newItem -> PacketUtils.replacePacket(event, packet, ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
-                ClientboundSetPlayerInventoryPacketProxy.INSTANCE.getSlot(packet),
+        BukkitItemManager.instance().s2cSlot(item.copy(), serverPlayer, slot).ifPresent(newItem -> PacketUtils.replacePacket(event, packet, ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
+                slot,
                 newItem.minecraftItem()
         )));
     }

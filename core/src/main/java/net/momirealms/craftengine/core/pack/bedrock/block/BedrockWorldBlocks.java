@@ -6,11 +6,7 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.model.*;
 import net.momirealms.craftengine.core.pack.bedrock.sound.BedrockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
@@ -45,20 +41,14 @@ public final class BedrockWorldBlocks {
         this.models = resources.blockModels();
     }
 
-    public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        return write(resources, sources, root, atlas, blockDefinitions, Map.of());
-    }
-
-    public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, Map<Key, Key> replacements) throws IOException {
-        try (BedrockSounds sounds = new BedrockSounds(resources.pack(), replacements)) {
-            JsonArray blocks = new BedrockWorldBlocks(resources, atlas, blockDefinitions.identifiers()).writeBlocks(sources, root, blockDefinitions, sounds);
-            sounds.write(root, new JsonObject());
-            return blocks;
-        }
-    }
-
-    public static Result write(JavaModelResources resources, WorldBlockPlan plan, Path root, BedrockTerrainAtlas atlas,
-                               BedrockBlockDefinitions definitions, BedrockSounds sounds) throws IOException {
+    public static Result write(
+            JavaModelResources resources,
+            WorldBlockPlan plan,
+            Path root,
+            BedrockTerrainAtlas atlas,
+            BedrockBlockDefinitions definitions,
+            BedrockSounds sounds
+    ) throws IOException {
         BedrockWorldBlocks writer = new BedrockWorldBlocks(resources, atlas, definitions.identifiers());
         JsonArray customBlocks = writer.writeBlocks(plan.customBlocks(), root, definitions, sounds);
         return new Result(customBlocks, writer.writeVanillaOverrides(plan.vanillaOverrides(), root, definitions, sounds));

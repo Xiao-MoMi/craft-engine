@@ -183,10 +183,10 @@ public final class BedrockElementGeometry {
         return scale;
     }
 
-    public static Result fit(JsonArray cubes) {
+    public static float fit(JsonArray cubes) {
         float scale = fittingScale(cubes);
         scaleCubes(cubes, scale, 8);
-        return new Result(cubes, scale);
+        return scale;
     }
 
     public static float fitWorldBlock(JsonArray cubes) {
@@ -254,8 +254,5 @@ public final class BedrockElementGeometry {
     }
 
     public record Material(String name, float uScale, float vScale) {
-    }
-
-    public record Result(JsonArray cubes, float scale) {
     }
 }

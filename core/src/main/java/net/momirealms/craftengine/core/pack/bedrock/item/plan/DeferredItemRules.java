@@ -94,7 +94,7 @@ final class DeferredItemRules extends AbstractList<ItemBindingRule> {
         this.resolved = List.copyOf(collected);
     }
 
-    List<ItemBindingRule> list() {
+    private List<ItemBindingRule> list() {
         List<ItemBindingRule> rules = this.resolved;
         if (rules == null) {
             List<ItemBindingRule> collected = new ObjectArrayList<>();

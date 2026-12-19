@@ -12,7 +12,6 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
 import java.util.function.Function;
 
 public final class ItemBindingResolver {
@@ -22,15 +21,7 @@ public final class ItemBindingResolver {
     private final ItemBehaviorReader behaviorReader;
     private final ItemRegistrationReader registrationReader;
 
-    public ItemBindingResolver(Map<Key, ItemModelDefinitionBinding> definitions,
-                               ItemBehaviorReader behaviorReader,
-                               ItemRegistrationReader registrationReader) {
-        this(definitions::get, behaviorReader, registrationReader);
-    }
-
-    public ItemBindingResolver(Function<Key, ItemModelDefinitionBinding> definitions,
-                               ItemBehaviorReader behaviorReader,
-                               ItemRegistrationReader registrationReader) {
+    public ItemBindingResolver(Function<Key, ItemModelDefinitionBinding> definitions, ItemBehaviorReader behaviorReader, ItemRegistrationReader registrationReader) {
         this.definitions = definitions;
         this.behaviorReader = behaviorReader;
         this.registrationReader = registrationReader;
@@ -76,7 +67,6 @@ public final class ItemBindingResolver {
         }
         return new ResolvedItemBinding(
                 serverItem.id(),
-                serverItem.vanillaId(),
                 clientItem.vanillaId(),
                 itemModel,
                 definition,

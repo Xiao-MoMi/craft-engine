@@ -13,10 +13,10 @@ import java.nio.file.Path;
 import java.util.*;
 
 final class BedrockDefinitionIndex {
-    final BedrockAttachableTemplates templates = new BedrockAttachableTemplates();
+    final BedrockItemUseScripts useScripts = new BedrockItemUseScripts();
+    final BedrockAttachableTemplates templates = new BedrockAttachableTemplates(this.useScripts);
     final Map<Path, List<BedrockItemAssets.Entry>> geometryEntries = new HashMap<>();
     final Map<Path, GeometryShard> geometryShards = new HashMap<>();
-    final BedrockItemUseScripts useScripts = new BedrockItemUseScripts();
     final Map<String, JsonObject> attachables = new LinkedHashMap<>();
     final Set<String> dirtyAttachables = new LinkedHashSet<>();
     final Set<String> indexedFiles = new HashSet<>();

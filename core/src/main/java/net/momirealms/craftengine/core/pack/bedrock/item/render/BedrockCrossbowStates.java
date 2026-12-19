@@ -29,9 +29,9 @@ final class BedrockCrossbowStates {
         return BedrockItemAttachables.useCondition(rule, true);
     }
 
-    static JsonArray scripts(State state, ItemBehaviorDescription.Use use) {
-        JsonArray scripts = useScripts(state.charged(), use);
-        scripts.add(BedrockItemAttachables.stageSelection(state.rules(), BedrockCrossbowStates::condition));
+    static JsonArray scripts(boolean charged, ItemBehaviorDescription.Use use, String stageSelection) {
+        JsonArray scripts = useScripts(charged, use);
+        scripts.add(stageSelection);
         return scripts;
     }
 

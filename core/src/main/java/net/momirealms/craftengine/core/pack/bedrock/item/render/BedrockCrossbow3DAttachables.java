@@ -6,7 +6,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescri
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItem3DAttachables.Stage;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry.Material;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
-import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
 import java.io.IOException;
@@ -22,10 +21,19 @@ public final class BedrockCrossbow3DAttachables {
     private BedrockCrossbow3DAttachables() {
     }
 
-    static void write(Key id, List<Stage> stages, List<Material> materials, BedrockCrossbowStates.State state, ItemBehaviorDescription.Use use, BedrockItemAssets assets) throws IOException {
-        JsonArray scripts = BedrockCrossbowStates.scripts(state, use);
+    static void write(BedrockCrossbowStates.State state, List<Stage> stages, List<Material> materials, ItemBehaviorDescription.Use use, BedrockItemAssets assets) throws IOException {
+        JsonArray scripts = BedrockCrossbowStates.scripts(state.charged(), use, BedrockItemAttachables.stageSelection(stages, Stage::condition));
         BedrockAttachablePose pose = pose(scripts, use, state.charged());
-        BedrockItem3DAttachables.write(id, stages, materials, scripts, pose.bones(), pose.animations(), pose.animate(), assets);
+        BedrockItem3DAttachables.write(
+                state.id(),
+                stages,
+                materials,
+                scripts,
+                pose.bones(),
+                pose.animations(),
+                pose.animate(),
+                assets
+        );
     }
 
     static BedrockAttachablePose pose(JsonArray preAnimation, ItemBehaviorDescription.Use use, boolean chargedState) {

@@ -479,11 +479,6 @@ public final class GeyserSelectedItemHandler {
     }
 
     @Nullable
-    ItemData restore(@Nullable ItemData item) {
-        return this.restore(item, 0);
-    }
-
-    @Nullable
     ItemData restore(@Nullable ItemData item, int slotNetId) {
         return this.restore(item, slotNetId, null);
     }

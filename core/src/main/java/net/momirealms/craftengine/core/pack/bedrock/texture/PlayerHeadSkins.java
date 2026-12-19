@@ -1,11 +1,6 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
+import com.google.gson.*;
 import net.momirealms.craftengine.core.pack.host.HttpClientManager;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
@@ -23,11 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,26 +35,42 @@ public final class PlayerHeadSkins {
         if (object.get("texture") instanceof JsonPrimitive texture) {
             return Key.of(texture.getAsString());
         }
-        if (object.get("properties") instanceof JsonArray properties) {
-            for (JsonElement element : properties) {
-                JsonObject property = element.getAsJsonObject();
-                if ("textures".equals(property.get("name").getAsString())) {
-                    String hash = skinHash(property.get("value").getAsString());
-                    if (hash == null) {
-                        TranslationManager.warn("resource_pack.bedrock.texture.invalid_skin", item.asString());
-                        return DEFAULT;
-                    }
-                    Key key = Key.ce("player_skin/" + hash);
-                    this.hashes.put(key, hash);
-                    return key;
-                }
-            }
+        String value = textureValue(object);
+        if (value == null) {
+            return null;
         }
-        return null;
+        String hash = skinHash(value);
+        if (hash == null) {
+            TranslationManager.warn("resource_pack.bedrock.texture.invalid_skin", item.asString());
+            return DEFAULT;
+        }
+        Key key = Key.ce("player_skin/" + hash);
+        this.hashes.put(key, hash);
+        return key;
     }
 
     public List<String> hashes() {
         return this.hashes.values().stream().sorted().toList();
+    }
+
+    @Nullable
+    public static String skinHash(JsonObject profile) {
+        String value = textureValue(profile);
+        return value == null ? null : skinHash(value);
+    }
+
+    @Nullable
+    private static String textureValue(JsonObject profile) {
+        if (profile.has("texture") || !(profile.get("properties") instanceof JsonArray properties)) {
+            return null;
+        }
+        for (JsonElement element : properties) {
+            JsonObject property = element.getAsJsonObject();
+            if ("textures".equals(property.get("name").getAsString())) {
+                return property.get("value").getAsString();
+            }
+        }
+        return null;
     }
 
     @Nullable

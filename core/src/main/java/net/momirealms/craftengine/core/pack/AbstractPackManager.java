@@ -19,6 +19,7 @@ import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
@@ -48,10 +49,12 @@ import net.momirealms.craftengine.core.pack.revision.Revisions;
 import net.momirealms.craftengine.core.pack.validation.PackValidator;
 import net.momirealms.craftengine.core.pack.validation.ValidationModelResolver;
 import net.momirealms.craftengine.core.pack.validation.ValidationResources;
+import net.momirealms.craftengine.core.pack.workflow.PackWorkflow;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowContext;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowValidation;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.ResourceOperationCoordinator;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingPyramid;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
@@ -149,6 +152,7 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private final CraftEngine plugin;
+    private final PlayerHeadUsage playerHeadUsage;
     private final Map<String, Pack> loadedPacks = new LinkedHashMap<>();
     private final Map<String, ConfigParser> sectionParsers = new HashMap<>();
     public final JsonObject vanillaBlockAtlas;
@@ -171,6 +175,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     public AbstractPackManager(CraftEngine plugin) {
         this.plugin = plugin;
+        this.playerHeadUsage = new PlayerHeadUsage(plugin);
         this.zipGenerator = PackZipRequest::writeStandardZip;
         Path resourcesFolder = this.plugin.dataFolderPath().resolve("resources");
         try {
@@ -311,7 +316,12 @@ public abstract class AbstractPackManager implements PackManager {
     public synchronized void load() {
         this.loadHosts();
         this.loadWorkflows();
+        this.playerHeadUsage.configure(Config.bedrockPlayerHeadAutoCollect() ? Config.bedrockPlayerHeadMaxCollected() : 0, Config.bedrockPlayerHeadDecayDays());
         this.loadPackPresets();
+    }
+
+    public PlayerHeadUsage playerHeadUsage() {
+        return this.playerHeadUsage;
     }
 
     @Override
@@ -421,6 +431,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void disable() {
+        this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
         this.selectedPacks.clear();
@@ -1094,27 +1105,26 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void triggerWorkflows(String event) throws Exception {
-        try (var operation = this.plugin.resourceOperations().acquire()) {
-            for (PackWorkflowSequence workflow : this.workflows.values()) {
-                if (workflow.triggers().contains(event)) {
-                    executeWorkflow(workflow);
-                }
-            }
-        }
+        this.executeWorkflows(this.workflows.values().stream().filter(sequence -> sequence.triggers().contains(event)).toList());
     }
 
     @Override
     public void runWorkflow(String name) throws Exception {
-        try (var operation = this.plugin.resourceOperations().acquire()) {
-            PackWorkflowSequence sequence = this.workflows.get(name);
-            if (sequence == null) throw new IllegalArgumentException("Unknown resource pack workflow: " + name);
-            executeWorkflow(sequence);
+        PackWorkflowSequence sequence = this.workflows.get(name);
+        if (sequence == null) {
+            throw new IllegalArgumentException("Unknown resource pack workflow: " + name);
         }
+        this.executeWorkflows(List.of(sequence));
     }
 
-    private void executeWorkflow(PackWorkflowSequence sequence) throws Exception {
-        try (WorkflowRun run = new WorkflowRun(this.zipGenerator, sequence.protection())) {
-            sequence.execute(run);
+    private void executeWorkflows(List<PackWorkflowSequence> sequences) throws Exception {
+        boolean requiresLock = sequences.stream().flatMap(sequence -> sequence.workflows().stream()).anyMatch(PackWorkflow::requiresPackLock);
+        try (ResourceOperationCoordinator.Lease __ = requiresLock ? this.plugin.resourceOperations().acquire() : null) {
+            for (PackWorkflowSequence sequence : sequences) {
+                try (WorkflowRun run = new WorkflowRun(this.zipGenerator, sequence.protection())) {
+                    sequence.execute(run);
+                }
+            }
         }
     }
 
@@ -1170,6 +1180,11 @@ public abstract class AbstractPackManager implements PackManager {
             Timestamp timestamp = new Timestamp();
             this.pack.export(resolveWorkflowPath(path));
             TranslationManager.info("resource_pack.export_finished", path, String.valueOf(timestamp.deltaMillis()));
+        }
+
+        @Override
+        public void publishGeyserHeads(String output) throws IOException {
+            AbstractPackManager.this.playerHeadUsage.publish(this.resolvePath(output));
         }
 
         @Override

@@ -35,7 +35,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -60,17 +59,7 @@ public final class BedrockItemDisplayGenerator {
         return positions;
     }
 
-    public static JsonObject write(JavaModelResources resources,
-                                   BedrockItemResourceGenerator.Result generated,
-                                   ItemRegistrationPlan plan,
-                                   Path root) throws IOException {
-        return write(resources, generated, plan, new BedrockItemAssets(root));
-    }
-
-    public static JsonObject write(JavaModelResources resources,
-                                   BedrockItemResourceGenerator.Result generated,
-                                   ItemRegistrationPlan plan,
-                                   BedrockItemAssets itemAssets) throws IOException {
+    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets) throws IOException {
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
             BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());

@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.pack.workflow;
 import net.momirealms.craftengine.core.pack.PackGenerationOptions;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 public interface PackWorkflowContext {
@@ -20,6 +21,8 @@ public interface PackWorkflowContext {
     void export(String path) throws Exception;
 
     void generateBedrockPack(String input, String output, boolean protection) throws Exception;
+
+    void publishGeyserHeads(String output) throws IOException;
 
     void validatePack() throws Exception;
 

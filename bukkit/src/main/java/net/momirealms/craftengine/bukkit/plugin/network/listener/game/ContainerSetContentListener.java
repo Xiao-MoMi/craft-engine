@@ -32,7 +32,7 @@ public final class ContainerSetContentListener implements ByteBufferPacketListen
         boolean changed = false;
         for (int i = 0; i < listSize; i++) {
             Item item = PacketUtils.readItem(buf);
-            Optional<Item> optional = BukkitItemManager.instance().s2c(item, serverPlayer, ItemPacketSource.CONTAINER);
+            Optional<Item> optional = BukkitItemManager.instance().s2cSlot(item, serverPlayer, i);
             if (optional.isPresent()) {
                 items.add(optional.get());
                 changed = true;

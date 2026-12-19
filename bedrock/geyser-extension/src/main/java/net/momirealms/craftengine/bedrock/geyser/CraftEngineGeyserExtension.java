@@ -48,8 +48,6 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserBedrockTranslators bedrockTranslators;
     private GeyserBedrockPackets bedrockPackets;
     private GeyserSidebarManager sidebarManager;
-    private GeyserConfig config;
-    private GeyserTranslationManager translations;
     private GeyserEntityManager entityManager;
     private GeyserGlyphManager glyphManager;
     private GeyserLanguageManager languageManager;
@@ -67,11 +65,10 @@ public final class CraftEngineGeyserExtension implements Extension {
         instance = this;
         this.sounds = new GeyserSoundMappings();
         this.playerManager = new GeyserPlayerManager(this);
-        this.config = new GeyserConfig(this.dataFolder(), this.logger());
-        this.config.load();
+        GeyserConfig config = new GeyserConfig(this.dataFolder(), this.logger());
+        config.load();
         try {
-            this.translations = new GeyserTranslationManagerImpl(this.dataFolder(), this.logger());
-            this.translations.load();
+            new GeyserTranslationManagerImpl(this.dataFolder(), this.logger()).load();
         } catch (IOException exception) {
             throw new IllegalStateException("Failed to initialize translations", exception);
         }
@@ -81,7 +78,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.languageManager = new GeyserLanguageManager();
         this.itemManager = new GeyserItemManager(this);
         try {
-            Path dataFile = this.config.dataFile();
+            Path dataFile = config.dataFile();
             if (Files.notExists(dataFile)) {
                 GeyserTranslationManager.warn("extension.data_missing", dataFile);
                 return;
@@ -296,10 +293,6 @@ public final class CraftEngineGeyserExtension implements Extension {
         return instance;
     }
 
-    public GeyserConfig config() {
-        return this.config;
-    }
-
     public GeyserJavaPackets javaPackets() {
         return this.javaPackets;
     }
@@ -308,16 +301,8 @@ public final class CraftEngineGeyserExtension implements Extension {
         return this.bedrockPackets;
     }
 
-    public GeyserPlayerManager playerManager() {
-        return this.playerManager;
-    }
-
     public GeyserSidebarManager sidebarManager() {
         return this.sidebarManager;
-    }
-
-    public GeyserTranslationManager translationManager() {
-        return this.translations;
     }
 
     public GeyserEntityManager entityManager() {
@@ -326,10 +311,6 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     public GeyserGlyphManager glyphManager() {
         return this.glyphManager;
-    }
-
-    public GeyserLanguageManager languageManager() {
-        return this.languageManager;
     }
 
     public GeyserBlockManager blockManager() {

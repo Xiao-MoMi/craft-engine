@@ -58,19 +58,16 @@ public final class BedrockItem3DAttachables {
         this.poseBones = poseBones;
     }
 
-    public static void write(Key id,
-                      List<Stage> stages,
-                      List<Material> materials,
-                      JsonArray preAnimation,
-                      JsonArray poseBones,
-                      JsonObject poseAnimations,
-                      JsonArray poseAnimate,
-                      Path root) throws IOException {
-        write(id, stages, materials, preAnimation, poseBones, poseAnimations, poseAnimate, new BedrockItemAssets(root));
-    }
-
-    static void write(Key id, List<Stage> stages, List<Material> materials, JsonArray preAnimation, JsonArray poseBones,
-                      JsonObject poseAnimations, JsonArray poseAnimate, BedrockItemAssets assets) throws IOException {
+    static void write(
+            Key id,
+            List<Stage> stages,
+            List<Material> materials,
+            JsonArray preAnimation,
+            JsonArray poseBones,
+            JsonObject poseAnimations,
+            JsonArray poseAnimate,
+            BedrockItemAssets assets
+    ) throws IOException {
         BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, poseBones);
         writer.writeMaterialLayers();
         writer.writeAnimations(poseAnimations, poseAnimate);

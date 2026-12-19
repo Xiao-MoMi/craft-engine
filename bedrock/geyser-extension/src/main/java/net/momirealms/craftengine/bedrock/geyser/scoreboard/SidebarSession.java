@@ -495,15 +495,6 @@ public final class SidebarSession {
         return result.toString();
     }
 
-    public synchronized String describe() {
-        this.checkScoreboard();
-        StringBuilder result = new StringBuilder();
-        for (Map.Entry<String, ObjectiveText> entry : this.objectives.entrySet()) {
-            result.append(entry.getKey()).append(" = ").append(MessageTranslatorProxy.INSTANCE.convertMessage(entry.getValue().title, this.session.locale())).append('\n');
-        }
-        return result.isEmpty() ? "No Java objectives received" : result.toString();
-    }
-
     private static final class ObjectiveText {
         private Object title;
         private boolean active;

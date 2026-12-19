@@ -80,6 +80,8 @@ public final class BukkitItemManager extends AbstractItemManager {
     private final PaperSlotChangeListener slotChangeListener;
     private final PaperItemEventListener paperItemEventListener;
     private final NetworkItemHandler networkItemHandler;
+    private final PlayerHeadProfiles playerHeadProfiles = new PlayerHeadProfiles();
+    private final Object playerHeadItem;
     private final Object bedrockItemHolder;
     private final BukkitItem emptyItem;
     private final Cache<ByteArrayKey, BukkitItem> deserializedItemCache;
@@ -102,6 +104,7 @@ public final class BukkitItemManager extends AbstractItemManager {
         this.networkItemHandler = VersionHelper.isOrAbove1_20_5 ? new ModernNetworkItemHandler(this) : new LegacyNetworkItemHandler();
         this.registerGlobalNetworkItemProcessor(Key.ce("common"), 0, VersionHelper.isOrAbove1_20_5 ? new ModernCommonGlobalItemProcessor() : new LegacyCommonGlobalItemProcessor());
         this.registerAllVanillaItems();
+        this.playerHeadItem = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ITEM, KeyUtils.toIdentifier("minecraft:player_head"));
         this.bedrockItemHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, KeyUtils.toIdentifier(Key.of("minecraft:bedrock")))));
         this.registerCustomTrimMaterial();
         this.loadLastRegisteredPatterns();
@@ -202,6 +205,22 @@ public final class BukkitItemManager extends AbstractItemManager {
     public Optional<Item> s2c(Item item, @Nullable Player player, ItemPacketSource source) {
         if (item.isEmpty()) return Optional.empty();
         return this.networkItemHandler.s2c(item, player, source);
+    }
+
+    public Optional<Item> s2cSlot(Item item, Player player, int slot) {
+        Optional<Item> converted = this.s2c(item, player, ItemPacketSource.CONTAINER);
+        if (!Config.bedrockPlayerHeadAutoCollect() || slot < 0 || !player.isBedrockPlayer()) {
+            return converted;
+        }
+        Item displayed = converted.orElse(item);
+        if (ItemStackProxy.INSTANCE.getItem(displayed.minecraftItem()) != this.playerHeadItem) {
+            return converted;
+        }
+        String hash = this.playerHeadProfiles.skinHash(displayed);
+        if (hash != null) {
+            this.plugin.packManager().playerHeadUsage().record(player.uuid(), hash);
+        }
+        return converted;
     }
 
     @Override

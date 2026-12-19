@@ -13,14 +13,13 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBindin
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemGeometryBuilder;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.pack.model.definition.rangedisptach.CrossBowPullingRangeDispatchProperty;
 import net.momirealms.craftengine.core.pack.model.definition.select.ChargeTypeSelectProperty;
 import net.momirealms.craftengine.core.util.Key;
-import org.joml.Matrix4f;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,7 +84,7 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
             return null;
         }
         BedrockCrossbowStates.State state = new BedrockCrossbowStates.State(plan.id(), this.charged, rules, idle, plan.conditions());
-        GeneratedItemVariant flat = writeFlat(plan.item(), state, resources.models(), renderer, context);
+        GeneratedItemVariant flat = writeFlat(plan.item(), state, renderer, context);
         return flat != null ? flat : write3D(plan.item(), state, resources, context);
     }
 
@@ -99,11 +98,9 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
         animations.register3DCrossbow(id, this.charged, entry.chargeDuration().value());
     }
 
-    private static GeneratedItemVariant writeFlat(ResolvedItemBinding entry, BedrockCrossbowStates.State state,
-                                                  JavaModelResolver models, BedrockItemIconRenderer renderer, BedrockItemGenerationContext context) throws IOException {
-        List<BedrockItemAttachables.Stage> stages = new ArrayList<>(state.rules().size());
-        for (int i = 0; i < state.rules().size(); i++) {
-            ItemBindingRule rule = state.rules().get(i);
+    private static GeneratedItemVariant writeFlat(ResolvedItemBinding entry, BedrockCrossbowStates.State state, BedrockItemIconRenderer renderer, BedrockItemGenerationContext context) throws IOException {
+        List<BufferedImage> stages = new ArrayList<>(state.rules().size());
+        for (ItemBindingRule rule : state.rules()) {
             if (!rule.transformations().isEmpty()) {
                 return null;
             }
@@ -112,13 +109,11 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
             if (image == null) {
                 return null;
             }
-            String texture = "textures/" + state.id().namespace() + '/' + state.id().value() + "/stage_" + i;
-            stages.add(new BedrockItemAttachables.Stage(target.resolve(models), image.image(), texture, BedrockCrossbowStates.condition(rule), new Matrix4f()));
+            stages.add(image.image());
         }
-        BedrockItemAttachables.writeStageTextures(stages, context.assets());
-        BedrockCrossbow2DAttachables.write(state, stages, entry.useBehavior(), context.assets());
+        String texture = BedrockCrossbow2DAttachables.write(state, stages, entry.useBehavior(), context.assets());
         context.playerAnimations().register2DCrossbow(state.id(), state.charged(), entry.chargeDuration().value());
-        return GeneratedItemVariant.icon(state.id(), state.conditions(), stages.get(state.idle()).texture(), true);
+        return GeneratedItemVariant.icon(state.id(), state.conditions(), texture);
     }
 
     private static GeneratedItemVariant write3D(ResolvedItemBinding entry, BedrockCrossbowStates.State state,
@@ -130,12 +125,12 @@ final class BedrockCrossbowRenderStrategy extends BedrockItemRenderStrategy {
             for (ItemBindingRule rule : state.rules()) {
                 stages.add(new BedrockItem3DAttachables.Stage(geometry.build(rule), BedrockCrossbowStates.condition(rule)));
             }
-            display = context.itemDisplayBlocks().write(state.id(), List.of(state.rules().get(state.idle())), resources.models(), resources.textures(), context.root());
+            display = context.itemDisplayBlocks().write(state.id(), List.of(state.rules().get(state.idle())), resources.models(), resources.textures());
         } catch (BedrockResourceException exception) {
             return null;
         }
-        BedrockCrossbow3DAttachables.write(state.id(), stages, geometry.materials(), state, entry.useBehavior(), context.assets());
+        BedrockCrossbow3DAttachables.write(state, stages, geometry.materials(), entry.useBehavior(), context.assets());
         context.playerAnimations().register3DCrossbow(state.id(), state.charged(), entry.chargeDuration().value());
-        return GeneratedItemVariant.block(state.id(), state.conditions(), display, true);
+        return GeneratedItemVariant.block(state.id(), state.conditions(), display);
     }
 }

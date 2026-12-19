@@ -178,8 +178,8 @@ final class BedrockItemContextWriter {
             List<ItemBindingRule> parts = this.visuals.modelParts(gui);
             GeneratedItemVariant inventory = BedrockDyedItem.writeIcon(id, conditions, parts, this.resources, context, DisplayPosition.GUI, defaultDye);
             if (plan.item().clientBehavior().placesBlock() && !parts.isEmpty()) {
-                BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
-                return new GeneratedItemVariant(id, conditions, inventory.iconTexture(), display, false, defaultDye);
+                BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures());
+                return new GeneratedItemVariant(id, conditions, inventory.iconTexture(), display, defaultDye);
             }
             return inventory;
         } catch (BedrockResourceException e) {

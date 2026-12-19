@@ -210,9 +210,9 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     // has fabric client mod or not
     private boolean enableClientCustomBlock = false;
     private int clientModProtocol = -1;
-    private volatile int bedrockProtocol = -1;
-    private volatile boolean hasBedrockExtension;
-    private volatile BetterHudCapability betterHudCapability = BetterHudCapability.UNAVAILABLE;
+    private int bedrockProtocol = -1;
+    private boolean hasBedrockExtension;
+    private BetterHudCapability betterHudCapability = BetterHudCapability.UNAVAILABLE;
     private int betterHudTicks;
     private BetterHudSession betterHud;
     private IntIdentityList blockList = new IntIdentityList(BlockStateUtils.vanillaBlockStateCount());

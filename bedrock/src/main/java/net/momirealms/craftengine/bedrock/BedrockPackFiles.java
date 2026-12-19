@@ -10,32 +10,14 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 public final class BedrockPackFiles {
     public static final String DATA_EXTENSION = ".cedata";
     public static final String CLIENT_PACK = "client.mcpack";
     public static final String CLIENT_SHA256 = "craftengine/client.sha256";
     public static final String CONTENT_SHA256 = "craftengine/client-content.sha256";
-    public static final List<String> SERVER_FILES = List.of(
-            RegistrationPlanKind.ITEM.file(),
-            RegistrationPlanKind.BLOCK.file(),
-            MODEL_DISPLAYS,
-            ELYTRA_VARIANTS,
-            NATIVE_MODELS,
-            SOUND_MAPPINGS,
-            TRANSLATIONS,
-            PLAYER_PACK,
-            SCOREBOARD,
-            TITLE,
-            BOSS_BARS,
-            FONTS,
-            TOOLTIP_STYLES
-    );
 
     private BedrockPackFiles() {
     }

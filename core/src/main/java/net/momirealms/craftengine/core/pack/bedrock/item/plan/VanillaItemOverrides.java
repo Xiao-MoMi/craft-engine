@@ -121,14 +121,14 @@ final class VanillaItemOverrides {
                         && range.property() instanceof CustomModelDataRangeDispatchProperty
                         && range.transformation() == null && original.model().equals(range.fallBack())
                         && !hasChangedReference(definition.getAsJsonObject("model").get("fallback"), resources.models())) {
-                    return range.entries().isEmpty() ? null : ItemModelBindingCompiler.defer(clientModel, parsed, true);
+                    return range.entries().isEmpty() ? null : ItemModelBindingCompiler.defer(parsed, true);
                 }
-                return ItemModelBindingCompiler.defer(clientModel, parsed, false);
+                return ItemModelBindingCompiler.defer(parsed, false);
             }
         }
         if (hasChangedReference(definition.get("model"), resources.models())) {
             ModernItemModel model = parsed == null ? ItemModelBindingCompiler.readDefinition(clientModel, definition) : parsed;
-            return ItemModelBindingCompiler.defer(clientModel, model, false);
+            return ItemModelBindingCompiler.defer(model, false);
         }
         return null;
     }

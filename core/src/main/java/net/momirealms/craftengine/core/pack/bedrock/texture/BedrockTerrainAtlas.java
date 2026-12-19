@@ -22,14 +22,6 @@ public final class BedrockTerrainAtlas {
     private final BedrockItemTextures itemTextures;
     private final BedrockFlipbookSettings flipbookSettings;
 
-    public BedrockTerrainAtlas() {
-        this(null);
-    }
-
-    public BedrockTerrainAtlas(BedrockItemTextures itemTextures) {
-        this(itemTextures, BedrockFlipbookSettings.DEFAULT);
-    }
-
     public BedrockTerrainAtlas(BedrockItemTextures itemTextures, BedrockFlipbookSettings settings) {
         this.itemTextures = itemTextures;
         this.flipbookSettings = settings;
@@ -60,12 +52,6 @@ public final class BedrockTerrainAtlas {
         this.terrain.add(tile, texture);
     }
 
-    public static void validateAnimation(TextureData data, String texture) {
-        if (data.animation() != null) {
-            BedrockFlipbookSettings.DEFAULT.layout(data.animation(), texture);
-        }
-    }
-
     public void validate(TextureData data, String texture) {
         if (data.animation() != null) {
             this.flipbookSettings.layout(data.animation(), texture);
@@ -80,14 +66,10 @@ public final class BedrockTerrainAtlas {
         int size = Math.max(width, height);
         BufferedImage first;
         if (animation == null) {
-            if (width == height && this.itemTextures != null) {
+            if (width == height) {
                 return this.itemTextures.staticPath(data, color);
             }
-            BedrockTexture texture = data.staticTexture(color);
-            if (width == height) {
-                return texture.write(root, path);
-            }
-            first = texture.image();
+            first = data.staticTexture(color).image();
         } else {
             BedrockFlipbookSettings.Layout layout = this.flipbookSettings.layout(animation, tile);
             BufferedImage strip = layout.render(animation, color);
@@ -111,7 +93,7 @@ public final class BedrockTerrainAtlas {
             padded.setRGB(0, 0, width, height, first.getRGB(0, 0, width, height, null, 0, width), 0, width);
             first = padded;
         }
-        if (animation == null && this.itemTextures != null) {
+        if (animation == null) {
             return this.itemTextures.writePng(first);
         }
         ImageUtils.writePng(first, root.resolve(path + ".png"));

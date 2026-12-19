@@ -39,7 +39,7 @@ public final class NMSContainerSetContentListener implements NMSPacketListener {
                 continue;
             }
             BukkitItem item = ItemStackUtils.wrap(raw);
-            Optional<Item> optional = BukkitItemManager.instance().s2c(item.copy(), serverPlayer, ItemPacketSource.CONTAINER);
+            Optional<Item> optional = BukkitItemManager.instance().s2cSlot(item.copy(), serverPlayer, i);
             if (optional.isPresent()) {
                 newItems.add(i, optional.get().minecraftItem());
                 changed = true;
@@ -58,16 +58,17 @@ public final class NMSContainerSetContentListener implements NMSPacketListener {
             }
         }
         if (changed) {
+            int containerId = ClientboundContainerSetContentPacketProxy.INSTANCE.getContainerId(packet);
             if (VersionHelper.isOrAbove1_21_5) {
                 PacketUtils.replacePacket(event, packet, ClientboundContainerSetContentPacketProxy.INSTANCE.newInstance(
-                        ClientboundContainerSetContentPacketProxy.INSTANCE.getContainerId(packet),
+                        containerId,
                         ClientboundContainerSetContentPacketProxy.INSTANCE.getStateId(packet),
                         newItems,
                         newCarriedItem
                 ));
             } else {
                 PacketUtils.replacePacket(event, packet, ClientboundContainerSetContentPacketProxy.INSTANCE.newInstance$legacy(
-                        ClientboundContainerSetContentPacketProxy.INSTANCE.getContainerId(packet),
+                        containerId,
                         ClientboundContainerSetContentPacketProxy.INSTANCE.getStateId(packet),
                         newItems,
                         newCarriedItem

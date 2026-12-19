@@ -2,7 +2,6 @@ package net.momirealms.craftengine.core.pack.bedrock.font;
 
 import com.google.gson.stream.JsonWriter;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.core.font.BedrockImageRenderMode;
@@ -27,23 +26,11 @@ public final class BedrockFontGenerator {
     private BedrockFontGenerator() {
     }
 
-    public static void write(JavaResourcePack resources, Path root) throws IOException {
-        write(resources, root, root.resolve(BedrockPackLayout.FONTS));
-    }
-
-    public static void write(JavaResourcePack resources, Path root, Path fontFile) throws IOException {
-        write(resources, root, fontFile, Set.of());
-    }
-
     public static FontData write(JavaResourcePack resources, Path root, Path fontFile, Set<Key> managedFonts) throws IOException {
-        JavaFontResolver fonts = new JavaFontResolver(resources, JavaFontResolver.FontOptions.DEFAULT, Config.createBedrockFontExclusionFilter(), managedFonts);
+        JavaFontResolver fonts = new JavaFontResolver(resources, Config.createBedrockFontExclusionFilter(), managedFonts);
         FontManager manager = CraftEngine.instance().fontManager();
         GuiGlyphSelection selected = GuiGlyphSelection.resolve(fonts, Config.bedrockGuiOnlyGlyphs(), manager.loadedImages(), manager.bedrockImageModes());
         return write(fonts, Config.bedrockFontVerticalOffsets().keySet(), selected, root, fontFile);
-    }
-
-    static void write(JavaFontResolver fonts, Set<Key> nativeFonts, Path root, Path fontFile) throws IOException {
-        write(fonts, nativeFonts, new GuiGlyphSelection(fonts), root, fontFile);
     }
 
     static FontData write(JavaFontResolver fonts, Set<Key> nativeFonts, GuiGlyphSelection selection, Path root, Path fontFile) throws IOException {

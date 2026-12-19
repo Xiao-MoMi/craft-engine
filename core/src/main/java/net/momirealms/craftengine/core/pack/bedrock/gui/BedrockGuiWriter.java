@@ -18,10 +18,6 @@ public final class BedrockGuiWriter {
     private final JsonArray smallRoutes = new JsonArray();
     private final boolean pocketClassicMenus;
 
-    public BedrockGuiWriter() {
-        this(false, false);
-    }
-
     BedrockGuiWriter(boolean images, boolean pocketClassicMenus) {
         this.pocketClassicMenus = pocketClassicMenus;
         this.controls.addProperty("namespace", "ce_gui");

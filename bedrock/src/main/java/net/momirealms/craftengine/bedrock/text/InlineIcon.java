@@ -10,20 +10,12 @@ public record InlineIcon(int x, int y, Image image, int textStart, int textLengt
     public static final int ICON_DIGITS = 16 + 2 * NAME_LENGTH;
     private static final ThreadLocal<StringBuilder> PREFIX = ThreadLocal.withInitial(StringBuilder::new);
 
-    public InlineIcon(int x, int y, String descriptor) {
-        this(x, y, descriptor, 0, 0);
-    }
-
     public InlineIcon(int x, int y, String descriptor, int textStart, int textLength) {
         this(x, y, descriptor.isEmpty() ? null : Image.of(descriptor), textStart, textLength);
     }
 
     public InlineIcon(int x, int y, Image image) {
         this(x, y, image, 0, 0);
-    }
-
-    public String descriptor() {
-        return this.image == null ? "" : this.image.descriptor;
     }
 
     static StringBuilder prefix(String marker, int length, List<InlineIcon> images, int extraDigits) {

@@ -9,7 +9,6 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 
 public final class BedrockBow3DAttachables {
@@ -20,10 +19,6 @@ public final class BedrockBow3DAttachables {
     private static final String AIM = "ce_bow_aim";
 
     private BedrockBow3DAttachables() {
-    }
-
-    public static void write(Key id, List<Stage> stages, List<Material> materials, int maximumUseTicks, Path root) throws IOException {
-        write(id, stages, materials, maximumUseTicks, new BedrockItemAssets(root));
     }
 
     static void write(Key id, List<Stage> stages, List<Material> materials, int maximumUseTicks, BedrockItemAssets assets) throws IOException {

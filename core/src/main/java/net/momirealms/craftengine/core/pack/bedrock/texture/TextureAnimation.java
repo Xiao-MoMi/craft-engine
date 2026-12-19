@@ -72,10 +72,6 @@ public record TextureAnimation(BufferedImage sheet,
             return this.indices.size();
         }
 
-        public BufferedImage strip(int color) {
-            return this.strip(color, Math.max(TextureAnimation.this.width, TextureAnimation.this.height));
-        }
-
         public BufferedImage strip(int color, int size) {
             BufferedImage source = TextureAnimation.this.sheet;
             int width = TextureAnimation.this.width;

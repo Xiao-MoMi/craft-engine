@@ -76,7 +76,15 @@ final class ExternalItemModelBindings {
                 if (id == null) {
                     id = externalId(model);
                 }
-                ResolvedItemBinding binding = new ResolvedItemBinding(id, model.baseItem(), clientItem.vanillaId(), clientModel, definition, behavior, properties, false);
+                ResolvedItemBinding binding = new ResolvedItemBinding(
+                        id,
+                        clientItem.vanillaId(),
+                        clientModel,
+                        definition,
+                        behavior,
+                        properties,
+                        false
+                );
                 if (!index.add(binding)) {
                     throw new IllegalArgumentException("Conflicting generated identifier: " + binding.bedrockId());
                 }

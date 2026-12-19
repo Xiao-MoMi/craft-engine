@@ -42,10 +42,6 @@ public final class BedrockItemResourceGenerator {
         this.items = LinkedHashMap.newLinkedHashMap(size);
     }
 
-    public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        return write(resources, plan, new BedrockItemAssets(root, blockDefinitions.identifiers()), atlas, blockDefinitions);
-    }
-
     public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, BedrockItemAssets assets, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
         BedrockItemGenerationContext context = new BedrockItemGenerationContext(assets, atlas, blockDefinitions);
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
@@ -118,12 +114,5 @@ public final class BedrockItemResourceGenerator {
     }
 
     public record Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants, Map<String, String> displayGeometryAliases, Set<Key> skippedItems) {
-        public Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants, Map<String, String> displayGeometryAliases) {
-            this(variants, elytraVariants, displayGeometryAliases, Set.of());
-        }
-
-        public Result(Map<Key, List<GeneratedItemVariant>> variants, Map<Key, Integer> elytraVariants) {
-            this(variants, elytraVariants, Map.of());
-        }
     }
 }

@@ -17,14 +17,6 @@ public record Glyph(@Nullable BufferedImage image,
                     float boldOffset,
                     boolean unicode) {
 
-    public Glyph(@Nullable BufferedImage image, int x, int y, int width, int sourceHeight, int height, int ascent, float spacing, boolean nativeText, int actualWidth, float boldOffset) {
-        this(image, x, y, width, sourceHeight, height, ascent, spacing, nativeText, actualWidth, boldOffset, false);
-    }
-
-    public Glyph(@Nullable BufferedImage image, int x, int y, int width, int sourceHeight, int height, int ascent, float spacing, boolean nativeText, int actualWidth) {
-        this(image, x, y, width, sourceHeight, height, ascent, spacing, nativeText, actualWidth, 1, false);
-    }
-
     static Glyph unihex(int width) {
         return new Glyph(null, 0, 0, width, 16, 8, 7, width / 2 + 1, true, width, 0.5f, true);
     }
@@ -78,10 +70,6 @@ public record Glyph(@Nullable BufferedImage image,
             }
         }
         return 0;
-    }
-
-    public float advance(boolean bold) {
-        return this.advance() + (bold ? this.boldOffset : 0);
     }
 
     public float advance() {

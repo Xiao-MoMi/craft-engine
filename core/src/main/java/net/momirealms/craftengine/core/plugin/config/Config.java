@@ -347,6 +347,9 @@ public final class Config {
     private Map<Key, Integer> bedrock$font$verticalOffsets = Map.of();
     private int bedrock$item$icon_size;
     private int bedrock$item$max_variants;
+    private volatile boolean bedrock$item$player_heads$auto_collect;
+    private int bedrock$item$player_heads$max_collected = 512;
+    private int bedrock$item$player_heads$decay_days = 3;
     private Set<Key> bedrock$item$exclude_items = Set.of();
     private List<Pattern> bedrock$item$exclude_item_patterns = List.of();
     private BedrockFlipbookSettings bedrock$flipbook = BedrockFlipbookSettings.DEFAULT;
@@ -445,6 +448,8 @@ public final class Config {
     static YamlUpgradePipeline mainConfigUpgradePipeline() {
         Route legacy = YamlUtils.route("bedrock.font.exclude");
         Route patterns = YamlUtils.route("bedrock.font.exclude-font-patterns");
+        Route workflows = YamlUtils.route("resource-pack.workflows");
+        Route publishHeads = YamlUtils.route("resource-pack.workflows.publish_geyser_heads");
         return yamlUpgradeBuilder()
                 .addPatch(NumberVersionMatcher.of(157), patch -> patch
                         .patch((defaults, local, context) -> {
@@ -460,6 +465,12 @@ public final class Config {
                 .addPatch(NumberVersionMatcher.of(160), patch -> patch
                         .relocate(YamlUtils.route("bedrock.ui.tooltip-style"), YamlUtils.route("bedrock.tooltip.use-java-layout"))
                         .relocate(YamlUtils.route("bedrock.title.force-java-layout"), YamlUtils.route("bedrock.title.use-java-layout")))
+                .addPatch(NumberVersionMatcher.of(164), patch -> patch.patch((defaults, local, context) -> {
+                    if (local.contains(workflows) && !local.contains(publishHeads)) {
+                        local.set(publishHeads, defaults.getNodeOrNull(publishHeads));
+                    }
+                    return local;
+                }))
                 .updateComments(true)
                 .deleteRemovedNodes(true)
                 .build();
@@ -907,6 +918,9 @@ public final class Config {
                 config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
         );
         this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$max_collected = config.getInt("bedrock.item.player-heads.max-collected", 512, 0, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$decay_days = config.getInt("bedrock.item.player-heads.decay-days", 3, 1, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$auto_collect = this.bedrock$enable && VersionHelper.isOrAbove1_21_4 && this.bedrock$item$player_heads$max_collected > 0 && config.getBoolean("bedrock.item.player-heads.auto-collect", false);
         this.bedrock$item$exclude_items = Set.copyOf(config.getList("bedrock.item.exclude-items", CollectingConfigReader::identifier));
         this.bedrock$item$exclude_item_patterns = config.getPatterns("bedrock.item.exclude-item-patterns");
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
@@ -1783,6 +1797,18 @@ public final class Config {
 
     public static int bedrockItemMaxVariants() {
         return instance.bedrock$item$max_variants;
+    }
+
+    public static boolean bedrockPlayerHeadAutoCollect() {
+        return instance.bedrock$item$player_heads$auto_collect;
+    }
+
+    public static int bedrockPlayerHeadMaxCollected() {
+        return instance.bedrock$item$player_heads$max_collected;
+    }
+
+    public static int bedrockPlayerHeadDecayDays() {
+        return instance.bedrock$item$player_heads$decay_days;
     }
 
     @Nullable

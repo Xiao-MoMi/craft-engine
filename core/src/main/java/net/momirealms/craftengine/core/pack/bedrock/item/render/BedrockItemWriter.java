@@ -14,7 +14,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconR
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
-import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
 
@@ -32,10 +31,6 @@ public final class BedrockItemWriter {
         this.renderer = renderer;
         this.visuals = new BedrockItemVisualWriter(resources, renderer);
         this.contextWriter = new BedrockItemContextWriter(resources, renderer, this.visuals);
-    }
-
-    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context) throws IOException {
-        return this.write(entry, context, Config.bedrockItemMaxVariants());
     }
 
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
@@ -95,16 +90,25 @@ public final class BedrockItemWriter {
                                                    ItemBindingRule rule,
                                                    List<ItemBindingRule> parts) throws IOException {
         Key id = presentation.id();
-        BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
+        BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures());
         boolean attachable = BedrockAnimatedGeneratedItemAttachables.write(id, rule, this.resources.models(), this.resources.textures(), context.assets());
         ItemBehaviorDescription behavior = presentation.item().clientBehavior();
         if (attachable && behavior.use().animation() == ItemBehaviorDescription.UseAnimation.NONE
-                && behavior.attack().animation() == ItemBehaviorDescription.SwingAnimation.WHACK
-                && behavior.interact().animation() == ItemBehaviorDescription.SwingAnimation.WHACK) {
+                && behavior.attack() == ItemBehaviorDescription.SwingAnimation.WHACK
+                && behavior.interact() == ItemBehaviorDescription.SwingAnimation.WHACK) {
             context.playerAnimations().registerItemUsingJavaSwing(id);
         }
         // 注册条件已在规划阶段回退和求交；资源写出后直接构造最终结果，不再用 GUI 条件中转。
-        return new GeneratedItemVariant(id, presentation.conditions(), null, display, attachable, null, presentation.idleRules(), null, null);
+        return new GeneratedItemVariant(
+                id,
+                presentation.conditions(),
+                null,
+                display,
+                null,
+                presentation.idleRules(),
+                null,
+                null
+        );
     }
 
     private GeneratedItemVariant writeIcon(BedrockItemPresentation presentation,
@@ -114,10 +118,18 @@ public final class BedrockItemWriter {
         Key id = presentation.id();
         String texture = context.assets().textures().write(icon);
         JavaModel model = ((ItemRenderTarget.Model) parts.getFirst().target()).resolve(this.resources.models());
-        boolean attachable = this.renderer.needsHandheldAttachable(model);
-        if (attachable) {
+        if (this.renderer.needsHandheldAttachable(model)) {
             BedrockItemAttachables.write(id, model, icon.image(), texture, context.assets());
         }
-        return new GeneratedItemVariant(id, presentation.conditions(), texture, null, attachable, null, presentation.idleRules(), null, null);
+        return new GeneratedItemVariant(
+                id,
+                presentation.conditions(),
+                texture,
+                null,
+                null,
+                presentation.idleRules(),
+                null,
+                null
+        );
     }
 }

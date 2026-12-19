@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.item.visual;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
@@ -28,7 +27,6 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 
 import static net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource.WHITE;
@@ -47,21 +45,17 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private final BedrockItemAssets assets;
     private BedrockDisplayCubes storedCubes;
 
-    public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
-        this(atlas, blockDefinitions, null);
-    }
-
     public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, BedrockItemAssets assets) {
         this.assets = assets;
         this.atlas = atlas;
         this.blockDefinitions = blockDefinitions;
     }
 
-    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, Path root) throws IOException {
-        return this.write(item, models, resolver, textures, root, null);
+    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures) throws IOException {
+        return this.write(item, models, resolver, textures, null);
     }
 
-    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, Path root, DisplayPosition view) throws IOException {
+    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, @Nullable DisplayPosition view) throws IOException {
         String name = item.namespace() + '/' + item.value();
         Map<TextureKey, BedrockElementGeometry.Material> bindings = new LinkedHashMap<>();
         Map<String, BedrockItemGeometry.Material> images = new LinkedHashMap<>();
@@ -104,7 +98,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 // 复合模型最后会整体适配尺寸，变换或缩放前保留原边缘面的坐标。
                 boolean identity = BedrockModelTransform.isIdentity(transformation);
                 boolean mergeEdges = models.size() == 1 && identity;
-                List<GeneratedLayer> inputs = this.assets != null && identity && BedrockModelTransform.canBakeCubes(transformation) ? new ArrayList<>(layers.size()) : null;
+                List<GeneratedLayer> inputs = identity && BedrockModelTransform.canBakeCubes(transformation) ? new ArrayList<>(layers.size()) : null;
                 for (int layer = 0; layer < layers.size(); layer++) {
                     int color = layer < target.tints().size() ? textures.resolveTint(target.tints().get(layer)) : WHITE;
                     BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color), bindings, images, textures);
@@ -139,7 +133,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                         } else {
                             transforms = this.displayTransforms(displayModel, cubes, null, 1, view);
                         }
-                        return this.registerAppearance(item, cubes, stored.shape(), transforms, this.writeMaterials(name, images, root), root);
+                        return this.registerAppearance(item, stored.shape(), transforms, this.writeMaterials(name, images));
                     }
                     for (int layer = 0; layer < inputs.size(); layer++) {
                         GeneratedLayer input = inputs.get(layer);
@@ -167,21 +161,23 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
             }
         }
         // 合并后统一缩小，避免各子模型分别适配尺寸而改变相对位置。
-        float geometryScale = composite == null ? BedrockElementGeometry.fit(cubes).scale() : this.composites.fit(composite, textures, images);
+        float geometryScale = composite == null ? BedrockElementGeometry.fit(cubes) : this.composites.fit(composite, textures, images);
         JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, composite, geometryScale, view);
-        Map<String, String> materials = this.writeMaterials(name, images, root);
+        Map<String, String> materials = this.writeMaterials(name, images);
         Shape shape;
         if (composite == null) {
-            shape = this.findShape(name, cubes, parts, root);
+            // fit 可能整体缩放几何。只登记缩放、变换及材质槽均已确定的部件，组合保留原来的层顺序。
+            List<BedrockDisplayCubes.Part> stored = this.storage().store(parts);
+            shape = this.findShape(cubes, cubes.hashCode(), stored);
         } else {
-            List<BedrockDisplayCubes.Part> stored = this.composites.store(composite, this.storage(root));
+            List<BedrockDisplayCubes.Part> stored = this.composites.store(composite, this.storage());
             int hash = 1;
             for (BedrockDisplayCubes.Part part : stored) {
                 hash = part.appendHash(hash);
             }
-            shape = this.findShape(name, null, hash, stored, root);
+            shape = this.findShape(null, hash, stored);
         }
-        DisplayBlock display = this.registerAppearance(item, cubes, shape, transforms, materials, root);
+        DisplayBlock display = this.registerAppearance(item, shape, transforms, materials);
         if (generatedPart != null && geometryScale == 1) {
             this.generatedParts.put(generatedPart, new StoredShape(shape, generatedPart.shelf() == null ? null : transforms.getAsJsonObject("fixed")));
             if (this.generatedParts.size() > 256) {
@@ -191,7 +187,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return display;
     }
 
-    private Map<String, String> writeMaterials(String name, Map<String, BedrockItemGeometry.Material> images, Path root) throws IOException {
+    private Map<String, String> writeMaterials(String name, Map<String, BedrockItemGeometry.Material> images) throws IOException {
         Map<String, String> materials = new LinkedHashMap<>();
         for (BedrockItemGeometry.Material material : images.values()) {
             if (material.data().animation() != null && !this.textureTiles.containsKey(material)) {
@@ -203,11 +199,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
             String tile = this.textureTiles.get(entry.getValue());
             if (tile == null) {
                 tile = name + "/layer_" + index;
-                if (this.assets == null) {
-                    this.atlas.write(entry.getValue().data(), entry.getValue().color(), tile, root);
-                } else {
-                    this.pendingTiles.add(entry.getValue());
-                }
+                this.pendingTiles.add(entry.getValue());
                 this.textureTiles.put(entry.getValue(), tile);
             }
             materials.put(entry.getKey(), tile);
@@ -216,10 +208,10 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return materials;
     }
 
-    public void commitItem(Path root) throws IOException {
+    public void commitItem() throws IOException {
         // 所有变体都可用后再写图集，防止跳过的变体占用后续物品的贴图名。
         for (BedrockItemGeometry.Material material : this.pendingTiles) {
-            this.atlas.write(material.data(), material.color(), this.textureTiles.get(material), root);
+            this.atlas.write(material.data(), material.color(), this.textureTiles.get(material), this.assets.root());
         }
         this.clearPending();
     }
@@ -263,66 +255,40 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return material;
     }
 
-    DisplayBlock writeGeometry(Key item, JsonArray cubes, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
-        Shape shape = this.findShape(item.namespace() + '/' + item.value(), cubes, List.of(cubes), root);
-        return this.registerAppearance(item, cubes, shape, transforms, materials, root);
-    }
-
-    private Shape findShape(String name, JsonArray cubes, List<JsonArray> layers, Path root) throws IOException {
-        // fit 可能整体缩放几何。只登记缩放、变换及材质槽均已确定的部件，组合保留原来的层顺序。
-        List<BedrockDisplayCubes.Part> parts = List.of();
-        if (this.assets != null) {
-            parts = this.storage(root).store(layers);
-        }
-        return this.findShape(name, cubes, cubes.hashCode(), parts, root);
-    }
-
-    private BedrockDisplayCubes storage(Path root) throws IOException {
+    private BedrockDisplayCubes storage() throws IOException {
         if (this.storedCubes == null) {
-            this.storedCubes = new BedrockDisplayCubes(root);
+            this.storedCubes = new BedrockDisplayCubes(this.assets.root());
         }
         return this.storedCubes;
     }
 
-    private Shape findShape(String name, @Nullable JsonArray cubes, int hash, List<BedrockDisplayCubes.Part> parts, Path root) throws IOException {
+    private Shape findShape(@Nullable JsonArray cubes, int hash, List<BedrockDisplayCubes.Part> parts) throws IOException {
         List<Shape> candidates = this.shapes.computeIfAbsent(hash, ignored -> new ArrayList<>(1));
-        Shape shape = null;
         for (Shape candidate : candidates) {
-            if (this.assets != null && candidate.parts().equals(parts)) {
+            if (candidate.parts().equals(parts)) {
                 return candidate;
             }
             if (cubes == null) {
                 cubes = this.storedCubes.read(parts);
             }
-            if (GsonHelper.equalsSerialized(cubes, this.readCubes(candidate))) {
-                shape = candidate;
-                break;
+            if (GsonHelper.equalsSerialized(cubes, this.storedCubes.read(candidate.parts()))) {
+                return candidate;
             }
         }
-        if (shape == null) {
-            Path path = this.assets == null ? root.resolve("models/blocks/" + name + ".geo.json") : null;
-            shape = new Shape(path, parts, new LinkedHashMap<>());
-            candidates.add(shape);
-        }
+        Shape shape = new Shape(parts, new LinkedHashMap<>());
+        candidates.add(shape);
         return shape;
     }
 
-    private DisplayBlock registerAppearance(Key item, JsonArray cubes, Shape shape, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
+    private DisplayBlock registerAppearance(Key item, Shape shape, JsonObject transforms, Map<String, String> materials) {
         List<Geometry> appearances = shape.byMaterials().computeIfAbsent(materials, ignored -> new ArrayList<>(1));
         for (Geometry candidate : appearances) {
             if (compatibleTransforms(candidate.transforms(), transforms)) {
-                boolean changed = false;
                 for (Map.Entry<String, JsonElement> entry : transforms.entrySet()) {
                     if (!candidate.transforms().has(entry.getKey())) {
                         candidate.transforms().add(entry.getKey(), entry.getValue());
-                        if (this.assets != null) {
-                            this.pendingTransforms.add(new AddedTransform(candidate.transforms(), entry.getKey()));
-                        }
-                        changed = true;
+                        this.pendingTransforms.add(new AddedTransform(candidate.transforms(), entry.getKey()));
                     }
-                }
-                if (changed && this.assets == null) {
-                    writeGeometryFile(root, candidate.display(), cubes, candidate.transforms());
                 }
                 return candidate.display();
             }
@@ -330,16 +296,8 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block";
         String name = item.namespace() + '/' + item.value();
         DisplayBlock display = new DisplayBlock(name, identifier, materials);
-        if (this.assets == null) {
-            this.blockDefinitions.identifiers().claimDefinition(identifier, item);
-            writeGeometryFile(root, display, cubes, transforms);
-            this.blockDefinitions.register(name, "wood", item);
-        }
         appearances.add(new Geometry(display, transforms, item));
-        if (this.assets != null) {
-            this.pendingAppearances.add(appearances);
-        }
-
+        this.pendingAppearances.add(appearances);
         return display;
     }
 
@@ -353,19 +311,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return true;
     }
 
-    private JsonArray readCubes(Shape shape) throws IOException {
-        if (this.storedCubes != null) {
-            return this.storedCubes.read(shape.parts());
-        }
-        JsonElement file = GsonHelper.readJsonFromFile(shape.path());
-        JsonObject geometry = file.getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
-        return geometry.getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
-    }
-
     public Map<String, String> finish() throws IOException {
-        if (this.assets == null) {
-            return Map.of();
-        }
         Map<String, String> aliases = new HashMap<>();
         for (List<Shape> shapes : this.shapes.values()) {
             for (Shape shape : shapes) {
@@ -381,7 +327,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                         if (shared == null) {
                             this.assets.identifiers().claimDefinition(id, appearance.item());
                             if (cubes == null) {
-                                cubes = this.readCubes(shape);
+                                cubes = this.storedCubes.read(shape.parts());
                             }
                             this.assets.writeBlockGeometry(id, geometry(id, cubes, appearance.transforms()));
                             shared = id;
@@ -403,13 +349,6 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         if (this.storedCubes != null) {
             this.storedCubes.close();
         }
-    }
-
-    private static void writeGeometryFile(Path root, DisplayBlock display, JsonArray cubes, JsonObject transforms) throws IOException {
-        JsonArray geometries = new JsonArray(1);
-        geometries.add(geometry(display.geometry(), cubes, transforms));
-        ResourcePackUtils.writeBedrockJson(BedrockFormatVersions.GEOMETRY, "minecraft:geometry", geometries,
-                root.resolve("models/blocks/" + display.name() + ".geo.json"));
     }
 
     private static JsonObject geometry(String identifier, JsonArray cubes, JsonObject transforms) {
@@ -506,7 +445,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private record StoredShape(Shape shape, @Nullable JsonObject shelfTransform) {
     }
 
-    private record Shape(Path path, List<BedrockDisplayCubes.Part> parts, Map<Map<String, String>, List<Geometry>> byMaterials) {
+    private record Shape(List<BedrockDisplayCubes.Part> parts, Map<Map<String, String>, List<Geometry>> byMaterials) {
     }
 
     private record Geometry(DisplayBlock display, JsonObject transforms, Key item) {

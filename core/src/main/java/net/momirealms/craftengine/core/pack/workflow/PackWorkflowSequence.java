@@ -10,6 +10,8 @@ import java.util.Set;
 
 public record PackWorkflowSequence(String name, Set<String> triggers, List<PackWorkflow> workflows, boolean protection) {
     public static final String RELOAD_PACK = "reload_pack";
+    public static final String SERVER_START = "server_start";
+    public static final String SERVER_STOP = "server_stop";
 
     public PackWorkflowSequence {
         triggers = Set.copyOf(triggers);

@@ -39,6 +39,12 @@ resource-pack:
       #   input: "./generated/resource_pack.zip"
       #   output: "../Geyser-Spigot/extensions/craftengine/data/craftengine.cedata"
       #   protection: false  # requires premium version
+    # Publish the list on startup and shutdown, or run /ce workflow publish_geyser_heads manually.
+    publish_geyser_heads:
+      trigger: [server_start, server_stop]
+      steps:
+        - type: publish_geyser_heads
+          output: "../Geyser-Spigot/extensions/craftengine/data/player_heads.json"
 
   # Keys are pack IDs. Selected packs are sent in configuration order.
   # Player overrides take precedence over default.
@@ -835,6 +841,14 @@ bedrock:
     # Maximum item-stack condition combinations per Bedrock item, before world-view aliases
     # Skip the entire Bedrock item if it exceeds this limit.
     max-variants: 128
+    # Collect skin hashes from player heads shown to Bedrock players
+    # Restart Geyser to apply changes
+    player-heads:
+      auto-collect: false
+      # Fixed skins do not count toward this limit. Set to 0 to disable collection
+      max-collected: 512
+      # Halve usage counts every N days. Minimum 1
+      decay-days: 3
     # Skip these exact item IDs during Bedrock generation.
     exclude-items: []
     # Java regular expressions matched against the entire item ID.

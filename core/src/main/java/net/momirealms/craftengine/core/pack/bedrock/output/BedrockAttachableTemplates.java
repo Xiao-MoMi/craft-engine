@@ -29,16 +29,17 @@ final class BedrockAttachableTemplates {
     private final Set<String> geometries = new HashSet<>();
     private Map<String, String> textureAliases = Map.of();
     private Map<String, String> geometryAliases = Map.of();
-    private BedrockItemUseScripts useScripts;
+    private final BedrockItemUseScripts useScripts;
     private String protectedDirectory;
     private UnaryOperator<String> clientValues;
     private Map<String, String> clientKeys = Map.of();
 
-    BedrockAttachableTemplates() {
+    BedrockAttachableTemplates(BedrockItemUseScripts useScripts) {
+        this.useScripts = useScripts;
         this.partIds.defaultReturnValue(-1);
     }
 
-    static String path(Key id) {
+    private static String path(Key id) {
         return DIRECTORY + id.namespace() + '/' + id.value() + SUFFIX;
     }
 
@@ -113,10 +114,6 @@ final class BedrockAttachableTemplates {
         }
     }
 
-    void trimWith(BedrockItemUseScripts useScripts) {
-        this.useScripts = useScripts;
-    }
-
     void protect(Path pack) {
         String prefix = "attachables/ce/t";
         String directory = prefix;
@@ -169,9 +166,7 @@ final class BedrockAttachableTemplates {
         JsonObject description = this.expand(template).getAsJsonObject();
         GsonHelper.replaceStringValues(description, "textures", this.textureAliases);
         GsonHelper.replaceStringValues(description, "geometry", this.geometryAliases);
-        if (this.useScripts != null) {
-            this.useScripts.trimUnused(description);
-        }
+        this.useScripts.trimUnused(description);
         if (this.clientValues != null) {
             GsonHelper.replaceStrings(description, this.clientValues, this.clientKeys);
         }

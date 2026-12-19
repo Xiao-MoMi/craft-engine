@@ -2,6 +2,7 @@ translation.file_failed: '<arg:0> konnte nicht geladen oder aktualisiert werden;
 extension.starting: 'CraftEngine wird gestartet. Bitte versuche es gleich noch einmal.'
 extension.data_failed: 'CraftEngine-Erweiterungsdaten konnten nicht geladen werden: <arg:0>'
 extension.data_missing: 'Datei <arg:0> nicht gefunden. Die CraftEngine-Erweiterungsdaten werden nicht geladen.'
+extension.player_heads_failed: 'Die gesammelten Spielerköpfe aus <arg:0> konnten nicht geladen werden. Nur die Köpfe aus der .cedata-Datei werden registriert.'
 registration.invalid_format: 'Ungültiges Format des Registrierungsplans in <arg:0>.'
 registration.version_mismatch: 'Die Formatversion des Registrierungsplans in <arg:0> stimmt nicht überein. Aktuelle Version: <arg:1>, erwartete Version: <arg:2>. Erstelle die .cedata-Datei neu.'
 extension.pocket_packs_failed: 'Die Ressourcenpakete für das Pocket-Inventar konnten nicht erstellt werden. Das Hauptpaket bleibt aktiv.'

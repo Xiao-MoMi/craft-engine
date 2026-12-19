@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.output;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemUseScripts;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,10 +28,6 @@ public final class BedrockDefinitionBundler {
     private BedrockDefinitionBundler() {
     }
 
-    public static void bundle(Path root) throws IOException {
-        bundle(root, new BedrockDefinitionIndex(), false);
-    }
-
     static Map<String, JsonObject> bundle(Path root, BedrockDefinitionIndex index, boolean protection) throws IOException {
         Map<String, JsonObject> deferred = new LinkedHashMap<>();
         for (DefinitionType type : TYPES) {
@@ -40,18 +35,6 @@ public final class BedrockDefinitionBundler {
             if (Files.exists(directory)) {
                 // 普通模式只暂存动画，保护模式还需改写其他合并文件的资源标识。
                 bundleType(directory, type, index, protection || type.key().equals("animations") ? deferred : null);
-            }
-        }
-        BedrockItemUseScripts useScripts = index.useScripts;
-        index.templates.trimWith(useScripts);
-        if (index.attachables.isEmpty()) {
-            useScripts.trimAttachables(root.resolve("attachables").resolve(NAMESPACE));
-        } else {
-            for (Map.Entry<String, JsonObject> entry : index.attachables.entrySet()) {
-                if (entry.getKey().startsWith("attachables/" + NAMESPACE + "/")
-                        && useScripts.trimUnused(entry.getValue().getAsJsonObject("minecraft:attachable").getAsJsonObject("description"))) {
-                    index.dirtyAttachables.add(entry.getKey());
-                }
             }
         }
         if (!protection) {

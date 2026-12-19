@@ -11,64 +11,32 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
-public record ItemModelDefinitionBinding(Key definitionId,
-                                         boolean handAnimationOnSwap,
-                                         boolean oversizedInGui,
-                                         float swapAnimationScale,
-                                         List<ItemBindingRule> rules,
-                                         List<ItemBindingCondition> identityConditions) {
+public record ItemModelDefinitionBinding(DeferredItemRules deferredRules, List<ItemBindingCondition> identityConditions) {
     private static final CustomModelDataRangeDispatchProperty MODEL_DATA_ID = new CustomModelDataRangeDispatchProperty(0);
 
-    public ItemModelDefinitionBinding(Key definitionId, boolean handAnimationOnSwap, boolean oversizedInGui, float swapAnimationScale, List<ItemBindingRule> rules) {
-        this(definitionId, handAnimationOnSwap, oversizedInGui, swapAnimationScale, rules, List.of());
-    }
-
     public ItemModelDefinitionBinding {
-        if (!(rules instanceof DeferredItemRules)) {
-            rules = List.copyOf(rules);
-        }
         identityConditions = List.copyOf(identityConditions);
     }
 
+    public List<ItemBindingRule> rules() {
+        return this.deferredRules;
+    }
+
     public void prepareRules(int limit, Consumer<List<ItemBindingRule>> check) {
-        if (this.rules instanceof DeferredItemRules deferred) {
-            deferred.prepare(limit, check);
-        } else if (this.rules.size() > limit) {
-            check.accept(this.rules.subList(0, limit + 1));
-        }
+        this.deferredRules.prepare(limit, check);
     }
 
     ItemModelDefinitionBinding filter(Predicate<ItemBindingCondition> allowed) {
-        List<ItemBindingRule> filtered;
-        if (this.rules instanceof DeferredItemRules deferred) {
-            filtered = deferred.map(allowed, UnaryOperator.identity());
-        } else {
-            Predicate<ItemBindingCondition> rejected = allowed.negate();
-            filtered = new ArrayList<>(this.rules.size());
-            for (ItemBindingRule rule : this.rules) {
-                if (!rule.hasCondition(rejected)) {
-                    filtered.add(rule);
-                }
-            }
-        }
-        return new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, filtered, this.identityConditions);
+        return new ItemModelDefinitionBinding(this.deferredRules.map(allowed, UnaryOperator.identity()), this.identityConditions);
     }
 
     @Nullable
     public ItemBindingRule firstMatchingRule(Predicate<ItemBindingCondition> filter, Predicate<ItemBindingRule> accept) {
-        if (this.rules instanceof DeferredItemRules deferred) {
-            return deferred.first(filter, accept);
-        }
-        for (ItemBindingRule rule : this.rules) {
-            if (rule.conditions().stream().allMatch(filter) && accept.test(rule)) {
-                return rule;
-            }
-        }
-        return null;
+        return this.deferredRules.first(filter, accept);
     }
 
     public boolean hasPlayerHead() {
-        for (ItemBindingRule rule : this.rules) {
+        for (ItemBindingRule rule : this.deferredRules) {
             if (rule.target().hasPlayerHead()) {
                 return true;
             }
@@ -119,34 +87,14 @@ public record ItemModelDefinitionBinding(Key definitionId,
     }
 
     private ItemModelDefinitionBinding mapRules(UnaryOperator<ItemBindingRule> mapper) {
-        List<ItemBindingRule> updated = this.rules instanceof DeferredItemRules deferred
-                ? deferred.map(null, mapper) : mapRules(this.rules, mapper);
-        return updated == this.rules ? this : new ItemModelDefinitionBinding(
-                this.definitionId,
-                this.handAnimationOnSwap,
-                this.oversizedInGui,
-                this.swapAnimationScale,
-                updated,
-                this.identityConditions
-        );
+        return new ItemModelDefinitionBinding(this.deferredRules.map(null, mapper), this.identityConditions);
     }
 
     ItemModelDefinitionBinding withModelDataId(int id) {
-        List<ItemBindingRule> reachable;
-        if (this.rules instanceof DeferredItemRules deferred) {
-            reachable = deferred.map(condition -> acceptsModelDataId(condition, id), rule -> withModelDataId(rule, id));
-        } else {
-            reachable = new ArrayList<>();
-            for (ItemBindingRule rule : this.rules) {
-                ItemBindingRule bound = withModelDataId(rule, id);
-                if (bound != null) {
-                    reachable.add(bound);
-                }
-            }
-        }
+        DeferredItemRules reachable = this.deferredRules.map(condition -> acceptsModelDataId(condition, id), rule -> withModelDataId(rule, id));
         // Geyser 的区间是左闭右开，相邻 float 之间没有其他可匹配的模型值。
         ItemBindingCondition exact = new ItemBindingCondition.NumericRange(MODEL_DATA_ID, 1F, (float) id, Math.nextUp((float) id));
-        return new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, reachable, List.of(exact));
+        return new ItemModelDefinitionBinding(reachable, List.of(exact));
     }
 
     private static boolean acceptsModelDataId(ItemBindingCondition condition, int id) {

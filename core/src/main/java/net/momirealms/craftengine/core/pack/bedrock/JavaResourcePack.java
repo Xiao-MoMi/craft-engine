@@ -332,10 +332,6 @@ public final class JavaResourcePack implements AutoCloseable {
         return this.version;
     }
 
-    public Map<Key, List<FontResource>> fonts() throws IOException {
-        return this.fonts(Set.of());
-    }
-
     public Map<Key, List<FontResource>> fonts(Set<Key> managedFonts) throws IOException {
         Map<Key, List<FontResource>> fonts = new TreeMap<>(Comparator.comparing(Key::asString));
         this.collectFonts(this.custom, true, fonts, managedFonts);
@@ -415,10 +411,6 @@ public final class JavaResourcePack implements AutoCloseable {
         void accept(Key id, JsonObject definition) throws IOException;
     }
 
-    public void forEachVanillaItemDefinition(ItemDefinitionConsumer consumer) throws IOException {
-        this.forEachItemDefinition(this.vanilla, true, consumer);
-    }
-
     public void validateItemDefinitions() throws IOException {
         // 未被注册选中的定义也必须报告无效 JSON，此处只验证语法，实际使用时才构造对象树。
         for (Path path : this.custom.group("items")) {
@@ -446,26 +438,20 @@ public final class JavaResourcePack implements AutoCloseable {
         }
     }
 
-    public Map<Key, JsonObject> itemDefinitions() throws IOException {
-        Map<Key, JsonObject> definitions = new LinkedHashMap<>();
-        this.forEachItemDefinition(this.custom, false, definitions::put);
-        return definitions;
-    }
-
-    private void forEachItemDefinition(Layer layer, boolean vanilla, ItemDefinitionConsumer consumer) throws IOException {
+    public void forEachVanillaItemDefinition(ItemDefinitionConsumer consumer) throws IOException {
         Map<Key, Path> paths = new TreeMap<>(Comparator.comparing(Key::asString));
-        Path vanillaItems = layer.root.resolve("assets/minecraft/items");
-        Path vanillaModels = layer.root.resolve("assets/minecraft/models/item");
-        boolean modern = !vanilla || layer.group("items").stream().anyMatch(path -> path.startsWith(vanillaItems));
-        for (Path path : layer.group(modern ? "items" : "models/item")) {
-            Path relative = layer.root.relativize(path);
+        Path vanillaItems = this.vanilla.root.resolve("assets/minecraft/items");
+        Path vanillaModels = this.vanilla.root.resolve("assets/minecraft/models/item");
+        boolean modern = this.vanilla.group("items").stream().anyMatch(path -> path.startsWith(vanillaItems));
+        for (Path path : this.vanilla.group(modern ? "items" : "models/item")) {
+            Path relative = this.vanilla.root.relativize(path);
             if (!path.getFileName().toString().endsWith(".json") || (!modern && !path.startsWith(vanillaModels))) {
                 continue;
             }
             int start = modern ? 3 : 4;
             String namespace = relative.getName(1).toString();
             String name = CharacterUtils.replaceBackslashWithSlash(relative.subpath(start, relative.getNameCount()).toString());
-            if (vanilla && this.vanillaFilter != null && this.vanillaFilter.test(namespace, (modern ? "items/" : "models/item/") + name)) {
+            if (this.vanillaFilter != null && this.vanillaFilter.test(namespace, (modern ? "items/" : "models/item/") + name)) {
                 continue;
             }
             Key id = Key.of(namespace, name.substring(0, name.length() - 5));
@@ -476,7 +462,7 @@ public final class JavaResourcePack implements AutoCloseable {
             if (modern) {
                 JsonObject definition;
                 try {
-                    definition = layer.json(entry.getValue());
+                    definition = this.vanilla.json(entry.getValue());
                 } catch (IOException | JsonParseException exception) {
                     throw new IOException("Failed to read item definition " + id + " at " + ResourcePackUtils.itemDefinitionPath(id), exception);
                 }

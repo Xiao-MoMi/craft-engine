@@ -21,6 +21,7 @@ import net.momirealms.craftengine.core.item.recipe.RecipeManager;
 import net.momirealms.craftengine.core.item.setting.ItemSettingsModifiers;
 import net.momirealms.craftengine.core.loot.LootManager;
 import net.momirealms.craftengine.core.pack.PackManager;
+import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.painting.PaintingManager;
 import net.momirealms.craftengine.core.plugin.classpath.ClassPathAppender;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -124,6 +125,7 @@ public abstract class CraftEngine implements Plugin {
     private final PluginTaskRegistry postEnableTaskRegistry = new PluginTaskRegistry();
 
     private final ResourceOperationCoordinator resourceOperations = new ResourceOperationCoordinator();
+    private CompletableFuture<Void> startupWorkflows;
     protected volatile boolean isReloading;
     private volatile boolean reloadingPack;
     private volatile boolean reloadingHost;
@@ -552,8 +554,17 @@ public abstract class CraftEngine implements Plugin {
                 // 一定等其他插件全部完成加载后再发重载事件
                 this.callReloadEvent();
                 this.isFullyLoaded = true;
+                this.startupWorkflows = CompletableFuture.runAsync(() -> this.triggerWorkflows(PackWorkflowSequence.SERVER_START), this.scheduler.async());
             });
         });
+    }
+
+    private void triggerWorkflows(String trigger) {
+        try {
+            this.packManager.triggerWorkflows(trigger);
+        } catch (Exception e) {
+            this.logger.warn(TranslationManager.message("resource_pack.workflow.trigger_failed", trigger), e);
+        }
     }
 
     private void checkUpdates() {
@@ -636,10 +647,11 @@ public abstract class CraftEngine implements Plugin {
     protected void onPluginDisable() {
         if (this.isDisabled) return;
         this.isStopping = true;
-        if (this.uiManager != null) {
-            this.uiManager.disable();
+        if (this.startupWorkflows != null) {
+            this.startupWorkflows.thenRunAsync(() -> this.triggerWorkflows(PackWorkflowSequence.SERVER_STOP), this.scheduler.async()).join();
         }
         if (this.networkManager != null) this.networkManager.disable();
+        if (this.uiManager != null) this.uiManager.disable();
         if (this.fontManager != null) this.fontManager.disable();
         if (this.entityManager != null) this.entityManager.disable();
         if (this.attributeManager != null) this.attributeManager.disable();

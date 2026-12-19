@@ -8,14 +8,6 @@ import java.util.Map;
 
 public record ItemRegistrationProperties(Map<Key, JsonElement> components, @Nullable Key headTexture, @Nullable Integer headModelData) {
 
-    public ItemRegistrationProperties(Map<Key, JsonElement> components) {
-        this(components, null);
-    }
-
-    public ItemRegistrationProperties(Map<Key, JsonElement> components, @Nullable Key headTexture) {
-        this(components, headTexture, null);
-    }
-
     public ItemRegistrationProperties {
         components = Map.copyOf(components);
     }

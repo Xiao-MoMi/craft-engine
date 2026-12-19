@@ -15,10 +15,6 @@ public record BedrockSidebarConfig(boolean enable, List<Profile> profiles) {
     private static final String[] TITLE_CONTAINS = ConfigKeys.of("title_contains");
     private static final String[] OFFSET_X = ConfigKeys.of("offset_x");
 
-    public BedrockSidebarConfig(List<Profile> profiles) {
-        this(!profiles.isEmpty(), profiles);
-    }
-
     public static BedrockSidebarConfig fromConfig(ConfigSection section, CollectingConfigReader config) {
         Boolean useJavaLayout = config.read(section.getValue("use-java-layout"), ConfigValue::getAsBoolean, null);
         if (Boolean.FALSE.equals(useJavaLayout)) {

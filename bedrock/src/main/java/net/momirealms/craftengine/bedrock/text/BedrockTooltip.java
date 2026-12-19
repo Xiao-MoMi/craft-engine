@@ -33,10 +33,6 @@ public final class BedrockTooltip {
         return prefix.append("§r").toString();
     }
 
-    public static String withImages(String prefix, List<InlineIcon> images, int nameCount, int height) {
-        return withImages(prefix, images, nameCount, height, null);
-    }
-
     public record NameLayout(int bytes, int width) {
     }
 

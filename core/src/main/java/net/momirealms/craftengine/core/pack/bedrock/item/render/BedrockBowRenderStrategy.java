@@ -13,7 +13,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDispl
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemGeometryBuilder;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.util.Key;
@@ -41,7 +40,7 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
         if (idle < 0) {
             return null;
         }
-        GeneratedItemVariant flat = writeFlat(plan, idle, resources.models(), renderer, context);
+        GeneratedItemVariant flat = writeFlat(plan, idle, renderer, context);
         return flat != null ? flat : write3D(plan, idle, resources, context);
     }
 
@@ -55,7 +54,7 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
         animations.registerBowUsingJavaPose(id);
     }
 
-    private static GeneratedItemVariant writeFlat(BedrockItemPresentation plan, int idle, JavaModelResolver models, BedrockItemIconRenderer renderer, BedrockItemGenerationContext context) throws IOException {
+    private static GeneratedItemVariant writeFlat(BedrockItemPresentation plan, int idle, BedrockItemIconRenderer renderer, BedrockItemGenerationContext context) throws IOException {
         List<ItemBindingRule> rules = plan.rulesByContext().get(ItemDisplayContext.GUI);
         ItemBindingRule idleRule = rules.get(idle);
         // 待机变换也影响背包和掉落显示，交给默认方块路径，不能只改手持模型。
@@ -63,8 +62,7 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
             return null;
         }
         List<BedrockItemAttachables.Stage> stages = new ObjectArrayList<>(rules.size());
-        for (int i = 0; i < rules.size(); i++) {
-            ItemBindingRule rule = rules.get(i);
+        for (ItemBindingRule rule : rules) {
             Matrix4fc transformation = BedrockModelTransform.compose(rule.transformations());
             try {
                 BedrockModelTransform.uniformScale(transformation);
@@ -76,14 +74,12 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
             if (image == null) {
                 return null;
             }
-            String texture = "textures/" + plan.id().namespace() + '/' + plan.id().value() + "/stage_" + i;
-            stages.add(new BedrockItemAttachables.Stage(target.resolve(models), image.image(), texture, BedrockItemAttachables.useCondition(rule), transformation));
+            stages.add(new BedrockItemAttachables.Stage(image.image(), BedrockItemAttachables.useCondition(rule), transformation));
         }
         // 全部阶段准备好以后才写入资源和单条注册映射，避免生成半套弓。
-        BedrockItemAttachables.writeStageTextures(stages, context.assets());
-        BedrockItemAttachables.writeBow(plan.id(), stages, idle, plan.item().useBehavior().maximumDuration().value(), context.assets());
+        String texture = BedrockItemAttachables.writeBow(plan.id(), stages, idle, plan.item().useBehavior().maximumDuration().value(), context.assets());
         context.playerAnimations().registerBow(plan.id());
-        return GeneratedItemVariant.icon(plan.id(), plan.conditions(), stages.get(idle).texture(), true);
+        return GeneratedItemVariant.icon(plan.id(), plan.conditions(), texture);
     }
 
     private static GeneratedItemVariant write3D(BedrockItemPresentation plan, int idle, JavaModelResources resources, BedrockItemGenerationContext context) throws IOException {
@@ -97,12 +93,12 @@ final class BedrockBowRenderStrategy extends BedrockItemRenderStrategy {
                 stages.add(new BedrockItem3DAttachables.Stage(geometry.build(rule), BedrockItemAttachables.useCondition(rule)));
             }
             // 背包和掉落使用待机 display，手持几何不缩到方块范围。
-            display = context.itemDisplayBlocks().write(plan.id(), List.of(idleRule), resources.models(), resources.textures(), context.root());
+            display = context.itemDisplayBlocks().write(plan.id(), List.of(idleRule), resources.models(), resources.textures());
         } catch (BedrockResourceException exception) {
             return null;
         }
         BedrockBow3DAttachables.write(plan.id(), stages, geometry.materials(), plan.item().useBehavior().maximumDuration().value(), context.assets());
         context.playerAnimations().registerBowUsingJavaPose(plan.id());
-        return GeneratedItemVariant.block(plan.id(), plan.conditions(), display, true);
+        return GeneratedItemVariant.block(plan.id(), plan.conditions(), display);
     }
 }

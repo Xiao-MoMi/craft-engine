@@ -24,14 +24,6 @@ public final class ItemModelBindingCompiler {
     private ItemModelBindingCompiler() {
     }
 
-    public static Map<Key, ItemModelDefinitionBinding> compile(JavaResourcePack pack) throws IOException {
-        Map<Key, ItemModelDefinitionBinding> bindings = new LinkedHashMap<>();
-        for (Map.Entry<Key, JsonObject> entry : pack.itemDefinitions().entrySet()) {
-            bindings.put(entry.getKey(), compile(entry.getKey(), entry.getValue()));
-        }
-        return bindings;
-    }
-
     static Function<Key, ItemModelDefinitionBinding> lazy(JavaResourcePack pack) throws IOException {
         pack.validateItemDefinitions();
         Map<Key, ItemModelDefinitionBinding> bindings = new HashMap<>();
@@ -41,15 +33,11 @@ public final class ItemModelBindingCompiler {
                 return null;
             }
             try {
-                return defer(id, readDefinition(id, pack.readJson(path)), false);
+                return defer(readDefinition(id, pack.readJson(path)), false);
             } catch (IOException exception) {
                 throw new UncheckedIOException(exception);
             }
         });
-    }
-
-    public static ItemModelDefinitionBinding compile(Key definitionId, JsonObject json) throws IOException {
-        return compile(definitionId, readDefinition(definitionId, json), false);
     }
 
     static ModernItemModel readDefinition(Key definitionId, JsonObject json) throws IOException {
@@ -60,15 +48,7 @@ public final class ItemModelBindingCompiler {
         }
     }
 
-    static ItemModelDefinitionBinding compile(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback) {
-        return compile(definitionId, definition, nativeRangeFallback, false);
-    }
-
-    static ItemModelDefinitionBinding defer(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback) {
-        return compile(definitionId, definition, nativeRangeFallback, true);
-    }
-
-    private static ItemModelDefinitionBinding compile(Key definitionId, ModernItemModel definition, boolean nativeRangeFallback, boolean deferred) {
+    static ItemModelDefinitionBinding defer(ModernItemModel definition, boolean nativeRangeFallback) {
         DeferredItemRules rules = new DeferredItemRules((filter, output) -> {
             Builder builder = new Builder(filter, List.of(), new IdentityHashMap<>(2));
             if (nativeRangeFallback) {
@@ -81,7 +61,7 @@ public final class ItemModelBindingCompiler {
                 output.accept(rule);
             }
         });
-        return new ItemModelDefinitionBinding(definitionId, definition.handAnimationOnSwap(), definition.oversizedInGui(), definition.swapAnimationScale(), deferred ? rules : rules.list());
+        return new ItemModelDefinitionBinding(rules, List.of());
     }
 
     private static final class Builder implements CompositeItemVariants.Cursor {

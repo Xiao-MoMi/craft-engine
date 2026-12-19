@@ -54,7 +54,7 @@ public final class BedrockDyedItem {
             icon.render(geometry, mesh.materials(), view);
         }
         String texture = icon.write(id, context.assets().textures());
-        return new GeneratedItemVariant(id, conditions, texture, null, false, defaultColor);
+        return new GeneratedItemVariant(id, conditions, texture, null, defaultColor);
     }
 
     public static String colorScript() {

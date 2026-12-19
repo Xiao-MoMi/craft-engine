@@ -7,7 +7,10 @@ import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockItemTextures;
-import net.momirealms.craftengine.core.util.*;
+import net.momirealms.craftengine.core.util.FileUtils;
+import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.JsonContentIndex;
+import net.momirealms.craftengine.core.util.Key;
 import org.apache.commons.io.function.IORunnable;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,7 +25,7 @@ import java.util.*;
 
 public final class BedrockItemAssets {
     private final Path root;
-    private final BedrockResourceIds identifiers;
+    private final BedrockResourceIds identifiers = new BedrockResourceIds();
     private final BedrockItemTextures textures;
     private final BedrockAttachableTemplates attachables;
     private final Definitions blocks;
@@ -33,22 +36,9 @@ public final class BedrockItemAssets {
     private final List<IORunnable> pending = new ArrayList<>();
     private boolean collecting;
 
-    public BedrockItemAssets(Path root) {
-        this(root, null, new BedrockResourceIds());
-    }
-
-    public BedrockItemAssets(Path root, BedrockResourceIds identifiers) {
-        this(root, null, identifiers);
-    }
-
-    BedrockItemAssets(Path root, @Nullable BedrockDefinitionIndex index) {
-        this(root, index, new BedrockResourceIds());
-    }
-
-    private BedrockItemAssets(Path root, @Nullable BedrockDefinitionIndex index, BedrockResourceIds identifiers) {
+    BedrockItemAssets(Path root, BedrockDefinitionIndex index) {
         this.root = root;
-        this.identifiers = identifiers;
-        this.attachables = index == null ? null : index.templates;
+        this.attachables = index.templates;
         this.textures = new BedrockItemTextures(root);
         this.blocks = new Definitions(root.resolve("models/blocks/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", index);
         this.entities = new Definitions(root.resolve("models/entity/ce"), BedrockFormatVersions.GEOMETRY, "minecraft:geometry", ".geo.json", index);
@@ -86,23 +76,14 @@ public final class BedrockItemAssets {
         this.collecting = false;
     }
 
-    public void writeAttachable(Key id, JsonObject description) throws IOException {
+    public void writeAttachable(Key id, JsonObject description) {
         if (this.collecting) {
             this.pending.add(() -> this.writeAttachable(id, description));
             return;
         }
         // 同一份描述可用于手持和头槽，写出时再设置各自的 ID。
         description.addProperty("identifier", id.asString());
-        if (this.attachables != null) {
-            this.attachables.put(id, description);
-        } else {
-            ResourcePackUtils.writeBedrockJson(
-                    BedrockFormatVersions.ATTACHABLE,
-                    "minecraft:attachable",
-                    GsonHelper.createObject("description", description),
-                    this.root.resolve(BedrockAttachableTemplates.path(id))
-            );
-        }
+        this.attachables.put(id, description);
     }
 
     public void writeBlockGeometry(String identifier, JsonObject geometry) throws IOException {

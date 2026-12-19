@@ -97,10 +97,10 @@ final class BedrockItemVisualWriter {
         // 只有所有部件都能画成图标时才合成贴图，否则交给展示方块保留整组模型的变换。
         BedrockTexture icon = this.renderIcon(parts, true);
         if (icon != null) {
-            return GeneratedItemVariant.icon(id, conditions, context.assets().textures().write(icon), false);
+            return GeneratedItemVariant.icon(id, conditions, context.assets().textures().write(icon));
         }
-        BedrockItemDisplayBlocks.DisplayBlock block = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root(), view);
-        return GeneratedItemVariant.block(id, conditions, block, false);
+        BedrockItemDisplayBlocks.DisplayBlock block = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), view);
+        return GeneratedItemVariant.block(id, conditions, block);
     }
 
     @Nullable
@@ -149,7 +149,18 @@ final class BedrockItemVisualWriter {
                                             BedrockItemGenerationContext context) throws IOException {
         BedrockTexture image = new BedrockTexture(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
         String texture = context.assets().textures().write(image);
-        return new GeneratedItemVariant(id, conditions, texture, null, false, null, displayModels, null, null, Map.of(), false);
+        return new GeneratedItemVariant(
+                id,
+                conditions,
+                texture,
+                null,
+                null,
+                displayModels,
+                null,
+                null,
+                Map.of(),
+                false
+        );
     }
 
     static void warn(Key id, ItemDisplayContext view, BedrockResourceException e) {

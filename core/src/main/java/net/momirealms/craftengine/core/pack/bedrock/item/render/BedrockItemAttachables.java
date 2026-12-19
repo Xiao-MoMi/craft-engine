@@ -26,7 +26,6 @@ import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
 
@@ -45,10 +44,6 @@ public final class BedrockItemAttachables {
     private BedrockItemAttachables() {
     }
 
-    public static void write(Key id, JavaModel model, BufferedImage image, String texture, Path root) throws IOException {
-        write(id, model, image, texture, new BedrockItemAssets(root));
-    }
-
     static void write(Key id, JavaModel model, BufferedImage image, String texture, BedrockItemAssets assets) throws IOException {
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         String geometryId = "geometry." + attachment.prefix;
@@ -60,11 +55,8 @@ public final class BedrockItemAttachables {
         attachment.write(assets, null);
     }
 
-    public static void writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, Path root) throws IOException {
-        writeBow(id, stages, idleStage, maximumUseTicks, new BedrockItemAssets(root));
-    }
-
-    static void writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, BedrockItemAssets assets) throws IOException {
+    static String writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, BedrockItemAssets assets) throws IOException {
+        String[] textures = writeStageTextures(stages, Stage::image, assets);
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         JsonArray geometryFrames = new JsonArray();
         JsonArray textureFrames = new JsonArray();
@@ -82,13 +74,14 @@ public final class BedrockItemAttachables {
                     x = 2.01f;
                 }
             }
-            attachment.addGeometry(alias, geometryId, stage.texture(), bowGeometry(geometryId, alias, x, z, stage.transformation()));
+            attachment.addGeometry(alias, geometryId, textures[i], bowGeometry(geometryId, alias, x, z, stage.transformation()));
             geometryFrames.add("Geometry." + alias);
             textureFrames.add("Texture." + alias);
         }
         bowAnimations(id, attachment.animations, attachment.animationNames, attachment.animate);
         attachment.writeStageController(assets, geometryFrames, textureFrames);
         attachment.write(assets, bowScripts(stageSelection(stages, Stage::condition), maximumUseTicks));
+        return textures[idleStage];
     }
 
     static <T> String stageSelection(List<T> stages, Function<T, String> condition) {
@@ -400,15 +393,15 @@ public final class BedrockItemAttachables {
         return animation;
     }
 
-    static void writeStageTextures(List<Stage> stages, BedrockItemAssets assets) throws IOException {
+    static <T> String[] writeStageTextures(List<T> stages, Function<T, BufferedImage> image, BedrockItemAssets assets) throws IOException {
+        String[] textures = new String[stages.size()];
         for (int i = 0; i < stages.size(); i++) {
-            Stage stage = stages.get(i);
-            String texture = assets.textures().writePng(stage.image());
-            stages.set(i, new Stage(stage.model(), stage.image(), texture, stage.condition(), stage.transformation()));
+            textures[i] = assets.textures().writePng(image.apply(stages.get(i)));
         }
+        return textures;
     }
 
-    public record Stage(JavaModel model, BufferedImage image, String texture, String condition, Matrix4fc transformation) {
+    record Stage(BufferedImage image, String condition, Matrix4fc transformation) {
     }
 
     private record SlotPose(Vector3f rotation, Vector3f translation, float scale) {

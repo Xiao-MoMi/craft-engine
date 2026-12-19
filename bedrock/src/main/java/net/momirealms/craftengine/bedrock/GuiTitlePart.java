@@ -63,10 +63,6 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
             this.addComponent(new GuiTitlePart(font, text, color, decorations, shadow));
         }
 
-        public void appendFormatted(String font, String text, int color, int decorations) {
-            this.appendFormatted(font, text, color, decorations, Shadow.DEFAULT);
-        }
-
         public void appendFormatted(String font, String text, int color, int decorations, Shadow shadow) {
             int start = 0;
             int currentColor = color;
@@ -104,20 +100,6 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
             }
             return this.parts;
         }
-    }
-
-    public static void append(List<GuiTitlePart> parts, String font, String text, int color, int decorations) {
-        if (text.isEmpty()) {
-            return;
-        }
-        if (!parts.isEmpty()) {
-            GuiTitlePart previous = parts.getLast();
-            if (previous.sameStyle(font, color, decorations, Shadow.DEFAULT)) {
-                parts.set(parts.size() - 1, previous.withText(previous.text + text));
-                return;
-            }
-        }
-        parts.add(new GuiTitlePart(font, text, color, decorations));
     }
 
     private GuiTitlePart withText(String text) {

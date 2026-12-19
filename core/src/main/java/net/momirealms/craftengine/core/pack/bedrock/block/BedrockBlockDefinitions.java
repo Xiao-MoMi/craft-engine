@@ -14,10 +14,6 @@ public final class BedrockBlockDefinitions {
     private final JsonObject definitions = new JsonObject();
     private final BedrockResourceIds identifiers;
 
-    public BedrockBlockDefinitions() {
-        this(new BedrockResourceIds());
-    }
-
     public BedrockBlockDefinitions(BedrockResourceIds identifiers) {
         this.identifiers = identifiers;
     }

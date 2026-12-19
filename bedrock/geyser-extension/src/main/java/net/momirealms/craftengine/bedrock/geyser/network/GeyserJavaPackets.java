@@ -20,7 +20,6 @@ import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import org.geysermc.geyser.registry.PacketTranslatorRegistry;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
-import org.geysermc.mcprotocollib.network.event.session.PacketSendingEvent;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
@@ -43,13 +42,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
 
 public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
     private final Observers received = new Observers();
     private volatile boolean hasObservers;
     private final Observers sent = new Observers();
-    private final Map<Class<?>, BiFunction<GeyserPlayer, Packet, Packet>> sending = new ConcurrentHashMap<>();
     private volatile BetterHudSession.Layout betterHud;
 
     public GeyserJavaPackets(GeyserPlayerManager players, PacketTranslatorRegistry<Packet> registry) {
@@ -207,15 +204,6 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
         this.activateObservers();
     }
 
-    public <T extends Packet> void onSending(Class<T> type, SendFilter<T> filter) {
-        this.sending.merge(type, (player, packet) -> filter.apply(player, type.cast(packet)),
-                (first, next) -> (player, packet) -> {
-                    Packet current = first.apply(player, packet);
-                    return current == null ? null : next.apply(player, current);
-                });
-        this.activateObservers();
-    }
-
     boolean hasObservers() {
         return this.hasObservers;
     }
@@ -231,22 +219,6 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
         this.received.dispatch(player, packet);
     }
 
-    void sending(GeyserPlayer player, PacketSendingEvent event) {
-        if (event.isCancelled()) {
-            return;
-        }
-        Packet packet = event.getPacket();
-        BiFunction<GeyserPlayer, Packet, Packet> filter = this.sending.get(packet.getClass());
-        if (filter != null) {
-            Packet result = filter.apply(player, packet);
-            if (result == null) {
-                event.setCancelled(true);
-            } else if (result != packet) {
-                event.setPacket(result);
-            }
-        }
-    }
-
     void sent(GeyserPlayer player, Packet packet) {
         this.sent.dispatch(player, packet);
     }
@@ -256,16 +228,8 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
         this.betterHud = null;
         super.uninstall();
         this.hasObservers = false;
-        this.sending.clear();
         this.received.listeners.clear();
         this.sent.listeners.clear();
-    }
-
-    @FunctionalInterface
-    public interface SendFilter<T extends Packet> {
-        // 返回原包或同类型替换包，返回 null 取消发送并停止后续处理。
-        @Nullable
-        T apply(GeyserPlayer player, T packet);
     }
 
     private static final class Observers {
