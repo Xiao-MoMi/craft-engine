@@ -90,7 +90,7 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
         }
         switch (packet.getAction()) {
             case ADD -> {
-                Title title = this.title(player, packet, this.marker(packet));
+                Title title = this.title(player, BossEventPacketProxy.INSTANCE.title(packet), this.marker(packet), null);
                 // 原翻译器处理 ADD 时会创建 BossBar，随后才能从会话缓存中取到它。
                 original.translate(session, title.apply(packet));
                 BossBar bar = session.getEntityCache().getBossBar(packet.getUuid());
@@ -107,8 +107,10 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
                 }
                 if (packet.getAction() == BossBarAction.UPDATE_TITLE) {
                     // 这次只改标题，沿用当前的样式标记
-                    Title title = this.title(player, packet, previous.marker());
-                    this.titles.put(bar, title);
+                    Title title = this.title(player, BossEventPacketProxy.INSTANCE.title(packet), previous.marker(), previous);
+                    if (title != previous) {
+                        this.titles.put(bar, title);
+                    }
                     original.translate(session, title.apply(packet));
                 } else {
                     original.translate(session, packet);
@@ -116,10 +118,9 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
                     if (!Objects.equals(marker, previous.marker())) {
                         // 样式更新包没有标题。用缓存的原始标题补发一次标题更新，让 HUD 切换样式
                         // 新样式没有自定义贴图时，补发的标题会去掉旧标记，HUD 就会恢复原版进度条
-                        Title title = new Title(previous.component(), previous.encoded(), marker);
+                        Title title = this.title(player, previous.component(), marker, previous);
                         this.titles.put(bar, title);
-                        ClientboundBossEventPacket name = BossEventPacketProxy.INSTANCE.withTitle(packet.withAction(BossBarAction.UPDATE_TITLE), title.component());
-                        original.translate(session, title.apply(name));
+                        original.translate(session, BossEventPacketProxy.INSTANCE.withTitle(packet.withAction(BossBarAction.UPDATE_TITLE), title.displayed()));
                     }
                 }
             }
@@ -135,20 +136,33 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
         return this.markers[packet.getColor().ordinal()][packet.getDivision().ordinal()];
     }
 
-    private Title title(GeyserPlayer player, ClientboundBossEventPacket packet, @Nullable String marker) {
-        Object component = BossEventPacketProxy.INSTANCE.title(packet);
-        String encoded = null;
-        if (player.clientPackLoaded()) {
-            encoded = this.encode(component, player.locale());
+    private Title title(GeyserPlayer player, Object component, @Nullable String marker, @Nullable Title previous) {
+        String locale = player.clientPackLoaded() ? player.locale() : null;
+        String encoded;
+        if (locale != null && previous != null && locale.equals(previous.cachedLocale()) && component.equals(previous.component())) {
+            if (Objects.equals(marker, previous.marker())) {
+                return previous;
+            }
+            encoded = previous.encoded();
+        } else {
+            encoded = locale == null ? null : this.encode(component, locale);
+            if (encoded == null || GeyserTextParts.isTranslatable(component)) {
+                locale = null;
+            }
         }
-        return new Title(component, encoded, marker);
+        Object displayed = encoded != null && BossBarTitleCodec.fits(encoded, marker) ? GeyserTextParts.resolvedText(encoded) : component;
+        if (marker != null) {
+            AdventureComponentProxy components = AdventureComponentProxy.INSTANCE;
+            displayed = components.children(components.text(marker + "§r"), List.of(displayed));
+        }
+        return new Title(component, encoded, marker, locale, displayed);
     }
 
     @Nullable
     private String encode(Object component, String locale) {
         try {
-            List<GuiTitlePart> parts = new ArrayList<>();
-            if (!GeyserTextParts.collectParts(component, "minecraft:default", 0xffffff, 0, parts, locale)) {
+            List<GuiTitlePart> parts = GeyserTextParts.collectTitle(component, locale);
+            if (parts == null) {
                 return null;
             }
             ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutBossBar(parts, this.fontBaselines);
@@ -163,19 +177,10 @@ public final class GeyserBossBars implements GeyserJavaPackets.Interceptor<Clien
         }
     }
 
-    private record Title(Object component, @Nullable String encoded, @Nullable String marker) {
+    private record Title(Object component, @Nullable String encoded, @Nullable String marker, @Nullable String cachedLocale, Object displayed) {
 
         ClientboundBossEventPacket apply(ClientboundBossEventPacket packet) {
-            boolean layered = this.encoded != null && BossBarTitleCodec.fits(this.encoded, this.marker);
-            if (!layered && this.marker == null) {
-                return packet;
-            }
-            Object title = layered ? GeyserTextParts.resolvedText(this.encoded) : this.component;
-            if (this.marker != null) {
-                AdventureComponentProxy components = AdventureComponentProxy.INSTANCE;
-                title = components.children(components.text(this.marker + "§r"), List.of(title));
-            }
-            return BossEventPacketProxy.INSTANCE.withTitle(packet, title);
+            return this.displayed == this.component ? packet : BossEventPacketProxy.INSTANCE.withTitle(packet, this.displayed);
         }
     }
 }

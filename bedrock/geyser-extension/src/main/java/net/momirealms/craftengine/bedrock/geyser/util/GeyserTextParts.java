@@ -22,6 +22,22 @@ public final class GeyserTextParts {
         return proxy.font(proxy.text(text), RESOLVED_FONT);
     }
 
+    public static boolean isTranslatable(@Nullable Object component) {
+        if (component == null) {
+            return false;
+        }
+        if (AdventureTranslatableComponentProxy.CLASS.isInstance(component)) {
+            return true;
+        }
+        List<?> children = AdventureComponentProxy.INSTANCE.children(component);
+        for (int i = 0; i < children.size(); i++) {
+            if (isTranslatable(children.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Object nativeContainerTitle(List<GuiTitlePart> parts, ContainerTitleLayout layout) {
         List<Object> children = new ArrayList<>(parts.size());
         for (GuiTitlePart part : parts) {
@@ -121,6 +137,19 @@ public final class GeyserTextParts {
             }
         }
         return result;
+    }
+
+    @Nullable
+    public static List<GuiTitlePart> collectTitle(Object component, String locale) {
+        List<GuiTitlePart> parts = new ArrayList<>();
+        return collectParts(
+                component,
+                "minecraft:default",
+                0xffffff,
+                0,
+                parts,
+                locale
+        ) ? parts : null;
     }
 
     public static boolean collectParts(

@@ -1,12 +1,12 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
-import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -14,6 +14,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 public final class GeyserHeldDye {
     private static final int JAVA_HELMET_SLOT = 5;
@@ -23,18 +24,26 @@ public final class GeyserHeldDye {
     private final Hand main;
     private final Hand off;
     private final GeyserDyeProperties head;
+    private final Long2ObjectOpenHashMap<RemoteColors> remote = new Long2ObjectOpenHashMap<>();
     private int headColor = Integer.MIN_VALUE;
 
-    private GeyserHeldDye(GeyserPlayer player, GeyserDyeProperties main, GeyserDyeProperties off, GeyserDyeProperties mainThird, GeyserDyeProperties offThird, GeyserDyeProperties head) {
+    private GeyserHeldDye(GeyserPlayer player, Hand main, Hand off, GeyserDyeProperties head) {
         this.player = player;
         this.session = player.session();
-        this.main = new Hand(main, mainThird);
-        this.off = new Hand(off, offThird);
+        this.main = main;
+        this.off = off;
         this.head = head;
     }
 
-    public static GeyserHeldDye install(GeyserPlayer player, GeyserDyeProperties main, GeyserDyeProperties off, GeyserDyeProperties mainThird, GeyserDyeProperties offThird, GeyserDyeProperties head) {
-        GeyserHeldDye handler = new GeyserHeldDye(player, main, off, mainThird, offThird, head);
+    public static GeyserHeldDye install(
+            GeyserPlayer player,
+            GeyserDyeProperties main,
+            GeyserDyeProperties off,
+            GeyserDyeProperties mainThird,
+            GeyserDyeProperties offThird,
+            GeyserDyeProperties head
+    ) {
+        GeyserHeldDye handler = new GeyserHeldDye(player, new Hand(main, mainThird), new Hand(off, offThird), head);
         handler.queueHands();
         return handler;
     }
@@ -103,19 +112,20 @@ public final class GeyserHeldDye {
     }
 
     public void queueHead(long id) {
-        this.session.executeInEventLoop(() -> {
-            if (this.player.isClosed()) {
-                return;
-            }
-            if (id == this.session.getPlayerEntity().geyserId()) {
-                if (this.session.isSpawned()) {
+        if (id == this.session.getPlayerEntity().geyserId()) {
+            this.session.executeInEventLoop(() -> {
+                if (!this.player.isClosed() && this.session.isSpawned()) {
                     this.syncOwnHead();
                 }
-            } else if (this.session.getEntityCache().getEntityByGeyserId(id) instanceof PlayerEntity entity && entity.isValid()) {
-                int color = this.resolveHeadColor(entity.getItemInSlot(EquipmentSlot.HELMET));
-                entity.updatePropertiesBatched(batch -> this.head.write(batch, color), true);
+            });
+        } else if (this.session.getEntityCache().getEntityByGeyserId(id) instanceof PlayerEntity entity) {
+            int color = this.resolveHeadColor(entity.getItemInSlot(EquipmentSlot.HELMET));
+            RemoteColors sent = this.remote.computeIfAbsent(id, ignored -> new RemoteColors());
+            if (sent.head != color) {
+                sent.head = color;
+                this.sendRemote(entity, batch -> this.head.write(batch, color));
             }
-        });
+        }
     }
 
     private void syncOwnHead() {
@@ -136,7 +146,16 @@ public final class GeyserHeldDye {
 
     public void onAddPlayer(GeyserPacketEvent<AddPlayerPacket> event) {
         AddPlayerPacket player = event.packet();
+        this.remove(player.getRuntimeEntityId());
         this.syncRemote(player.getRuntimeEntityId(), false, player.getHand());
+    }
+
+    public void remove(long id) {
+        this.remote.remove(id);
+    }
+
+    public void clear() {
+        this.remote.clear();
     }
 
     public void onEquipment(GeyserPacketEvent<MobEquipmentPacket> event) {
@@ -152,30 +171,54 @@ public final class GeyserHeldDye {
     }
 
     private void syncRemote(long id, boolean offhand, ItemData item) {
-        if (id == this.session.getPlayerEntity().geyserId()) {
+        if (id == this.session.getPlayerEntity().geyserId() || !(this.session.getEntityCache().getEntityByGeyserId(id) instanceof PlayerEntity entity)) {
             return;
         }
-        int fallback = item != null && item.getTag() != null && item.getTag().containsKey("customColor") ? item.getTag().getInt("customColor") & 0xffffff : -1;
-        // 入场包先送出，再同步该实体的颜色。后续切换到未染色物品同样要清除旧值。
+        GeyserItemStack stack = offhand ? entity.getOffHandItem() : entity.getMainHandItem();
+        int color;
+        if (stack.isEmpty()) {
+            color = item != null && item.getTag() != null && item.getTag().containsKey("customColor") ? item.getTag().getInt("customColor") & 0xffffff : -1;
+        } else {
+            GeyserItemRuntime runtime = this.player.items();
+            GeyserItemTints tints = runtime == null ? GeyserItemTints.DEFAULT : runtime.tints(stack, false);
+            color = GeyserItemTints.color(stack, offhand ? tints.thirdLeft() : tints.thirdRight());
+        }
+        RemoteColors sent = this.remote.computeIfAbsent(id, ignored -> new RemoteColors());
+        if (!sent.changeHand(offhand, color)) {
+            return;
+        }
+        Hand hand = offhand ? this.off : this.main;
+        this.sendRemote(entity, batch -> {
+            hand.first.write(batch, color);
+            hand.third.write(batch, color);
+        });
+    }
+
+    private void sendRemote(PlayerEntity entity, Consumer<BatchPropertyUpdater> update) {
+        // 先送出入场或装备包，再发送颜色属性。
         this.session.executeInEventLoop(() -> {
-            Entity entity = this.session.getEntityCache().getEntityByGeyserId(id);
-            if (entity instanceof PlayerEntity player && player.isValid() && !this.player.isClosed()) {
-                GeyserItemStack stack = offhand ? player.getOffHandItem() : player.getMainHandItem();
-                int color;
-                if (stack.isEmpty()) {
-                    color = fallback;
-                } else {
-                    GeyserItemRuntime runtime = this.player.items();
-                    GeyserItemTints tints = runtime == null ? GeyserItemTints.DEFAULT : runtime.tints(stack, false);
-                    color = GeyserItemTints.color(stack, offhand ? tints.thirdLeft() : tints.thirdRight());
-                }
-                Hand hand = offhand ? this.off : this.main;
-                player.updatePropertiesBatched(batch -> {
-                    hand.first.write(batch, color);
-                    hand.third.write(batch, color);
-                }, true);
+            if (entity.isValid() && !this.player.isClosed()) {
+                entity.updatePropertiesBatched(update, true);
             }
         });
+    }
+
+    private static final class RemoteColors {
+        private int main = Integer.MIN_VALUE;
+        private int off = Integer.MIN_VALUE;
+        private int head = Integer.MIN_VALUE;
+
+        boolean changeHand(boolean offhand, int color) {
+            if ((offhand ? this.off : this.main) == color) {
+                return false;
+            }
+            if (offhand) {
+                this.off = color;
+            } else {
+                this.main = color;
+            }
+            return true;
+        }
     }
 
     static final class Hand {

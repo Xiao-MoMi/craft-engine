@@ -2,9 +2,11 @@ package net.momirealms.craftengine.bedrock.geyser.title;
 
 import io.netty.util.concurrent.EventExecutor;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
+import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.TitleFrame;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTitlePacket;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +22,9 @@ public final class TitleSession {
     private final EventExecutor loop;
     private final LongSupplier clock;
     private final boolean hudEnabled;
+    private Object actionBarSource;
+    private String actionBarLocale;
+    private String actionBarText;
     private Timings timings = DEFAULT;
     private TitleFrame.Content title;
     private TitleFrame.Content subtitle = TitleFrame.EMPTY;
@@ -47,6 +52,20 @@ public final class TitleSession {
         this.loop = loop;
         this.clock = clock;
         this.hudEnabled = hudEnabled;
+    }
+
+    @Nullable
+    String actionBar(GeyserTitle encoder, Object component, String locale) {
+        if (component.equals(this.actionBarSource) && locale.equals(this.actionBarLocale)) {
+            return this.actionBarText;
+        }
+        String text = encoder.rewrite(component, locale, 1);
+        if (text != null && !GeyserTextParts.isTranslatable(component)) {
+            this.actionBarSource = component;
+            this.actionBarLocale = locale;
+            this.actionBarText = text;
+        }
+        return text;
     }
 
     public void onTitle(GeyserPacketEvent<SetTitlePacket> event) {

@@ -19,7 +19,6 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.title.Clien
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.title.ClientboundSetTitleTextPacket;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -55,21 +54,25 @@ public final class GeyserTitle {
     }
 
     public void actionBar(GeyserPlayer player, ClientboundSetActionBarTextPacket packet, PacketTranslator<ClientboundSetActionBarTextPacket> original) {
-        if (player.clientPackLoaded() && this.sendActionBar(player, SetActionBarTextPacketProxy.INSTANCE.text(packet))) {
+        if (this.sendActionBar(player, SetActionBarTextPacketProxy.INSTANCE.text(packet))) {
             return;
         }
         original.translate(player.session(), packet);
     }
 
     public void systemChat(GeyserPlayer player, ClientboundSystemChatPacket packet, PacketTranslator<ClientboundSystemChatPacket> original) {
-        if (packet.isOverlay() && player.clientPackLoaded() && this.sendActionBar(player, SystemChatPacketProxy.INSTANCE.text(packet))) {
+        if (packet.isOverlay() && this.sendActionBar(player, SystemChatPacketProxy.INSTANCE.text(packet))) {
             return;
         }
         original.translate(player.session(), packet);
     }
 
     private boolean sendActionBar(GeyserPlayer player, Object component) {
-        String text = this.rewrite(component, player.locale(), 1);
+        TitleSession session = player.titleSession();
+        if (session == null) {
+            return false;
+        }
+        String text = session.actionBar(this, component, player.locale());
         if (text == null) {
             return false;
         }
@@ -79,11 +82,11 @@ public final class GeyserTitle {
     }
 
     @Nullable
-    private String rewrite(Object component, String locale, int imageScale) {
+    String rewrite(Object component, String locale, int imageScale) {
         try {
             boolean actionBar = imageScale == 1;
-            List<GuiTitlePart> parts = new ArrayList<>();
-            if (!GeyserTextParts.collectParts(component, "minecraft:default", 0xffffff, 0, parts, locale)) {
+            List<GuiTitlePart> parts = GeyserTextParts.collectTitle(component, locale);
+            if (parts == null) {
                 return null;
             }
             ContainerTitleLayout.MeasuredLayout measured = this.layout.positioned(parts, this.offsets, !actionBar && this.forceJavaLayout);
@@ -91,8 +94,7 @@ public final class GeyserTitle {
                 return null;
             }
             String marker = actionBar ? ContainerTitleCodec.ACTIONBAR_MARKER : ContainerTitleCodec.TITLE_MARKER;
-            return ContainerTitleCodec.positioned(marker, measured, true, imageScale,
-                    runs -> GeyserTextParts.serializeLayer(runs, parts, locale));
+            return ContainerTitleCodec.positioned(marker, measured, true, imageScale, runs -> GeyserTextParts.serializeLayer(runs, parts, locale));
         } catch (RuntimeException exception) {
             if (GeyserConfig.debug()) {
                 CraftEngineGeyserExtension.instance().logger().error("Failed to lay out title", exception);

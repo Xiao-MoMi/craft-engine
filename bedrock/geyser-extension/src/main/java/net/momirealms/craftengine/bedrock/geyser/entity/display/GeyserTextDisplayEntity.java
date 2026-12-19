@@ -171,8 +171,8 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
 
     @Override
     public void setTranslation(EntityMetadata<Vector3f, ?> metadata) {
+        // DisplayTextPlane 已处理局部平移。父类的移动会覆盖实体正在插值的目标位置。
         this.transform.translation(metadata.getValue());
-        super.setTranslation(metadata);
     }
 
     @Override
@@ -203,7 +203,7 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
 
     @Override
     public void spawnEntity() {
-        this.metadata.put(EntityDataTypes.NAME, "");
+        super.metadata.put(EntityDataTypes.NAME, "");
         super.spawnEntity();
         this.dirty = true;
         this.updateDisplay();
@@ -218,7 +218,6 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
     @Override
     public void updateBedrockMetadata() {
         this.updateDisplay();
-        this.metadata.put(EntityDataTypes.NAME, "");
         super.updateBedrockMetadata();
     }
 

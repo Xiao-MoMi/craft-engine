@@ -86,6 +86,7 @@ public final class GeyserBedrockPackets {
                 bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onEntityData));
         this.outgoing.on(RemoveEntityPacket.class,
                 bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onRemoveEntity),
+                bind(GeyserPlayer::heldDye, (dye, event) -> dye.remove(event.packet().getUniqueEntityId())),
                 bind(GeyserPlayer::elytra, (elytra, event) -> elytra.remove(event.packet().getUniqueEntityId())));
         this.outgoing.on(ItemComponentPacket.class,
                 bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patch));
@@ -95,6 +96,7 @@ public final class GeyserBedrockPackets {
                 bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onAddEntity));
         this.outgoing.on(ChangeDimensionPacket.class,
                 bind(GeyserPlayer::nativeModels, (models, event) -> models.clear()),
+                bind(GeyserPlayer::heldDye, (dye, event) -> dye.clear()),
                 bind(GeyserPlayer::displayOwners, (owners, event) -> owners.clear()),
                 bind(GeyserPlayer::activeUse, (use, event) -> use.reset()),
                 bind(GeyserPlayer::titleSession, TitleSession::onDimensionChange));

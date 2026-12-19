@@ -214,7 +214,7 @@ public final class GeyserSelectedItemHandler {
             }
         }
         if (stack != null) {
-            equipment.setItem(this.render(equipment.getItem(), own && mainHand, stack, -1, null));
+            equipment.setItem(this.renderEquipment(equipment.getItem(), own && mainHand, stack));
         }
     }
 
@@ -222,7 +222,7 @@ public final class GeyserSelectedItemHandler {
         AddPlayerPacket packet = event.packet();
         Entity entity = this.session.getEntityCache().getEntityByGeyserId(packet.getRuntimeEntityId());
         if (entity instanceof LivingEntity living) {
-            packet.setHand(this.render(packet.getHand(), false, living.getMainHandItem(), -1, null));
+            packet.setHand(this.renderEquipment(packet.getHand(), false, living.getMainHandItem()));
         }
     }
 
@@ -249,17 +249,19 @@ public final class GeyserSelectedItemHandler {
     }
 
     private ItemData renderSlot(ItemData item, int container, int slot, @Nullable StackIndex index) {
-        if (container == ContainerId.ARMOR && slot == 0) {
-            return this.heads.equipped(this.player.tooltipStyles().isEmpty() ? item : this.render(item, false, null, 5, index));
+        boolean helmet = container == ContainerId.ARMOR && slot == 0;
+        if (item == null || item.getNetId() <= 0 || (helmet && this.player.tooltipStyles().isEmpty())) {
+            return helmet ? this.heads.equipped(item) : item;
         }
-        PlayerInventory inventory = this.session.getPlayerInventory();
-        int playerSlot = -1;
-        if (container == ContainerId.INVENTORY && slot >= 0 && slot < 36) {
-            playerSlot = slot < 9 ? inventory.getOffsetForHotbar(slot) : slot;
-        } else if (container == ContainerId.OFFHAND && slot == 0) {
-            playerSlot = 45;
+        boolean selected = container == ContainerId.INVENTORY && slot == this.session.getPlayerInventory().getHeldItemSlot() && this.runtime.hasSelected(item);
+        GeyserItemTints tints = this.runtime.tints(item);
+        if (selected || tints != GeyserItemTints.DEFAULT || !this.player.tooltipStyles().isEmpty()) {
+            GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
+            if (stack != null) {
+                item = this.render(item, selected, stack, tints, true);
+            }
         }
-        return this.render(item, container == ContainerId.INVENTORY && slot == inventory.getHeldItemSlot(), null, playerSlot, index);
+        return helmet ? this.heads.equipped(item) : item;
     }
 
     private InventoryRefresh dirtySlots() {
@@ -352,17 +354,33 @@ public final class GeyserSelectedItemHandler {
         }
     }
 
-    private GeyserItemStack findStack(int netId, int playerSlot, @Nullable StackIndex index) {
+    @Nullable
+    private GeyserItemStack findStack(int netId, int container, int slot, @Nullable StackIndex index) {
+        PlayerInventory player = this.session.getPlayerInventory();
+        Inventory source = player;
+        if (container == ContainerId.INVENTORY && slot >= 0 && slot < 36) {
+            slot = slot < 9 ? player.getOffsetForHotbar(slot) : slot;
+        } else if (container == ContainerId.OFFHAND && slot == 0) {
+            slot = 45;
+        } else if (container == ContainerId.ARMOR && slot >= 0 && slot < 4) {
+            slot += 5;
+        } else {
+            source = this.session.getOpenInventory();
+            if (source == null || source.getBedrockId() != container || slot < 0 || slot >= source.getSize()) {
+                return this.findStack(netId, index);
+            }
+        }
+        // 箱子可直接按槽位读取。酿造台等容器会重排槽位，旧包也可能已失效，必须核对网络 ID。
+        GeyserItemStack stack = source.getItem(slot);
+        return stack.getNetId() == netId ? stack : this.findStack(netId, index);
+    }
+
+    @Nullable
+    private GeyserItemStack findStack(int netId, @Nullable StackIndex index) {
         if (netId <= 0) {
             return null;
         }
         PlayerInventory inventory = this.session.getPlayerInventory();
-        if (playerSlot >= 0) {
-            GeyserItemStack candidate = inventory.getItem(playerSlot);
-            if (!candidate.isEmpty() && candidate.getNetId() == netId) {
-                return candidate;
-            }
-        }
         if (inventory.getCursor().getNetId() == netId) {
             return inventory.getCursor();
         }
@@ -379,7 +397,8 @@ public final class GeyserSelectedItemHandler {
         return stack != null ? stack : findStack(this.session.getOpenInventory(), netId);
     }
 
-    private static GeyserItemStack findStack(Inventory inventory, int netId) {
+    @Nullable
+    private static GeyserItemStack findStack(@Nullable Inventory inventory, int netId) {
         if (inventory != null) {
             for (int slot = 0; slot < inventory.getSize(); slot++) {
                 GeyserItemStack stack = inventory.getItem(slot);
@@ -391,25 +410,16 @@ public final class GeyserSelectedItemHandler {
         return null;
     }
 
-    private ItemData render(ItemData item, boolean selected, @Nullable GeyserItemStack stack, int playerSlot, @Nullable StackIndex index) {
-        if (item == null) {
-            return null;
+    private ItemData renderEquipment(ItemData item, boolean selected, GeyserItemStack stack) {
+        if (item == null || stack.isEmpty()) {
+            return item;
         }
-        boolean useSelected = selected && this.runtime.hasSelected(item);
-        GeyserItemTints tints = this.runtime.tints(item);
-        boolean inventory = stack == null;
+        return this.render(item, selected && this.runtime.hasSelected(item), stack, this.runtime.tints(item), false);
+    }
+
+    private ItemData render(ItemData item, boolean useSelected, GeyserItemStack stack, GeyserItemTints tints, boolean inventory) {
         Map<String, String> styles = this.player.tooltipStyles();
-        boolean checkStyle = inventory && item.getNetId() > 0 && !styles.isEmpty();
-        if (!useSelected && tints == GeyserItemTints.DEFAULT && !checkStyle) {
-            return item;
-        }
-        if (stack == null) {
-            stack = this.findStack(item.getNetId(), playerSlot, index);
-        }
-        if (stack == null || stack.isEmpty()) {
-            return item;
-        }
-        String prefix = checkStyle ? GeyserTooltipStyles.prefix(stack, styles) : null;
+        String prefix = inventory && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
         if (prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
@@ -474,7 +484,7 @@ public final class GeyserSelectedItemHandler {
         }
         int netId = item.getNetId() > 0 ? item.getNetId() : slotNetId;
         Replacement replacement = this.originals.get(netId);
-        if (replacement != null && netId != slotNetId && this.findStack(netId, -1, index) == null) {
+        if (replacement != null && netId != slotNetId && this.findStack(netId, index) == null) {
             this.originals.remove(netId);
             replacement = null;
         }
@@ -484,7 +494,7 @@ public final class GeyserSelectedItemHandler {
             for (Int2ObjectMap.Entry<Replacement> entry : this.originals.int2ObjectEntrySet()) {
                 Replacement candidate = entry.getValue();
                 if (item.getDefinition() == candidate.display().item() && Objects.equals(item.getTag(), candidate.display().tag())
-                        && this.findStack(entry.getIntKey(), -1, live) != null) {
+                        && this.findStack(entry.getIntKey(), live) != null) {
                     replacement = candidate;
                     break;
                 }
