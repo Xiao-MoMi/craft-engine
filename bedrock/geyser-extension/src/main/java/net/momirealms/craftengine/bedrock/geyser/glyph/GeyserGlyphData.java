@@ -6,11 +6,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.BedrockImage;
-import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
-import net.momirealms.craftengine.bedrock.text.FontData;
-import net.momirealms.craftengine.bedrock.text.FontGlyph;
-import net.momirealms.craftengine.bedrock.text.GuiGlyphImage;
-import net.momirealms.craftengine.bedrock.text.InlineIcon;
+import net.momirealms.craftengine.bedrock.text.*;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.BitSet;

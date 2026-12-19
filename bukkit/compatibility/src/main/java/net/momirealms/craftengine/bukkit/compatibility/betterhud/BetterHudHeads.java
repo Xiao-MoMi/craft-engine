@@ -18,17 +18,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
 final class BetterHudHeads {
     private final Map<String, Set<Integer>> self = new HashMap<>();
     private final Map<String, Set<Integer>> followed = new HashMap<>();
     private final PluginLogger logger;
-    private final BooleanSupplier cancelled;
 
-    private BetterHudHeads(PluginLogger logger, BooleanSupplier cancelled) {
+    private BetterHudHeads(PluginLogger logger) {
         this.logger = logger;
-        this.cancelled = cancelled;
     }
 
     static Set<String> imageFiles() {
@@ -41,25 +38,11 @@ final class BetterHudHeads {
         return files;
     }
 
-    static Map<String, Set<Integer>> collect(BetterHudConfig config, PluginLogger logger, BooleanSupplier cancelled) {
-        if (cancelled.getAsBoolean()) {
-            return Map.of();
-        }
-        BetterHudHeads heads = new BetterHudHeads(logger, cancelled);
-        try {
-            BetterHud api = BetterHudAPI.inst();
-            heads.read(api.getHudManager().getAllHuds(), config.huds);
-            if (cancelled.getAsBoolean()) {
-                return Map.of();
-            }
-            heads.read(api.getPopupManager().getAllPopups(), config.popups);
-        } catch (RuntimeException | LinkageError failure) {
-            logger.warn("Cannot verify BetterHud player head ownership. Hiding player heads on Bedrock", failure);
-            return Map.of();
-        }
-        if (cancelled.getAsBoolean()) {
-            return Map.of();
-        }
+    static Map<String, Set<Integer>> collect(BetterHudConfig config, PluginLogger logger) {
+        BetterHudHeads heads = new BetterHudHeads(logger);
+        BetterHud api = BetterHudAPI.inst();
+        heads.read(api.getHudManager().getAllHuds(), config.huds);
+        heads.read(api.getPopupManager().getAllPopups(), config.popups);
         // 同一字体和像素尺寸的头像可能共用字形。最终组件不保留跟随目标，不能将其他玩家替换为本人。
         heads.followed.forEach((font, pixels) -> {
             Set<Integer> allowed = heads.self.get(font);
@@ -74,11 +57,8 @@ final class BetterHudHeads {
         return heads.self;
     }
 
-    private void read(Set<? extends HudObject> objects, BetterHudConfig.Definitions definitions) {
+    private void read(Set<? extends HudObject> objects, BetterHudDefinitions definitions) {
         for (HudObject object : objects) {
-            if (this.cancelled.getAsBoolean()) {
-                return;
-            }
             String name = object.getName();
             if (!definitions.allowHeads(name, this.logger)) {
                 continue;
@@ -90,9 +70,6 @@ final class BetterHudHeads {
                     throw new IllegalArgumentException("Missing layout definitions");
                 }
                 for (Map.Entry<String, YamlElement> entry : layouts) {
-                    if (this.cancelled.getAsBoolean()) {
-                        return;
-                    }
                     if (!(entry.getValue() instanceof YamlObject placement)) {
                         continue;
                     }
@@ -109,7 +86,7 @@ final class BetterHudHeads {
                         target.computeIfAbsent(font, key -> new HashSet<>()).add(head.getSource().getPixel());
                     }
                 }
-            } catch (RuntimeException | LinkageError failure) {
+            } catch (RuntimeException failure) {
                 if (font != null) {
                     this.self.remove(font);
                 }

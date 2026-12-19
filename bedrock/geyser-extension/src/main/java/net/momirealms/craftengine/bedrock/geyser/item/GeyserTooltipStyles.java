@@ -30,8 +30,11 @@ final class GeyserTooltipStyles {
         if (prefix == null) {
             prefix = styles.get(BedrockTooltip.DEFAULT_STYLE);
             DataComponents patch = stack.getComponents();
-            if (prefix == null || patch == null || !(patch.contains(DataComponentTypes.CUSTOM_NAME)
-                    || patch.contains(DataComponentTypes.ITEM_NAME) || patch.contains(DataComponentTypes.LORE))) {
+            if (prefix == null
+                    || patch == null
+                    || !(patch.contains(DataComponentTypes.CUSTOM_NAME)
+                    || patch.contains(DataComponentTypes.ITEM_NAME)
+                    || patch.contains(DataComponentTypes.LORE))) {
                 return null;
             }
         }

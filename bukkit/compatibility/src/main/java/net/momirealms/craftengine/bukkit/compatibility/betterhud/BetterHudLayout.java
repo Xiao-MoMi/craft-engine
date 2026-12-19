@@ -1,22 +1,19 @@
 package net.momirealms.craftengine.bukkit.compatibility.betterhud;
 
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
-import kr.toxicity.hud.api.configuration.HudObject;
 import kr.toxicity.hud.api.listener.HudListener;
 import kr.toxicity.hud.api.player.HudPlayer;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
-import net.momirealms.craftengine.core.util.DefaultStringReader;
 import org.jetbrains.annotations.Nullable;
 
-import java.text.DecimalFormat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.function.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
 
 record BetterHudLayout(
         int x,
@@ -28,15 +25,15 @@ record BetterHudLayout(
         List<Layer> layers,
         Predicate<HudPlayer> visible,
         long interval,
-        Diagnostic diagnostic
+        BetterHudDiagnostic diagnostic
 ) {
-    void render(HudPlayer player, long tick, BetterHudFrame frame, Cache cache, PluginLogger logger) {
+    void render(HudPlayer player, long tick, BetterHudFrame frame, BetterHudLayoutCache cache, PluginLogger logger) {
         int index = this.animation.index(tick, this.offsets.size());
         Offset offset = this.offsets.get(index);
         if (!offset.visible) {
             return;
         }
-        State state = cache.state(index);
+        BetterHudLayoutState state = cache.state(index);
         boolean update = due(state.last, tick, this.interval);
         if (update) {
             state.visible = this.visible.test(player);
@@ -48,12 +45,12 @@ record BetterHudLayout(
         if (!state.visible) {
             return;
         }
-        LayerCache[] entries = cache.shared == null ? state.entries : cache.shared;
+        BetterHudLayerCache[] entries = cache.shared == null ? state.entries : cache.shared;
         int timed = 0;
         for (int i = 0; i < this.layers.size(); i++) {
             Layer layer = this.layers.get(i);
             Position position = layer.position();
-            LayerCache entry = entries[i];
+            BetterHudLayerCache entry = entries[i];
             if (entry == null) {
                 entry = state.entries[timed++];
             }
@@ -73,7 +70,7 @@ record BetterHudLayout(
                             offset
                     );
                 }
-            } catch (RuntimeException | LinkageError failure) {
+            } catch (RuntimeException failure) {
                 entry.reset();
                 position.diagnostic.report(logger, failure);
             }
@@ -82,134 +79,6 @@ record BetterHudLayout(
 
     static boolean due(long previous, long tick, long interval) {
         return interval == 1 || previous < 0 || tick < previous || (interval > 1 && tick / interval != previous / interval);
-    }
-
-    static final class Diagnostic {
-        private final String name;
-        private long next;
-
-        Diagnostic(String name) {
-            this.name = name;
-        }
-
-        synchronized void report(PluginLogger logger, Throwable failure) {
-            long now = System.currentTimeMillis();
-            if (now >= this.next) {
-                this.next = now + 60_000;
-                logger.warn("Skipped BetterHud " + this.name + " on Bedrock", failure);
-            }
-        }
-    }
-
-    static final class Cache {
-        private final State[] states;
-        private final LayerCache[] shared;
-        private final int timed;
-
-        Cache(BetterHudLayout layout) {
-            int size = layout.layers.size();
-            int frames = layout.offsets.size();
-            int timed = size;
-            LayerCache[] shared = null;
-            // 布局限制刷新时，每帧都要保留上次的图层内容。仅布局和图层均逐 tick 求值时才可跨帧复用。
-            if (frames > 1 && layout.interval == 1) {
-                for (int i = 0; i < size; i++) {
-                    if (layout.layers.get(i).position().interval != 1) {
-                        continue;
-                    }
-                    if (shared == null) {
-                        shared = new LayerCache[size];
-                    }
-                    shared[i] = new LayerCache();
-                    timed--;
-                }
-            }
-            this.shared = shared;
-            this.timed = timed;
-            this.states = new State[timed == 0 ? 1 : frames];
-        }
-
-        private State state(int index) {
-            int slot = this.states.length == 1 ? 0 : index;
-            State state = this.states[slot];
-            if (state == null) {
-                state = new State(this.timed);
-                this.states[slot] = state;
-            }
-            return state;
-        }
-    }
-
-    private static final class State {
-        private final LayerCache[] entries;
-        private long last = -1;
-        private boolean visible;
-
-        private State(int size) {
-            this.entries = new LayerCache[size];
-            for (int i = 0; i < size; i++) {
-                this.entries[i] = new LayerCache();
-            }
-        }
-
-        private void hide(@Nullable LayerCache[] shared) {
-            for (LayerCache entry : this.entries) {
-                entry.reset();
-            }
-            if (shared != null) {
-                for (LayerCache entry : shared) {
-                    if (entry != null) {
-                        entry.reset();
-                    }
-                }
-            }
-        }
-    }
-
-    static final class LayerCache {
-        private long last = -1;
-        private UUID target;
-        private Content content;
-        private String raw;
-        private int color;
-        private Stack stack;
-
-        private void update(Layer layer, HudPlayer player, long tick, boolean update) {
-            Position position = layer.position();
-            HudPlayer target = player;
-            if (position.follow != null) {
-                target = position.follow.resolve(player);
-                if (target == null) {
-                    this.reset();
-                    return;
-                }
-                UUID id = target.uuid();
-                if (!id.equals(this.target)) {
-                    this.reset();
-                    this.target = id;
-                }
-            }
-            if (this.last >= 0 && (!update || !due(this.last, tick, position.interval))) {
-                return;
-            }
-            if (position.visible.test(target)) {
-                this.content = layer.evaluate(player, target, tick, this);
-            } else {
-                this.raw = null;
-                this.content = null;
-                if (layer instanceof Image image && image.clearListener && image.listener != null) {
-                    image.listener.clear(player);
-                }
-            }
-            this.last = tick;
-        }
-
-        private void reset() {
-            this.last = -1;
-            this.target = null;
-            this.raw = null;
-            this.content = null;
-        }
     }
 
     record Animation(boolean once, long step) {
@@ -233,9 +102,15 @@ record BetterHudLayout(
         }
     }
 
-    record Hud(HudObject.Identifier identifier, Predicate<HudPlayer> visible, List<BetterHudLayout> layouts) {
+    record Hud(Predicate<HudPlayer> visible, List<BetterHudLayout> layouts, BetterHudDiagnostic diagnostic) implements BetterHudRenderEntry.Definition {
 
-        void render(HudPlayer player, long tick, BetterHudFrame frame, Cache[] caches, PluginLogger logger) {
+        @Override
+        public BetterHudRenderEntry create(BetterHudRenderSession session) {
+            BetterHudLayoutCache[] caches = new BetterHudLayoutCache[this.layouts.size()];
+            return (viewer, player, tick, frame, logger) -> this.render(player, tick, frame, caches, logger);
+        }
+
+        private void render(HudPlayer player, long tick, BetterHudFrame frame, BetterHudLayoutCache[] caches, PluginLogger logger) {
             if (!this.visible.test(player)) {
                 Arrays.fill(caches, null);
                 return;
@@ -243,11 +118,11 @@ record BetterHudLayout(
             for (int i = 0; i < this.layouts.size(); i++) {
                 BetterHudLayout layout = this.layouts.get(i);
                 if (caches[i] == null) {
-                    caches[i] = new Cache(layout);
+                    caches[i] = new BetterHudLayoutCache(layout);
                 }
                 try {
                     layout.render(player, tick, frame, caches[i], logger);
-                } catch (RuntimeException | LinkageError failure) {
+                } catch (RuntimeException failure) {
                     caches[i] = null;
                     layout.diagnostic.report(logger, failure);
                 }
@@ -304,7 +179,7 @@ record BetterHudLayout(
             Predicate<HudPlayer> visible,
             long interval,
             @Nullable Follow follow,
-            Diagnostic diagnostic,
+            BetterHudDiagnostic diagnostic,
             Scale scale
     ) {
     }
@@ -313,7 +188,7 @@ record BetterHudLayout(
         Position position();
 
         @Nullable
-        Content evaluate(HudPlayer viewer, HudPlayer target, long tick, LayerCache cache);
+        Content evaluate(HudPlayer viewer, HudPlayer target, long tick, BetterHudLayerCache cache);
     }
 
     interface Content {
@@ -331,7 +206,7 @@ record BetterHudLayout(
 
     record Head(Position position, int size, Align align) implements Layer, Content {
         @Override
-        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, LayerCache cache) {
+        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, BetterHudLayerCache cache) {
             return this;
         }
 
@@ -431,64 +306,6 @@ record BetterHudLayout(
     record Stacking(ToDoubleFunction<HudPlayer> amount, @Nullable ToIntFunction<HudPlayer> maximum, int capacity, int space, boolean reversed) {
     }
 
-    private static final class Stack implements Content {
-        private final Picture[] pictures;
-        private int count;
-        private int width;
-        private int offset;
-        private int gap;
-
-        private Stack(int capacity) {
-            this.pictures = new Picture[capacity];
-        }
-
-        private void update(List<Picture> frames, Stacking stack, int count, double amount, int origin) {
-            this.count = count;
-            this.width = 0;
-            this.gap = stack.space - 1;
-            int pixel = 0;
-            for (int i = 0; i < count; i++) {
-                int index = stack.reversed ? count - i - 1 : i;
-                long step = Math.round((amount - index - 0.1) * frames.size());
-                Picture picture = frames.get(Math.clamp(step, 0, frames.size() - 1));
-                this.pictures[i] = picture;
-                this.width += this.gap + picture.width;
-                int candidate = picture == Picture.EMPTY ? 0 : origin + picture.xOffset;
-                if (Math.abs(candidate) >= Math.abs(pixel)) {
-                    pixel = candidate;
-                }
-            }
-            this.offset = pixel - origin;
-        }
-
-        @Override
-        public void draw(
-                BetterHudFrame frame,
-                int slot,
-                int x,
-                int y,
-                Align align,
-                int width,
-                Scale scale,
-                Offset offset
-        ) {
-            int left = this.offset + align.shift(width - this.width);
-            for (int i = 0; i < this.count; i++) {
-                Picture picture = this.pictures[i];
-                left += this.gap;
-                frame.image(
-                        slot + i,
-                        x + scale.positionX(left, offset),
-                        y,
-                        picture.drawWidth(scale),
-                        scale.y(picture.height),
-                        offset.texture(picture.texture)
-                );
-                left += picture.width;
-            }
-        }
-    }
-
     record Tint(Predicate<HudPlayer> condition, Pictures pictures) {
     }
 
@@ -503,7 +320,7 @@ record BetterHudLayout(
     ) implements Layer {
         @Override
         @Nullable
-        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, LayerCache cache) {
+        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, BetterHudLayerCache cache) {
             Pictures root = this.pictures;
             for (int i = 0; i < this.tints.size(); i++) {
                 Tint tint = this.tints.get(i);
@@ -525,7 +342,7 @@ record BetterHudLayout(
                         throw new IllegalArgumentException("Stack exceeds " + this.stacking.capacity + " reserved image slots");
                     }
                     if (cache.stack == null) {
-                        cache.stack = new Stack(this.stacking.capacity);
+                        cache.stack = new BetterHudImageStack(this.stacking.capacity);
                     }
                     cache.stack.update(frames, this.stacking, count, amount, this.position.x);
                     return cache.stack;
@@ -539,61 +356,10 @@ record BetterHudLayout(
         }
     }
 
-    static final class NumberFormatter {
-        private static final Pattern TOKENS = Pattern.compile("§(?:#[0-9a-fA-F]{6}|.)|<[/!#\\w][^<>]*>|[0-9]+(?:\\.[0-9]+)?");
-        private final DoubleUnaryOperator equation;
-        private final DecimalFormat format;
-
-        NumberFormatter(DoubleUnaryOperator equation, DecimalFormat format) {
-            this.equation = equation;
-            this.format = (DecimalFormat) format.clone();
-        }
-
-        String apply(String text) {
-            for (int i = 0; i < text.length(); i++) {
-                if (DefaultStringReader.isNumber(text.charAt(i))) {
-                    return this.formatNumbers(text);
-                }
-            }
-            return text;
-        }
-
-        private String formatNumbers(String text) {
-            Matcher matcher = TOKENS.matcher(text);
-            StringBuilder result = null;
-            int start = 0;
-            while (matcher.find()) {
-                // 样式已经转成基岩版颜色码，保留颜色码和未解析标签中的数字。
-                char first = text.charAt(matcher.start());
-                if (first == '§' || first == '<') {
-                    continue;
-                }
-                String original = matcher.group();
-                String replacement;
-                try {
-                    double value = this.equation.applyAsDouble(Double.parseDouble(original));
-                    synchronized (this.format) {
-                        replacement = this.format.format(value);
-                    }
-                } catch (RuntimeException ignored) {
-                    continue;
-                }
-                if (!original.equals(replacement)) {
-                    if (result == null) {
-                        result = new StringBuilder(text.length());
-                    }
-                    result.append(text, start, matcher.start()).append(replacement);
-                    start = matcher.end();
-                }
-            }
-            return result == null ? text : result.append(text, start, text.length()).toString();
-        }
-    }
-
     record Text(Position position, Function<HudPlayer, String> value, BetterHudText layout, ToIntFunction<HudPlayer> color, @Nullable Content fixed) implements Layer {
         @Override
         @Nullable
-        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, LayerCache cache) {
+        public Content evaluate(HudPlayer viewer, HudPlayer target, long tick, BetterHudLayerCache cache) {
             if (this.fixed != null) {
                 return this.fixed;
             }

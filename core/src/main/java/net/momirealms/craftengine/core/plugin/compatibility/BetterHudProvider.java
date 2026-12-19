@@ -1,10 +1,9 @@
 package net.momirealms.craftengine.core.plugin.compatibility;
 
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 @FunctionalInterface
 public interface BetterHudProvider {
@@ -18,6 +17,6 @@ public interface BetterHudProvider {
 
     @FunctionalInterface
     interface Renderer {
-        void render(UUID playerId, BetterHudFrame frame);
+        void render(Player player, BetterHudFrame frame);
     }
 }

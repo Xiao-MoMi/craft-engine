@@ -7,21 +7,16 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 
-import java.util.Collections;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
 final class BetterHudTints {
-    private final Set<Integer> colors = new LinkedHashSet<>();
+    private final Set<Integer> colors = new HashSet<>();
 
-    static Set<Integer> collect(BetterHudConfig resources, PluginLogger logger, BooleanSupplier cancelled) {
+    static Set<Integer> collect(BetterHudConfig resources, PluginLogger logger) {
         BetterHudTints tints = new BetterHudTints();
         resources.layouts.forEach((name, layout) -> {
-            if (cancelled.getAsBoolean()) {
-                return;
-            }
             try {
                 if (layout.get("images") instanceof YamlObject layers) {
                     for (Map.Entry<String, YamlElement> entry : layers) {
@@ -30,14 +25,11 @@ final class BetterHudTints {
                         }
                     }
                 }
-            } catch (RuntimeException | LinkageError failure) {
+            } catch (RuntimeException failure) {
                 logger.warn("Failed to read BetterHud image colors for layout " + name, failure);
             }
         });
         resources.compasses.forEach((name, source) -> {
-            if (cancelled.getAsBoolean()) {
-                return;
-            }
             try {
                 if (BetterHudAPI.inst().getCompassManager().getCompass(name) != null) {
                     YamlObject config = source.section();
@@ -45,12 +37,12 @@ final class BetterHudTints {
                         tints.colors.add(color);
                     }
                 }
-            } catch (RuntimeException | LinkageError failure) {
+            } catch (RuntimeException failure) {
                 logger.warn("Failed to read BetterHud compass colors for " + name, failure);
             }
         });
         tints.colors.remove(0xffffff);
-        return tints.colors.isEmpty() ? Set.of() : Collections.unmodifiableSet(tints.colors);
+        return tints.colors;
     }
 
     private void image(YamlObject layer, YamlObject layout, Map<String, YamlObject> images) {

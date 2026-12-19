@@ -131,7 +131,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     private final HashSet<Channel> injectedChannels = new HashSet<>();
     private final boolean hasAntiPopup;
     private final boolean hasCompressionThreshold;
-    private BukkitServerPlayer[] onlineUserArray = new BukkitServerPlayer[0];
+    private volatile BukkitServerPlayer[] onlineUserArray = new BukkitServerPlayer[0];
     private int[] blockStateRemapper;
     private int[] modBlockStateRemapper;
     private Consumer<ChannelPipeline> serverPortHost;
@@ -317,13 +317,6 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     @Override
     public void disable() {
         HandlerList.unregisterAll(this);
-        for (BukkitServerPlayer user : this.onlineUsers()) {
-            try {
-                user.clearBetterHud();
-            } catch (RuntimeException | LinkageError e) {
-                this.plugin.logger().warn("Failed to clear BetterHud for " + user.uuid(), e);
-            }
-        }
         for (Channel channel : this.injectedChannels) {
             uninjectServerChannel(channel);
         }

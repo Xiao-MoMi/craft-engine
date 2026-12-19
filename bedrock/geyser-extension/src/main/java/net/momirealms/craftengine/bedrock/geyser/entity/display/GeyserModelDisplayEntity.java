@@ -360,8 +360,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     }
 
     private void sendPassengerLink(Entity vehicle, Entity passenger) {
-        EntityLinkData.Type type = vehicle.getPassengers().indexOf(passenger) <= 0
-                ? EntityLinkData.Type.RIDER : EntityLinkData.Type.PASSENGER;
+        EntityLinkData.Type type = vehicle.getPassengers().indexOf(passenger) <= 0 ? EntityLinkData.Type.RIDER : EntityLinkData.Type.PASSENGER;
         SetEntityLinkPacket link = new SetEntityLinkPacket();
         link.setEntityLink(new EntityLinkData(
                 vehicle.geyserId(),

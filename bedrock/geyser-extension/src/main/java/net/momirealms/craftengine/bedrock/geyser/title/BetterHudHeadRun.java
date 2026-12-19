@@ -55,7 +55,7 @@ final class BetterHudHeadRun {
                 return false;
             }
             if (this.count % 8 == 0) {
-                double y = this.first.y() + this.count / 8 * size * group.scale();
+                double y = this.first.y() + this.count / 8.0 * size * group.scale();
                 if (Math.abs(glyph.y() - y) > 1) {
                     this.reset();
                     return false;

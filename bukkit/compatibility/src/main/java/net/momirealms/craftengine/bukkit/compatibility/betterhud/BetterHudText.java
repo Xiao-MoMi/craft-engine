@@ -1,11 +1,9 @@
 package net.momirealms.craftengine.bukkit.compatibility.betterhud;
 
-import com.google.common.base.Utf8;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
-import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudLayout.*;
 import net.momirealms.sparrow.message.MiniMessage;
 import net.momirealms.sparrow.message.tag.Tag;
@@ -21,7 +19,7 @@ import java.util.function.IntUnaryOperator;
 record BetterHudText(
         Align align,
         Legacy legacy,
-        @Nullable NumberFormatter numbers,
+        @Nullable BetterHudNumberFormatter numbers,
         IntUnaryOperator advance,
         Options options,
         Map<Integer, Icon> icons,
@@ -103,8 +101,7 @@ record BetterHudText(
             }
         }
         if (tags) {
-            result = result.replaceText(builder -> builder.match("[^§\\r\\n]+").replacement((match, original) ->
-                    parser.deserialize(match.group())));
+            result = result.replaceText(builder -> builder.match("[^§\\r\\n]+").replacement((match, original) -> parser.deserialize(match.group())));
         }
         if (color != 0xffffff) {
             result = result.colorIfAbsent(TextColor.color(color));
@@ -128,7 +125,7 @@ record BetterHudText(
             if (end >= 0) {
                 text = text.substring(0, end);
             }
-            Label label = previous instanceof Label old ? old : new Label(this.align);
+            BetterHudTextLabel label = previous instanceof BetterHudTextLabel old ? old : new BetterHudTextLabel(this.align);
             label.set(text, this.measure(text));
             return label;
         }
@@ -169,44 +166,9 @@ record BetterHudText(
         return base + extra + (this.options.space == 0 ? 0 : this.options.space + extra);
     }
 
-    private static final class Label implements Content {
-        private final Align align;
-        private int width;
-        private int bytes;
-        private String value;
-
-        private Label(Align align) {
-            this.align = align;
-        }
-
-        private void set(String text, int width) {
-            this.width = width;
-            this.bytes = ContainerTitleCodec.utf8Length(text, 0);
-            this.value = text;
-        }
-
-        @Override
-        public void draw(
-                BetterHudFrame frame,
-                int slot,
-                int x,
-                int y,
-                Align align,
-                int width,
-                Scale scale,
-                Offset offset
-        ) {
-            if (this.bytes > frame.remainingBytes()) {
-                throw new IllegalArgumentException("Text exceeds the remaining BetterHud frame budget");
-            }
-            int left = align.shift(width - this.width) - this.align.shift(this.width);
-            frame.text(slot, x + scale.positionX(left, offset), y, this.value, this.bytes);
-        }
-    }
-
     private Content split(String text) {
-        List<Line> lines = new ArrayList<>();
-        Line line = new Line();
+        List<BetterHudTextLine> lines = new ArrayList<>();
+        BetterHudTextLine line = new BetterHudTextLine();
         StringBuilder label = new StringBuilder();
         StringBuilder codes = new StringBuilder();
         int style = 0;
@@ -252,15 +214,14 @@ record BetterHudText(
                 label.appendCodePoint(code);
                 line.width += this.width(code, style, null);
             }
-            if (code == '\n' || this.options.force || (line.width >= this.options.split &&
-                    (code == ' ' || line.width >= Math.round(1.25 * this.options.split)))) {
+            if (code == '\n' || this.options.force || (line.width >= this.options.split && (code == ' ' || line.width >= Math.round(1.25 * this.options.split)))) {
                 line.flush(start, label);
                 lines.add(line);
                 max = Math.max(max, line.finish(this.options.background));
                 if (lines.size() == this.options.lines) {
                     return new Paragraph(lines, max);
                 }
-                line = new Line();
+                line = new BetterHudTextLine();
             }
         }
         line.flush(start, label);
@@ -271,47 +232,19 @@ record BetterHudText(
         return new Paragraph(lines, max);
     }
 
-    private record Part(int x, @Nullable String text, int bytes, @Nullable Icon icon) {
-    }
-
-    private static final class Line {
-        private final List<Part> parts = new ArrayList<>();
-        private int bytes;
-        private int width;
-        private int total;
-        private int fill;
-
-        private void flush(int x, StringBuilder label) {
-            if (!label.isEmpty()) {
-                int length = Utf8.encodedLength(label);
-                this.parts.add(new Part(x, label.toString(), length, null));
-                this.bytes += length;
-                label.setLength(0);
-            }
-        }
-
-        private int finish(@Nullable Background background) {
-            if (background == null) {
-                this.total = this.width;
-            } else {
-                int step = background.body.width();
-                this.fill = Math.max(0, Math.ceilDiv(this.width, step) * step);
-                this.total = background.x + background.left.width() + this.fill + background.right.width();
-            }
-            return this.total;
-        }
+    record Part(int x, @Nullable String text, int bytes, @Nullable Icon icon) {
     }
 
     private final class Paragraph implements Content {
-        private final List<Line> lines;
+        private final List<BetterHudTextLine> lines;
         private final int width;
         private final int bytes;
 
-        private Paragraph(List<Line> lines, int width) {
+        private Paragraph(List<BetterHudTextLine> lines, int width) {
             this.lines = lines;
             this.width = width;
             int bytes = 0;
-            for (Line line : lines) {
+            for (BetterHudTextLine line : lines) {
                 bytes += line.bytes;
             }
             this.bytes = bytes;
@@ -336,7 +269,7 @@ record BetterHudText(
             int left = group.shift(width - finalWidth) - BetterHudText.this.align.shift(this.width);
             int image = slot + options.lines + options.inline;
             for (int i = 0; i < this.lines.size(); i++) {
-                Line line = this.lines.get(i);
+                BetterHudTextLine line = this.lines.get(i);
                 int base = left + options.lineAlign.shift(this.width - line.total);
                 int top = i * options.lineWidth;
                 Background background = options.background;

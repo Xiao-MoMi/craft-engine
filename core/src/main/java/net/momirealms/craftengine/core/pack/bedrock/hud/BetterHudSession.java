@@ -2,12 +2,11 @@ package net.momirealms.craftengine.core.pack.bedrock.hud;
 
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.compatibility.BetterHudProvider;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBetterHudPacket;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 public final class BetterHudSession {
     private static final int RETRY_TICKS = 100;
@@ -20,7 +19,7 @@ public final class BetterHudSession {
     private int failedAt;
 
     @Nullable
-    public ClientboundBetterHudPacket update(BetterHudProvider provider, BetterHudCapability capability, UUID playerId, int tick, PluginLogger logger) {
+    public ClientboundBetterHudPacket update(BetterHudProvider provider, BetterHudCapability capability, Player player, int tick, PluginLogger logger) {
         boolean renegotiated = this.capability != capability;
         if (this.provider != provider || renegotiated) {
             BetterHudPack pack = provider.pack();
@@ -48,11 +47,11 @@ public final class BetterHudSession {
             this.frame.clear();
         }
         try {
-            this.renderer.render(playerId, this.frame);
+            this.renderer.render(player, this.frame);
             this.failed = false;
         } catch (Exception | LinkageError e) {
             if (!this.failed) {
-                logger.warn("Failed to render BetterHud for " + playerId, e);
+                logger.warn("Failed to render BetterHud for " + player.uuid(), e);
             }
             this.failed = true;
             this.failedAt = tick;

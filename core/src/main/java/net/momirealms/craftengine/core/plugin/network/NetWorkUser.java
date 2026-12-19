@@ -93,9 +93,7 @@ public interface NetWorkUser {
 
     void setClientModProtocol(int version);
 
-    default boolean hasBedrockExtension() {
-        return this.bedrockProtocol() != -1;
-    }
+    boolean hasBedrockExtension();
 
     int bedrockProtocol();
 

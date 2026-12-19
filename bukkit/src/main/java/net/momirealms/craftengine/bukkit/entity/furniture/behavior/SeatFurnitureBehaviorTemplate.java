@@ -22,13 +22,7 @@ import net.momirealms.sparrow.nbt.CompoundTag;
 import org.bukkit.entity.Entity;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public final class SeatFurnitureBehaviorTemplate extends FurnitureBehaviorTemplate {
     public static final FurnitureBehaviorFactory<SeatFurnitureBehaviorTemplate> FACTORY = (furniture, section) -> new SeatFurnitureBehaviorTemplate(furniture, section.getList("seats", SeatConfig::fromConfig));

@@ -76,7 +76,7 @@ import java.util.zip.ZipInputStream;
 @SuppressWarnings("unused")
 public final class BukkitCompatibilityManager implements CompatibilityManager {
     private final BukkitCraftEngine plugin;
-    private volatile BetterHudBridge betterHudBridge;
+    private BetterHudBridge betterHudBridge;
     private final Map<String, ModelProvider> modelProviders;
     private final Map<String, TagResolverProvider> tagResolverProviders;
     private final Map<String, ItemSource> itemSources;
@@ -204,9 +204,8 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
     @Override
     public void onEnable() {
         this.initSlimeWorldHook();
-        // BetterHud 关闭资源合并时会在 ServerLoadEvent 内完成首次加载，延迟任务执行时可能已错过结果。
-        if (Config.bedrockBetterHudEnabled() && this.hasPlugin("BetterHud")) {
-            this.registerBetterHud();
+        if (this.hasPlugin("BetterHud")) {
+            this.runCatchingHook(() -> this.betterHudBridge = new BetterHudBridge(this.plugin), "BetterHud");
         }
         // WorldEdit
         // FastAsyncWorldEdit
@@ -378,46 +377,25 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
 
     @Override
     public void runDelayedSyncTasks() {
-        BetterHudBridge bridge = this.betterHudBridge;
-        if (bridge == null && Config.bedrockBetterHudEnabled()) {
-            if (this.isPluginEnabled("BetterHud")) {
-                this.registerBetterHud();
-                bridge = this.betterHudBridge;
-            } else {
-                this.plugin.logger().warn("Bedrock BetterHud integration is enabled but BetterHud is unavailable");
-            }
-        }
-        if (bridge != null) {
-            bridge.reload();
+        if (this.betterHudBridge != null) {
+            this.betterHudBridge.reloadConfig();
+        } else if (Config.bedrockBetterHudEnabled()) {
+            this.plugin.logger().warn("Bedrock BetterHud integration is enabled but BetterHud is unavailable");
         }
         if (axiomCraftEngineDisplay != null) {
             axiomCraftEngineDisplay.registerAllItems();
         }
     }
 
-    private void registerBetterHud() {
-        this.runCatchingHook(() -> {
-            this.betterHudBridge = new BetterHudBridge(this.plugin, this.getPlugin("BetterHud"), this::detachBetterHud);
-        }, "BetterHud");
-    }
-
-    private void detachBetterHud(BetterHudBridge bridge) {
-        if (this.betterHudBridge == bridge) {
-            this.betterHudBridge = null;
-        }
-    }
-
     @Nullable
     @Override
     public BetterHudProvider betterHud() {
-        BetterHudBridge bridge = this.betterHudBridge;
-        return bridge == null ? null : bridge.provider();
+        return this.betterHudBridge == null ? null : this.betterHudBridge.provider();
     }
 
     @Override
     public BetterHudPack.Assets betterHudAssets() {
-        BetterHudBridge bridge = this.betterHudBridge;
-        return bridge == null ? BetterHudPack.Assets.EMPTY : bridge.assets();
+        return this.betterHudBridge == null ? BetterHudPack.Assets.EMPTY : this.betterHudBridge.assets();
     }
 
     private void runCatchingHook(ThrowableRunnable runnable, String plugin) {
@@ -531,10 +509,6 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
             }
         }
         throw new NoSuchFileException("de/bluecolored/bluemap/resourceExtensions.zip/assets/minecraft/blockColors.json");
-    }
-
-    private Plugin getPlugin(String name) {
-        return Bukkit.getPluginManager().getPlugin(name);
     }
 
     @Override

@@ -270,6 +270,7 @@ public final class GeyserNativeModels {
         }
     }
 
+    @SuppressWarnings("UnstableApiUsage")
     private static final class Model {
         private final Identifier id;
         private final boolean supportsDye;

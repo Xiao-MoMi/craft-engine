@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.compatibility.betterhud;
 
 import kr.toxicity.hud.api.adapter.LocationWrapper;
+import kr.toxicity.hud.api.adapter.WorldWrapper;
 import kr.toxicity.hud.api.compass.Compass;
 import kr.toxicity.hud.api.configuration.HudObject;
 import kr.toxicity.hud.api.player.HudPlayer;
@@ -15,8 +16,9 @@ import kr.toxicity.hud.util.YamlsKt;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudCompassImages.Glyph;
 import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudLayout.Scale;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
-import org.jetbrains.annotations.Nullable;
+import net.momirealms.craftengine.core.world.World;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -24,10 +26,10 @@ import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
-final class BetterHudCompass {
+final class BetterHudCompass implements BetterHudRenderEntry.Definition {
     private static final int POINTER_SLOTS = 8;
-    private static final String CACHE_PREFIX = BetterHudFrame.PREFIX + "0000000000000000";
     private final HudObject.Identifier identifier;
+    private final BetterHudDiagnostic diagnostic;
     private final long period;
     private final Predicate<HudPlayer> visible;
     private final BetterHudCompassImages images;
@@ -36,29 +38,23 @@ final class BetterHudCompass {
     private final int origin;
     private final double scale;
     private final int firstSlot;
-    private final int slots;
-    private final int pointers;
+    private final Slots slots;
     private final AtomicBoolean warned = new AtomicBoolean();
 
     static int length(YamlObject config) {
         return Math.clamp(config.getAsInt("length", 10), 10, 360);
     }
 
-    @Nullable
-    static BetterHudCompass compile(Compass compass, PlaceholderSource source, YamlObject config, File directory, Assets output) {
-        try {
-            if (!config.getAsString("type", "").equalsIgnoreCase("circle")) {
-                throw new IllegalArgumentException("Unsupported compass type");
-            }
-            return new BetterHudCompass(compass, source, config, directory, output);
-        } catch (IOException | RuntimeException | LinkageError error) {
-            output.warn("Skipping BetterHud compass " + compass.getName() + " (" + error + ")");
-            return null;
+    static BetterHudCompass compile(Compass compass, PlaceholderSource source, YamlObject config, File directory, Assets output) throws IOException {
+        if (!config.getAsString("type", "").equalsIgnoreCase("circle")) {
+            throw new IllegalArgumentException("Unsupported compass type");
         }
+        return new BetterHudCompass(compass, source, config, directory, output);
     }
 
     private BetterHudCompass(Compass compass, PlaceholderSource source, YamlObject config, File directory, Assets output) throws IOException {
         this.identifier = compass.identifier();
+        this.diagnostic = new BetterHudDiagnostic("compass " + compass.getName());
         this.period = compass.tick();
         this.visible = YamlsKt.toConditions(config, source).build(UpdateEvent.EMPTY)::invoke;
         this.length = length(config);
@@ -84,33 +80,52 @@ final class BetterHudCompass {
         );
         int requested = this.images.slots(this.length);
         int markers = this.images.hasPointers() ? POINTER_SLOTS : 0;
-        // 优先保留所有方向图标。超出帧预算时等距抽取链条，仍按完整跨度定位指示点。
-        int minimum = Math.max(this.images.directions(), Math.min(requested, 1));
-        if (available < minimum || requested + markers == 0) {
-            throw new IllegalArgumentException("Insufficient direction slots or missing icons");
-        }
-        this.pointers = Math.min(markers, available - minimum);
-        this.slots = Math.min(requested, available - this.pointers);
-        if (this.slots < requested || this.pointers < markers) {
-            output.warn("BetterHud compass " + compass.getName() + " exceeds the slot budget, using " + this.slots
-                    + "/" + requested + " compass slots and " + this.pointers + "/" + markers + " pointer slots");
+        this.slots = Slots.allocate(available, requested, this.images.directions(), markers);
+        if (this.slots.dial < requested || this.slots.pointers < markers) {
+            output.warn("BetterHud compass " + compass.getName() + " exceeds the slot budget, using " + this.slots.dial + "/" + requested + " compass slots and " + this.slots.pointers + "/" + markers + " pointer slots");
         }
         this.firstSlot = output.slot(gui.getX(), gui.getY(), layer);
-        for (int i = 1; i < this.slots + this.pointers; i++) {
+        for (int i = 1; i < this.slots.dial + this.slots.pointers; i++) {
             output.slot(gui.getX(), gui.getY(), layer);
         }
     }
 
-    HudObject.Identifier identifier() {
-        return this.identifier;
+    record Slots(int dial, int pointers) {
+        static Slots allocate(int available, int requested, int directions, int markers) {
+            // 保留可见方向图标，剩余槽位先分给指示点，最后分给可等距抽取的链条。
+            int minimum = Math.max(1, directions);
+            if (available < minimum || requested + markers == 0) {
+                throw new IllegalArgumentException("Insufficient direction slots or missing icons");
+            }
+            int pointers = Math.min(markers, available - Math.min(requested, minimum));
+            return new Slots(Math.min(requested, available - pointers), pointers);
+        }
     }
 
-    void render(HudPlayer player, long tick, BetterHudFrame frame, Cache cache, PluginLogger logger) {
+    @Override
+    public BetterHudDiagnostic diagnostic() {
+        return this.diagnostic;
+    }
+
+    @Override
+    public BetterHudRenderEntry create(BetterHudRenderSession session) {
+        BetterHudCompassCache cache = new BetterHudCompassCache(this.length, this.slots.dial, this.slots.pointers, session.pointers());
+        return (viewer, player, tick, frame, logger) -> this.render(viewer, player, tick, frame, cache, logger);
+    }
+
+    private void render(
+            Player viewer,
+            HudPlayer player,
+            long tick,
+            BetterHudFrame frame,
+            BetterHudCompassCache cache,
+            PluginLogger logger
+    ) {
         if (BetterHudLayout.due(cache.tick, tick, this.period)) {
             cache.visible = this.visible.test(player);
             if (cache.visible) {
-                LocationWrapper location = player.location();
-                double yaw = location.yaw() % 360.0;
+                float rotation = viewer.yRot();
+                double yaw = rotation % 360.0;
                 if (yaw < 0) {
                     yaw += 360.0;
                 }
@@ -119,12 +134,28 @@ final class BetterHudCompass {
                     this.rotate(yaw, cache);
                     cache.yaw = yaw;
                 }
-                if (this.pointers > 0) {
-                    cache.snapshot.request(player.getPointedLocation(), location.world(), tick);
-                    if (turned || cache.location == null || cache.location.x() != location.x() || cache.location.z() != location.z()) {
-                        cache.targets = null;
+                if (this.slots.pointers > 0) {
+                    World world = viewer.clientSideWorld();
+                    if (world == null) {
+                        return;
                     }
-                    cache.location = location;
+                    LocationWrapper previous = cache.location;
+                    String name = world.name();
+                    WorldWrapper dimension = previous != null && previous.world().name().equals(name) ? previous.world() : new WorldWrapper(name);
+                    cache.snapshot.request(player.getPointedLocation(), dimension, tick);
+                    double x = viewer.x();
+                    double z = viewer.z();
+                    if (turned || previous == null || previous.world() != dimension || previous.x() != x || previous.z() != z) {
+                        cache.targets = null;
+                        cache.location = new LocationWrapper(
+                                dimension,
+                                x,
+                                viewer.y(),
+                                z,
+                                viewer.xRot(),
+                                rotation
+                        );
+                    }
                 }
             }
             cache.tick = tick;
@@ -142,13 +173,13 @@ final class BetterHudCompass {
                     }
                 }
                 if (targets.length > 0) {
-                    frame.images(this.firstSlot + this.slots, cache.markers);
+                    frame.images(this.firstSlot + this.slots.dial, cache.markers);
                 }
             }
         }
     }
 
-    private void rotate(double yaw, Cache cache) {
+    private void rotate(double yaw, BetterHudCompassCache cache) {
         double quarter = yaw / 90 * this.length;
         int heading = (int) Math.ceil(quarter);
         double shift = quarter - heading + 0.5;
@@ -167,7 +198,7 @@ final class BetterHudCompass {
         }
     }
 
-    private void position(int heading, Cache cache) {
+    private void position(int heading, BetterHudCompassCache cache) {
         if (cache.dial != null) {
             cache.dial.clear();
         }
@@ -191,8 +222,8 @@ final class BetterHudCompass {
             span += 2 * this.space;
         }
         cache.span = span;
-        if (used > this.slots) {
-            int keep = chains - (used - this.slots);
+        if (used > this.slots.dial) {
+            int keep = chains - (used - this.slots.dial);
             int step = chains / 2;
             int output = 0;
             for (int i = 0; i < used; i++) {
@@ -211,7 +242,7 @@ final class BetterHudCompass {
         cache.used = used;
     }
 
-    private void mark(LocationWrapper location, double yaw, Cache cache, PluginLogger logger) {
+    private void mark(LocationWrapper location, double yaw, BetterHudCompassCache cache, PluginLogger logger) {
         cache.markers.clear();
         double facing = (yaw > 90 ? yaw - 270 : yaw + 90) / 180;
         if (facing < 0) {
@@ -236,16 +267,15 @@ final class BetterHudCompass {
             if (level <= 0) {
                 continue;
             }
-            if (slot == this.pointers) {
+            if (slot == this.slots.pointers) {
                 if (this.warned.compareAndSet(false, true)) {
-                    logger.warn("BetterHud compass " + this.identifier + " has more than " + this.pointers
-                            + " visible pointers on Bedrock. Extra pointers are omitted");
+                    logger.warn("BetterHud compass " + this.identifier + " has more than " + this.slots.pointers + " visible pointers on Bedrock. Extra pointers are omitted");
                 }
                 break;
             }
             Glyph glyph = icons[level];
             // 指示点由整条罗盘的末端回退，奇数宽度要分别按整数除法和向下取整计算。
-            int move = (int) Math.round(delta * cache.span / 2 - cache.span / 2);
+            int move = (int) Math.round(delta * cache.span / 2.0 - cache.span / 2.0);
             int x = cache.span - cache.span / 2 + move - Math.floorDiv(glyph.x() + glyph.width(), 2) + glyph.x();
             this.draw(cache.markers, slot++, x, glyph);
         }
@@ -273,31 +303,5 @@ final class BetterHudCompass {
         int remainingSlots();
 
         void warn(String warning);
-    }
-
-    static final class Cache {
-        private long tick = Long.MIN_VALUE;
-        private boolean visible;
-        private double yaw = Double.NaN;
-        private int heading = -1;
-        private int span;
-        private int used;
-        private final Glyph[] glyphs;
-        private final int[] positions;
-        private final int[] moves;
-        private final BetterHudFrame dial;
-        private final BetterHudFrame markers;
-        private final BetterHudPointers.Snapshot snapshot;
-        private PointedLocation[] targets;
-        private LocationWrapper location;
-
-        Cache(BetterHudCompass compass, BetterHudPointers.Snapshot snapshot) {
-            this.glyphs = new Glyph[compass.length - 1];
-            this.positions = new int[compass.length - 1];
-            this.moves = new int[compass.slots];
-            this.dial = compass.slots == 0 ? null : new BetterHudFrame(CACHE_PREFIX, compass.slots);
-            this.markers = compass.pointers == 0 ? null : new BetterHudFrame(CACHE_PREFIX, compass.pointers);
-            this.snapshot = snapshot;
-        }
     }
 }

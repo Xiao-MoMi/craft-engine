@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.font;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.LazyReference;
-import org.jetbrains.annotations.Nullable;
 
 public final class ReferenceImage implements Image {
     private final LazyReference<Image> ref;

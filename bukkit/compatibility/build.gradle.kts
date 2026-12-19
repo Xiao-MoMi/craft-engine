@@ -91,6 +91,7 @@ dependencies {
     netty(project, JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME)
     testImplementation(project(":core"))
     testImplementation(project(":bukkit"))
+    testImplementation(libs.compat.betterhud) { isTransitive = false }
     testImplementation(libs.compat.bettermodel)
     nbt(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     common(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)

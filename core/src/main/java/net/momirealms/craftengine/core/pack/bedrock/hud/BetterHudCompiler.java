@@ -12,14 +12,11 @@ import net.momirealms.craftengine.core.pack.bedrock.font.Glyph;
 import net.momirealms.craftengine.core.plugin.logger.PluginLogger;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
-import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.CancellationException;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 public final class BetterHudCompiler {
@@ -27,7 +24,6 @@ public final class BetterHudCompiler {
     private static final int GLOBAL_SPACES = 2 * 8192 + 1;
     private static final int IMAGE_START = 0xC0000;
     private final PluginLogger logger;
-    private final BooleanSupplier cancelled;
     private final Map<Integer, BetterHudShader> shaders;
     private final BetterHudBitmaps bitmaps;
     private final Set<String> imageFiles;
@@ -39,10 +35,8 @@ public final class BetterHudCompiler {
     private String defaultFont = "";
     private int glyphCount;
 
-    private BetterHudCompiler(Map<String, byte[]> resources, PluginLogger logger, Set<String> imageFiles, int staticGuiScale, BooleanSupplier cancelled) {
+    private BetterHudCompiler(Map<String, byte[]> resources, PluginLogger logger, Set<String> imageFiles, int staticGuiScale) {
         this.logger = logger;
-        this.cancelled = cancelled;
-        this.checkCancelled();
         this.shaders = BetterHudShader.read(resources, logger, staticGuiScale);
         this.bitmaps = new BetterHudBitmaps(resources);
         this.imageFiles = imageFiles;
@@ -64,7 +58,6 @@ public final class BetterHudCompiler {
         return Set.copyOf(fonts);
     }
 
-    @Nullable
     public static BetterHudPack compile(
             String namespace,
             Map<String, byte[]> resources,
@@ -72,47 +65,31 @@ public final class BetterHudCompiler {
             Set<Integer> colors,
             Map<String, Set<Integer>> selfHeads,
             Set<String> imageFiles,
-            int staticGuiScale,
-            BooleanSupplier cancelled
+            int staticGuiScale
     ) {
-        try {
-            BetterHudCompiler compiler = new BetterHudCompiler(resources, logger, imageFiles, staticGuiScale, cancelled);
-            String prefix = "assets/" + namespace + "/font/";
-            // 以实际资源键稳定分配组与纹理编号，避免依赖混淆器的注册顺序。
-            List<String> paths = resources.keySet().stream().filter(path -> path.startsWith(prefix) && path.endsWith(".json")).sorted().toList();
-            for (String path : paths) {
-                compiler.checkCancelled();
-                String name = namespace + ":" + path.substring(prefix.length(), path.length() - 5);
-                compiler.font(name, resources.get(path));
-            }
-            compiler.checkCancelled();
-            compiler.finishHeads(selfHeads);
-            if (compiler.groups.isEmpty() && !compiler.heads.isEmpty() && !compiler.spaceFont.isEmpty()) {
-                // 即使所有头像均不可见，也要给 Geyser 保留识别并过滤原始 BetterHud 条的字体键。
-                return new BetterHudPack(namespace, new BetterHudPack.Fonts(compiler.defaultFont, compiler.spaceFont), List.of(), List.of());
-            }
-            if (compiler.spaceFont.isEmpty() || compiler.groups.isEmpty()) {
-                throw new IllegalArgumentException("Missing BetterHud global spacing font or visible glyphs in " + namespace);
-            }
-            List<BufferedImage> textures = compiler.bitmaps.finish();
-            Map<Integer, Integer> tints = compiler.tints(colors, textures);
-            compiler.checkCancelled();
-            BetterHudMapping mapping = new BetterHudMapping(List.copyOf(compiler.groups.keySet()), compiler.fonts, compiler.spaceFont, compiler.defaultFont, tints);
-            compiler.checkCancelled();
-            BetterHudPack pack = new BetterHudPack(namespace, textures, mapping);
-            return cancelled.getAsBoolean() ? null : pack;
-        } catch (CancellationException ignored) {
-            return null;
-        } catch (RuntimeException exception) {
-            logger.warn("Cannot compile rendered BetterHud resources. " + exception.getMessage());
-            return null;
+        BetterHudCompiler compiler = new BetterHudCompiler(resources, logger, imageFiles, staticGuiScale);
+        String prefix = "assets/" + namespace + "/font/";
+        // 以实际资源键稳定分配组与纹理编号，避免依赖混淆器的注册顺序。
+        List<String> paths = resources.keySet().stream().filter(path -> path.startsWith(prefix) && path.endsWith(".json")).sorted().toList();
+        for (String path : paths) {
+            String name = namespace + ":" + path.substring(prefix.length(), path.length() - 5);
+            compiler.font(name, resources.get(path));
         }
-    }
-
-    private void checkCancelled() {
-        if (this.cancelled.getAsBoolean()) {
-            throw new CancellationException();
+        compiler.finishHeads(selfHeads);
+        if (compiler.spaceFont.isEmpty()) {
+            throw new IllegalArgumentException("Missing BetterHud global spacing font in " + namespace);
         }
+        if (compiler.groups.isEmpty()) {
+            if (compiler.heads.isEmpty()) {
+                throw new IllegalArgumentException("Missing visible BetterHud glyphs in " + namespace);
+            }
+            // 即使所有头像均不可见，也要给 Geyser 保留识别并过滤原始 BetterHud 条的字体键。
+            return new BetterHudPack(namespace, new BetterHudPack.Fonts(compiler.defaultFont, compiler.spaceFont), List.of(), List.of());
+        }
+        List<BufferedImage> textures = compiler.bitmaps.finish();
+        Map<Integer, Integer> tints = compiler.tints(colors, textures);
+        BetterHudMapping mapping = new BetterHudMapping(List.copyOf(compiler.groups.keySet()), compiler.fonts, compiler.spaceFont, compiler.defaultFont, tints);
+        return new BetterHudPack(namespace, textures, mapping);
     }
 
     private Map<Integer, Integer> tints(Set<Integer> colors, List<BufferedImage> textures) {
@@ -134,7 +111,6 @@ public final class BetterHudCompiler {
             }
             offsets.put(color, textures.size());
             for (int i = 0; i < count; i++) {
-                this.checkCancelled();
                 textures.add(ImageUtils.multiplyColor(textures.get(i), color));
             }
             budget -= pixels;
@@ -264,7 +240,6 @@ public final class BetterHudCompiler {
         int failures = 0;
         int duplicates = 0;
         for (Bitmap bitmap : bitmaps) {
-            this.checkCancelled();
             try {
                 if (pixels.getOrDefault(bitmap.file, 0) == bitmap.height && bitmap.height > 0 && bitmap.inline()) {
                     int code = singleton(bitmap.rows);
@@ -274,8 +249,6 @@ public final class BetterHudCompiler {
                     continue;
                 }
                 duplicates += this.bitmap(bitmap, text && !bitmap.inline() ? nominal : 0, glyphs);
-            } catch (CancellationException cancelled) {
-                throw cancelled;
             } catch (IOException | RuntimeException exception) {
                 if (failures++ == 0) {
                     this.logger.warn("Skipping BetterHud bitmap " + bitmap.file + " in " + name + ". " + exception.getMessage());
@@ -341,7 +314,6 @@ public final class BetterHudCompiler {
         Map<Integer, Set<Integer>> shared = new HashMap<>();
         boolean warned = false;
         for (HeadRow row : this.heads) {
-            this.checkCancelled();
             Bitmap bitmap = row.bitmap;
             if (this.headFonts.get(bitmap.height).size() > 1) {
                 shared.computeIfAbsent(bitmap.height, key -> new HashSet<>()).add(row.code);
@@ -389,7 +361,6 @@ public final class BetterHudCompiler {
         // 缺行时仅补步进，不能借用其他字体的头像权限或覆盖本字体的普通图标。
         BetterHudMapping.Glyph advance = spacing(pixel + 1);
         for (String font : this.headFonts.get(pixel)) {
-            this.checkCancelled();
             Map<Integer, BetterHudMapping.Glyph> target = this.fonts.get(font);
             for (int code : codes) {
                 if (this.glyphCount >= BetterHudMapping.MAX_GLYPHS) {
@@ -455,9 +426,6 @@ public final class BetterHudCompiler {
         for (int row = 0; row < rows; row++) {
             String characters = bitmap.rows.get(row).getAsString();
             for (int column = 0, offset = 0; column < columns; column++) {
-                if ((column & 255) == 0) {
-                    this.checkCancelled();
-                }
                 int code = characters.codePointAt(offset);
                 offset += Character.charCount(code);
                 if (code == 0 || code == ' ' && nominal > 0) {

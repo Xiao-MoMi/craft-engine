@@ -151,7 +151,7 @@ public final class GeyserGlyphSerializer {
             String font,
             @Nullable Int2IntMap glyphs,
             @Nullable Int2ObjectMap<String> images,
-            @Nullable boolean[] match,
+            boolean @Nullable [] match,
             @Nullable Fallback fallback
     ) {
         StringBuilder rewritten = null;
