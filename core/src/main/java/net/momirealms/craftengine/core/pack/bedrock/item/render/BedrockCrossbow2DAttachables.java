@@ -2,8 +2,8 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
 import java.io.IOException;

@@ -2,7 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;

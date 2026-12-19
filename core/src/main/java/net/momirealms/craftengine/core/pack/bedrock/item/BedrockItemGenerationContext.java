@@ -1,12 +1,12 @@
 package net.momirealms.craftengine.core.pack.bedrock.item;
 
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.animation.BedrockPlayerAnimations;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockAnimalEquipment;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockElytraEquipment;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.util.Key;
 

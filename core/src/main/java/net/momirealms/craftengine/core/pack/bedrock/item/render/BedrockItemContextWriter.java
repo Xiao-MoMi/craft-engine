@@ -11,10 +11,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingConditi
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockDyedItem;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTint;
+import net.momirealms.craftengine.core.pack.bedrock.item.visual.*;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;

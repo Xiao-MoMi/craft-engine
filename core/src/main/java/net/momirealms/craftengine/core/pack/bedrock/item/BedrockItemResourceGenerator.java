@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.item;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
@@ -14,6 +13,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemWrite
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.plugin.config.Config;

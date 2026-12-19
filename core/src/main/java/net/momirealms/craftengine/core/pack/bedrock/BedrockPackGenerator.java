@@ -17,11 +17,13 @@ import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockGuiGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
+import net.momirealms.craftengine.core.pack.bedrock.item.ItemRegistrationPlanWriter;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.BedrockItemDisplayGenerator;
-import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlanWriter;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.model.NativeModelAssets;
 import net.momirealms.craftengine.core.pack.bedrock.model.NativeModelSource;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockPackOutput;
 import net.momirealms.craftengine.core.pack.bedrock.sound.BedrockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.pack.bedrock.texture.vanilla.BedrockVanillaTextures;
@@ -32,7 +34,6 @@ import net.momirealms.craftengine.core.util.MinecraftVersion;
 import net.momirealms.craftengine.core.util.VersionHelper;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,57 +61,15 @@ public final class BedrockPackGenerator {
     ) throws IOException {
         boolean protection = obfuscation && VersionHelper.PREMIUM;
         try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.forCurrentPlatform())) {
-            Path pack = fileSystem.getPath("bedrock").toAbsolutePath();
-            Path data = fileSystem.getPath("extension-data").toAbsolutePath();
-            BedrockAttachableTemplates templates = convert(
-                    source,
-                    vanilla,
-                    version,
-                    planner,
-                    pack,
-                    data,
-                    protection,
-                    betterHud
-            );
-            BedrockPackArchive.write(pack, data, output.toAbsolutePath().normalize(), protection, Config.bedrockPackName(), Config.bedrockPackDescription(), templates);
-        }
-    }
-
-    private static BedrockAttachableTemplates convert(
-            Path source,
-            Path vanilla,
-            MinecraftVersion version,
-            Planner planner,
-            Path pack,
-            Path data,
-            boolean protection,
-            BetterHudPack.Assets betterHud
-    ) throws IOException {
-        BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
-        BedrockRegistrationPlans plans = new BedrockRegistrationPlans();
-        Path icon = pack.resolveSibling("pack_icon.png");
-        try (JavaResourcePack resources = JavaResourcePack.openZip(source, vanilla, version)) {
-            List<NativeModelSource> nativeModels = writeItemsAndBlocks(resources, planner, pack, data, definitions, plans, protection);
-            writeInterface(resources, pack, data, betterHud);
-            NativeModelAssets.write(nativeModels, pack, data.resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
-            try (InputStream input = resources.openCustomResource("pack.png")) {
-                if (input != null) {
-                    Files.copy(input, icon);
-                }
+            BedrockPackOutput target = new BedrockPackOutput(fileSystem, protection);
+            try (JavaResourcePack resources = JavaResourcePack.openZip(source, vanilla, version)) {
+                List<NativeModelSource> nativeModels = writeItemsAndBlocks(resources, planner, target);
+                writeInterface(resources, target.pack(), target.data(), betterHud);
+                NativeModelAssets.write(nativeModels, target.pack(), target.data().resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
+                target.copyIcon(resources);
             }
+            target.finish(output, Config.bedrockPackName(), Config.bedrockPackDescription());
         }
-
-        BedrockResourceSharing.share(pack, plans, definitions);
-        Map<String, JsonObject> bundles = BedrockDefinitionBundler.bundle(pack, definitions, protection);
-        if (protection) {
-            BedrockAssetObfuscator.obfuscate(pack, data, bundles, definitions, plans);
-        } else {
-            plans.finishBlocks(data, Map.of(), Map.of(), Map.of());
-        }
-        if (Files.exists(icon)) {
-            Files.move(icon, pack.resolve("pack_icon.png"));
-        }
-        return definitions.templates;
     }
 
     private static void writeInterface(JavaResourcePack resources, Path pack, Path data, BetterHudPack.Assets betterHud) throws IOException {
@@ -152,15 +111,23 @@ public final class BedrockPackGenerator {
         GsonHelper.writeJsonFile(title, data.resolve(BedrockPackLayout.TITLE));
     }
 
-    private static BlockInputs writeItems(JavaModelResources models, BedrockPackPlan plan, Path pack, Path data, BedrockDefinitionIndex index, BedrockRegistrationPlans plans, boolean protection) throws IOException {
-        BedrockItemAssets assets = new BedrockItemAssets(pack, index);
+    private static BlockInputs writeItems(JavaModelResources models, BedrockPackPlan plan, BedrockPackOutput output) throws IOException {
+        Path data = output.data();
+        BedrockItemAssets assets = output.createItemAssets();
         BedrockTerrainAtlas atlas = new BedrockTerrainAtlas(assets.textures(), Config.bedrockFlipbook());
         BedrockBlockDefinitions definitions = new BedrockBlockDefinitions(assets.identifiers());
         Path itemPlanPath = data.resolve(RegistrationPlanKind.ITEM.file());
         Files.createDirectories(itemPlanPath.getParent());
         BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), assets, atlas, definitions);
         JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), assets);
-        ItemRegistrationPlanWriter.write(plan.items(), models.pack().version(), itemPlanPath, items, plans, protection);
+        ItemRegistrationPlanWriter.write(
+                plan.items(),
+                models.pack().version(),
+                itemPlanPath,
+                items,
+                output.plans(),
+                output.protection()
+        );
         if (!modelDisplays.isEmpty()) {
             GsonHelper.writeJsonFile(modelDisplays, data.resolve(BedrockPackLayout.MODEL_DISPLAYS));
         }
@@ -170,22 +137,45 @@ public final class BedrockPackGenerator {
             elytraVariants.forEach((id, variant) -> elytra.addProperty(id.asString(), variant));
             GsonHelper.writeJsonFile(GsonHelper.sortObjectKeys(elytra), data.resolve(BedrockPackLayout.ELYTRA_VARIANTS));
         }
-        return new BlockInputs(BlockRegistrationPlanWriter.displayBlocks(items), atlas, definitions, plan.blocks(), plan.soundReplacements(), plan.nativeModels());
+        return new BlockInputs(
+                BlockRegistrationPlanWriter.displayBlocks(items),
+                atlas,
+                definitions,
+                plan.blocks(),
+                plan.soundReplacements(),
+                plan.nativeModels()
+        );
     }
 
-    private static List<NativeModelSource> writeItemsAndBlocks(JavaResourcePack resources, Planner planner, Path pack, Path data, BedrockDefinitionIndex index, BedrockRegistrationPlans plans, boolean protection) throws IOException {
+    private static List<NativeModelSource> writeItemsAndBlocks(JavaResourcePack resources, Planner planner, BedrockPackOutput output) throws IOException {
+        Path pack = output.pack();
+        Path data = output.data();
         JavaModelResources models = new JavaModelResources(resources);
-        BlockInputs inputs = writeItems(models, planner.prepare(models), pack, data, index, plans, protection);
+        BlockInputs inputs = writeItems(models, planner.prepare(models), output);
         BedrockWorldBlocks.Result blocks;
         try (BedrockSounds sounds = new BedrockSounds(resources, inputs.soundReplacements())) {
-            blocks = BedrockWorldBlocks.write(models, inputs.blocks(), pack, inputs.atlas(), inputs.definitions(), sounds);
+            blocks = BedrockWorldBlocks.write(
+                    models,
+                    inputs.blocks(),
+                    pack,
+                    inputs.atlas(),
+                    inputs.definitions(),
+                    sounds
+            );
             JsonObject playback = new JsonObject();
             sounds.write(pack, playback);
             if (!playback.isEmpty()) {
                 GsonHelper.writeJsonFile(playback, data.resolve(BedrockPackLayout.SOUND_MAPPINGS));
             }
         }
-        BlockRegistrationPlanWriter.write(inputs.displays(), blocks, inputs.blocks().customBlocks(), data.resolve(RegistrationPlanKind.BLOCK.file()), plans, protection);
+        BlockRegistrationPlanWriter.write(
+                inputs.displays(),
+                blocks,
+                inputs.blocks().customBlocks(),
+                data.resolve(RegistrationPlanKind.BLOCK.file()),
+                output.plans(),
+                output.protection()
+        );
 
         BedrockVanillaTextures.write(resources, pack, inputs.atlas());
         inputs.atlas().finish(pack);
@@ -193,6 +183,13 @@ public final class BedrockPackGenerator {
         return inputs.nativeModels();
     }
 
-    private record BlockInputs(JsonArray displays, BedrockTerrainAtlas atlas, BedrockBlockDefinitions definitions, WorldBlockPlan blocks, Map<Key, Key> soundReplacements, List<NativeModelSource> nativeModels) {
+    private record BlockInputs(
+            JsonArray displays,
+            BedrockTerrainAtlas atlas,
+            BedrockBlockDefinitions definitions,
+            WorldBlockPlan blocks,
+            Map<Key, Key> soundReplacements,
+            List<NativeModelSource> nativeModels
+    ) {
     }
 }

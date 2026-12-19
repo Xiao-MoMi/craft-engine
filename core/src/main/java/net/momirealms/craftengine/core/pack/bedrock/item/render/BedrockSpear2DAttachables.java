@@ -3,7 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 

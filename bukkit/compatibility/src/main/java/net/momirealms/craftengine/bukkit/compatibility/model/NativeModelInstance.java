@@ -2,8 +2,8 @@ package net.momirealms.craftengine.bukkit.compatibility.model;
 
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockEntitySettings;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockModelIntegration;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntitySettings;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
 import net.momirealms.craftengine.core.util.Key;
 
 import java.util.List;

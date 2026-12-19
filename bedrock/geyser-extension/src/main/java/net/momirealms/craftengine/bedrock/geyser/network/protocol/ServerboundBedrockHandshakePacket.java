@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser.network.protocol;
 
-import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.HandshakeResponse;

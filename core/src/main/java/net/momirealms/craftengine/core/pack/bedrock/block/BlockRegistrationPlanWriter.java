@@ -5,10 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockRegistrationPlans;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks.DisplayBlock;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockRegistrationPlans;
 
 import java.io.IOException;
 import java.nio.file.Path;

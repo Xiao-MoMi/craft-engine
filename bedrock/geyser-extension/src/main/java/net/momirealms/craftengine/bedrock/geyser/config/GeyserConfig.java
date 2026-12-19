@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.config;
 
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
-import net.momirealms.craftengine.bedrock.geyser.GeyserProperties;
 import net.momirealms.sparrow.yaml.SparrowYaml;
 import net.momirealms.sparrow.yaml.YamlDocument;
 import net.momirealms.sparrow.yaml.route.Route;

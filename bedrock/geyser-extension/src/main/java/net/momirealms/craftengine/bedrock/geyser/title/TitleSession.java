@@ -2,7 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.title;
 
 import io.netty.util.concurrent.EventExecutor;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.TitleFrame;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTitlePacket;

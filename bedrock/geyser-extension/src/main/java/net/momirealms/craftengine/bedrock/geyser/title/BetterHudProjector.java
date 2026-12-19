@@ -3,7 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.title;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Glyph;

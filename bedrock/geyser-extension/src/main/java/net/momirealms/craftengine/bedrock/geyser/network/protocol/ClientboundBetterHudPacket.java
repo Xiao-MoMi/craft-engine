@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser.network.protocol;
 
-import net.momirealms.craftengine.bedrock.geyser.network.ClientCustomPacket;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol;

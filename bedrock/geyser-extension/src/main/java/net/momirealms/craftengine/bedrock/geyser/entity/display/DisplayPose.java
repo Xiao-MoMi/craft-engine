@@ -5,7 +5,7 @@ import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
 
 public record DisplayPose(Vector3f translation, Quaternionf left, Vector3f scale, Quaternionf right) {
-    static final DisplayPose IDENTITY = new DisplayPose(Vector3f.ZERO, Quaternionf.IDENTITY, Vector3f.ONE, Quaternionf.IDENTITY);
+    public static final DisplayPose IDENTITY = new DisplayPose(Vector3f.ZERO, Quaternionf.IDENTITY, Vector3f.ONE, Quaternionf.IDENTITY);
 
     private static Quaternionf rotation(Quaternionf first, Quaternionf second, float fraction) {
         if (first.equals(second)) {
@@ -18,7 +18,7 @@ public record DisplayPose(Vector3f translation, Quaternionf left, Vector3f scale
         return GenericMath.slerp(first.normalize(), second.normalize(), fraction).mul(length);
     }
 
-    DisplayPose interpolate(DisplayPose target, float fraction) {
+    public DisplayPose interpolate(DisplayPose target, float fraction) {
         return new DisplayPose(
                 GenericMath.lerp(this.translation, target.translation, fraction),
                 rotation(this.left, target.left, fraction),

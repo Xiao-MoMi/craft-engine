@@ -2,7 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.scoreboard;
 
 import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.TeamPacketProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.*;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamColor;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetPlayerTeamPacket;

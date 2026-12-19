@@ -1,7 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.glyph;
 
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.MessageTranslatorProxy;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserAdventureHelper;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserAdventureHelper;
 import org.jetbrains.annotations.Nullable;
 
 public final class GeyserGlyphManager {
