@@ -9,19 +9,17 @@ import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
-import org.geysermc.geyser.api.pack.PackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.Registry;
 import org.geysermc.geyser.registry.type.ItemMappings;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
@@ -64,9 +62,8 @@ public final class GeyserPocketItemSlots {
         }
         String iconHash = icon == null ? "" : HexFormat.of().formatHex(BedrockPackFiles.sha256().digest(icon));
         // Geyser relocates fastutil on Spigot. Access both registries through java.util.Map.
-        Map<Integer, ItemMappings> palettes = (Map<Integer, ItemMappings>) ((Registry<?>) Registries.ITEMS).get();
-        for (Map.Entry<Integer, ItemMappings> palette : palettes.entrySet()) {
-            ItemMappings mappings = palette.getValue();
+        Map<?, ItemMappings> palettes = (Map<?, ItemMappings>) ((Registry<?>) Registries.ITEMS).get();
+        for (ItemMappings mappings : palettes.values()) {
             BitSet ids = new BitSet();
             Map<?, ItemDefinition> definitions = (Map<?, ItemDefinition>) ItemMappingsProxy.INSTANCE.itemDefinitions(mappings);
             for (ItemDefinition item : definitions.values()) {
@@ -75,15 +72,13 @@ public final class GeyserPocketItemSlots {
                 }
             }
             if (!ids.isEmpty()) {
-                Path path = mainPack.resolveSibling("pocket-slots-" + palette.getKey() + ".mcpack");
-                writePack(path, screens, ids, metadata, icon, iconHash);
-                packs.put(mappings, ResourcePack.create(PackCodec.path(path)));
+                packs.put(mappings, createPack(screens, ids, metadata, icon, iconHash));
             }
         }
         return packs;
     }
 
-    private static void writePack(Path path, JsonObject screens, BitSet ids, BedrockPlayerPack metadata, byte[] icon, String iconHash) throws IOException {
+    private static ResourcePack createPack(JsonObject screens, BitSet ids, BedrockPlayerPack metadata, byte[] icon, String iconHash) throws IOException {
         int first = ids.nextSetBit(0);
         int end = ids.length();
         StringBuilder mask = new StringBuilder(end - first);
@@ -97,22 +92,18 @@ public final class GeyserPocketItemSlots {
         lookup.addProperty("#ce_end", end);
         lookup.addProperty("#ce_mask", mask.toString());
         control.getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("margin").add("property_bag", lookup);
-        JsonObject manifest = manifest(metadata, screens, iconHash);
-        Path temporary = Files.createTempFile(path.getParent(), "pocket-slots-", ".tmp");
-        try {
-            try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary))) {
-                writeEntry(zip, "manifest.json", manifest.toString().getBytes(StandardCharsets.UTF_8));
-                if (icon != null) {
-                    writeEntry(zip, ICON, icon);
-                }
-                for (Map.Entry<String, JsonElement> file : screens.entrySet()) {
-                    writeEntry(zip, file.getKey(), file.getValue().toString().getBytes(StandardCharsets.UTF_8));
-                }
+        byte[] manifest = manifest(metadata, screens, iconHash).toString().getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(32 * 1024);
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            writeEntry(zip, "manifest.json", manifest);
+            if (icon != null) {
+                writeEntry(zip, ICON, icon);
             }
-            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
+            for (Map.Entry<String, JsonElement> file : screens.entrySet()) {
+                writeEntry(zip, file.getKey(), file.getValue().toString().getBytes(StandardCharsets.UTF_8));
+            }
         }
+        return ResourcePack.create(new GeyserMemoryPackCodec(bytes.toByteArray(), manifest));
     }
 
     private static void writeEntry(ZipOutputStream zip, String name, byte[] contents) throws IOException {
