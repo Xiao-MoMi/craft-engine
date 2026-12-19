@@ -80,7 +80,7 @@ public final class BukkitItemManager extends AbstractItemManager {
     private final PaperSlotChangeListener slotChangeListener;
     private final PaperItemEventListener paperItemEventListener;
     private final NetworkItemHandler networkItemHandler;
-    private final PlayerHeadProfiles playerHeadProfiles = new PlayerHeadProfiles();
+    private final PlayerHeadProfiles playerHeadProfiles;
     private final Object playerHeadItem;
     private final Object bedrockItemHolder;
     private final BukkitItem emptyItem;
@@ -104,6 +104,7 @@ public final class BukkitItemManager extends AbstractItemManager {
         this.networkItemHandler = VersionHelper.isOrAbove1_20_5 ? new ModernNetworkItemHandler(this) : new LegacyNetworkItemHandler();
         this.registerGlobalNetworkItemProcessor(Key.ce("common"), 0, VersionHelper.isOrAbove1_20_5 ? new ModernCommonGlobalItemProcessor() : new LegacyCommonGlobalItemProcessor());
         this.registerAllVanillaItems();
+        this.playerHeadProfiles = new PlayerHeadProfiles(plugin.packManager().playerHeadUsage(), new PlayerHeadResolver(plugin.networkManager()));
         this.playerHeadItem = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ITEM, KeyUtils.toIdentifier("minecraft:player_head"));
         this.bedrockItemHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, KeyUtils.toIdentifier(Key.of("minecraft:bedrock")))));
         this.registerCustomTrimMaterial();
@@ -216,10 +217,7 @@ public final class BukkitItemManager extends AbstractItemManager {
         if (ItemStackProxy.INSTANCE.getItem(displayed.minecraftItem()) != this.playerHeadItem) {
             return converted;
         }
-        String hash = this.playerHeadProfiles.skinHash(displayed);
-        if (hash != null) {
-            this.plugin.packManager().playerHeadUsage().record(player.uuid(), hash);
-        }
+        this.playerHeadProfiles.record(displayed, player.uuid());
         return converted;
     }
 
@@ -285,6 +283,7 @@ public final class BukkitItemManager extends AbstractItemManager {
 
     @Override
     public void disable() {
+        this.playerHeadProfiles.close();
         this.restoreVanillaItemComponents();
         this.unload();
         HandlerList.unregisterAll(this.itemEventListener);

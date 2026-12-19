@@ -60,7 +60,7 @@ public final class PlayerHeadSkins {
     }
 
     @Nullable
-    private static String textureValue(JsonObject profile) {
+    public static String textureValue(JsonObject profile) {
         if (profile.has("texture") || !(profile.get("properties") instanceof JsonArray properties)) {
             return null;
         }
@@ -74,7 +74,7 @@ public final class PlayerHeadSkins {
     }
 
     @Nullable
-    static String skinHash(String value) {
+    public static String skinHash(String value) {
         try {
             String json = new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
             if (JsonParser.parseString(json) instanceof JsonObject root

@@ -873,7 +873,7 @@ public final class Config {
 
         // bedrock support
         if (this.firstTime) {
-            this.bedrock$enable = config.getBoolean("bedrock.enable", true);
+            this.bedrock$enable = config.getBoolean("bedrock.enable", true) && VersionHelper.isOrAbove1_21_4;
         }
         this.bedrock$container$pocket_layout = config.getEnum("bedrock.container.pocket-layout", PocketContainerLayout.class, PocketContainerLayout.CLASSIC);
         this.bedrock$title$layer = config.getInt("bedrock.title.layer", 1);
@@ -920,7 +920,7 @@ public final class Config {
         this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
         this.bedrock$item$player_heads$max_collected = config.getInt("bedrock.item.player-heads.max-collected", 512, 0, Integer.MAX_VALUE);
         this.bedrock$item$player_heads$decay_days = config.getInt("bedrock.item.player-heads.decay-days", 3, 1, Integer.MAX_VALUE);
-        this.bedrock$item$player_heads$auto_collect = this.bedrock$enable && VersionHelper.isOrAbove1_21_4 && this.bedrock$item$player_heads$max_collected > 0 && config.getBoolean("bedrock.item.player-heads.auto-collect", false);
+        this.bedrock$item$player_heads$auto_collect = this.bedrock$enable && this.bedrock$item$player_heads$max_collected > 0 && config.getBoolean("bedrock.item.player-heads.auto-collect", false);
         this.bedrock$item$exclude_items = Set.copyOf(config.getList("bedrock.item.exclude-items", CollectingConfigReader::identifier));
         this.bedrock$item$exclude_item_patterns = config.getPatterns("bedrock.item.exclude-item-patterns");
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
