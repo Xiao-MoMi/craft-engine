@@ -327,6 +327,8 @@ resource_pack.bedrock.block.bounds: "Shape <arg:1> exceeds Bedrock bounds (heigh
 resource_pack.bedrock.block.collision: "Bedrock supports at most 16 collision boxes per state"
 resource_pack.bedrock.sound.unresolved: "Could not resolve audio for Java sound event <arg:0>"
 resource_pack.bedrock.texture.fallback: "Could not load Bedrock texture <arg:0>. Using the missing texture: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "The skin for <arg:0> is invalid or uses a URL outside Mojang’s texture service. Using the default player head."
+resource_pack.bedrock.texture.skin_fallback: "Could not load Mojang skin <arg:0> (<arg:1>). Using the default player head."
 resource_pack.bedrock.texture.no_sprite: "No usable sprite was found in the texture atlases"
 resource_pack.bedrock.block.sound_missing: "Cannot resolve sound <arg:0> used by <arg:1>; the affected actions will be silent"
 resource_pack.bedrock.block.definition: "Blockstates definition for <arg:0> contains neither variants nor multipart"

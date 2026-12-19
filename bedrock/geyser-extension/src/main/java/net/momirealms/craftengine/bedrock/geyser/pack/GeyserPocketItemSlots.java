@@ -1,13 +1,13 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
+import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.registry.Registries;
@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
@@ -33,7 +34,7 @@ public final class GeyserPocketItemSlots {
     }
 
     @SuppressWarnings("unchecked")
-    public static Map<ItemMappings, ResourcePack> createPacks(Path mainPack, Predicate<String> usesBlockIcon, BedrockPlayerPack metadata) throws IOException {
+    public static Map<ItemMappings, ResourcePack> createPacks(Path mainPack, Predicate<String> usesBlockIcon, Map<String, BedrockHeadPortrait> portraits, BedrockPlayerPack metadata) throws IOException {
         JsonObject screens;
         try (InputStream input = GeyserPocketItemSlots.class.getResourceAsStream("/pocket_item_slots.json")) {
             if (input == null) {
@@ -41,66 +42,71 @@ public final class GeyserPocketItemSlots {
             }
             screens = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
         }
-        Map<ItemMappings, ResourcePack> packs = new IdentityHashMap<>();
-        byte[] icon = null;
+        // 只有 ui_common.json 依赖协议的运行时 ID，其他文件只编码一次。
+        JsonObject template = screens.remove(BedrockPackLayout.UI_COMMON).getAsJsonObject();
+        template.add("ce_pocket_native_slot", template.get("ce_pocket_block_slot").deepCopy());
+        Map<String, byte[]> files = new LinkedHashMap<>();
         try (ZipFile archive = new ZipFile(mainPack.toFile())) {
-            // 附加包覆盖同名 UI 文件，主包中的物品提示框也要随之保留。
-            ZipEntry common = archive.getEntry(BedrockPackLayout.UI_COMMON);
-            if (common != null) {
-                try (InputStreamReader reader = new InputStreamReader(archive.getInputStream(common), StandardCharsets.UTF_8)) {
-                    JsonObject controls = JsonParser.parseReader(reader).getAsJsonObject();
-                    screens.getAsJsonObject(BedrockPackLayout.UI_COMMON).entrySet().forEach(control -> controls.add(control.getKey(), control.getValue()));
-                    screens.add(BedrockPackLayout.UI_COMMON, controls);
-                }
-            }
             ZipEntry entry = archive.getEntry(ICON);
             if (entry != null) {
                 try (InputStream input = archive.getInputStream(entry)) {
-                    icon = input.readAllBytes();
+                    files.put(ICON, input.readAllBytes());
                 }
             }
         }
-        String iconHash = icon == null ? "" : HexFormat.of().formatHex(BedrockPackFiles.sha256().digest(icon));
+        screens.entrySet().forEach(file -> files.put(file.getKey(), file.getValue().toString().getBytes(StandardCharsets.UTF_8)));
+        Map<ItemMappings, ResourcePack> packs = new IdentityHashMap<>();
         // Geyser relocates fastutil on Spigot. Access both registries through java.util.Map.
         Map<?, ItemMappings> palettes = (Map<?, ItemMappings>) ((Registry<?>) Registries.ITEMS).get();
         for (ItemMappings mappings : palettes.values()) {
             BitSet ids = new BitSet();
+            SortedMap<Integer, BedrockHeadPortrait> models = new TreeMap<>();
             Map<?, ItemDefinition> definitions = (Map<?, ItemDefinition>) ItemMappingsProxy.INSTANCE.itemDefinitions(mappings);
             for (ItemDefinition item : definitions.values()) {
-                if (usesBlockIcon.test(item.getIdentifier())) {
+                BedrockHeadPortrait portrait = portraits.get(item.getIdentifier());
+                if (portrait != null) {
+                    models.put(item.getRuntimeId(), portrait);
+                } else if (usesBlockIcon.test(item.getIdentifier())) {
                     ids.set(item.getRuntimeId());
                 }
             }
-            if (!ids.isEmpty()) {
-                packs.put(mappings, createPack(screens, ids, metadata, icon, iconHash));
+            if (ids.isEmpty() && models.isEmpty()) {
+                continue;
             }
+            // 基岩版会叠加各包的 modifications，附加包只写槽位相关的修改。
+            JsonObject common = template.deepCopy();
+            common.getAsJsonObject("ce_pocket_block_margin").add("property_bag", blockMask(ids));
+            if (!models.isEmpty()) {
+                GeyserContainerPortraits.apply(common, models);
+            }
+            files.put(BedrockPackLayout.UI_COMMON, common.toString().getBytes(StandardCharsets.UTF_8));
+            packs.put(mappings, createPack(files, metadata));
         }
         return packs;
     }
 
-    private static ResourcePack createPack(JsonObject screens, BitSet ids, BedrockPlayerPack metadata, byte[] icon, String iconHash) throws IOException {
-        int first = ids.nextSetBit(0);
+    private static JsonObject blockMask(BitSet ids) {
+        int first = ids.isEmpty() ? 0 : ids.nextSetBit(0);
         int end = ids.length();
         StringBuilder mask = new StringBuilder(end - first);
         // JSON UI can read a character by formatting a prefix whose length is the relative runtime ID plus one.
         for (int id = first; id < end; id++) {
             mask.append(ids.get(id) ? '1' : '0');
         }
-        JsonObject control = screens.getAsJsonObject(BedrockPackLayout.UI_COMMON).getAsJsonObject("ce_pocket_block_slot");
         JsonObject lookup = new JsonObject();
         lookup.addProperty("#ce_first", first);
         lookup.addProperty("#ce_end", end);
         lookup.addProperty("#ce_mask", mask.toString());
-        control.getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("margin").add("property_bag", lookup);
-        byte[] manifest = manifest(metadata, screens, iconHash).toString().getBytes(StandardCharsets.UTF_8);
+        return lookup;
+    }
+
+    private static ResourcePack createPack(Map<String, byte[]> files, BedrockPlayerPack metadata) throws IOException {
+        byte[] manifest = manifest(metadata, files).toString().getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(32 * 1024);
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             writeEntry(zip, "manifest.json", manifest);
-            if (icon != null) {
-                writeEntry(zip, ICON, icon);
-            }
-            for (Map.Entry<String, JsonElement> file : screens.entrySet()) {
-                writeEntry(zip, file.getKey(), file.getValue().toString().getBytes(StandardCharsets.UTF_8));
+            for (Map.Entry<String, byte[]> file : files.entrySet()) {
+                writeEntry(zip, file.getKey(), file.getValue());
             }
         }
         return ResourcePack.create(new GeyserMemoryPackCodec(bytes.toByteArray(), manifest));
@@ -114,7 +120,7 @@ public final class GeyserPocketItemSlots {
         zip.closeEntry();
     }
 
-    private static JsonObject manifest(BedrockPlayerPack metadata, JsonObject screens, String iconHash) {
+    private static JsonObject manifest(BedrockPlayerPack metadata, Map<String, byte[]> files) {
         JsonObject manifest = JsonParser.parseString("""
                 {"format_version":2,"header":{
                 "version":[1,0,0],"min_engine_version":[1,21,0]},"modules":[{"type":"resources","version":[1,0,0]}]}
@@ -122,7 +128,13 @@ public final class GeyserPocketItemSlots {
         JsonObject header = manifest.getAsJsonObject("header");
         header.addProperty("name", metadata.name());
         header.addProperty("description", metadata.description());
-        UUID uuid = UUID.nameUUIDFromBytes((manifest.toString() + screens + iconHash).getBytes(StandardCharsets.UTF_8));
+        MessageDigest digest = BedrockPackFiles.sha256();
+        digest.update(manifest.toString().getBytes(StandardCharsets.UTF_8));
+        files.forEach((name, data) -> {
+            digest.update(name.getBytes(StandardCharsets.UTF_8));
+            digest.update(data);
+        });
+        UUID uuid = UUID.nameUUIDFromBytes(digest.digest());
         header.addProperty("uuid", uuid.toString());
         UUID module = UUID.nameUUIDFromBytes(("module/" + uuid).getBytes(StandardCharsets.US_ASCII));
         JsonArray modules = manifest.getAsJsonArray("modules");

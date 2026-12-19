@@ -19,6 +19,7 @@ import org.geysermc.geyser.entity.type.LivingEntity;
 import org.geysermc.geyser.inventory.*;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.jetbrains.annotations.Nullable;
 
@@ -173,12 +174,30 @@ public final class GeyserSelectedItemHandler {
 
     public void onInventoryContent(GeyserPacketEvent<InventoryContentPacket> event) {
         InventoryContentPacket inventory = event.packet();
-        this.renderInventory(inventory);
+        int container = inventory.getContainerId();
+        boolean portraits = this.isPortraitContainer(container);
+        List<ItemData> contents = inventory.getContents();
+        List<ItemData> changed = null;
+        StackIndex index = contents.size() > 1 && (this.runtime.hasTints() || !this.player.tooltipStyles().isEmpty()) ? new StackIndex() : null;
+        for (int slot = 0; slot < contents.size(); slot++) {
+            ItemData original = contents.get(slot);
+            ItemData item = this.renderSlot(original, container, slot, portraits, index);
+            if (item != original) {
+                if (changed == null) {
+                    changed = new ArrayList<>(contents);
+                }
+                changed.set(slot, item);
+            }
+        }
+        if (changed != null) {
+            inventory.setContents(changed);
+        }
     }
 
     public void onInventorySlot(GeyserPacketEvent<InventorySlotPacket> event) {
         InventorySlotPacket inventory = event.packet();
-        inventory.setItem(this.renderSlot(inventory.getItem(), inventory.getContainerId(), inventory.getSlot(), null));
+        int container = inventory.getContainerId();
+        inventory.setItem(this.renderSlot(inventory.getItem(), container, inventory.getSlot(), this.isPortraitContainer(container), null));
     }
 
     public void onArmorEquipment(GeyserPacketEvent<MobArmorEquipmentPacket> event) {
@@ -226,36 +245,29 @@ public final class GeyserSelectedItemHandler {
         this.dirtySlots().add(event.packet(), this.session.getInventoryHolder());
     }
 
-    private void renderInventory(InventoryContentPacket inventory) {
-        List<ItemData> contents = inventory.getContents();
-        List<ItemData> changed = null;
-        StackIndex index = contents.size() > 1 && (this.runtime.hasTints() || !this.player.tooltipStyles().isEmpty()) ? new StackIndex() : null;
-        for (int i = 0; i < contents.size(); i++) {
-            ItemData item = this.renderSlot(contents.get(i), inventory.getContainerId(), i, index);
-            if (item != contents.get(i)) {
-                if (changed == null) {
-                    changed = new ArrayList<>(contents);
-                }
-                changed.set(i, item);
-            }
+    private boolean isPortraitContainer(int container) {
+        if (container == ContainerId.INVENTORY || !this.player.slotPackLoaded()) {
+            return false;
         }
-        if (changed != null) {
-            inventory.setContents(changed);
-        }
+        Inventory open = this.session.getOpenInventory();
+        return open != null && open.getBedrockId() == container;
     }
 
-    private ItemData renderSlot(ItemData item, int container, int slot, @Nullable StackIndex index) {
+    private ItemData renderSlot(ItemData item, int container, int slot, boolean portraits, @Nullable StackIndex index) {
         boolean helmet = container == ContainerId.ARMOR && slot == 0;
         if (item == null || item.getNetId() <= 0 || (helmet && this.player.tooltipStyles().isEmpty())) {
             return helmet ? this.heads.equipped(item) : item;
         }
         boolean selected = container == ContainerId.INVENTORY && slot == this.session.getPlayerInventory().getHeldItemSlot() && this.runtime.hasSelected(item);
         GeyserItemTints tints = this.runtime.tints(item);
-        if (selected || tints != GeyserItemTints.DEFAULT || !this.player.tooltipStyles().isEmpty()) {
-            GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
-            if (stack != null) {
-                item = this.render(item, selected, stack, tints, true);
-            }
+        boolean head = portraits && item.getDamage() == 0 && GeyserPlayerHeads.isHead(item.getDefinition().getIdentifier());
+        if (!head && !selected && tints == GeyserItemTints.DEFAULT && this.player.tooltipStyles().isEmpty()) {
+            return item;
+        }
+        GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
+        if (stack != null) {
+            boolean viewer = head && GeyserPlayerHeads.isViewer(this.session, stack.getComponent(DataComponentTypes.PROFILE));
+            item = this.render(item, selected, stack, tints, viewer ? View.PORTRAIT : View.INVENTORY);
         }
         return helmet ? this.heads.equipped(item) : item;
     }
@@ -410,13 +422,17 @@ public final class GeyserSelectedItemHandler {
         if (item == null || stack.isEmpty()) {
             return item;
         }
-        return this.render(item, selected && this.runtime.hasSelected(item), stack, this.runtime.tints(item), false);
+        return this.render(item, selected && this.runtime.hasSelected(item), stack, this.runtime.tints(item), View.EQUIPMENT);
     }
 
-    private ItemData render(ItemData item, boolean useSelected, GeyserItemStack stack, GeyserItemTints tints, boolean inventory) {
+    private enum View {
+        EQUIPMENT, INVENTORY, PORTRAIT
+    }
+
+    private ItemData render(ItemData item, boolean useSelected, GeyserItemStack stack, GeyserItemTints tints, View view) {
         Map<String, String> styles = this.player.tooltipStyles();
-        String prefix = inventory && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
-        if (prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
+        String prefix = view != View.EQUIPMENT && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
+        if (view != View.PORTRAIT && prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
         // 队列中的旧物品包不能读取新物品的颜色。保留 Geyser 原有的组件校验标记。
@@ -445,7 +461,10 @@ public final class GeyserSelectedItemHandler {
         if (prefix != null && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
             target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
         }
-        if (!inventory && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
+        if (view == View.PORTRAIT) {
+            target = this.heads.containerPortrait(this.session, stack, target, components);
+        }
+        if (view == View.EQUIPMENT && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
             return target;
         }
         if (target != item && item.getNetId() > 0) {
@@ -471,11 +490,11 @@ public final class GeyserSelectedItemHandler {
 
     @Nullable
     private ItemData restore(@Nullable ItemData item, int slotNetId, @Nullable StackIndex index) {
-        item = this.heads.unequipped(item);
+        item = this.heads.restore(item);
         if (item == null || this.originals.isEmpty()) {
             return item;
         }
-        if (!this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
+        if (!this.heads.isPortrait(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
             return item;
         }
         int netId = item.getNetId() > 0 ? item.getNetId() : slotNetId;

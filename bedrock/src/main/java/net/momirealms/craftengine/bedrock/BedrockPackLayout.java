@@ -60,6 +60,8 @@ public final class BedrockPackLayout {
 
     public static final String BEDROCK_IDENTIFIER = "bedrock_identifier";
     public static final String HEAD_IDENTIFIER = "head_identifier";
+    public static final String HEAD_PORTRAIT = "head_portrait";
+    public static final String SKULL_SKIN_HASHES = "skull_skin_hashes";
     public static final String WORLD_VIEW = "world_view";
     public static final String TINT_SOURCES = "tint_sources";
     public static final String ITEM_TYPE = "item_type";

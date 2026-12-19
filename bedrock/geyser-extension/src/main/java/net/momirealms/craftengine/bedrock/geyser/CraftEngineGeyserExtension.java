@@ -126,7 +126,7 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     private void preparePocketSlotPacks(Path pack) {
         try {
-            this.pocketSlotPacks = GeyserPocketItemSlots.createPacks(pack, this.itemManager::usesBlockIcon, this.extensionData.playerPack());
+            this.pocketSlotPacks = GeyserPocketItemSlots.createPacks(pack, this.itemManager::usesBlockIcon, this.itemManager.portraits(), this.extensionData.playerPack());
         } catch (IOException | RuntimeException exception) {
             GeyserTranslationManager.warn("extension.pocket_packs_failed", exception);
         }
@@ -147,6 +147,12 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Nullable
     public String clientPackId() {
         return this.clientPack == null ? null : this.clientPack.uuid().toString();
+    }
+
+    @Nullable
+    public String slotPackId(int protocolVersion) {
+        ResourcePack slots = this.pocketSlotPacks.get(Registries.ITEMS.forVersion(protocolVersion));
+        return slots == null ? null : slots.uuid().toString();
     }
 
     @Subscribe
@@ -237,6 +243,17 @@ public final class CraftEngineGeyserExtension implements Extension {
         if (this.languageManager != null) {
             this.languageManager.disable();
         }
+    }
+
+    @Subscribe
+    public void onDefineCustomSkulls(GeyserDefineCustomSkullsEvent event) {
+        this.duringStartup(data -> {
+            if (data.items() != null) {
+                for (String hash : data.items().skullSkinHashes()) {
+                    event.register(hash, GeyserDefineCustomSkullsEvent.SkullTextureType.SKIN_HASH);
+                }
+            }
+        });
     }
 
     // Geyser installs its built-in mushroom mappings after extensions, at NORMAL order.

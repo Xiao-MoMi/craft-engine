@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.mojang.datafixers.util.Either;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.texture.PlayerHeadSkins;
 import net.momirealms.craftengine.core.pack.model.definition.*;
 import net.momirealms.craftengine.core.pack.model.definition.special.HeadSpecialModel;
 import net.momirealms.craftengine.core.pack.model.definition.special.PlayerHeadSpecialModel;
@@ -19,7 +20,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class ItemModelBindingCompiler {
-    private static final Key DEFAULT_HEAD_TEXTURE = Key.minecraft("entity/player/wide/steve");
 
     private ItemModelBindingCompiler() {
     }
@@ -163,7 +163,7 @@ public final class ItemModelBindingCompiler {
                 case BaseItemModel base -> this.emit(new ItemRenderTarget.Model(base.path(), base.tints()), path);
                 case SpecialItemModel special -> {
                     if (special.specialModel() instanceof PlayerHeadSpecialModel || (special.specialModel() instanceof HeadSpecialModel head && head.kind().equals("player") && head.texture() == null)) {
-                        this.emit(new ItemRenderTarget.Model(special.base(), List.of(), DEFAULT_HEAD_TEXTURE), path);
+                        this.emit(new ItemRenderTarget.Model(special.base(), List.of(), PlayerHeadSkins.DEFAULT, true), path);
                     } else {
                         this.emit(new ItemRenderTarget.Special(special.base(), special.specialModel()), path);
                     }

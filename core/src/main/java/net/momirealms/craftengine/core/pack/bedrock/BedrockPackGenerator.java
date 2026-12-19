@@ -122,7 +122,7 @@ public final class BedrockPackGenerator {
         JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), assets);
         ItemRegistrationPlanWriter.write(
                 plan.items(),
-                models.pack().version(),
+                models,
                 itemPlanPath,
                 items,
                 output.plans(),

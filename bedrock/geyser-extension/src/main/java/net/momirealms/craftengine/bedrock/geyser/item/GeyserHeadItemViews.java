@@ -3,23 +3,37 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.registry.type.ItemMappings;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.item.CustomItemTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-final class GeyserHeadItemViews {
-    private final Map<String, ItemDefinition> head = new HashMap<>();
-    private final Map<String, ItemDefinition> inventory = new HashMap<>();
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.HEAD_PORTRAIT;
 
-    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers) {
+final class GeyserHeadItemViews {
+    private final Map<String, ItemDefinition> head;
+    private final Map<String, ItemDefinition> inventory;
+    private final Set<String> portraits;
+    private final ItemDefinition viewer;
+
+    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Set<String> portraits) {
+        this.portraits = portraits;
         if (identifiers.isEmpty()) {
+            this.head = Map.of();
+            this.inventory = Map.of();
+            this.viewer = portraits.isEmpty() ? null : mappings.getDefinition(GeyserPlayerHeads.VIEWER_HEAD);
             return;
         }
         Set<String> needed = new HashSet<>(identifiers.keySet());
         needed.addAll(identifiers.values());
+        needed.add(GeyserPlayerHeads.VIEWER_HEAD);
         Map<String, ItemDefinition> definitions = HashMap.newHashMap(needed.size());
         Map<?, ?> byId = (Map<?, ?>) ItemMappingsProxy.INSTANCE.itemDefinitions(mappings);
         for (Object entry : byId.values()) {
@@ -32,6 +46,9 @@ final class GeyserHeadItemViews {
                 }
             }
         }
+        this.viewer = definitions.get(GeyserPlayerHeads.VIEWER_HEAD);
+        this.head = HashMap.newHashMap(identifiers.size());
+        this.inventory = HashMap.newHashMap(identifiers.size());
         identifiers.forEach((base, alias) -> {
             ItemDefinition baseItem = definitions.get(base);
             ItemDefinition headItem = definitions.get(alias);
@@ -42,11 +59,28 @@ final class GeyserHeadItemViews {
         });
     }
 
+    boolean isPortrait(ItemData item) {
+        return this.portraits.contains(item.getDefinition().getIdentifier());
+    }
+
+    ItemData containerPortrait(GeyserSession session, GeyserItemStack stack, ItemData item, @Nullable DataComponents components) {
+        ItemDefinition icon = this.viewer;
+        if (this.portraits.size() > 1) {
+            DataComponents data = components == null ? stack.getAllComponents() : components;
+            ItemDefinition model = GeyserWorldItemViews.inView(HEAD_PORTRAIT, () -> CustomItemTranslator.getCustomItem(session, stack.getAmount(), data, stack.getMapping(session)));
+            if (model != null && this.portraits.contains(model.getIdentifier())) {
+                icon = model;
+            }
+        }
+        return item.toBuilder().definition(icon).blockDefinition(null).build();
+    }
+
     ItemData equipped(ItemData item) {
         return replace(item, this.head);
     }
 
-    ItemData unequipped(ItemData item) {
+    @Nullable
+    ItemData restore(@Nullable ItemData item) {
         return replace(item, this.inventory);
     }
 

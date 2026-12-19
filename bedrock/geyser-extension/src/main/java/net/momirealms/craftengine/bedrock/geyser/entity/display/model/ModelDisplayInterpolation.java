@@ -82,6 +82,10 @@ public final class ModelDisplayInterpolation {
         this.changed = true;
     }
 
+    void applyTo(DisplayHeadTransform head, boolean snap) {
+        head.target(this.target(), this.duration, this.delay, this.restart, snap);
+    }
+
     int consume(boolean snap) {
         int flags = (this.restart ? 1 : 0) | (this.changed ? 2 : 0) | (snap ? 4 : 0);
         this.sequence = (this.sequence + 1) % 125000;

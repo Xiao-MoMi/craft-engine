@@ -11,6 +11,7 @@ import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
+import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntitiesEvent;
@@ -267,6 +268,12 @@ public final class GeyserModelDisplayManager {
                 tracked.remove(instance);
             }
         });
+    }
+
+    @Nullable
+    Vector2f cameraAngles(GeyserSession session) {
+        GeyserPlayer player = this.players.get(session);
+        return player == null ? null : player.displayCameraAngles();
     }
 
     Model resolve(String identifier, GeyserSession session, int entityId) {

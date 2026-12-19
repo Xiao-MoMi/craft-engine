@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemText;
 import net.momirealms.craftengine.bedrock.geyser.item.predicate.GeyserItemPredicates;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import net.momirealms.craftengine.bedrock.geyser.proxy.item.custom.GeyserCustomItemDefinitionBuilderProxy;
+import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemBedrockOptions;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinition;
@@ -61,7 +62,14 @@ public final class GeyserItemRegistrationAdapter {
             }
             JsonObject variant = branch.getAsJsonObject();
             try {
-                ConvertedVariant result = convertVariant(model, variant, displayBlocks, branchPriority, vanillaDisplayName, creativeCategory);
+                ConvertedVariant result = convertVariant(
+                        model,
+                        variant,
+                        displayBlocks,
+                        branchPriority,
+                        vanillaDisplayName,
+                        creativeCategory
+                );
                 converted.add(result);
                 contextual |= result.definition().predicates().stream().anyMatch(GeyserItemPredicates::requiresSession);
             } catch (UnsupportedOperationException exception) {
@@ -73,29 +81,62 @@ public final class GeyserItemRegistrationAdapter {
             }
         }
         GeyserItemComponentPatch patch = GeyserItemComponentPatches.read(entry, this.sourceVersion);
-        return new ConvertedItem(itemType, converted, contextual, placesBlock, patch, text, skipped, failed);
+        return new ConvertedItem(
+                itemType,
+                converted,
+                contextual,
+                placesBlock,
+                patch,
+                text,
+                skipped,
+                failed
+        );
     }
 
-    private static ConvertedVariant convertVariant(Identifier model,
-                                                   JsonObject variant,
-                                                   Map<String, String> displayBlocks,
-                                                   int priority,
-                                                   @Nullable String displayName,
-                                                   @Nullable CreativeItemCategory creativeCategory) {
+    private static ConvertedVariant convertVariant(
+            Identifier model,
+            JsonObject variant,
+            Map<String, String> displayBlocks,
+            int priority,
+            @Nullable String displayName,
+            @Nullable CreativeItemCategory creativeCategory
+    ) {
         JsonObject resources = variant.get(RESOURCES).getAsJsonObject();
         if (!resources.has(GENERATED) || !resources.get(GENERATED).getAsBoolean()) {
             throw new UnsupportedOperationException(GeyserTranslationManager.message("item.reason.missing_resource"));
         }
         Identifier id = Identifier.of(variant.get(BEDROCK_IDENTIFIER).getAsString());
-        CustomItemDefinition definition = buildDefinition(model, variant, id, id, displayBlocks, priority, displayName);
+        CustomItemDefinition definition = buildDefinition(
+                model,
+                variant,
+                id,
+                id,
+                displayBlocks,
+                priority,
+                displayName
+        );
         CustomItemDefinition head = null;
         if (variant.has(HEAD_IDENTIFIER)) {
             Identifier headId = Identifier.of(variant.get(HEAD_IDENTIFIER).getAsString());
-            head = buildDefinition(model, variant, headId, id, displayBlocks, 0, displayName);
+            head = buildDefinition(
+                    model,
+                    variant,
+                    headId,
+                    id,
+                    displayBlocks,
+                    0,
+                    displayName
+            );
         }
         boolean inventoryVisible = !variant.has(WORLD_VIEW) && (!variant.has(INVENTORY_VISIBLE) || variant.get(INVENTORY_VISIBLE).getAsBoolean());
-        return new ConvertedVariant(definition, head, tintSources(resources), inventoryVisible ? creativeCategory : null,
-                variant.has(WORLD_VIEW) ? variant.get(WORLD_VIEW).getAsString() : null);
+        return new ConvertedVariant(
+                definition,
+                head,
+                tintSources(resources),
+                inventoryVisible ? creativeCategory : null,
+                variant.has(WORLD_VIEW) ? variant.get(WORLD_VIEW).getAsString() : null,
+                variant.has(HEAD_PORTRAIT) ? BedrockHeadPortrait.read(variant.getAsJsonArray(HEAD_PORTRAIT)) : null
+        );
     }
 
     private static Map<String, Integer> tintSources(JsonObject resources) {
@@ -124,19 +165,25 @@ public final class GeyserItemRegistrationAdapter {
      *   }]
      * }
      */
-    private static CustomItemDefinition buildDefinition(Identifier model,
-                                                        JsonObject variant,
-                                                        Identifier bedrockId,
-                                                        Identifier iconId,
-                                                        Map<String, String> displayBlocks,
-                                                        int priority,
-                                                        @Nullable String displayName) {
+    private static CustomItemDefinition buildDefinition(
+            Identifier model,
+            JsonObject variant,
+            Identifier bedrockId,
+            Identifier iconId,
+            Map<String, String> displayBlocks,
+            int priority,
+            @Nullable String displayName
+    ) {
         CustomItemDefinition.Builder builder = CustomItemDefinition.builder(bedrockId, model);
         if (displayName != null) {
             builder.displayName(displayName);
         }
         builder.priority(priority);
         applyConditions(builder, variant.getAsJsonArray(CONDITIONS));
+        if (variant.has(HEAD_PORTRAIT)) {
+            // 常规翻译保留 Geyser 按皮肤选中的头颅。只有查看者本人的槽位图标需要匹配头像布局。
+            builder.predicate(context -> GeyserWorldItemViews.matches(HEAD_PORTRAIT));
+        }
         if (!bedrockId.equals(iconId)) {
             // 先让 Geyser 匹配耐久等条件；只有已选中的物品进入头槽时才替换其显示 ID。
             builder.predicate(context -> false);
@@ -181,27 +228,40 @@ public final class GeyserItemRegistrationAdapter {
             throw new IllegalStateException("Display block was not registered: " + name);
         }
         // Geyser 的公开接口不允许原版映射设置 BLOCK_PLACER；此入口与其自定义头颅共用。
-        GeyserCustomItemDefinitionBuilderProxy.INSTANCE.geyserComponent(
-                builder,
-                GeyserItemDataComponents.BLOCK_PLACER,
-                GeyserBlockPlacer.of(Identifier.of(block), !resources.has(DYE_COLOR))
-        );
+        setBlockPlacer(builder, Identifier.of(block), !resources.has(DYE_COLOR));
     }
 
-    public record ConvertedItem(Identifier itemType,
-                                List<ConvertedVariant> variants,
-                                boolean contextual,
-                                boolean placesBlock,
-                                @Nullable GeyserItemComponentPatch componentPatch,
-                                @Nullable GeyserItemText text,
-                                int skipped,
-                                int failed) {
+    static CustomItemDefinition viewerHead(Identifier playerHead) {
+        CustomItemDefinition.Builder builder = CustomItemDefinition.builder(Identifier.of(GeyserPlayerHeads.VIEWER_HEAD), playerHead);
+        builder.predicate(context -> false);
+        setBlockPlacer(builder, playerHead, true);
+        return builder.build();
     }
 
-    public record ConvertedVariant(CustomItemDefinition definition,
-                                   @Nullable CustomItemDefinition head,
-                                   Map<String, Integer> tintSources,
-                                   @Nullable CreativeItemCategory creativeCategory,
-                                   @Nullable String worldView) {
+    private static void setBlockPlacer(CustomItemDefinition.Builder builder, Identifier block, boolean useBlockIcon) {
+        GeyserBlockPlacer placer = GeyserBlockPlacer.of(block, useBlockIcon);
+        GeyserCustomItemDefinitionBuilderProxy.INSTANCE.geyserComponent(builder, GeyserItemDataComponents.BLOCK_PLACER, placer);
+    }
+
+    public record ConvertedItem(
+            Identifier itemType,
+            List<ConvertedVariant> variants,
+            boolean contextual,
+            boolean placesBlock,
+            @Nullable GeyserItemComponentPatch componentPatch,
+            @Nullable GeyserItemText text,
+            int skipped,
+            int failed
+    ) {
+    }
+
+    public record ConvertedVariant(
+            CustomItemDefinition definition,
+            @Nullable CustomItemDefinition head,
+            Map<String, Integer> tintSources,
+            @Nullable CreativeItemCategory creativeCategory,
+            @Nullable String worldView,
+            @Nullable BedrockHeadPortrait portrait
+    ) {
     }
 }

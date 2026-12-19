@@ -316,6 +316,8 @@ resource_pack.bedrock.block.bounds: "모양 <arg:1>이 베드락의 범위를 �
 resource_pack.bedrock.block.collision: "베드락은 상태당 충돌 상자를 최대 16개까지 지원합니다"
 resource_pack.bedrock.sound.unresolved: "Java 소리 이벤트 <arg:0>의 오디오를 찾을 수 없습니다"
 resource_pack.bedrock.texture.fallback: "베드락 텍스처 <arg:0>을(를) 불러올 수 없어 대체 텍스처를 사용합니다: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "<arg:0>의 스킨 데이터가 잘못되었거나 URL이 Mojang 공식 텍스처 서비스에 속하지 않아 기본 플레이어 머리를 사용합니다."
+resource_pack.bedrock.texture.skin_fallback: "Mojang 스킨 <arg:0>을(를) 불러올 수 없어 기본 플레이어 머리를 사용합니다(<arg:1>)."
 resource_pack.bedrock.texture.no_sprite: "텍스처 아틀라스에서 사용할 수 있는 스프라이트를 찾지 못했습니다"
 resource_pack.bedrock.block.sound_missing: "<arg:1>에서 사용하는 소리 <arg:0>을 찾을 수 없어 해당 동작을 무음으로 처리합니다"
 resource_pack.bedrock.block.definition: "<arg:0>의 블록 상태 정의에 variants와 multipart가 모두 없습니다"

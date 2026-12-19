@@ -16,7 +16,9 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +31,7 @@ public final class GeyserRegistrationPlan {
     private final byte[] utf8;
     private final int sourceVersion;
     private final Map<String, int[]> stateMappings = new LinkedHashMap<>();
+    private final Set<String> skullSkinHashes = new LinkedHashSet<>();
 
     GeyserRegistrationPlan(RegistrationPlanKind kind, byte[] utf8) throws IOException {
         this.kind = kind;
@@ -48,6 +51,10 @@ public final class GeyserRegistrationPlan {
 
     public Map<String, int[]> stateMappings() {
         return this.stateMappings;
+    }
+
+    public Set<String> skullSkinHashes() {
+        return this.skullSkinHashes;
     }
 
     public void forEachEntry(BiConsumer<JsonElement, Boolean> consumer) {
@@ -83,7 +90,18 @@ public final class GeyserRegistrationPlan {
                 }
             }
             String field = reader.nextName();
-            if (this.kind == RegistrationPlanKind.BLOCK && WORLD_STATE_MAPPINGS.equals(field)) {
+            if (this.kind == RegistrationPlanKind.ITEM && SKULL_SKIN_HASHES.equals(field)) {
+                if (consumer == null) {
+                    reader.beginArray();
+                    while (reader.hasNext()) {
+                        this.skullSkinHashes.add(reader.nextString());
+                    }
+                    reader.endArray();
+                } else {
+                    reader.skipValue();
+                }
+                field = reader.nextName();
+            } else if (this.kind == RegistrationPlanKind.BLOCK && WORLD_STATE_MAPPINGS.equals(field)) {
                 if (consumer == null) {
                     this.readMappings(reader);
                 } else {

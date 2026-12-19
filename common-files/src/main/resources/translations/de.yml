@@ -316,6 +316,8 @@ resource_pack.bedrock.block.bounds: "Form <arg:1> überschreitet die Bedrock-Gre
 resource_pack.bedrock.block.collision: "Bedrock unterstützt höchstens 16 Kollisionsboxen pro Zustand"
 resource_pack.bedrock.sound.unresolved: "Audiodaten für das Java-Soundereignis <arg:0> konnten nicht aufgelöst werden"
 resource_pack.bedrock.texture.fallback: "Bedrock-Textur <arg:0> konnte nicht geladen werden. Die Ersatztextur wird verwendet: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "Der Skin für <arg:0> ist ungültig oder stammt nicht von Mojangs Texturdienst. Der Standardspielerkopf wird verwendet."
+resource_pack.bedrock.texture.skin_fallback: "Der Mojang-Skin <arg:0> konnte nicht geladen werden (<arg:1>). Der Standardspielerkopf wird verwendet."
 resource_pack.bedrock.texture.no_sprite: "In den Texturatlanten wurde kein verwendbarer Sprite gefunden"
 resource_pack.bedrock.block.sound_missing: "Geräusch <arg:0> für <arg:1> fehlt. Die betroffenen Aktionen bleiben stumm"
 resource_pack.bedrock.block.definition: "Die Blockzustandsdefinition für <arg:0> enthält weder variants noch multipart"

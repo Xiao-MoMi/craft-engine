@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 public final class ItemBindingResolver {
+    private static final Key PLAYER_HEAD = Key.minecraft("player_head");
     private static final Key TRIMMABLE_ARMOR_TAG = Key.of("minecraft:trimmable_armor");
     private final Function<Key, ItemModelDefinitionBinding> definitions;
     private final ItemBehaviorReader behaviorReader;
@@ -44,15 +45,21 @@ public final class ItemBindingResolver {
         Key itemModel = VersionHelper.isOrAbove1_21_2
                 ? clientItem.itemModel().map(Key::of).orElse(null)
                 : clientItem.vanillaId();
-        ItemModelDefinitionBinding definition = itemModel == null ? null : this.definitions.apply(itemModel);
+        // 无自定义模型的头颅仍读取皮肤，但不能占用其他物品生成的原版 CMD 分支。
+        boolean vanillaHead = itemModel != null && PLAYER_HEAD.equals(clientItem.vanillaId()) && matchesModel(itemModel, PLAYER_HEAD) && clientItem.customModelData().isEmpty();
+        ItemModelDefinitionBinding definition = itemModel == null || vanillaHead ? null : this.definitions.apply(itemModel);
         return this.resolve(serverItem, clientItem, itemModel, definition);
+    }
+
+    private static boolean matchesModel(Key itemModel, Key original) {
+        return itemModel.equals(original) || itemModel.equals(ItemModelMappings.getMappings().get(original));
     }
 
     ResolvedItemBinding resolve(Item serverItem, Item clientItem, @Nullable Key itemModel, @Nullable ItemModelDefinitionBinding definition) {
         ItemDefinition item = serverItem.getDefinitionOrNull();
         if (definition != null) {
             SharedModelData modelData = item == null ? null : item.settings().sharedModelData();
-            if (modelData != null && itemModel != null && (itemModel.equals(modelData.model()) || itemModel.equals(ItemModelMappings.getMappings().get(modelData.model())))) {
+            if (modelData != null && itemModel != null && matchesModel(itemModel, modelData.model())) {
                 definition = definition.withModelDataId(modelData.id());
             }
         }

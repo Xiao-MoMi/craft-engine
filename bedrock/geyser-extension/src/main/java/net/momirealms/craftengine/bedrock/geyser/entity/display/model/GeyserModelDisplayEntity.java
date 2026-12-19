@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bedrock.BedrockHeldItemType;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayPose;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Appearance;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Model;
+import net.momirealms.craftengine.bedrock.geyser.item.GeyserPlayerHeads;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemTints;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.math.GenericMath;
@@ -22,12 +23,17 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.translator.item.ItemTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Map;
 
 import static net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.DEFAULT_DISPLAY_CONTEXT;
@@ -41,6 +47,8 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     private Model model;
     private String itemIdentifier;
     private GeyserItemStack displayItem;
+    private ResolvableProfile headProfile;
+    private GeyserDisplayHead head;
     private ItemData equipment = ItemData.AIR;
     private BedrockHeldItemType heldItemType = BedrockHeldItemType.NATIVE;
     private int displayContext;
@@ -94,25 +102,53 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         this.model = this.displays.resolve(identifier, this.session, this.entityId);
         this.displayItem = GeyserItemStack.from(this.session, stack);
         this.clearHeldEquipment();
-        if (this.model != null || translated == ItemData.AIR || !identifier.startsWith("minecraft:")) {
-            return;
+        ResolvableProfile profile = null;
+        if (this.model == null && translated != ItemData.AIR) {
+            profile = this.vanillaItem(stack, translated);
+        }
+        this.headProfile(profile);
+    }
+
+    @Nullable
+    private ResolvableProfile vanillaItem(ItemStack stack, ItemData translated) {
+        String identifier = this.itemIdentifier;
+        boolean head = GeyserPlayerHeads.isHead(identifier);
+        if (!head && !identifier.startsWith("minecraft:")) {
+            return null;
         }
         ItemMapping mapping = this.session.getItemMappings().getMapping(stack);
         this.model = this.displays.vanilla(mapping);
-        if (this.model != null && this.model.appearance(DEFAULT_DISPLAY_CONTEXT).shape() == 0) {
-            this.setHeldEquipment(translated, mapping);
+        if (this.model == null || this.model.appearance(DEFAULT_DISPLAY_CONTEXT).shape() != 0) {
+            return null;
+        }
+        this.setHeldEquipment(translated, mapping);
+        return head && mapping.getJavaItem() == Items.PLAYER_HEAD ? this.displayItem.getComponent(DataComponentTypes.PROFILE) : null;
+    }
+
+    private void headProfile(@Nullable ResolvableProfile profile) {
+        if (!GeyserDisplayHead.sameProfile(this.headProfile, profile)) {
+            this.removeHead();
+            this.headProfile = profile;
         }
     }
 
     void refreshModel() {
-        if (this.itemIdentifier != null) {
-            Model model = this.displays.resolve(this.itemIdentifier, this.session, this.entityId);
-            if (model != null && model != this.model) {
-                this.model = model;
-                this.appearanceDirty = true;
-                this.updateBedrockMetadata();
-            }
+        if (this.itemIdentifier == null) {
+            return;
         }
+        Model model = this.displays.resolve(this.itemIdentifier, this.session, this.entityId);
+        if (model == this.model) {
+            return;
+        }
+        if (model == null) {
+            this.item(this.displayItem.getItemStack());
+        } else {
+            this.model = model;
+            this.appearanceDirty = true;
+            this.clearHeldEquipment();
+            this.headProfile(null);
+        }
+        this.updateBedrockMetadata();
     }
 
     void context(byte value) {
@@ -123,6 +159,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     }
 
     void block(int stateId) {
+        this.headProfile(null);
         this.itemIdentifier = null;
         this.appearanceDirty = true;
         this.displayContext = DEFAULT_DISPLAY_CONTEXT;
@@ -237,6 +274,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     public void updateBedrockMetadata() {
         this.updateDisplay(false);
         super.updateBedrockMetadata();
+        this.updateHead(false);
     }
 
     private void updateDisplay(boolean spawning) {
@@ -244,6 +282,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         if (!spawning && this.hidden) {
             if (!this.renderingSuspended) {
                 this.renderingSuspended = true;
+                this.removeHead();
                 int style = BedrockDisplayStyle.pack(this.billboard, true, this.heldItemType);
                 this.updatePropertiesBatched(batch -> this.carrier.style(batch, style), false);
                 this.sentStyle = style;
@@ -289,6 +328,9 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
 
         DisplayPose previousPose = fullUpdate ? null : this.sentPose;
+        if (interpolationChanged && this.head != null) {
+            this.interpolation.applyTo(this.head.transform, fullUpdate);
+        }
         int interpolationSequence = interpolationChanged ? this.interpolation.consume(!this.valid || fullUpdate) : -1;
         this.updatePropertiesBatched(batch -> {
             this.carrier.write(
@@ -334,6 +376,50 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     public void spawnEntity() {
         this.updateDisplay(true);
         this.spawnCarrier();
+        this.updateHead(true);
+    }
+
+    @Override
+    public void despawnEntity() {
+        this.removeHead();
+        super.despawnEntity();
+    }
+
+    private void removeHead() {
+        if (this.head != null) {
+            this.head.despawnEntity();
+            this.head = null;
+        }
+    }
+
+    private void updateHead(boolean teleported) {
+        if (this.headProfile == null || this.hidden || !this.valid) {
+            return;
+        }
+        Vector3f base = this.renderPosition;
+        if (this.vehicle != null) {
+            base = this.vehicle.bedrockPosition();
+            if (this.seatOffset != null) {
+                base = base.add(Quaternionf.fromAngleDegAxis(-this.vehicle.getYaw(), Vector3f.UNIT_Y).rotate(this.seatOffset));
+            }
+        }
+        if (this.head == null) {
+            this.head = new GeyserDisplayHead(this.session, this.sentPose);
+            this.head.spawn(base, this.headProfile, this::updateEquipment);
+            teleported = true;
+        }
+        float yaw = this.renderYaw;
+        float pitch = this.renderPitch;
+        if (this.billboard != 0) {
+            Vector2f camera = this.displays.cameraAngles(this.session);
+            if (this.billboard != 2) {
+                yaw = (camera == null ? this.session.getPlayerEntity().getYaw() : camera.getX()) + 180;
+            }
+            if (this.billboard != 1) {
+                pitch = -(camera == null ? this.session.getPlayerEntity().getPitch() : camera.getY());
+            }
+        }
+        this.head.place(base, this.sentAppearance, yaw, pitch, teleported);
     }
 
     private void spawnCarrier() {
@@ -357,7 +443,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     }
 
     private void updateEquipment() {
-        ItemData visibleEquipment = this.hidden ? ItemData.AIR : this.equipment;
+        ItemData visibleEquipment = this.hidden || (this.head != null && this.head.showing()) ? ItemData.AIR : this.equipment;
         if (!this.valid || visibleEquipment == this.sentEquipment || visibleEquipment.equals(this.sentEquipment)) {
             return;
         }
@@ -387,12 +473,16 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
 
     @Override
     public void tick() {
+        if (this.head != null) {
+            this.head.transform.tick();
+        }
         int ticks = this.movementTicks;
         if (ticks > 0) {
             this.movementTicks = ticks - 1;
             this.sampleMovement(ticks);
         }
         this.updateDisplay(false);
+        this.updateHead(false);
     }
 
     private void sampleMovement(int ticks) {
@@ -459,6 +549,9 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
             this.renderRotation(yaw, pitch);
             if (positionChanged || groundChanged) {
                 this.sendMovement(teleported);
+            }
+            if (this.head != null && changed) {
+                this.updateHead(teleported);
             }
         } else if (changed) {
             this.movementTicks = this.teleportDuration;

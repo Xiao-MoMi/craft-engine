@@ -76,6 +76,7 @@ final class VanillaItemOverrides {
                     continue;
                 }
 
+                definition = index.bindHeadOverrides(clientItem.vanillaId(), definition);
                 ResolvedItemBinding binding = resolver.resolve(item, clientItem, clientModel, definition);
                 if (!index.add(binding)) {
                     TranslationManager.warn("resource_pack.bedrock.item.vanilla_occupied", itemId.asString(), clientModel.asString());

@@ -16,6 +16,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedLayerC
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel.Texture;
 import net.momirealms.craftengine.core.pack.mcmeta.PackVersion;
 import net.momirealms.craftengine.core.pack.model.definition.tint.*;
+import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.Key;
@@ -44,12 +45,17 @@ public final class JavaPackTextureSource {
     private final Map<Key, BufferedImage> spriteSheets = new HashMap<>();
     private final Map<Key, BufferedImage> paletteImages = new HashMap<>();
     private final Map<Key, TextureData> headSkins = new HashMap<>();
+    private final PlayerHeadSkins playerHeadSkins = new PlayerHeadSkins();
     private final Map<Key, TextureData> standaloneTextures = new HashMap<>();
     private final Map<Key, Map<Key, Int2IntMap>> palettes = new HashMap<>();
     private BufferedImage grassColormap;
 
     public JavaPackTextureSource(JavaResourcePack pack) {
         this.pack = pack;
+    }
+
+    public PlayerHeadSkins playerHeadSkins() {
+        return this.playerHeadSkins;
     }
 
     public BedrockGeneratedGeometry.Outline outline(TextureData data) {
@@ -195,8 +201,16 @@ public final class JavaPackTextureSource {
         }
         String path = ResourcePackUtils.texturePath(skin);
         TextureData data;
-        try (InputStream input = this.pack.openResource(path)) {
-            BufferedImage image = input == null ? null : ClientPngReader.read(input);
+        String hash = this.playerHeadSkins.hash(skin);
+        try {
+            BufferedImage image;
+            if (hash != null) {
+                image = PlayerHeadSkins.read(CraftEngine.instance().dataFolderPath().resolve("cache").resolve("player_skins"), hash);
+            } else {
+                try (InputStream input = this.pack.openResource(path)) {
+                    image = input == null ? null : ClientPngReader.read(input);
+                }
+            }
             if (image == null || (image.getWidth() != image.getHeight() && image.getWidth() != 2 * image.getHeight())) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.head_texture", skin.toString());
             }
@@ -207,8 +221,13 @@ public final class JavaPackTextureSource {
             }
             data = new TextureData(image, null);
         } catch (IOException | RuntimeException e) {
-            TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());
-            data = TextureData.MISSING;
+            if (hash == null) {
+                TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());
+                data = TextureData.MISSING;
+            } else {
+                TranslationManager.warn("resource_pack.bedrock.texture.skin_fallback", hash, e.getLocalizedMessage());
+                data = this.readHeadSkin(PlayerHeadSkins.DEFAULT);
+            }
         }
         this.headSkins.put(skin, data);
         return data;

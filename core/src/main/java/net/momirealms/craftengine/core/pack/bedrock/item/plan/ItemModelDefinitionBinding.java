@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -76,9 +77,58 @@ public record ItemModelDefinitionBinding(Key definitionId,
     }
 
     ItemModelDefinitionBinding withHeadSkin(Key skin) {
+        return this.mapRules(rule -> bindHeadSkin(rule, skin));
+    }
+
+    ItemModelDefinitionBinding withHeadOverrides(Map<Float, ResolvedItemBinding> overrides) {
+        return this.mapRules(rule -> {
+            // CE 为独立物品模型生成的兼容分支以物品的 CMD 为下界，不应覆盖默认分支或其他阈值。
+            if (rule.conditions().isEmpty()
+                    || !(rule.conditions().getFirst() instanceof ItemBindingCondition.NumericRange range)
+                    || !MODEL_DATA_ID.equals(range.property())
+                    || range.scale() != 1
+                    || range.minInclusive() == null) {
+                return rule;
+            }
+            ResolvedItemBinding source = overrides.get(range.minInclusive());
+            if (source == null) {
+                return rule;
+            }
+            ItemBindingRule bound = bindHeadSkin(rule, source.clientProperties().headTexture());
+            if (bound == rule || source.definition().firstMatchingRule(condition -> true, candidate -> sameModel(candidate.target(), bound.target())) == null) {
+                return rule;
+            }
+            return bound;
+        });
+    }
+
+    private static boolean sameModel(ItemRenderTarget original, ItemRenderTarget override) {
+        if (!(original instanceof ItemRenderTarget.Composite(List<ItemBindingRule> first)) || !(override instanceof ItemRenderTarget.Composite(List<ItemBindingRule> second))) {
+            return original.equals(override);
+        }
+        // 同一组合模型在独立定义与 CMD 下的子规则路径不同，只比较各层渲染目标。
+        if (first.size() != second.size()) {
+            return false;
+        }
+        for (int i = 0; i < first.size(); i++) {
+            if (!first.get(i).target().equals(second.get(i).target())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private ItemModelDefinitionBinding mapRules(UnaryOperator<ItemBindingRule> mapper) {
         List<ItemBindingRule> updated = this.rules instanceof DeferredItemRules deferred
-                ? deferred.map(null, rule -> bindHeadSkin(rule, skin)) : bindHeadSkin(this.rules, skin);
-        return updated == this.rules ? this : new ItemModelDefinitionBinding(this.definitionId, this.handAnimationOnSwap, this.oversizedInGui, this.swapAnimationScale, updated, this.identityConditions);
+                ? deferred.map(null, mapper) : mapRules(this.rules, mapper);
+        return updated == this.rules ? this : new ItemModelDefinitionBinding(
+                this.definitionId,
+                this.handAnimationOnSwap,
+                this.oversizedInGui,
+                this.swapAnimationScale,
+                updated,
+                this.identityConditions
+        );
     }
 
     ItemModelDefinitionBinding withModelDataId(int id) {
@@ -117,10 +167,10 @@ public record ItemModelDefinitionBinding(Key definitionId,
     @SuppressWarnings("DeconstructionCanBeUsed")
     private static ItemBindingRule bindHeadSkin(ItemBindingRule rule, Key skin) {
         ItemRenderTarget target = rule.target();
-        if (target instanceof ItemRenderTarget.Model model && model.headSkin() != null && !skin.equals(model.headSkin())) {
+        if (target instanceof ItemRenderTarget.Model model && model.dynamicHead()) {
             target = new ItemRenderTarget.Model(model.model(), model.tints(), skin);
         } else if (target instanceof ItemRenderTarget.Composite composite) {
-            List<ItemBindingRule> parts = bindHeadSkin(composite.parts(), skin);
+            List<ItemBindingRule> parts = mapRules(composite.parts(), part -> bindHeadSkin(part, skin));
             if (parts != composite.parts()) {
                 target = new ItemRenderTarget.Composite(parts);
             }
@@ -128,11 +178,11 @@ public record ItemModelDefinitionBinding(Key definitionId,
         return target == rule.target() ? rule : new ItemBindingRule(rule.conditions(), target, rule.transformations(), rule.sourcePath());
     }
 
-    private static List<ItemBindingRule> bindHeadSkin(List<ItemBindingRule> rules, Key skin) {
+    private static List<ItemBindingRule> mapRules(List<ItemBindingRule> rules, UnaryOperator<ItemBindingRule> mapper) {
         List<ItemBindingRule> result = rules;
         for (int index = 0; index < rules.size(); index++) {
             ItemBindingRule rule = rules.get(index);
-            ItemBindingRule bound = bindHeadSkin(rule, skin);
+            ItemBindingRule bound = mapper.apply(rule);
             if (bound != rule) {
                 if (result == rules) {
                     result = new ArrayList<>(rules);

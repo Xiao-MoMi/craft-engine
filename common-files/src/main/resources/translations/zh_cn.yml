@@ -327,6 +327,8 @@ resource_pack.bedrock.block.bounds: "形状 <arg:1> 超出基岩版边界（高�
 resource_pack.bedrock.block.collision: "基岩版每个状态最多支持 16 个碰撞箱"
 resource_pack.bedrock.sound.unresolved: "无法解析 Java 声音事件 <arg:0> 的音频"
 resource_pack.bedrock.texture.fallback: "无法加载基岩版贴图 <arg:0>，已使用紫黑占位贴图。原因：<arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "物品 <arg:0> 的皮肤数据无效或地址不属于 Mojang 官方纹理服务，已使用默认玩家头颅。"
+resource_pack.bedrock.texture.skin_fallback: "无法加载 Mojang 皮肤 <arg:0>（<arg:1>），已使用默认玩家头颅。"
 resource_pack.bedrock.texture.no_sprite: "纹理图集中没有可用的精灵图"
 resource_pack.bedrock.block.sound_missing: "无法解析 <arg:1> 使用的声音 <arg:0>，对应动作将静音"
 resource_pack.bedrock.block.definition: "<arg:0> 的方块状态定义缺少 variants 或 multipart 字段"

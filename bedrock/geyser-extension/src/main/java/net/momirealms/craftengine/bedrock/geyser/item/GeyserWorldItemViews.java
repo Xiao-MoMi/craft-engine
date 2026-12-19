@@ -12,6 +12,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityType;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
 
+import java.util.function.Supplier;
+
 public final class GeyserWorldItemViews {
     private static final ThreadLocal<String> VIEW = new ThreadLocal<>();
     private BlockEntityTranslator shelf;
@@ -21,12 +23,18 @@ public final class GeyserWorldItemViews {
         return view.equals(VIEW.get());
     }
 
-    // Scope the visual to Geyser's normal Java stack translation. No inventory or transaction packet gets a visual-only ID.
     private static void inView(String view, Runnable translate) {
+        inView(view, () -> {
+            translate.run();
+            return null;
+        });
+    }
+
+    static <T> T inView(String view, Supplier<T> translate) {
         String previous = VIEW.get();
         VIEW.set(view);
         try {
-            translate.run();
+            return translate.get();
         } finally {
             if (previous == null) {
                 VIEW.remove();

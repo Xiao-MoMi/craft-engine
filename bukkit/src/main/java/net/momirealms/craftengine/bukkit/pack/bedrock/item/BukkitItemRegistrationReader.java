@@ -8,6 +8,7 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationProperties;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationReader;
+import net.momirealms.craftengine.core.pack.bedrock.texture.PlayerHeadSkins;
 import net.momirealms.craftengine.core.util.Key;
 
 import java.util.*;
@@ -46,8 +47,10 @@ public final class BukkitItemRegistrationReader implements ItemRegistrationReade
             DataComponentKeys.COMPOSTABLE,
             DataComponentKeys.COOKING_FUEL);
     private final Map<Key, Object> componentTypes;
+    private final PlayerHeadSkins headSkins;
 
-    public BukkitItemRegistrationReader() {
+    public BukkitItemRegistrationReader(PlayerHeadSkins headSkins) {
+        this.headSkins = headSkins;
         Map<Key, Object> componentTypes = new LinkedHashMap<>();
         for (Key key : COMPONENTS) {
             Object type = DataComponentTypes.byId(key);
@@ -76,7 +79,7 @@ public final class BukkitItemRegistrationReader implements ItemRegistrationReade
             components.put(entry.getKey(), effective == null ? JsonNull.INSTANCE : effective);
         }
         JsonElement profile = DataComponentTypes.PROFILE == null ? null : item.getComponentAsJson(DataComponentTypes.PROFILE);
-        JsonElement texture = profile != null && profile.isJsonObject() ? profile.getAsJsonObject().get("texture") : null;
-        return new ItemRegistrationProperties(components, texture != null && texture.isJsonPrimitive() ? Key.of(texture.getAsString()) : null);
+        Key texture = profile == null ? null : this.headSkins.resolve(profile, item.id());
+        return new ItemRegistrationProperties(components, texture, texture == null ? null : item.customModelData().orElse(null));
     }
 }

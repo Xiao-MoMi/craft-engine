@@ -316,6 +316,8 @@ resource_pack.bedrock.block.bounds: "La forma <arg:1> excede los límites de Bed
 resource_pack.bedrock.block.collision: "Bedrock admite un máximo de 16 cajas de colisión por estado"
 resource_pack.bedrock.sound.unresolved: "No se pudo resolver el audio del evento de sonido de Java <arg:0>"
 resource_pack.bedrock.texture.fallback: "No se pudo cargar la textura de Bedrock <arg:0>. Se usará la textura de sustitución: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "La apariencia de <arg:0> no es válida o su URL no pertenece al servicio de texturas de Mojang. Se usará la cabeza predeterminada."
+resource_pack.bedrock.texture.skin_fallback: "No se pudo cargar la apariencia de Mojang <arg:0> (<arg:1>). Se usará la cabeza predeterminada."
 resource_pack.bedrock.texture.no_sprite: "No se encontró ningún sprite utilizable en los atlas de texturas"
 resource_pack.bedrock.block.sound_missing: "No se pudo resolver el sonido <arg:0> para <arg:1>. Las acciones afectadas serán silenciosas"
 resource_pack.bedrock.block.definition: "La definición de estados de <arg:0> no contiene variants ni multipart"

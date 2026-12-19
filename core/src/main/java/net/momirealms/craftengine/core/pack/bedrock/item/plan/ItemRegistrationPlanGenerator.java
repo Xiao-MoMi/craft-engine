@@ -54,10 +54,11 @@ public final class ItemRegistrationPlanGenerator {
             }
         }
         if (externalModels.isEmpty() && vanillaItems.isEmpty()) {
-            return new ItemRegistrationPlan(entries);
+            return new ItemRegistrationPlan(entries, List.of(), Map.of(), resources.textures().playerHeadSkins().hashes());
         }
         ItemRegistrationIndex index = new ItemRegistrationIndex(entries);
         Map<Key, Set<Key>> entityModels = ExternalItemModelBindings.append(entries, index, definitions, externalModels, itemFactory, behaviorReader, registrationReader, excluded);
-        return new ItemRegistrationPlan(entries, VanillaItemOverrides.plan(vanillaItems, itemFactory, resolver, resources, index, excluded), entityModels);
+        List<ResolvedItemBinding> overrides = VanillaItemOverrides.plan(vanillaItems, itemFactory, resolver, resources, index, excluded);
+        return new ItemRegistrationPlan(entries, overrides, entityModels, resources.textures().playerHeadSkins().hashes());
     }
 }

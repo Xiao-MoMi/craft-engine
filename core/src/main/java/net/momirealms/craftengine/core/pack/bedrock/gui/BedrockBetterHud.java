@@ -2,10 +2,11 @@ package net.momirealms.craftengine.core.pack.bedrock.gui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
-import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Glyph;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Kind;
+import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack.ImageProperties;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -204,7 +205,7 @@ final class BedrockBetterHud {
                 bind(bindings, "(" + field(12, 16) + " + 0)", "#size_binding_y");
             }
             if (kind == Kind.HEAD) {
-                portrait(element);
+                BedrockHeadPortrait.addRenderer(element);
             } else {
                 element.addProperty("keep_ratio", false);
                 if (image != null && image.texture() >= 0) {
@@ -232,20 +233,6 @@ final class BedrockBetterHud {
         children.add(createObject("content", element));
         origin.add("controls", children);
         return origin;
-    }
-
-    private static void portrait(JsonObject panel) {
-        // 以裁切容器为基准缩放模型。模型保持居中锚点，不影响原版纸娃娃控件。
-        JsonObject model = new JsonObject();
-        model.addProperty("type", "custom");
-        model.addProperty("renderer", "paper_doll_renderer");
-        model.add("size", percentages(270, 738));
-        model.add("offset", percentages(-3, 51));
-        JsonArray controls = new JsonArray(1);
-        controls.add(createObject("portrait", model));
-        panel.addProperty("clips_children", true);
-        panel.addProperty("propagate_alpha", true);
-        panel.add("controls", controls);
     }
 
     private static JsonObject topLeft(String type) {

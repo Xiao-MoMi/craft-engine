@@ -4,7 +4,7 @@ import net.momirealms.craftengine.core.util.Key;
 
 import java.util.*;
 
-public record ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List<ResolvedItemBinding> vanillaOverrides, Map<Key, Set<Key>> entityModels) {
+public record ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List<ResolvedItemBinding> vanillaOverrides, Map<Key, Set<Key>> entityModels, List<String> skullSkinHashes) {
     public ItemRegistrationPlan {
         Map<Key, Set<Key>> models = new LinkedHashMap<>();
         entityModels.forEach((item, owners) -> {
@@ -15,6 +15,11 @@ public record ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List
         entityModels = Map.copyOf(models);
         explicitItems = List.copyOf(explicitItems);
         vanillaOverrides = List.copyOf(vanillaOverrides);
+        skullSkinHashes = List.copyOf(skullSkinHashes);
+    }
+
+    public ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems, List<ResolvedItemBinding> vanillaOverrides, Map<Key, Set<Key>> entityModels) {
+        this(explicitItems, vanillaOverrides, entityModels, List.of());
     }
 
     public ItemRegistrationPlan(List<ResolvedItemBinding> explicitItems) {
