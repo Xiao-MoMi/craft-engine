@@ -5,6 +5,9 @@ import com.google.gson.JsonObject;
 
 public record BedrockHeadPortrait(float width, float height, float offsetX, float offsetY) {
     public static final BedrockHeadPortrait DEFAULT = new BedrockHeadPortrait(16, 16, 0, 0);
+    private static final double SLOT_UNIT_PERCENT = 100.0 / 16;
+    private static final double CLIP_OFFSET_Y_PERCENT = 0.3 * SLOT_UNIT_PERCENT;
+    private static final double CLIP_EXTRA_HEIGHT_PERCENT = 0.2 * SLOT_UNIT_PERCENT;
 
     public static BedrockHeadPortrait read(JsonArray values) {
         return new BedrockHeadPortrait(values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat(), values.get(3).getAsFloat());
@@ -20,9 +23,9 @@ public record BedrockHeadPortrait(float width, float height, float offsetX, floa
     }
 
     public void applyToSlot(JsonObject panel) {
-        panel.add("size", percentages(this.width * 6.25, this.height * 6.25));
-        panel.add("offset", percentages(this.offsetX * 6.25, this.offsetY * 6.25));
-        addRenderer(panel, 0, 54);
+        panel.add("size", percentages(this.width * SLOT_UNIT_PERCENT, this.height * SLOT_UNIT_PERCENT + CLIP_EXTRA_HEIGHT_PERCENT));
+        panel.add("offset", percentages(this.offsetX * SLOT_UNIT_PERCENT, this.offsetY * SLOT_UNIT_PERCENT + CLIP_OFFSET_Y_PERCENT));
+        addRenderer(panel, 0, 52);
     }
 
     public static void addRenderer(JsonObject panel) {
