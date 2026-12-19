@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManagerImpl;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserBedrockPackets;
+import net.momirealms.craftengine.bedrock.geyser.network.GeyserBedrockTranslators;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserCustomPayloads;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
@@ -44,6 +45,7 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     private GeyserPlayerManager playerManager;
     private GeyserJavaPackets javaPackets;
+    private GeyserBedrockTranslators bedrockTranslators;
     private GeyserBedrockPackets bedrockPackets;
     private GeyserSidebarManager sidebarManager;
     private GeyserConfig config;
@@ -157,9 +159,11 @@ public final class CraftEngineGeyserExtension implements Extension {
                     : null;
             this.bedrockPackets = new GeyserBedrockPackets(this.sidebarManager != null);
             this.javaPackets = new GeyserJavaPackets(this.playerManager, Registries.JAVA_PACKET_TRANSLATORS);
+            this.bedrockTranslators = new GeyserBedrockTranslators(this.playerManager, Registries.BEDROCK_PACKET_TRANSLATORS);
             this.itemManager.init();
             this.blockManager.init();
             this.javaPackets.install(this, data.bossBars());
+            this.bedrockTranslators.install();
         });
         this.startup = null;
     }
@@ -211,6 +215,9 @@ public final class CraftEngineGeyserExtension implements Extension {
         }
         if (this.javaPackets != null) {
             this.javaPackets.uninstall();
+        }
+        if (this.bedrockTranslators != null) {
+            this.bedrockTranslators.uninstall();
         }
         if (this.blockManager != null) {
             this.blockManager.unload();

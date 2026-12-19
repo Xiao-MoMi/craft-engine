@@ -26,6 +26,7 @@ import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -115,18 +116,19 @@ public final class GeyserNativeModels {
             this.anchors.forget(event.packet().getUniqueEntityId());
         }
 
-        public void onTransaction(GeyserPacketEvent<InventoryTransactionPacket> event) {
-            Integer target = this.targets.get(event.packet().getRuntimeEntityId());
-            if (target != null) {
-                Entity entity = target == 0 ? null : this.session.getEntityCache().getEntityByJavaId(target);
-                if (entity != null) {
-                    InventoryTransactionPacket packet = event.packet().clone();
-                    packet.setRuntimeEntityId(entity.geyserId());
-                    event.setPacket(packet);
-                } else {
-                    event.setCancelled(true);
-                }
+        @Nullable
+        public InventoryTransactionPacket onTransaction(InventoryTransactionPacket packet) {
+            Integer target = this.targets.get(packet.getRuntimeEntityId());
+            if (target == null) {
+                return packet;
             }
+            Entity entity = target == 0 ? null : this.session.getEntityCache().getEntityByJavaId(target);
+            if (entity == null) {
+                return null;
+            }
+            InventoryTransactionPacket redirected = packet.clone();
+            redirected.setRuntimeEntityId(entity.geyserId());
+            return redirected;
         }
 
         public void clear() {

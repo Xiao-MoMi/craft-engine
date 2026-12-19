@@ -117,8 +117,7 @@ public final class GeyserSelectedItemHandler {
         }
     }
 
-    public void restoreEquipment(GeyserPacketEvent<MobEquipmentPacket> event) {
-        MobEquipmentPacket equipment = event.packet();
+    public void restoreEquipment(MobEquipmentPacket equipment) {
         int slot = equipment.getHotbarSlot();
         int netId = 0;
         if (equipment.getContainerId() == ContainerId.INVENTORY && slot >= 0 && slot < 9) {
@@ -127,14 +126,12 @@ public final class GeyserSelectedItemHandler {
         equipment.setItem(this.restore(equipment.getItem(), netId));
     }
 
-    public void restoreTransaction(GeyserPacketEvent<InventoryTransactionPacket> event) {
-        InventoryTransactionPacket transaction = event.packet();
+    public void restoreTransaction(InventoryTransactionPacket transaction) {
         transaction.setItemInHand(this.restore(transaction.getItemInHand(), this.session.getPlayerInventory().getItemInHand().getNetId()));
         this.restoreActions(transaction.getActions());
     }
 
-    public void restorePlayerInput(GeyserPacketEvent<PlayerAuthInputPacket> event) {
-        PlayerAuthInputPacket input = event.packet();
+    public void restorePlayerInput(PlayerAuthInputPacket input) {
         if (input.getItemStackRequest() != null && !this.player.tooltipStyles().isEmpty()) {
             this.restoreRequest(input.getItemStackRequest());
         }
@@ -145,8 +142,8 @@ public final class GeyserSelectedItemHandler {
         }
     }
 
-    public void restoreStackRequests(GeyserPacketEvent<ItemStackRequestPacket> event) {
-        for (ItemStackRequest request : event.packet().getRequests()) {
+    public void restoreStackRequests(ItemStackRequestPacket packet) {
+        for (ItemStackRequest request : packet.getRequests()) {
             this.restoreRequest(request);
         }
     }
@@ -158,8 +155,7 @@ public final class GeyserSelectedItemHandler {
         }
     }
 
-    public void restoreFilterText(GeyserPacketEvent<FilterTextPacket> event) {
-        FilterTextPacket packet = event.packet();
+    public void restoreFilterText(FilterTextPacket packet) {
         packet.setText(GeyserTooltipStyles.restoreAnvilName(packet.getText(), this.player));
     }
 

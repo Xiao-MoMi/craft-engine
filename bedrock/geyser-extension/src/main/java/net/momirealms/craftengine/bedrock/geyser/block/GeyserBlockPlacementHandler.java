@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser.block;
 
-import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
@@ -21,24 +20,23 @@ public final class GeyserBlockPlacementHandler {
         this.blockItems = blockItems;
     }
 
-    public void onTransaction(GeyserPacketEvent<InventoryTransactionPacket> event) {
-        InventoryTransactionPacket packet = event.packet();
+    public boolean suppress(InventoryTransactionPacket packet) {
         if (packet.getTransactionType() != InventoryTransactionType.ITEM_USE || packet.getActionType() != 0) {
-            return;
+            return false;
         }
         ItemData item = packet.getItemInHand();
         if (item == null || !this.blockItems.contains(item.getDefinition().getIdentifier())) {
-            return;
+            return false;
         }
         long now = System.nanoTime();
         // Geyser's same-position deduplication misses repeats targeting the block just placed.
         // Pace automatic repeats across positions; a new explicit click always starts immediately.
         if (packet.getTriggerType() == ItemUseTransaction.TriggerType.SIMULATION_TICK && this.placed && now - this.lastPlacement < REPEAT_INTERVAL_NANOS) {
-            event.setCancelled(true);
             this.session.getPlayerInventoryHolder().updateSlot(this.session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
-            return;
+            return true;
         }
         this.placed = true;
         this.lastPlacement = now;
+        return false;
     }
 }

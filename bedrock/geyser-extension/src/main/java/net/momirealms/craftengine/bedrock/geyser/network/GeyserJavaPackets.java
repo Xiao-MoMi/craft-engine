@@ -40,26 +40,20 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.Serv
 import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginFinishedPacket;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
-public final class GeyserJavaPackets {
-    private final PacketTranslatorRegistry<Packet> registry;
-    private final GeyserPlayerManager players;
+public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
     private final Observers received = new Observers();
     private volatile boolean hasObservers;
     private final Observers sent = new Observers();
     private final Map<Class<?>, BiFunction<GeyserPlayer, Packet, Packet>> sending = new ConcurrentHashMap<>();
-    private final List<InterceptingTranslator<?>> translators = new ArrayList<>();
     private volatile BetterHudSession.Layout betterHud;
 
     public GeyserJavaPackets(GeyserPlayerManager players, PacketTranslatorRegistry<Packet> registry) {
-        this.registry = registry;
-        this.players = players;
+        super(players, registry);
     }
 
     @Nullable
@@ -229,7 +223,7 @@ public final class GeyserJavaPackets {
     private synchronized void activateObservers() {
         if (!this.hasObservers) {
             this.hasObservers = true;
-            this.players.activateJavaListeners();
+            super.players.activateJavaListeners();
         }
     }
 
@@ -257,23 +251,10 @@ public final class GeyserJavaPackets {
         this.sent.dispatch(player, packet);
     }
 
-    @SuppressWarnings("unchecked")
-    public <T extends Packet> void intercept(Class<T> type, Interceptor<T> interceptor) {
-        PacketTranslator<T> original = (PacketTranslator<T>) this.registry.get(type);
-        if (original == null) {
-            throw new IllegalStateException("Missing Geyser translator for " + type.getName());
-        }
-        InterceptingTranslator<T> translator = new InterceptingTranslator<>(type, original, this.players, interceptor);
-        this.registry.register(type, translator);
-        this.translators.add(translator);
-    }
-
+    @Override
     public void uninstall() {
         this.betterHud = null;
-        for (InterceptingTranslator<?> translator : this.translators.reversed()) {
-            this.registry.get().replace(translator.type, translator, translator.original);
-        }
-        this.translators.clear();
+        super.uninstall();
         this.hasObservers = false;
         this.sending.clear();
         this.received.listeners.clear();
@@ -299,40 +280,6 @@ public final class GeyserJavaPackets {
             if (listener != null) {
                 listener.accept(player, packet);
             }
-        }
-    }
-
-    @FunctionalInterface
-    public interface Interceptor<T extends Packet> {
-        void translate(GeyserPlayer player, T packet, PacketTranslator<T> original);
-    }
-
-    private static final class InterceptingTranslator<T extends Packet> extends PacketTranslator<T> {
-        private final Class<T> type;
-        private final PacketTranslator<T> original;
-        private final GeyserPlayerManager players;
-        private final Interceptor<T> interceptor;
-
-        private InterceptingTranslator(Class<T> type, PacketTranslator<T> original, GeyserPlayerManager players, Interceptor<T> interceptor) {
-            this.type = type;
-            this.original = original;
-            this.players = players;
-            this.interceptor = interceptor;
-        }
-
-        @Override
-        public void translate(GeyserSession session, T packet) {
-            GeyserPlayer player = this.players.get(session);
-            if (player == null || player.isClosed()) {
-                this.original.translate(session, packet);
-            } else {
-                this.interceptor.translate(player, packet, this.original);
-            }
-        }
-
-        @Override
-        public boolean shouldExecuteInEventLoop() {
-            return this.original.shouldExecuteInEventLoop();
         }
     }
 }

@@ -10,10 +10,10 @@ import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserDisplayModelOwners;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
+import net.momirealms.craftengine.bedrock.geyser.gui.GeyserContainerCloseHandler;
 import net.momirealms.craftengine.bedrock.geyser.item.*;
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
-import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
 import net.momirealms.craftengine.bedrock.geyser.network.protocol.ServerboundBedrockHandshakePacket;
@@ -45,6 +45,7 @@ public final class GeyserPlayer {
     private final GeyserSession session;
     private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
+    private final GeyserContainerCloseHandler containerClose;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
     private GeyserBlockPlacementHandler placement;
@@ -82,6 +83,7 @@ public final class GeyserPlayer {
         this.titleSession = new TitleSession(session.getTickEventLoop(), extension.javaPackets().betterHud() != null);
         this.javaConnection = new GeyserJavaPacketHandler(this, extension.javaPackets());
         this.activeUse = new GeyserActiveItemUse(session, extension.itemManager()::isRegisteredItem);
+        this.containerClose = GeyserConfig.containerCloseHandlerEnabled() ? new GeyserContainerCloseHandler(session) : null;
     }
 
     synchronized void initialize() {
@@ -93,13 +95,13 @@ public final class GeyserPlayer {
         this.elytra = this.extension.itemManager().initPlayerElytra(this);
 
         ChannelPipeline pipeline = this.session.getUpstream().getSession().getPeer().getChannel().pipeline();
-        GeyserPacketHandler handler = new GeyserPacketHandler(this, this.extension.bedrockPackets(), GeyserConfig.containerCloseHandlerEnabled());
+        GeyserPacketHandler handler = new GeyserPacketHandler(this, this.extension.bedrockPackets());
         pipeline.addBefore(BedrockPeer.NAME, "craftengine-packets", handler);
         this.packetPipeline = pipeline;
         this.packetHandler = handler;
         BetterHudSession.Layout layout = this.extension.javaPackets().betterHud();
         if (layout != null) {
-            this.betterHud = new BetterHudSession(layout, this.titleSession, GeyserPacketEvent.deferredWriter(pipeline.context(handler), 0, 0), this.locale());
+            this.betterHud = new BetterHudSession(layout, this.titleSession, handler.deferredWriter(pipeline.context(handler)), this.locale());
         }
     }
 
@@ -109,6 +111,11 @@ public final class GeyserPlayer {
 
     public GeyserActiveItemUse activeUse() {
         return this.activeUse;
+    }
+
+    @Nullable
+    public GeyserContainerCloseHandler containerClose() {
+        return this.containerClose;
     }
 
     public GeyserSession session() {
@@ -149,8 +156,11 @@ public final class GeyserPlayer {
         }
     }
 
-    public void confirmClientPack(ResourcePackClientResponsePacket packet) {
-        if (packet.getStatus() == ResourcePackClientResponsePacket.Status.COMPLETED) {
+    public void confirmClientPack(ResourcePackClientResponsePacket.Status status) {
+        if (this.isClosed()) {
+            return;
+        }
+        if (status == ResourcePackClientResponsePacket.Status.COMPLETED) {
             if (this.clientPackOffered && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
                 DeviceOs os = this.session.getClientData().getDeviceOs();
                 if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
@@ -159,7 +169,7 @@ public final class GeyserPlayer {
                 }
             }
             this.setClientPackLoaded(this.clientPackOffered);
-        } else if (packet.getStatus() == ResourcePackClientResponsePacket.Status.REFUSED) {
+        } else if (status == ResourcePackClientResponsePacket.Status.REFUSED) {
             this.clientPackOffered = false;
             this.setClientPackLoaded(false);
         }
