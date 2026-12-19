@@ -24,6 +24,21 @@ public final class BedrockGeneratedGeometry {
     private BedrockGeneratedGeometry() {
     }
 
+    public static void addPlaceholderCube(JsonArray cubes, String material) {
+        JsonObject faces = new JsonObject();
+        faces.add("north", face(material, 0, 0, 16, 16));
+        cube(
+                cubes,
+                -0.5f,
+                7.5f,
+                -0.5f,
+                1,
+                1,
+                1,
+                faces
+        );
+    }
+
     public static void addLayer(JsonArray cubes, Outline outline, @Nullable String material, int layer, int textureWidth, int textureHeight, EdgeMerging merging) {
         int width = outline.width;
         int height = outline.height;

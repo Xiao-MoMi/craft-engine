@@ -7,6 +7,7 @@ import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
@@ -23,6 +24,7 @@ import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import net.momirealms.craftengine.core.world.collision.AABB;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -201,12 +203,28 @@ public final class BedrockWorldBlocks {
         Key source = Key.of(NAMESPACE, name.substring(PATH_PREFIX.length()));
         String id = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(source) + ".world";
         this.identifiers.claimDefinition(id, source);
-        writeGeometryFile(root.resolve("models/blocks/" + name + ".geo.json"), id, cubes);
         JsonObject entry = new JsonObject();
         entry.addProperty(NAME, name);
         entry.addProperty(GEOMETRY, id);
-        this.writeMaterials(entry, name, bindings, root);
+        if (cubes.isEmpty()) {
+            // 屏障等无面的模型也需要同时提供有效几何和材质，碰撞与选区仍由方块属性决定。
+            this.writeInvisibleModel(entry, name, cubes, root);
+        } else {
+            this.writeMaterials(entry, name, bindings, root);
+        }
+        writeGeometryFile(root.resolve("models/blocks/" + name + ".geo.json"), id, cubes);
         return new GeneratedGeometry(entry, scale);
+    }
+
+    private void writeInvisibleModel(JsonObject entry, String name, JsonArray cubes, Path root) throws IOException {
+        String slot = "layer0";
+        String tile = name + '/' + slot;
+        BedrockGeneratedGeometry.addPlaceholderCube(cubes, slot);
+        TextureData transparent = new TextureData(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), null);
+        this.atlas.write(transparent, BlockTint.NONE.color(), tile, root);
+        JsonObject materials = new JsonObject();
+        materials.addProperty(slot, tile);
+        entry.add(MATERIALS, materials);
     }
 
     private static String scalePercent(float scale) {
