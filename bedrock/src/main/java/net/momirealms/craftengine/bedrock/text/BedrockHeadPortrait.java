@@ -22,16 +22,20 @@ public record BedrockHeadPortrait(float width, float height, float offsetX, floa
     public void applyToSlot(JsonObject panel) {
         panel.add("size", percentages(this.width * 6.25, this.height * 6.25));
         panel.add("offset", percentages(this.offsetX * 6.25, this.offsetY * 6.25));
-        addRenderer(panel);
+        addRenderer(panel, 0, 54);
     }
 
     public static void addRenderer(JsonObject panel) {
+        addRenderer(panel, -3, 51);
+    }
+
+    private static void addRenderer(JsonObject panel, double offsetX, double offsetY) {
         // 以裁切容器为基准缩放模型。模型保持居中锚点，不影响原版纸娃娃控件。
         JsonObject model = new JsonObject();
         model.addProperty("type", "custom");
         model.addProperty("renderer", "paper_doll_renderer");
         model.add("size", percentages(270, 738));
-        model.add("offset", percentages(-3, 51));
+        model.add("offset", percentages(offsetX, offsetY));
         JsonObject portrait = new JsonObject();
         portrait.add("portrait", model);
         JsonArray controls = new JsonArray(1);

@@ -122,8 +122,7 @@ final class BedrockPackArchive {
         }
         try (ZipFile archive = new ZipFile(previous.toFile())) {
             ZipEntry client = archive.getEntry(BedrockPackFiles.CLIENT_PACK);
-            if (client == null || archive.getEntry(BedrockPackFiles.CONTENT_SHA256) == null
-                    || !fingerprint.equals(BedrockPackFiles.readDigest(archive, BedrockPackFiles.CONTENT_SHA256))) {
+            if (client == null || archive.getEntry(BedrockPackFiles.CONTENT_SHA256) == null || !fingerprint.equals(BedrockPackFiles.readDigest(archive, BedrockPackFiles.CONTENT_SHA256))) {
                 return false;
             }
             String expected = BedrockPackFiles.readDigest(archive, BedrockPackFiles.CLIENT_SHA256);
