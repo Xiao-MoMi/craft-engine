@@ -6,6 +6,7 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import org.jetbrains.annotations.Nullable;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -32,6 +34,7 @@ public final class GeyserRegistrationPlan {
     private final int sourceVersion;
     private final Map<String, int[]> stateMappings = new LinkedHashMap<>();
     private final Set<String> skullSkinHashes = new LinkedHashSet<>();
+    private PlayerHeadList playerHeads = PlayerHeadList.EMPTY;
 
     GeyserRegistrationPlan(RegistrationPlanKind kind, byte[] utf8) throws IOException {
         this.kind = kind;
@@ -55,6 +58,15 @@ public final class GeyserRegistrationPlan {
 
     public Set<String> skullSkinHashes() {
         return this.skullSkinHashes;
+    }
+
+    void loadPlayerHeads(Path path) throws IOException {
+        this.playerHeads = PlayerHeadList.read(path);
+        this.skullSkinHashes.addAll(this.playerHeads.hashes());
+    }
+
+    public PlayerHeadList playerHeads() {
+        return this.playerHeads;
     }
 
     public void forEachEntry(BiConsumer<JsonElement, Boolean> consumer) {

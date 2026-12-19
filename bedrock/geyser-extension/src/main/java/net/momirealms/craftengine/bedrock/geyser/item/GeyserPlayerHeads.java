@@ -8,13 +8,22 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 public final class GeyserPlayerHeads {
+    static final String PLAYER_HEAD = "minecraft:player_head";
     static final String VIEWER_HEAD = "ce:viewer_head";
 
     private GeyserPlayerHeads() {
     }
 
     public static boolean isHead(String identifier) {
-        return "minecraft:player_head".equals(identifier) || identifier.startsWith("geyser_custom:player_skull_");
+        return PLAYER_HEAD.equals(identifier) || isCustomSkull(identifier);
+    }
+
+    static boolean isCustomSkull(String identifier) {
+        return identifier.startsWith("geyser_custom:player_skull_");
+    }
+
+    static boolean hasId(@Nullable UUID id) {
+        return id != null && (id.getMostSignificantBits() != 0 || id.getLeastSignificantBits() != 0);
     }
 
     static boolean isViewer(GeyserSession session, @Nullable ResolvableProfile profile) {
@@ -23,7 +32,7 @@ public final class GeyserPlayerHeads {
         }
         GameProfile owner = profile.getProfile();
         UUID id = owner.getId();
-        if (id != null && (id.getMostSignificantBits() != 0 || id.getLeastSignificantBits() != 0)) {
+        if (hasId(id)) {
             return id.equals(session.javaUuid());
         }
         return owner.getName() != null && owner.getName().equalsIgnoreCase(session.javaUsername());

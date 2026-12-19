@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
+import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedItem;
@@ -85,11 +86,11 @@ public final class GeyserItemManager {
         if (!registration.patches.isEmpty() || !registration.itemText.isEmpty()) {
             this.componentPatches = new GeyserItemComponentPatchCache(registration.patches, registration.itemText);
         }
-        Identifier playerHead = Identifier.of("minecraft:player_head");
+        Identifier playerHead = Identifier.of(GeyserPlayerHeads.PLAYER_HEAD);
         event.register(playerHead, GeyserItemRegistrationAdapter.viewerHead(playerHead));
         registration.portraits.put(GeyserPlayerHeads.VIEWER_HEAD, BedrockHeadPortrait.DEFAULT);
         this.portraits = Map.copyOf(registration.portraits);
-        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, this.portraits.keySet());
+        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, this.portraits.keySet(), plan.playerHeads());
         this.elytraVariants = Map.copyOf(registration.elytraVariants);
         this.creativeVariants = Map.copyOf(registration.creativeVariants);
         GeyserTranslationManager.info("item.registered", registration.registered, registration.skipped, registration.failed);
@@ -175,7 +176,7 @@ public final class GeyserItemManager {
 
     public void init() {
         if (this.bindingPlan == null && !this.extension.extensionData().tooltipStyles().isEmpty()) {
-            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), Set.of());
+            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), Set.of(), PlayerHeadList.EMPTY);
         }
         if (this.shelfViews) {
             this.worldItemViews.installShelf();

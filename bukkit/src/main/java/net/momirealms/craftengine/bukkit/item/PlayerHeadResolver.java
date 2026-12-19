@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.util.UndashedUuid;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.pack.bedrock.texture.PlayerHeadSkins;
@@ -33,13 +34,11 @@ final class PlayerHeadResolver {
     String resolve(@Nullable UUID id, @Nullable String name) {
         try {
             Player online = id != null ? this.network.getOnlineUser(id) : this.onlineByName(name);
-            if (online != null && online.propertyMap() != null) {
-                String texture = ServerHeadProfiles.texture(online.propertyMap());
-                if (texture != null) {
-                    return PlayerHeadSkins.skinHash(texture);
-                }
+            PropertyMap properties = online == null ? null : online.propertyMap();
+            String texture = properties == null ? null : ServerHeadProfiles.texture(properties);
+            if (texture == null) {
+                texture = id != null ? ServerHeadProfiles.texture(id) : this.textureByName(name);
             }
-            String texture = id != null ? ServerHeadProfiles.texture(id) : this.textureByName(name);
             return texture == null ? null : PlayerHeadSkins.skinHash(texture);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

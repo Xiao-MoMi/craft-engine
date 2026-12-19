@@ -4,6 +4,7 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
+import com.google.gson.stream.MalformedJsonException;
 
 import java.io.IOException;
 import java.io.OutputStreamWriter;
@@ -11,59 +12,171 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.regex.Pattern;
+import java.util.*;
+import java.util.function.Function;
 
-public final class PlayerHeadList {
+public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map<UUID, String> uuids) {
     public static final String FILE_NAME = "player_heads.json";
-    private static final Pattern SKIN_HASH = Pattern.compile("[0-9a-f]{32,64}");
+    public static final PlayerHeadList EMPTY = new PlayerHeadList(List.of(), Map.of(), Map.of());
 
-    private PlayerHeadList() {
+    public boolean isEmpty() {
+        return this.hashes.isEmpty() && this.names.isEmpty() && this.uuids.isEmpty();
     }
 
     public static boolean isValidHash(String hash) {
-        return SKIN_HASH.matcher(hash).matches();
+        if (hash.length() < 32 || hash.length() > 64) {
+            return false;
+        }
+        for (int i = 0; i < hash.length(); i++) {
+            char c = hash.charAt(i);
+            if ((c < '0' || c > '9') && (c < 'a' || c > 'f')) {
+                return false;
+            }
+        }
+        return true;
     }
 
-    public static List<String> read(Path file) throws IOException {
-        try (JsonReader reader = new JsonReader(Files.newBufferedReader(file))) {
-            reader.setStrictness(Strictness.STRICT);
-            if (reader.peek() != JsonToken.BEGIN_ARRAY) {
-                throw new IOException("Expected an array of player head hashes");
-            }
-            List<String> hashes = new ArrayList<>();
-            reader.beginArray();
-            while (reader.hasNext()) {
-                if (reader.peek() != JsonToken.STRING) {
-                    reader.skipValue();
-                    continue;
-                }
-                String hash = reader.nextString();
-                if (isValidHash(hash)) {
-                    hashes.add(hash);
-                }
-            }
-            reader.endArray();
-            if (reader.peek() != JsonToken.END_DOCUMENT) {
-                throw new IOException("Unexpected trailing player head data");
-            }
-            return hashes;
-        } catch (NoSuchFileException missing) {
-            return List.of();
+    public static UUID parseUuid(String value) {
+        if (value.length() != 36) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ignored) {
+            return null;
         }
     }
 
-    public static void write(Path file, List<String> hashes) throws IOException {
+    public static PlayerHeadList read(Path file) throws IOException {
+        try (JsonReader reader = new JsonReader(Files.newBufferedReader(file))) {
+            reader.setStrictness(Strictness.STRICT);
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                throw new MalformedJsonException("Expected a player head list");
+            }
+            List<String> hashes = null;
+            Map<String, String> names = new HashMap<>();
+            Map<UUID, String> uuids = new HashMap<>();
+            reader.beginObject();
+            while (reader.hasNext()) {
+                switch (reader.nextName()) {
+                    case "heads" -> {
+                        hashes = new ArrayList<>();
+                        readGroup(reader, hashes, names, uuids);
+                    }
+                    case "fixed" -> readGroup(reader, null, names, uuids);
+                    default -> reader.skipValue();
+                }
+            }
+            reader.endObject();
+            if (hashes == null) {
+                throw new MalformedJsonException("Missing player head group 'heads'");
+            }
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new MalformedJsonException("Unexpected trailing player head data");
+            }
+            return new PlayerHeadList(hashes, names, uuids);
+        } catch (NoSuchFileException missing) {
+            return EMPTY;
+        }
+    }
+
+    private static void readGroup(JsonReader reader, List<String> hashes, Map<String, String> names, Map<UUID, String> uuids) throws IOException {
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+            throw new MalformedJsonException("Expected a player head group");
+        }
+        reader.beginObject();
+        while (reader.hasNext()) {
+            String hash = reader.nextName();
+            if (!isValidHash(hash) || reader.peek() != JsonToken.BEGIN_OBJECT) {
+                reader.skipValue();
+                continue;
+            }
+            if (hashes != null) {
+                hashes.add(hash);
+            }
+            reader.beginObject();
+            while (reader.hasNext()) {
+                switch (reader.nextName()) {
+                    case "names" -> readAliases(reader, hash, names, name -> name.toLowerCase(Locale.ROOT));
+                    case "uuids" -> readAliases(reader, hash, uuids, PlayerHeadList::parseUuid);
+                    default -> reader.skipValue();
+                }
+            }
+            reader.endObject();
+        }
+        reader.endObject();
+    }
+
+    private static <K> void readAliases(JsonReader reader, String hash, Map<K, String> aliases, Function<String, K> parse) throws IOException {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            throw new MalformedJsonException("Expected an array of player head aliases");
+        }
+        reader.beginArray();
+        while (reader.hasNext()) {
+            if (reader.peek() != JsonToken.STRING) {
+                reader.skipValue();
+                continue;
+            }
+            String value = reader.nextString();
+            if (value.isBlank()) {
+                continue;
+            }
+            K key = parse.apply(value);
+            if (key != null) {
+                aliases.put(key, hash);
+            }
+        }
+        reader.endArray();
+    }
+
+    public void write(Path file) throws IOException {
+        Map<String, Aliases> aliases = new HashMap<>();
+        this.names.forEach((name, hash) -> aliases.computeIfAbsent(hash, ignored -> new Aliases()).names.add(name));
+        this.uuids.forEach((id, hash) -> aliases.computeIfAbsent(hash, ignored -> new Aliases()).uuids.add(id));
         AtomicFile.write(file, output -> {
             try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
-                writer.beginArray();
-                for (String hash : new LinkedHashSet<>(hashes)) {
-                    writer.value(hash);
+                writer.beginObject();
+                writer.name("heads").beginObject();
+                for (String hash : this.hashes) {
+                    writeHead(writer, hash, aliases.remove(hash));
                 }
-                writer.endArray();
+                writer.endObject();
+                // 剩余映射属于 .cedata 已经注册的固定皮肤。
+                if (!aliases.isEmpty()) {
+                    writer.name("fixed").beginObject();
+                    for (Map.Entry<String, Aliases> entry : new TreeMap<>(aliases).entrySet()) {
+                        writeHead(writer, entry.getKey(), entry.getValue());
+                    }
+                    writer.endObject();
+                }
+                writer.endObject();
             }
         });
+    }
+
+    private static void writeHead(JsonWriter writer, String hash, Aliases aliases) throws IOException {
+        writer.name(hash).beginObject();
+        if (aliases != null) {
+            writeAliases(writer, "names", aliases.names);
+            writeAliases(writer, "uuids", aliases.uuids);
+        }
+        writer.endObject();
+    }
+
+    private static <T extends Comparable<T>> void writeAliases(JsonWriter writer, String field, List<T> aliases) throws IOException {
+        if (aliases.isEmpty()) {
+            return;
+        }
+        aliases.sort(Comparator.naturalOrder());
+        writer.name(field).beginArray();
+        for (T alias : aliases) {
+            writer.value(alias.toString());
+        }
+        writer.endArray();
+    }
+
+    private static final class Aliases {
+        private final List<String> names = new ArrayList<>(1);
+        private final List<UUID> uuids = new ArrayList<>(1);
     }
 }

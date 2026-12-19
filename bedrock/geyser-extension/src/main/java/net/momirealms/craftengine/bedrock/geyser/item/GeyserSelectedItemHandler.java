@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.nbt.NbtMap;
@@ -19,6 +20,7 @@ import org.geysermc.geyser.entity.type.LivingEntity;
 import org.geysermc.geyser.inventory.*;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.jetbrains.annotations.Nullable;
@@ -76,7 +78,7 @@ public final class GeyserSelectedItemHandler {
     @Nullable
     String displayedName(int netId) {
         Replacement replacement = this.originals.get(netId);
-        NbtMap tag = replacement == null ? null : replacement.display().tag();
+        NbtMap tag = replacement == null ? null : replacement.displayTag();
         return tag == null ? null : tag.getCompound("display").getString("Name");
     }
 
@@ -175,13 +177,13 @@ public final class GeyserSelectedItemHandler {
     public void onInventoryContent(GeyserPacketEvent<InventoryContentPacket> event) {
         InventoryContentPacket inventory = event.packet();
         int container = inventory.getContainerId();
-        boolean portraits = this.isPortraitContainer(container);
+        boolean openContainer = this.isOpenContainer(container);
         List<ItemData> contents = inventory.getContents();
         List<ItemData> changed = null;
         StackIndex index = contents.size() > 1 && (this.runtime.hasTints() || !this.player.tooltipStyles().isEmpty()) ? new StackIndex() : null;
         for (int slot = 0; slot < contents.size(); slot++) {
             ItemData original = contents.get(slot);
-            ItemData item = this.renderSlot(original, container, slot, portraits, index);
+            ItemData item = this.renderSlot(original, container, slot, openContainer, index);
             if (item != original) {
                 if (changed == null) {
                     changed = new ArrayList<>(contents);
@@ -197,7 +199,7 @@ public final class GeyserSelectedItemHandler {
     public void onInventorySlot(GeyserPacketEvent<InventorySlotPacket> event) {
         InventorySlotPacket inventory = event.packet();
         int container = inventory.getContainerId();
-        inventory.setItem(this.renderSlot(inventory.getItem(), container, inventory.getSlot(), this.isPortraitContainer(container), null));
+        inventory.setItem(this.renderSlot(inventory.getItem(), container, inventory.getSlot(), this.isOpenContainer(container), null));
     }
 
     public void onArmorEquipment(GeyserPacketEvent<MobArmorEquipmentPacket> event) {
@@ -245,29 +247,51 @@ public final class GeyserSelectedItemHandler {
         this.dirtySlots().add(event.packet(), this.session.getInventoryHolder());
     }
 
-    private boolean isPortraitContainer(int container) {
-        if (container == ContainerId.INVENTORY || !this.player.slotPackLoaded()) {
+    private boolean isOpenContainer(int container) {
+        if (container == ContainerId.INVENTORY) {
             return false;
         }
         Inventory open = this.session.getOpenInventory();
         return open != null && open.getBedrockId() == container;
     }
 
-    private ItemData renderSlot(ItemData item, int container, int slot, boolean portraits, @Nullable StackIndex index) {
+    private ItemData renderSlot(ItemData item, int container, int slot, boolean openContainer, @Nullable StackIndex index) {
         boolean helmet = container == ContainerId.ARMOR && slot == 0;
         if (item == null || item.getNetId() <= 0 || (helmet && this.player.tooltipStyles().isEmpty())) {
             return helmet ? this.heads.equipped(item) : item;
         }
         boolean selected = container == ContainerId.INVENTORY && slot == this.session.getPlayerInventory().getHeldItemSlot() && this.runtime.hasSelected(item);
         GeyserItemTints tints = this.runtime.tints(item);
-        boolean head = portraits && item.getDamage() == 0 && GeyserPlayerHeads.isHead(item.getDefinition().getIdentifier());
+        boolean head = (openContainer || container == ContainerId.INVENTORY && this.heads.hasCollected())
+                && item.getDamage() == 0 && GeyserPlayerHeads.isHead(item.getDefinition().getIdentifier());
         if (!head && !selected && tints == GeyserItemTints.DEFAULT && this.player.tooltipStyles().isEmpty()) {
             return item;
         }
         GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
         if (stack != null) {
-            boolean viewer = head && GeyserPlayerHeads.isViewer(this.session, stack.getComponent(DataComponentTypes.PROFILE));
-            item = this.render(item, selected, stack, tints, viewer ? View.PORTRAIT : View.INVENTORY);
+            View view = View.INVENTORY;
+            ItemDefinition collected = null;
+            if (head) {
+                boolean canShowPortrait = openContainer && this.player.slotPackLoaded();
+                boolean nativeHead = GeyserPlayerHeads.isCustomSkull(item.getDefinition().getIdentifier());
+                boolean canUseCollected = !nativeHead && this.heads.hasCollected();
+                ResolvableProfile profile = canShowPortrait || canUseCollected ? stack.getComponent(DataComponentTypes.PROFILE) : null;
+                if (canShowPortrait && GeyserPlayerHeads.isViewer(this.session, profile)) {
+                    view = View.PORTRAIT;
+                } else if (canUseCollected) {
+                    collected = this.heads.collected(profile);
+                } else if (nativeHead && this.originals.containsKey(item.getNetId())) {
+                    view = View.NATIVE_HEAD;
+                }
+            }
+            item = this.render(
+                    item,
+                    selected,
+                    stack,
+                    tints,
+                    view,
+                    collected
+            );
         }
         return helmet ? this.heads.equipped(item) : item;
     }
@@ -422,17 +446,31 @@ public final class GeyserSelectedItemHandler {
         if (item == null || stack.isEmpty()) {
             return item;
         }
-        return this.render(item, selected && this.runtime.hasSelected(item), stack, this.runtime.tints(item), View.EQUIPMENT);
+        return this.render(
+                item,
+                selected && this.runtime.hasSelected(item),
+                stack,
+                this.runtime.tints(item),
+                View.EQUIPMENT,
+                null
+        );
     }
 
     private enum View {
-        EQUIPMENT, INVENTORY, PORTRAIT
+        EQUIPMENT, INVENTORY, PORTRAIT, NATIVE_HEAD
     }
 
-    private ItemData render(ItemData item, boolean useSelected, GeyserItemStack stack, GeyserItemTints tints, View view) {
+    private ItemData render(
+            ItemData item,
+            boolean useSelected,
+            GeyserItemStack stack,
+            GeyserItemTints tints,
+            View view,
+            @Nullable ItemDefinition collected
+    ) {
         Map<String, String> styles = this.player.tooltipStyles();
         String prefix = view != View.EQUIPMENT && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
-        if (view != View.PORTRAIT && prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
+        if (view != View.PORTRAIT && view != View.NATIVE_HEAD && collected == null && prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
         // 队列中的旧物品包不能读取新物品的颜色。保留 Geyser 原有的组件校验标记。
@@ -443,6 +481,10 @@ public final class GeyserSelectedItemHandler {
             if (tag.getInt("GeyserHash") != components.hashCode()) {
                 return item;
             }
+        }
+        if (view == View.NATIVE_HEAD) {
+            // 只有通过组件校验的原生头颅才能清除同一网络 ID 的还原记录。
+            this.originals.remove(item.getNetId());
         }
         ItemData target = item;
         if (useSelected) {
@@ -463,12 +505,14 @@ public final class GeyserSelectedItemHandler {
         }
         if (view == View.PORTRAIT) {
             target = this.heads.containerPortrait(this.session, stack, target, components);
+        } else if (collected != null && target.getDefinition() == item.getDefinition()) {
+            target = target.toBuilder().definition(collected).blockDefinition(null).build();
         }
         if (view == View.EQUIPMENT && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
             return target;
         }
         if (target != item && item.getNetId() > 0) {
-            this.originals.put(item.getNetId(), new Replacement(Render.of(item), Render.of(target)));
+            this.originals.put(item.getNetId(), new Replacement(item, target));
             if (this.pending == null && this.overCapacity()) {
                 this.dirtySlots();
             }
@@ -489,7 +533,7 @@ public final class GeyserSelectedItemHandler {
         if (item == null || this.originals.isEmpty()) {
             return item;
         }
-        if (!this.heads.isPortrait(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
+        if (!this.heads.isSlotReplacement(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
             return item;
         }
         int netId = item.getNetId() > 0 ? item.getNetId() : slotNetId;
@@ -501,34 +545,32 @@ public final class GeyserSelectedItemHandler {
         if (replacement == null && item.getNetId() <= 0) {
             // A delayed sweep can retain a former stack; only a live stack can supply a missing network ID.
             StackIndex live = index == null ? new StackIndex() : index;
-            for (Int2ObjectMap.Entry<Replacement> entry : this.originals.int2ObjectEntrySet()) {
+            ObjectIterator<Int2ObjectMap.Entry<Replacement>> iterator = this.originals.int2ObjectEntrySet().fastIterator();
+            while (iterator.hasNext()) {
+                Int2ObjectMap.Entry<Replacement> entry = iterator.next();
                 Replacement candidate = entry.getValue();
-                if (item.getDefinition() == candidate.display().item() && Objects.equals(item.getTag(), candidate.display().tag())
-                        && this.findStack(entry.getIntKey(), live) != null) {
-                    replacement = candidate;
-                    break;
+                if (candidate.matches(item) && this.findStack(entry.getIntKey(), live) != null) {
+                    return candidate.restore(item);
                 }
             }
         }
-        if (replacement == null || item.getDefinition() != replacement.display().item() || !Objects.equals(item.getTag(), replacement.display().tag())) {
-            return item;
-        }
-        return replace(item, replacement.original());
+        return replacement != null && replacement.matches(item) ? replacement.restore(item) : item;
     }
 
-    private static ItemData replace(ItemData item, Render target) {
-        if (item.getDefinition() == target.item() && item.getBlockDefinition() == target.block() && Objects.equals(item.getTag(), target.tag())) {
-            return item;
+    private record Replacement(ItemDefinition original, @Nullable BlockDefinition block, @Nullable NbtMap tag, ItemDefinition display, @Nullable NbtMap displayTag) {
+        Replacement(ItemData original, ItemData display) {
+            this(original.getDefinition(), original.getBlockDefinition(), original.getTag(), display.getDefinition(), display.getTag());
         }
-        return item.toBuilder().definition(target.item()).blockDefinition(target.block()).tag(target.tag()).build();
-    }
 
-    record Render(ItemDefinition item, @Nullable BlockDefinition block, @Nullable NbtMap tag) {
-        static Render of(ItemData item) {
-            return new Render(item.getDefinition(), item.getBlockDefinition(), item.getTag());
+        boolean matches(ItemData item) {
+            return item.getDefinition() == this.display && Objects.equals(item.getTag(), this.displayTag);
         }
-    }
 
-    record Replacement(Render original, Render display) {
+        ItemData restore(ItemData item) {
+            if (item.getDefinition() == this.original && item.getBlockDefinition() == this.block && Objects.equals(item.getTag(), this.tag)) {
+                return item;
+            }
+            return item.toBuilder().definition(this.original).blockDefinition(this.block).tag(this.tag).build();
+        }
     }
 }

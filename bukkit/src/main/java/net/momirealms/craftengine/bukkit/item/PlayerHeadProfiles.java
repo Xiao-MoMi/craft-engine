@@ -37,7 +37,7 @@ final class PlayerHeadProfiles {
             .maximumSize(1024)
             .expireAfter(Expiry.creating((Profile key, String hash) -> hash.isEmpty() ? FAILURE_TTL : SUCCESS_TTL))
             .build();
-    private final Map<Profile, Set<UUID>> pending = new HashMap<>();
+    private final Map<Profile, Lookup> pending = new HashMap<>();
     private final ExecutorService workers = Executors.newFixedThreadPool(4, Thread.ofVirtual().name("craft-engine-profile-worker-", 0).factory());
 
     PlayerHeadProfiles(PlayerHeadUsage usage, PlayerHeadResolver resolver) {
@@ -55,63 +55,91 @@ final class PlayerHeadProfiles {
             profile = Profile.read(item.getComponentAsJson(DataComponentTypes.PROFILE));
             this.profiles.put(component, profile);
         }
-        if (profile.hash() != null) {
-            this.usage.record(viewer, profile.hash());
-        } else if (profile != Profile.EMPTY) {
-            this.recordUnresolved(profile, viewer);
+        if (profile == Profile.EMPTY) {
+            return;
+        }
+        String hash = profile.hash() != null ? profile.hash() : this.cachedOrEnqueue(profile, viewer);
+        if (hash != null && !hash.isEmpty()) {
+            this.usage.record(viewer, hash, profile.id(), profile.name());
         }
     }
 
-    private void recordUnresolved(Profile profile, UUID viewer) {
-        String hash;
+    @Nullable
+    private String cachedOrEnqueue(Profile profile, UUID viewer) {
+        String hash = this.hashes.getIfPresent(profile);
+        if (hash != null) {
+            return hash;
+        }
         synchronized (this.pending) {
+            // 等锁期间查询可能已完成，先重查缓存再决定是否入队。
             hash = this.hashes.getIfPresent(profile);
-            if (hash == null) {
-                this.enqueue(profile, viewer);
-                return;
+            if (hash != null) {
+                return hash;
             }
-        }
-        if (!hash.isEmpty()) {
-            this.usage.record(viewer, hash);
+            Lookup lookup = this.pending.get(profile);
+            if (lookup != null) {
+                lookup.addViewer(viewer);
+            } else if (this.pending.size() < MAX_PENDING) {
+                lookup = new Lookup(profile, viewer);
+                this.pending.put(profile, lookup);
+                this.workers.execute(lookup);
+            }
+            return null;
         }
     }
 
-    private void enqueue(Profile profile, UUID viewer) {
-        Set<UUID> viewers = this.pending.get(profile);
-        if (viewers != null) {
-            viewers.add(viewer);
-            return;
-        }
-        if (this.pending.size() >= MAX_PENDING) {
-            return;
-        }
-        viewers = new HashSet<>(4);
-        viewers.add(viewer);
-        this.pending.put(profile, viewers);
-        this.workers.execute(() -> this.resolve(profile));
-    }
-
-    private void resolve(Profile profile) {
+    @Nullable
+    private String resolve(Profile profile) {
         String hash = null;
-        Set<UUID> viewers;
         try {
             hash = this.resolver.resolve(profile.id(), profile.name());
+            return hash;
         } finally {
-            // 发布缓存和移出待查集合必须同时完成，避免漏掉等待中的查看者。
             synchronized (this.pending) {
-                viewers = this.pending.remove(profile);
+                this.pending.remove(profile);
                 this.hashes.put(profile, hash == null ? "" : hash);
-            }
-        }
-        if (hash != null) {
-            for (UUID viewer : viewers) {
-                this.usage.record(viewer, hash);
             }
         }
     }
 
     void close() {
         this.workers.shutdownNow();
+    }
+
+    private final class Lookup implements Runnable {
+        private final Profile profile;
+        private final UUID firstViewer;
+        private Set<UUID> otherViewers;
+
+        private Lookup(Profile profile, UUID firstViewer) {
+            this.profile = profile;
+            this.firstViewer = firstViewer;
+        }
+
+        private void addViewer(UUID viewer) {
+            if (this.firstViewer.equals(viewer)) {
+                return;
+            }
+            if (this.otherViewers == null) {
+                this.otherViewers = new HashSet<>(4);
+            }
+            this.otherViewers.add(viewer);
+        }
+
+        @Override
+        public void run() {
+            String hash = PlayerHeadProfiles.this.resolve(this.profile);
+            if (hash == null) {
+                return;
+            }
+            PlayerHeadUsage usage = PlayerHeadProfiles.this.usage;
+            usage.record(this.firstViewer, hash, this.profile.id(), this.profile.name());
+            if (this.otherViewers != null) {
+                for (UUID viewer : this.otherViewers) {
+                    usage.record(viewer, hash, this.profile.id(), this.profile.name());
+                }
+            }
+        }
     }
 
     private record Profile(@Nullable String hash, @Nullable UUID id, @Nullable String name) {

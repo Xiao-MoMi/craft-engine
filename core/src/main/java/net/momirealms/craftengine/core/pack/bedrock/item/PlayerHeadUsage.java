@@ -2,12 +2,15 @@ package net.momirealms.craftengine.core.pack.bedrock.item;
 
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.MalformedJsonException;
 import net.momirealms.craftengine.bedrock.*;
 import net.momirealms.craftengine.core.plugin.Plugin;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
 import net.momirealms.craftengine.core.util.NBTUtils;
 import net.momirealms.sparrow.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -53,26 +56,40 @@ public final class PlayerHeadUsage {
     }
 
     public void record(UUID viewer, String hash) {
+        this.record(viewer, hash, null, null);
+    }
+
+    public void record(UUID viewer, String hash, @Nullable UUID id, @Nullable String name) {
         PlayerHeadFrequencies frequencies = this.frequencies;
         if (frequencies != null) {
-            frequencies.record(viewer, hash);
+            frequencies.record(viewer, hash, id, name);
         }
     }
 
     public synchronized void publish(Path file) throws IOException {
-        if (this.frequencies == null) {
-            if (Files.isRegularFile(this.cache) && !PlayerHeadList.read(file).isEmpty()) {
-                PlayerHeadList.write(file, List.of());
-            }
+        PlayerHeadFrequencies frequencies = this.frequencies;
+        if (frequencies == null && (!Files.isRegularFile(this.cache) || !Files.isRegularFile(file))) {
             return;
         }
-        this.frequencies.fixed(fixedHashes(file.getParent()));
-        List<String> previous = PlayerHeadList.read(file);
-        List<String> selected = this.frequencies.select(this.limit, Set.copyOf(previous), System.currentTimeMillis());
-        if (!selected.equals(previous) || Files.notExists(file)) {
-            PlayerHeadList.write(file, selected);
+        PlayerHeadList previous;
+        try {
+            previous = PlayerHeadList.read(file);
+        } catch (MalformedJsonException | EOFException invalid) {
+            // 上次发布的名单只用于同频排序和跳过重复写入，无法解析时直接从采集记录重建。
+            previous = null;
         }
-        this.frequencies.published(Set.copyOf(selected));
+        PlayerHeadList selected = PlayerHeadList.EMPTY;
+        if (frequencies != null) {
+            frequencies.fixed(fixedHashes(file.getParent()));
+            List<String> published = previous == null ? List.of() : previous.hashes();
+            selected = frequencies.select(this.limit, published, System.currentTimeMillis());
+        }
+        if (!selected.equals(previous) || Files.notExists(file)) {
+            selected.write(file);
+        }
+        if (frequencies != null) {
+            frequencies.published(selected.hashes());
+        }
     }
 
     public synchronized void close() {

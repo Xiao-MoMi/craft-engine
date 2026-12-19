@@ -59,7 +59,7 @@ public record GeyserExtensionData(
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
             Path playerHeads = path.resolveSibling(PlayerHeadList.FILE_NAME);
             try {
-                items.skullSkinHashes().addAll(PlayerHeadList.read(playerHeads));
+                items.loadPlayerHeads(playerHeads);
             } catch (IOException exception) {
                 GeyserTranslationManager.warn("extension.player_heads_failed", exception, playerHeads);
             }

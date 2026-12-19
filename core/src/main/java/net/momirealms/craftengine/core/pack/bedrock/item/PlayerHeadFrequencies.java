@@ -3,10 +3,12 @@ package net.momirealms.craftengine.core.pack.bedrock.item;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
+import com.google.common.collect.Ordering;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.LongTag;
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 final class PlayerHeadFrequencies {
     private final Cache<Visit, Boolean> visits;
     private final Object2LongLinkedOpenHashMap<String> counts = new Object2LongLinkedOpenHashMap<>();
+    private final PlayerHeadAliases aliases;
     private final ObjectLinkedOpenHashSet<String> singletons = new ObjectLinkedOpenHashSet<>();
     private Set<String> fixed = Set.of();
     private Set<String> published = Set.of();
@@ -38,6 +41,7 @@ final class PlayerHeadFrequencies {
                 }
             }
         }
+        this.aliases = new PlayerHeadAliases(data.getCompound("aliases"));
     }
 
     synchronized void configure(int limit, int decayDays, long now) {
@@ -49,26 +53,53 @@ final class PlayerHeadFrequencies {
             Arrays.sort(keys, Comparator.<String>comparingLong(this.counts::getLong).thenComparing(this.published::contains));
             for (int i = 0; i < keys.length - this.capacity; i++) {
                 this.counts.removeLong(keys[i]);
+                this.aliases.removeHash(keys[i]);
             }
             this.dirty = true;
         }
+        this.dirty |= this.aliases.trim(this.capacity);
         this.rebuildSingletons();
     }
 
     void record(UUID viewer, String hash) {
-        if (this.visits.asMap().putIfAbsent(new Visit(viewer, hash), Boolean.TRUE) == null) {
-            this.increment(hash);
+        this.record(viewer, hash, null, null);
+    }
+
+    void record(UUID viewer, String hash, @Nullable UUID id, @Nullable String name) {
+        Visit visit = new Visit(viewer, hash);
+        Object owner = id != null ? id : name;
+        boolean seen = this.visits.getIfPresent(visit) != null;
+        if (seen && owner == null) {
+            return;
+        }
+        synchronized (this) {
+            boolean first = !seen && this.visits.asMap().putIfAbsent(visit, Boolean.TRUE) == null;
+            if (first) {
+                this.increment(hash);
+            }
+            if (owner == null) {
+                return;
+            }
+            // 去重窗口可能比候选皮肤的存活时间长，不能让已淘汰的皮肤重新占用名额。
+            if (!first && !this.counts.containsKey(hash) && !this.fixed.contains(hash)) {
+                this.dirty |= this.aliases.forget(owner);
+            } else if (this.aliases.put(owner, hash)) {
+                this.aliases.trim(this.capacity);
+                this.dirty = true;
+            }
         }
     }
 
-    private synchronized void increment(String hash) {
+    private void increment(String hash) {
         if (this.fixed.contains(hash)) {
             return;
         }
         long count = this.counts.getLong(hash);
         if (count == 0) {
             if (this.counts.size() >= this.capacity) {
-                this.counts.removeLong(this.singletons.isEmpty() ? this.leastUsed() : this.singletons.removeFirst());
+                String victim = this.singletons.isEmpty() ? this.leastUsed() : this.singletons.removeFirst();
+                this.counts.removeLong(victim);
+                this.aliases.removeHash(victim);
             }
             if (!this.published.contains(hash)) {
                 this.singletons.add(hash);
@@ -117,6 +148,7 @@ final class PlayerHeadFrequencies {
             Object2LongMap.Entry<String> entry = iterator.next();
             long count = entry.getLongValue() >>> shift;
             if (count == 0) {
+                this.aliases.removeHash(entry.getKey());
                 iterator.remove();
             } else {
                 entry.setValue(count);
@@ -127,26 +159,46 @@ final class PlayerHeadFrequencies {
     }
 
     synchronized void fixed(Set<String> fixed) {
+        this.dirty |= this.aliases.retain(this.counts.keySet(), fixed);
         this.fixed = fixed;
         this.singletons.removeAll(fixed);
         this.dirty |= this.counts.keySet().removeAll(fixed);
     }
 
-    synchronized void published(Set<String> hashes) {
-        this.published = hashes;
+    synchronized void published(Collection<String> hashes) {
+        if (this.published.size() == hashes.size() && this.published.containsAll(hashes)) {
+            return;
+        }
+        this.published = new ObjectOpenHashSet<>(hashes);
         this.rebuildSingletons();
     }
 
-    List<String> select(int limit, Set<String> previous, long now) {
-        Object2LongLinkedOpenHashMap<String> snapshot;
+    PlayerHeadList select(int limit, Collection<String> previous, long now) {
+        String[] hashes;
+        Object2LongLinkedOpenHashMap<String> ranking = null;
+        Map<Object, String> aliases;
+        Set<String> fixed;
         synchronized (this) {
             this.decay(now);
-            snapshot = this.counts.clone();
+            if (this.counts.size() > limit) {
+                ranking = this.counts.clone();
+                hashes = new String[limit];
+            } else {
+                hashes = this.counts.keySet().toArray(String[]::new);
+            }
+            aliases = this.aliases.snapshot();
+            fixed = this.fixed;
         }
-        Comparator<String> order = Comparator.<String>comparingLong(snapshot::getLong).reversed()
-                .thenComparing(hash -> !previous.contains(hash))
-                .thenComparing(Comparator.naturalOrder());
-        return snapshot.keySet().stream().sorted(order).limit(limit).sorted().toList();
+        // 排序在锁外执行，未超出上限时只需按哈希确定发布顺序。
+        if (ranking != null) {
+            Set<String> retained = new ObjectOpenHashSet<>(previous);
+            Comparator<String> order = Comparator.<String>comparingLong(ranking::getLong).reversed()
+                    .thenComparing(hash -> !retained.contains(hash))
+                    .thenComparing(Comparator.naturalOrder());
+            Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(hashes);
+        }
+        Arrays.sort(hashes);
+        return PlayerHeadAliases.select(hashes, fixed, aliases);
     }
 
     @Nullable
@@ -160,6 +212,7 @@ final class PlayerHeadFrequencies {
         CompoundTag saved = new CompoundTag();
         this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
         root.put("counts", saved);
+        root.put("aliases", this.aliases.save(this.counts.keySet(), this.fixed));
         this.dirty = false;
         return root;
     }
