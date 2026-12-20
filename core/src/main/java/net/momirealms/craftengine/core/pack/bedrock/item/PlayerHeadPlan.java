@@ -34,6 +34,7 @@ final class PlayerHeadPlan {
     private final String mappedHead = ItemModelMappings.getMappings().getOrDefault(PLAYER_HEAD_KEY, PLAYER_HEAD_KEY).asString();
     private final Set<String> fixedAnywhere = new HashSet<>();
     private Set<String> fixed = this.fixedAnywhere;
+    private final Set<String> headModelIds = new HashSet<>();
     private final Map<String, List<Definition>> models = new HashMap<>();
 
     private PlayerHeadPlan() {
@@ -45,6 +46,10 @@ final class PlayerHeadPlan {
 
     Set<String> fixedAnywhere() {
         return this.fixedAnywhere;
+    }
+
+    Set<String> headModelIds() {
+        return this.headModelIds;
     }
 
     @Nullable
@@ -96,6 +101,7 @@ final class PlayerHeadPlan {
         for (PlayerHeadPlan plan : plans) {
             merged.fixed.retainAll(plan.fixed);
             merged.fixedAnywhere.addAll(plan.fixed);
+            merged.headModelIds.addAll(plan.headModelIds);
             plan.models.forEach((key, definitions) -> merged.models.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(definitions));
         }
         if (!merged.models.isEmpty()) {
@@ -189,6 +195,9 @@ final class PlayerHeadPlan {
                 continue;
             }
             String id = variant.has(HEAD_MODEL) ? variant.get(HEAD_MODEL).getAsString() : null;
+            if (id != null) {
+                this.headModelIds.add(id);
+            }
             String enabled = id != null && allowed.contains(id) ? id : null;
             dynamic |= enabled != null;
             // 按 Geyser 的优先级保留固定分支，防止落入后面的动态默认分支。

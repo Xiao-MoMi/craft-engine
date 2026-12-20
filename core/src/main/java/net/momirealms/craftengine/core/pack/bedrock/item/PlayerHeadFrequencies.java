@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.google.common.collect.Ordering;
+import com.google.common.collect.Sets;
 import it.unimi.dsi.fastutil.objects.*;
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.sparrow.nbt.*;
@@ -74,16 +75,6 @@ final class PlayerHeadFrequencies {
     synchronized void configure(int limit, int decayDays, long now, Set<String> allowedModels, PlayerHeadPlan plan) {
         this.allowedModels = allowedModels;
         this.fixed(plan);
-        this.models.replaceAll((hash, ids) -> {
-            if (allowedModels.containsAll(ids)) {
-                return ids;
-            }
-            Set<String> kept = new HashSet<>(ids);
-            kept.retainAll(allowedModels);
-            this.dirty = true;
-            return Set.copyOf(kept);
-        });
-        this.models.values().removeIf(Set::isEmpty);
         this.capacity = 4L * limit;
         this.decayInterval = TimeUnit.DAYS.toMillis(decayDays);
         this.decay(now);
@@ -273,38 +264,42 @@ final class PlayerHeadFrequencies {
         this.rebuildSingletons();
     }
 
-    Publication prepare(int limit, Collection<String> previous, long now, Set<String> fixed) {
+    Publication prepare(int limit, Collection<String> previous, long now, PlayerHeadPlan output) {
         CompoundTag data;
-        String[] hashes;
-        Object2LongLinkedOpenHashMap<String> ranking = null;
+        Object2LongLinkedOpenHashMap<String> ranking;
         Map<Object, String> aliases;
         Map<String, Set<String>> models;
+        Set<String> enabledModels;
         Set<String> ordinary;
         synchronized (this) {
             data = this.snapshot(now);
-            // 其他目录可能仍需收集当前目录已固定的皮肤，只在本次排名中排除。
-            Object2LongLinkedOpenHashMap<String> candidates = this.counts;
-            if (fixed.size() > this.fixedEverywhere.size()) {
-                candidates = this.counts.clone();
-                candidates.keySet().removeAll(fixed);
-            }
-            if (candidates.size() > limit) {
-                ranking = candidates == this.counts ? this.counts.clone() : candidates;
-                hashes = new String[limit];
-            } else {
-                hashes = candidates.keySet().toArray(String[]::new);
-            }
+            ranking = this.counts.clone();
             aliases = this.aliases.snapshot();
-            models = this.models.isEmpty() ? Map.of() : this.models.clone();
+            enabledModels = Sets.intersection(output.headModelIds(), this.allowedModels);
+            models = this.models.isEmpty() || enabledModels.isEmpty() ? Map.of() : this.models.clone();
             ordinary = this.ordinary.isEmpty() ? Set.of() : this.ordinary.clone();
         }
-        // 排序在锁外执行，未超出上限时只需按哈希确定发布顺序。
-        if (ranking != null) {
+        // 只筛选当前输出的快照，保留其他目录和暂时停用的模型使用记录。
+        if (!models.isEmpty()) {
+            models.replaceAll((hash, ids) -> {
+                if (enabledModels.containsAll(ids)) {
+                    return ids;
+                }
+                return ids.size() == 1 ? Set.of() : Set.copyOf(Sets.intersection(ids, enabledModels));
+            });
+            models.values().removeIf(Set::isEmpty);
+        }
+        Set<String> fixed = output.fixed();
+        ranking.keySet().removeIf(hash -> fixed.contains(hash) || (!ordinary.contains(hash) && !models.containsKey(hash)));
+        String[] hashes;
+        if (ranking.size() > limit) {
             Set<String> retained = new ObjectOpenHashSet<>(previous);
             Comparator<String> order = Comparator.<String>comparingLong(ranking::getLong).reversed()
                     .thenComparing(hash -> !retained.contains(hash))
                     .thenComparing(Comparator.naturalOrder());
-            Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(hashes);
+            hashes = Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(String[]::new);
+        } else {
+            hashes = ranking.keySet().toArray(String[]::new);
         }
         Arrays.sort(hashes);
         return new Publication(data, PlayerHeadAliases.select(hashes, fixed, aliases, models, ordinary));

@@ -147,7 +147,7 @@ public final class PlayerHeadUsage {
             PlayerHeadPlan output = this.readPlan(directory);
             this.updatePlan();
             List<String> published = previous == null ? List.of() : previous.hashes();
-            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis(), output.fixed());
+            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis(), output);
             this.persist(publication.data());
             selected = publication.selected();
         }
