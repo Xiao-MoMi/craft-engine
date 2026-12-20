@@ -3,6 +3,8 @@ package net.momirealms.craftengine.core.pack.bedrock.model;
 import com.google.gson.*;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
+import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayDyeMasks;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockItemTextures;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
@@ -56,7 +58,8 @@ public final class NativeModelAssets {
                     case "bettermodel", "modelengine" -> "entity_alphatest_one_sided";
                     default -> "entity_alphatest";
                 };
-                models.add(source.id().asString(), new NativeModelAssets(source).write(root, dyes.apply(source.id()), material));
+                String id = source.id().asString();
+                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id)));
             } catch (RuntimeException exception) {
                 throw new IOException("Cannot convert native model " + source.id() + " from " + source.blueprint(), exception);
             }
@@ -65,7 +68,7 @@ public final class NativeModelAssets {
         GsonHelper.writeJsonFile(models, modelData);
     }
 
-    private JsonObject write(Path root, BedrockEntityDye dye, String material) throws IOException {
+    private JsonObject write(Path root, BedrockEntityDye dye, String material, NativeAnimationLayout layout) throws IOException {
         // 白色直接使用基础贴图，不参与原生模型的预染色匹配和属性注册。
         if (dye.prebakedColors().contains(0xffffff)) {
             dye = new BedrockEntityDye(dye.maxLayers(), dye.prebakedColors().stream().filter(rgb -> rgb != 0xffffff).toList());
@@ -112,6 +115,14 @@ public final class NativeModelAssets {
         JsonObject manifest = new JsonObject();
         manifest.addProperty("dye", needsDye);
         manifest.addProperty("identifier", "ce:native_" + this.stem);
+        if (layout == NativeAnimationLayout.REPLAYABLE) {
+            manifest.addProperty(BedrockPackLayout.ANIMATION_BITS, layout.bits());
+            int animationCount = this.blueprint.has("animations") ? this.blueprint.getAsJsonArray("animations").size() : 0;
+            int properties = 3 + (needsDye ? 2 : 0) + Math.ceilDiv(this.boneNames.size(), 19) + layout.propertyCount(animationCount);
+            if (properties > 32) {
+                throw new IllegalArgumentException("Native model requires " + properties + " entity properties, maximum is 32");
+            }
+        }
         JsonObject names = new JsonObject();
         this.boneNames.forEach(names::addProperty);
         manifest.add("bones", names);
@@ -131,13 +142,6 @@ public final class NativeModelAssets {
                 String id = animationPrefix + alias;
                 JsonObject converted = this.animation(animation);
                 String controllerId = "controller.animation.ce_native_" + this.stem + "." + alias;
-                JsonArray startTransitions = new JsonArray(3);
-                JsonObject states = createObject("stop", createObject("transitions", startTransitions));
-                JsonObject controller = new JsonObject();
-                controller.addProperty("initial_state", "stop");
-                controller.add("states", states);
-                // 每个实体属性打包 9 个动画，每个动画占 2 位，依次表示停止、单次播放、循环和停在末帧
-                String property = "math.mod(math.floor(q.property('ce:model_anim" + index / 9 + "') / " + (1 << (index % 9 * 2)) + "), 4)";
                 for (int mode = 1; mode <= 3; mode++) {
                     String variant = alias + "_" + mode;
                     // 各播放模式只替换顶层的 loop，共用已转换的骨骼关键帧
@@ -151,16 +155,11 @@ public final class NativeModelAssets {
                     String clipId = id + "_" + mode;
                     animations.add(clipId, clip);
                     aliases.addProperty(variant, clipId);
-                    JsonObject transition = new JsonObject();
-                    transition.addProperty(variant, property + " == " + mode);
-                    startTransitions.add(transition);
-                    JsonObject play = createObject("animations", single(new JsonPrimitive(variant)));
-                    JsonObject stop = new JsonObject();
-                    stop.addProperty("stop", property + " != " + mode);
-                    play.add("transitions", single(stop));
-                    states.add(variant, play);
+                    if (layout == NativeAnimationLayout.REPLAYABLE) {
+                        aliases.addProperty(alias + "_" + (mode | NativeModelPayload.Animation.REPLAY_BIT), clipId);
+                    }
                 }
-                controllers.add(controllerId, controller);
+                controllers.add(controllerId, animationController(layout, index, alias));
                 aliases.addProperty("c" + index, controllerId);
                 animate.add("c" + index);
             }
@@ -217,6 +216,37 @@ public final class NativeModelAssets {
         JsonObject entity = createObject("minecraft:client_entity", createObject("description", entityDescription));
         this.save(root, "entity/ce/native/", ".json", CLIENT_ENTITY, entity);
         return manifest;
+    }
+
+    private static JsonObject animationController(NativeAnimationLayout layout, int index, String alias) {
+        String sample = "math.floor(q.property('ce:model_anim" + layout.propertyIndex(index) + "') / " + (1 << layout.shift(index)) + ")";
+        int statesPerSlot = 1 << layout.bits();
+        String property = "math.mod(" + sample + ", " + statesPerSlot + ")";
+        String modeProperty = "math.mod(" + sample + ", 4)";
+        JsonArray start = new JsonArray();
+        JsonObject states = createObject("stop", createObject("transitions", start));
+        JsonObject controller = new JsonObject();
+        controller.addProperty("initial_state", "stop");
+        controller.add("states", states);
+        for (int state = 1; state < statesPerSlot; state++) {
+            int mode = state & ~NativeModelPayload.Animation.REPLAY_BIT;
+            if (mode == 0) {
+                continue;
+            }
+            String variant = alias + "_" + state;
+            start.add(createObject(variant, new JsonPrimitive(property + " == " + state)));
+            JsonObject play = createObject("animations", single(new JsonPrimitive(variant)));
+            JsonArray transitions = new JsonArray();
+            if (layout == NativeAnimationLayout.REPLAYABLE) {
+                // 两个状态共用一份关键帧。重播时直接切换，避免先经过 stop 而出现一帧默认姿态。
+                int alternate = state ^ NativeModelPayload.Animation.REPLAY_BIT;
+                transitions.add(createObject(alias + "_" + alternate, new JsonPrimitive(property + " == " + alternate)));
+            }
+            transitions.add(createObject("stop", new JsonPrimitive(modeProperty + " != " + mode)));
+            play.add("transitions", transitions);
+            states.add(variant, play);
+        }
+        return controller;
     }
 
     private void addDynamicDye(Path root,

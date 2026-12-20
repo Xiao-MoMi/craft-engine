@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 public final class BedrockProtocol {
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
     public static final String HANDSHAKE_CHANNEL = "craftengine:bedrock_handshake";
     public static final String CREATIVE_ITEMS_CHANNEL = "craftengine:bedrock_creative_items";
     public static final String BETTER_HUD_CHANNEL = "craftengine:better_hud";

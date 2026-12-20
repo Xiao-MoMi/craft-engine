@@ -15,6 +15,7 @@ public final class BedrockPackLayout {
     public static final String MODEL_DISPLAYS = "craftengine/model_displays.json";
     public static final String ELYTRA_VARIANTS = "craftengine/elytra_variants.json";
     public static final String NATIVE_MODELS = "craftengine/native_models.json";
+    public static final String ANIMATION_BITS = "animation_bits";
     public static final String TRANSLATIONS = "craftengine/translations.json";
     public static final String PLAYER_LIST_REFRESH_TICKS = "player_list_refresh_ticks";
     public static final String UI_VERSION = "ui_version";

@@ -21,7 +21,8 @@ final class PlayerHeadFrequencies {
     private final Object2ObjectOpenHashMap<String, Set<String>> models = new Object2ObjectOpenHashMap<>();
     private Set<String> allowedModels = Set.of();
     private final ObjectLinkedOpenHashSet<String> singletons = new ObjectLinkedOpenHashSet<>();
-    private Set<String> fixed = Set.of();
+    private Set<String> fixedEverywhere = Set.of();
+    private Set<String> fixedAnywhere = Set.of();
     private Set<String> published = Set.of();
     private long decayInterval;
     private long lastDecay;
@@ -70,8 +71,9 @@ final class PlayerHeadFrequencies {
         }
     }
 
-    synchronized void configure(int limit, int decayDays, long now, Set<String> allowedModels) {
+    synchronized void configure(int limit, int decayDays, long now, Set<String> allowedModels, PlayerHeadPlan plan) {
         this.allowedModels = allowedModels;
+        this.fixed(plan);
         this.models.replaceAll((hash, ids) -> {
             if (allowedModels.containsAll(ids)) {
                 return ids;
@@ -110,32 +112,57 @@ final class PlayerHeadFrequencies {
             return;
         }
         synchronized (this) {
-            boolean first = !seen && this.visits.asMap().putIfAbsent(visit, Boolean.TRUE) == null;
-            if (first) {
-                this.increment(hash);
+            if (!seen && this.visits.asMap().putIfAbsent(visit, Boolean.TRUE) == null) {
+                this.increment(hash, 1);
             }
-            // 去重窗口可能比候选皮肤的存活时间长，不能让已淘汰的皮肤重新占用名额。
-            if (!first && !this.counts.containsKey(hash) && !this.fixed.contains(hash)) {
-                if (owner != null) {
-                    this.dirty |= this.aliases.forget(owner);
-                }
-                return;
-            }
-            if (owner != null && this.aliases.put(owner, hash)) {
-                this.aliases.trim(this.capacity);
-                this.dirty = true;
-            }
-            if (PlayerHeadPlan.ORDINARY.equals(model)) {
-                if (!this.fixed.contains(hash)) {
-                    this.dirty |= this.ordinary.add(hash);
-                }
-            } else if (model != null && this.allowedModels.contains(model)) {
-                this.recordModel(hash, model);
+            if (this.recordOwner(hash, owner) && model != null) {
+                this.recordUse(hash, model);
             }
         }
     }
 
-    private void recordModel(String hash, String model) {
+    synchronized void recordResolved(Set<UUID> viewers, String hash, @Nullable UUID id, @Nullable String name, Set<String> models) {
+        // 首位查看者可能仍在去重窗口内，但其他查看者能让已淘汰的皮肤重新入选。
+        int newVisits = 0;
+        for (UUID viewer : viewers) {
+            if (this.visits.asMap().putIfAbsent(new Visit(viewer, hash), Boolean.TRUE) == null) {
+                newVisits++;
+            }
+        }
+        if (newVisits > 0) {
+            this.increment(hash, newVisits);
+        }
+        if (this.recordOwner(hash, id != null ? id : name)) {
+            for (String model : models) {
+                this.recordUse(hash, model);
+            }
+        }
+    }
+
+    private boolean recordOwner(String hash, @Nullable Object owner) {
+        if (!this.counts.containsKey(hash) && !this.fixedAnywhere.contains(hash)) {
+            if (owner != null) {
+                this.dirty |= this.aliases.forget(owner);
+            }
+            return false;
+        }
+        if (owner != null && this.aliases.put(owner, hash)) {
+            this.aliases.trim(this.capacity);
+            this.dirty = true;
+        }
+        return true;
+    }
+
+    private void recordUse(String hash, String model) {
+        if (PlayerHeadPlan.ORDINARY.equals(model)) {
+            if (this.counts.containsKey(hash)) {
+                this.dirty |= this.ordinary.add(hash);
+            }
+            return;
+        }
+        if (!this.allowedModels.contains(model)) {
+            return;
+        }
         Set<String> ids = this.models.get(hash);
         if (ids == null) {
             this.models.put(hash, Set.of(model));
@@ -150,13 +177,15 @@ final class PlayerHeadFrequencies {
     }
 
     private void removeHash(String hash) {
-        this.aliases.removeHash(hash);
-        this.models.remove(hash);
         this.ordinary.remove(hash);
+        if (!this.fixedAnywhere.contains(hash)) {
+            this.aliases.removeHash(hash);
+            this.models.remove(hash);
+        }
     }
 
-    private void increment(String hash) {
-        if (this.fixed.contains(hash)) {
+    private void increment(String hash, int visits) {
+        if (this.fixedEverywhere.contains(hash)) {
             return;
         }
         long count = this.counts.getLong(hash);
@@ -166,13 +195,13 @@ final class PlayerHeadFrequencies {
                 this.counts.removeLong(victim);
                 this.removeHash(victim);
             }
-            if (!this.published.contains(hash)) {
+            if (visits == 1 && !this.published.contains(hash)) {
                 this.singletons.add(hash);
             }
         } else if (count == 1) {
             this.singletons.remove(hash);
         }
-        this.counts.putAndMoveToLast(hash, count + 1);
+        this.counts.putAndMoveToLast(hash, count + visits);
         this.dirty = true;
     }
 
@@ -223,13 +252,17 @@ final class PlayerHeadFrequencies {
         this.dirty = true;
     }
 
-    synchronized void fixed(Set<String> fixed) {
-        this.dirty |= this.aliases.retain(this.counts.keySet(), fixed);
-        this.dirty |= this.models.keySet().removeIf(hash -> !this.counts.containsKey(hash) && !fixed.contains(hash));
-        this.fixed = fixed;
-        this.singletons.removeAll(fixed);
-        this.dirty |= this.ordinary.removeAll(fixed);
-        this.dirty |= this.counts.keySet().removeAll(fixed);
+    synchronized void fixed(PlayerHeadPlan plan) {
+        this.fixedEverywhere = plan.fixed();
+        this.fixedAnywhere = plan.fixedAnywhere();
+        if (plan == PlayerHeadPlan.EMPTY) {
+            return;
+        }
+        this.dirty |= this.aliases.retain(this.counts.keySet(), this.fixedAnywhere);
+        this.dirty |= this.models.keySet().removeIf(hash -> !this.counts.containsKey(hash) && !this.fixedAnywhere.contains(hash));
+        this.singletons.removeAll(this.fixedEverywhere);
+        this.dirty |= this.ordinary.removeAll(this.fixedEverywhere);
+        this.dirty |= this.counts.keySet().removeAll(this.fixedEverywhere);
     }
 
     synchronized void published(Collection<String> hashes) {
@@ -240,17 +273,18 @@ final class PlayerHeadFrequencies {
         this.rebuildSingletons();
     }
 
-    PlayerHeadList select(int limit, Collection<String> previous, long now, Set<String> fixed) {
+    Publication prepare(int limit, Collection<String> previous, long now, Set<String> fixed) {
+        CompoundTag data;
         String[] hashes;
         Object2LongLinkedOpenHashMap<String> ranking = null;
         Map<Object, String> aliases;
         Map<String, Set<String>> models;
         Set<String> ordinary;
         synchronized (this) {
-            this.decay(now);
+            data = this.snapshot(now);
             // 其他目录可能仍需收集当前目录已固定的皮肤，只在本次排名中排除。
             Object2LongLinkedOpenHashMap<String> candidates = this.counts;
-            if (fixed.size() > this.fixed.size()) {
+            if (fixed.size() > this.fixedEverywhere.size()) {
                 candidates = this.counts.clone();
                 candidates.keySet().removeAll(fixed);
             }
@@ -273,7 +307,7 @@ final class PlayerHeadFrequencies {
             Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(hashes);
         }
         Arrays.sort(hashes);
-        return PlayerHeadAliases.select(hashes, fixed, aliases, models, ordinary);
+        return new Publication(data, PlayerHeadAliases.select(hashes, fixed, aliases, models, ordinary));
     }
 
     @Nullable
@@ -288,7 +322,7 @@ final class PlayerHeadFrequencies {
         CompoundTag saved = new CompoundTag();
         this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
         root.put("counts", saved);
-        root.put("aliases", this.aliases.save(this.counts.keySet(), this.fixed));
+        root.put("aliases", this.aliases.save(this.counts.keySet(), this.fixedAnywhere));
         if (!this.ordinary.isEmpty()) {
             ListTag savedOrdinary = new ListTag();
             for (String hash : this.ordinary) {
@@ -313,6 +347,9 @@ final class PlayerHeadFrequencies {
 
     synchronized void retrySave() {
         this.dirty = true;
+    }
+
+    record Publication(@Nullable CompoundTag data, PlayerHeadList selected) {
     }
 
     private record Visit(UUID viewer, String hash) {

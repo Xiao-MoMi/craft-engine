@@ -6,11 +6,11 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import com.google.gson.stream.MalformedJsonException;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
@@ -60,7 +60,12 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
-                    case "format_version" -> version = reader.nextInt();
+                    case "format_version" -> {
+                        if (reader.peek() != JsonToken.NUMBER) {
+                            throw new MalformedJsonException("Expected numeric player head list version");
+                        }
+                        version = reader.nextInt();
+                    }
                     case "heads" -> {
                         result.readGroup(reader, false);
                         foundHeads = true;
@@ -80,8 +85,8 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
                 throw new MalformedJsonException("Unexpected trailing player head data");
             }
             return result;
-        } catch (NoSuchFileException missing) {
-            return EMPTY;
+        } catch (EOFException | IllegalStateException | NumberFormatException error) {
+            throw new MalformedJsonException("Invalid player head list: " + error.getMessage(), error);
         }
     }
 
@@ -92,9 +97,8 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         reader.beginObject();
         while (reader.hasNext()) {
             String hash = reader.nextName();
-            if (!isValidHash(hash) || reader.peek() != JsonToken.BEGIN_OBJECT) {
-                reader.skipValue();
-                continue;
+            if (!isValidHash(hash)) {
+                throw new MalformedJsonException("Invalid player head hash at " + reader.getPath());
             }
             if (!fixed) {
                 this.hashes.add(hash);
@@ -110,9 +114,10 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
                     case "names" -> readValues(reader, name -> this.names.put(name.toLowerCase(Locale.ROOT), hash));
                     case "uuids" -> readValues(reader, value -> {
                         UUID id = parseUuid(value);
-                        if (id != null) {
-                            this.uuids.put(id, hash);
+                        if (id == null) {
+                            throw new IllegalStateException("Invalid player head UUID at " + reader.getPath());
                         }
+                        this.uuids.put(id, hash);
                     });
                     case "models" -> {
                         Set<String> ids = new HashSet<>();
@@ -136,13 +141,13 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         reader.beginArray();
         while (reader.hasNext()) {
             if (reader.peek() != JsonToken.STRING) {
-                reader.skipValue();
-                continue;
+                throw new MalformedJsonException("Expected a string at " + reader.getPath());
             }
             String value = reader.nextString();
-            if (!value.isBlank()) {
-                read.accept(value);
+            if (value.isBlank()) {
+                throw new MalformedJsonException("Empty player head value at " + reader.getPath());
             }
+            read.accept(value);
         }
         reader.endArray();
     }

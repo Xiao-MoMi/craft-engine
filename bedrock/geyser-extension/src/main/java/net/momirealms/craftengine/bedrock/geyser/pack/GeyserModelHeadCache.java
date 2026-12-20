@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.pack;
 import net.momirealms.craftengine.bedrock.AtomicFile;
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -21,32 +22,38 @@ final class GeyserModelHeadCache {
     private static final int IDAT = 0x49444154;
     private static final int IEND = 0x49454e44;
     private final Path directory;
-    private final Set<String> active = new HashSet<>();
+    private final Set<String> retained = new HashSet<>();
 
     GeyserModelHeadCache(Path directory) {
         this.directory = directory;
     }
 
-    byte[] load(String hash) throws IOException {
-        this.active.add(hash);
+    void retain(String hash) {
+        this.retained.add(hash);
+    }
+
+    @Nullable
+    byte[] read(String hash) {
         Path file = this.directory.resolve(hash + ".png");
-        if (Files.isRegularFile(file)) {
-            try {
-                byte[] png = Files.readAllBytes(file);
-                if (valid(png)) {
-                    return png;
-                }
-            } catch (IOException exception) {
-                GeyserTranslationManager.warn("extension.head_cache_failed", exception, file);
-            }
+        if (!Files.isRegularFile(file)) {
+            return null;
         }
-        byte[] png = GeyserHeadTextures.collected(hash, null);
+        try {
+            byte[] png = Files.readAllBytes(file);
+            return valid(png) ? png : null;
+        } catch (IOException exception) {
+            GeyserTranslationManager.warn("extension.head_cache_failed", exception, file);
+            return null;
+        }
+    }
+
+    void write(String hash, byte[] png) {
+        Path file = this.directory.resolve(hash + ".png");
         try {
             AtomicFile.write(file, output -> output.write(png));
         } catch (IOException exception) {
             GeyserTranslationManager.warn("extension.head_cache_failed", exception, file);
         }
-        return png;
     }
 
     void prune() {
@@ -57,7 +64,7 @@ final class GeyserModelHeadCache {
             for (Path file : files) {
                 String name = file.getFileName().toString();
                 String hash = name.substring(0, name.length() - 4);
-                if (PlayerHeadList.isValidHash(hash) && !this.active.contains(hash) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                if (PlayerHeadList.isValidHash(hash) && !this.retained.contains(hash) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                     Files.deleteIfExists(file);
                 }
             }

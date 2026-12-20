@@ -7,6 +7,8 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMaps;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
@@ -39,7 +41,7 @@ public final class GeyserNativeModels {
     public GeyserNativeModels(JsonObject manifest) {
         if (manifest != null) {
             for (Map.Entry<String, JsonElement> entry : manifest.entrySet()) {
-                this.models.put(entry.getKey(), new Model(entry.getValue().getAsJsonObject()));
+                this.models.put(entry.getKey(), new Model(entry.getKey(), entry.getValue().getAsJsonObject()));
             }
         }
     }
@@ -276,6 +278,7 @@ public final class GeyserNativeModels {
     private static final class Model {
         private final Identifier id;
         private final boolean supportsDye;
+        private final NativeAnimationLayout layout;
         private final Object2IntOpenHashMap<String> animationIndices = new Object2IntOpenHashMap<>();
         private final int animationCount;
         private final Map<String, Integer> boneIndices = new HashMap<>();
@@ -287,7 +290,11 @@ public final class GeyserNativeModels {
         private GeyserFloatEntityProperty sy;
         private GeyserFloatEntityProperty sz;
 
-        private Model(JsonObject data) {
+        private Model(String name, JsonObject data) {
+            this.layout = NativeAnimationLayout.forModel(name);
+            if (this.layout == NativeAnimationLayout.REPLAYABLE && (!data.has(BedrockPackLayout.ANIMATION_BITS) || data.get(BedrockPackLayout.ANIMATION_BITS).getAsInt() != this.layout.bits())) {
+                throw new IllegalArgumentException("Unsupported animation layout for " + name + ". Regenerate the Bedrock pack and .cedata.");
+            }
             this.id = Identifier.of(data.get("identifier").getAsString());
             this.supportsDye = data.get("dye").getAsBoolean();
             JsonArray animations = data.getAsJsonArray("animations");
@@ -317,8 +324,8 @@ public final class GeyserNativeModels {
             this.sx = properties.registerFloat("ce:model_sx", -1000, 1000, 1f);
             this.sy = properties.registerFloat("ce:model_sy", -1000, 1000, 1f);
             this.sz = properties.registerFloat("ce:model_sz", -1000, 1000, 1f);
-            for (int i = 0; i < (this.animationCount + 8) / 9; i++) {
-                this.animationProperties.add(properties.registerInteger("ce:model_anim" + i, 0, 262143, 0));
+            for (int i = 0; i < this.layout.propertyCount(this.animationCount); i++) {
+                this.animationProperties.add(properties.registerInteger("ce:model_anim" + i, 0, NativeAnimationLayout.PROPERTY_MAX, 0));
             }
             for (int i = 0; i < (this.boneIndices.size() + 18) / 19; i++) {
                 this.boneProperties.add(properties.registerInteger("ce:model_bone" + i, 0, 524287, 0));
@@ -347,7 +354,8 @@ public final class GeyserNativeModels {
             for (NativeModelPayload.Animation animation : animations) {
                 int index = this.animationIndices.getInt(animation.name());
                 if (index >= 0) {
-                    modes[index / 9] |= animation.mode() << (index % 9 * 2);
+                    int state = this.layout == NativeAnimationLayout.REPLAYABLE ? animation.state() : animation.mode();
+                    modes[this.layout.propertyIndex(index)] |= state << this.layout.shift(index);
                 }
             }
             for (int i = 0; i < modes.length; i++) {

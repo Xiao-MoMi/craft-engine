@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.texture.PlayerHeadSkins;
@@ -108,53 +109,26 @@ final class PlayerHeadProfiles {
 
     private final class Lookup implements Runnable {
         private final Profile profile;
-        private final UUID firstViewer;
-        private Set<UUID> otherViewers;
-        private String firstModel;
-        private Set<String> otherModels;
+        private final Set<UUID> viewers = new ObjectOpenHashSet<>(2);
+        private final Set<String> models = new ObjectOpenHashSet<>(2);
 
-        private Lookup(Profile profile, UUID firstViewer, @Nullable String model) {
+        private Lookup(Profile profile, UUID viewer, @Nullable String model) {
             this.profile = profile;
-            this.firstViewer = firstViewer;
-            this.firstModel = model;
+            this.add(viewer, model);
         }
 
         private void add(UUID viewer, @Nullable String model) {
-            // 解析按身份合并，同一查看者也可能在不同槽位看到多种头像布局。
-            if (this.firstModel == null) {
-                this.firstModel = model;
-            } else if (model != null && !model.equals(this.firstModel)) {
-                if (this.otherModels == null) {
-                    this.otherModels = new HashSet<>(4);
-                }
-                this.otherModels.add(model);
+            this.viewers.add(viewer);
+            if (model != null) {
+                this.models.add(model);
             }
-            if (this.firstViewer.equals(viewer)) {
-                return;
-            }
-            if (this.otherViewers == null) {
-                this.otherViewers = new HashSet<>(4);
-            }
-            this.otherViewers.add(viewer);
         }
 
         @Override
         public void run() {
             String hash = PlayerHeadProfiles.this.resolve(this.profile);
-            if (hash == null) {
-                return;
-            }
-            PlayerHeadUsage usage = PlayerHeadProfiles.this.usage;
-            usage.record(this.firstViewer, hash, this.profile.id(), this.profile.name(), this.firstModel);
-            if (this.otherModels != null) {
-                for (String model : this.otherModels) {
-                    usage.record(this.firstViewer, hash, null, null, model);
-                }
-            }
-            if (this.otherViewers != null) {
-                for (UUID viewer : this.otherViewers) {
-                    usage.record(viewer, hash);
-                }
+            if (hash != null) {
+                PlayerHeadProfiles.this.usage.recordResolved(this.viewers, hash, this.profile.id(), this.profile.name(), this.models);
             }
         }
     }

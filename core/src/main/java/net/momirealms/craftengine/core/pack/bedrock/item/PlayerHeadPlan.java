@@ -32,7 +32,8 @@ final class PlayerHeadPlan {
     static final PlayerHeadPlan EMPTY = new PlayerHeadPlan();
     static final String ORDINARY = "";
     private final String mappedHead = ItemModelMappings.getMappings().getOrDefault(PLAYER_HEAD_KEY, PLAYER_HEAD_KEY).asString();
-    private final Set<String> fixed = new HashSet<>();
+    private final Set<String> fixedAnywhere = new HashSet<>();
+    private Set<String> fixed = this.fixedAnywhere;
     private final Map<String, List<Definition>> models = new HashMap<>();
 
     private PlayerHeadPlan() {
@@ -40,6 +41,10 @@ final class PlayerHeadPlan {
 
     Set<String> fixed() {
         return this.fixed;
+    }
+
+    Set<String> fixedAnywhere() {
+        return this.fixedAnywhere;
     }
 
     @Nullable
@@ -86,10 +91,11 @@ final class PlayerHeadPlan {
             return EMPTY;
         }
         PlayerHeadPlan merged = new PlayerHeadPlan();
-        // 只有所有目录均预注册的皮肤才能免于全局计数。
-        merged.fixed.addAll(plans.iterator().next().fixed);
+        // 全部目录都固定的皮肤免于计数，只要有一个目录固定就要保留身份和模型。
+        merged.fixed = new HashSet<>(plans.iterator().next().fixed);
         for (PlayerHeadPlan plan : plans) {
             merged.fixed.retainAll(plan.fixed);
+            merged.fixedAnywhere.addAll(plan.fixed);
             plan.models.forEach((key, definitions) -> merged.models.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(definitions));
         }
         if (!merged.models.isEmpty()) {

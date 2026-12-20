@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
@@ -75,11 +76,11 @@ public record GeyserExtensionData(
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
             Path playerHeads = path.resolveSibling(PlayerHeadList.FILE_NAME);
             Path modelHeadCache = null;
-            if (Files.exists(playerHeads)) {
-                try {
-                    items.loadPlayerHeads(playerHeads);
-                    modelHeadCache = cacheDirectory.resolve("model_heads");
-                } catch (IOException | IllegalStateException | NumberFormatException exception) {
+            try {
+                items.loadPlayerHeads(playerHeads);
+                modelHeadCache = cacheDirectory.resolve("model_heads");
+            } catch (IOException exception) {
+                if (!(exception instanceof NoSuchFileException)) {
                     GeyserTranslationManager.warn("extension.player_heads_failed", exception, playerHeads);
                 }
             }

@@ -22,6 +22,9 @@ import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.CustomItemTranslator;
+import org.geysermc.geyser.translator.item.ItemTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.jetbrains.annotations.Nullable;
 
@@ -183,6 +186,19 @@ public final class GeyserItemRuntime {
 
     boolean hasSelected(ItemData item) {
         return this.selectedItems.contains(item.getDefinition().getIdentifier());
+    }
+
+    ItemDefinition transactionDefinition(GeyserItemStack stack, ItemDefinition original) {
+        if (!GeyserPlayerHeads.isHead(original.getIdentifier())) {
+            return original;
+        }
+        ResolvableProfile profile = stack.getComponent(DataComponentTypes.PROFILE);
+        if (profile == null || !profile.isDynamic()) {
+            return original;
+        }
+        // 发包后 Geyser 可能刚解析出皮肤，事务校验以当前槽位的原生定义为准。
+        ItemDefinition current = ItemTranslator.getBedrockItemDefinition(this.session, stack);
+        return GeyserPlayerHeads.isHead(current.getIdentifier()) ? current : original;
     }
 
     ItemData selected(GeyserItemStack item) {

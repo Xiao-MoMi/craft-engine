@@ -1,10 +1,8 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
@@ -58,32 +56,20 @@ public final class GeyserHeadModels {
         }
         Set<String> enabled = new HashSet<>();
         this.modelsByBlock.values().forEach(enabled::addAll);
+        GeyserModelHeadLoader loader = new GeyserModelHeadLoader(this.cache, GeyserHeadTextures::collected);
+        Map<String, byte[]> images = loader.load(modelsByHash, enabled, skullSkinHashes, skulls);
         JsonObject atlas = new JsonObject();
         JsonObject data = new JsonObject();
         atlas.addProperty("resource_pack_name", "craftengine");
         atlas.addProperty("texture_name", "atlas.terrain");
         atlas.add("texture_data", data);
         texture(data, "viewer", VIEWER_HEAD_TEXTURE);
-        for (Map.Entry<String, Set<String>> entry : new TreeMap<>(modelsByHash).entrySet()) {
-            if (Collections.disjoint(enabled, entry.getValue())) {
-                continue;
-            }
+        for (Map.Entry<String, byte[]> entry : images.entrySet()) {
             String hash = entry.getKey();
-            Path cached = skulls.get(hash);
-            // 普通头颅和固定皮肤已由 Geyser 下载，失败时不要在启动期间重复请求。
-            if (cached == null && skullSkinHashes.contains(hash)) {
-                continue;
-            }
             String path = HEAD_TEXTURES + '/' + hash;
-            try {
-                byte[] png = cached == null && this.cache != null ? this.cache.load(hash) : GeyserHeadTextures.collected(hash, cached);
-                this.textures.put(path + ".png", png);
-            } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-                GeyserTranslationManager.warn("extension.head_texture_failed", exception, hash);
-                continue;
-            }
+            this.textures.put(path + ".png", entry.getValue());
             texture(data, hash, path);
-            for (String model : entry.getValue()) {
+            for (String model : modelsByHash.get(hash)) {
                 if (enabled.contains(model)) {
                     this.skinsByModel.computeIfAbsent(model, ignored -> new LinkedHashSet<>()).add(hash);
                 }

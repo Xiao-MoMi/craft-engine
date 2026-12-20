@@ -12,10 +12,10 @@ import net.momirealms.craftengine.core.util.NBTUtils;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -54,15 +54,15 @@ public final class PlayerHeadUsage {
             this.readPlan(directory);
         }
         long now = System.currentTimeMillis();
-        if (this.frequencies == null) {
-            PlayerHeadFrequencies loaded = new PlayerHeadFrequencies(this.load(), now, Ticker.systemTicker());
-            loaded.configure(limit, decayDays, now, this.models);
-            this.frequencies = loaded;
+        PlayerHeadPlan merged = PlayerHeadPlan.merge(this.plans.values());
+        PlayerHeadFrequencies frequencies = this.frequencies;
+        if (frequencies == null) {
+            frequencies = new PlayerHeadFrequencies(this.load(), now, Ticker.systemTicker());
             this.saveTask = this.plugin.scheduler().asyncRepeating(this::save, 1, 1, TimeUnit.HOURS);
-        } else {
-            this.frequencies.configure(limit, decayDays, now, this.models);
         }
-        this.updatePlan();
+        frequencies.configure(limit, decayDays, now, this.models, merged);
+        this.plan = merged;
+        this.frequencies = frequencies;
         this.updatePublished();
     }
 
@@ -86,9 +86,7 @@ public final class PlayerHeadUsage {
 
     private void updatePlan() {
         PlayerHeadPlan merged = PlayerHeadPlan.merge(this.plans.values());
-        if (!this.plans.isEmpty()) {
-            this.frequencies.fixed(merged.fixed());
-        }
+        this.frequencies.fixed(merged);
         this.plan = merged;
     }
 
@@ -122,15 +120,24 @@ public final class PlayerHeadUsage {
         }
     }
 
+    public void recordResolved(Set<UUID> viewers, String hash, @Nullable UUID id, @Nullable String name, Set<String> models) {
+        PlayerHeadFrequencies frequencies = this.frequencies;
+        if (frequencies != null) {
+            frequencies.recordResolved(viewers, hash, id, name, models);
+        }
+    }
+
     public synchronized void publish(Path file) throws IOException {
         PlayerHeadFrequencies frequencies = this.frequencies;
-        if (frequencies == null && (!Files.isRegularFile(this.cache) || !Files.isRegularFile(file))) {
-            return;
-        }
         PlayerHeadList previous;
         try {
             previous = PlayerHeadList.read(file);
-        } catch (MalformedJsonException | EOFException invalid) {
+        } catch (NoSuchFileException missing) {
+            if (frequencies == null) {
+                return;
+            }
+            previous = null;
+        } catch (MalformedJsonException invalid) {
             // 上次发布的名单只用于同频排序和跳过重复写入，无法解析时直接从采集记录重建。
             previous = null;
         }
@@ -140,9 +147,11 @@ public final class PlayerHeadUsage {
             PlayerHeadPlan output = this.readPlan(directory);
             this.updatePlan();
             List<String> published = previous == null ? List.of() : previous.hashes();
-            selected = frequencies.select(this.limit, published, System.currentTimeMillis(), output.fixed());
+            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis(), output.fixed());
+            this.persist(publication.data());
+            selected = publication.selected();
         }
-        if (!selected.equals(previous) || Files.notExists(file)) {
+        if (!selected.equals(previous)) {
             selected.write(file);
         }
         if (frequencies != null) {
@@ -178,14 +187,22 @@ public final class PlayerHeadUsage {
         if (this.frequencies == null) {
             return;
         }
-        CompoundTag data = this.frequencies.snapshot(System.currentTimeMillis());
-        if (data != null) {
-            try {
-                AtomicFile.write(this.cache, output -> NBTUtils.writeCompressed(data, output));
-            } catch (IOException e) {
-                this.frequencies.retrySave();
-                this.plugin.logger().warn(this.cache, "Failed to save player head usage", e);
-            }
+        try {
+            this.persist(this.frequencies.snapshot(System.currentTimeMillis()));
+        } catch (IOException e) {
+            this.plugin.logger().warn(this.cache, "Failed to save player head usage", e);
+        }
+    }
+
+    private void persist(@Nullable CompoundTag data) throws IOException {
+        if (data == null) {
+            return;
+        }
+        try {
+            AtomicFile.write(this.cache, output -> NBTUtils.writeCompressed(data, output));
+        } catch (IOException e) {
+            this.frequencies.retrySave();
+            throw e;
         }
     }
 }

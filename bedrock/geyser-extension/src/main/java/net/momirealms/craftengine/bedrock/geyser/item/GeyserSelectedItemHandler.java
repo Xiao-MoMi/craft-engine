@@ -40,7 +40,7 @@ public final class GeyserSelectedItemHandler {
     private int transactionsUntilPrune = PRUNE_INTERVAL;
     private final GeyserItemRuntime runtime;
     private final GeyserHeadItemViews heads;
-    private final Int2ObjectOpenHashMap<Replacement> originals = new Int2ObjectOpenHashMap<>();
+    private final Int2ObjectOpenHashMap<GeyserItemReplacement> originals = new Int2ObjectOpenHashMap<>();
     private int selectedSlot;
     private String dimension;
 
@@ -75,7 +75,7 @@ public final class GeyserSelectedItemHandler {
 
     @Nullable
     String displayedName(int netId) {
-        Replacement replacement = this.originals.get(netId);
+        GeyserItemReplacement replacement = this.originals.get(netId);
         NbtMap tag = replacement == null ? null : replacement.displayTag();
         return tag == null ? null : tag.getCompound("display").getString("Name");
     }
@@ -119,21 +119,26 @@ public final class GeyserSelectedItemHandler {
     }
 
     public void restoreEquipment(MobEquipmentPacket equipment) {
-        int netId = equipment.getContainerId() == ContainerId.INVENTORY ? this.hotbarNetId(equipment.getHotbarSlot()) : 0;
-        equipment.setItem(this.restore(equipment.getItem(), netId));
+        ItemData item = equipment.getItem();
+        equipment.setItem(equipment.getContainerId() == ContainerId.INVENTORY
+                ? this.restoreHeld(item, equipment.getHotbarSlot()) : this.restoreAction(item, null));
     }
 
-    private int hotbarNetId(int slot) {
-        if (slot < 0 || slot >= 9) {
-            return 0;
+    @Nullable
+    private ItemData restoreHeld(@Nullable ItemData item, int slot) {
+        item = this.heads.restore(item);
+        if (item == null || this.originals.isEmpty() || slot < 0 || slot >= 9) {
+            return item;
         }
-        // 同一 tick 内使用物品的包可能先于切栏包到达，按客户端实际操作的槽位还原。
+        // 切栏和使用可能在同一 tick 到达。即使客户端没带网络 ID，也只能使用指定槽位的记录。
         PlayerInventory inventory = this.session.getPlayerInventory();
-        return inventory.getItem(inventory.getOffsetForHotbar(slot)).getNetId();
+        GeyserItemStack stack = inventory.getItem(inventory.getOffsetForHotbar(slot));
+        GeyserItemReplacement replacement = this.originals.get(stack.getNetId());
+        return replacement == null ? item : replacement.restoreHeld(this.runtime, stack, item);
     }
 
     public void restoreTransaction(InventoryTransactionPacket transaction) {
-        transaction.setItemInHand(this.restore(transaction.getItemInHand(), this.hotbarNetId(transaction.getHotbarSlot())));
+        transaction.setItemInHand(this.restoreHeld(transaction.getItemInHand(), transaction.getHotbarSlot()));
         this.restoreActions(transaction.getActions());
     }
 
@@ -143,7 +148,7 @@ public final class GeyserSelectedItemHandler {
         }
         ItemUseTransaction transaction = input.getItemUseTransaction();
         if (transaction != null) {
-            transaction.setItemInHand(this.restore(transaction.getItemInHand(), this.hotbarNetId(transaction.getHotbarSlot())));
+            transaction.setItemInHand(this.restoreHeld(transaction.getItemInHand(), transaction.getHotbarSlot()));
             this.restoreActions(transaction.getActions());
         }
     }
@@ -169,8 +174,8 @@ public final class GeyserSelectedItemHandler {
         StackIndex index = !actions.isEmpty() && !this.originals.isEmpty() ? new StackIndex() : null;
         for (int i = 0; i < actions.size(); i++) {
             InventoryActionData action = actions.get(i);
-            ItemData from = this.restore(action.getFromItem(), 0, index);
-            ItemData to = this.restore(action.getToItem(), 0, index);
+            ItemData from = this.restoreAction(action.getFromItem(), index);
+            ItemData to = this.restoreAction(action.getToItem(), index);
             if (from != action.getFromItem() || to != action.getToItem()) {
                 actions.set(i, new InventoryActionData(action.getSource(), action.getSlot(), from, to, action.getStackNetworkId()));
             }
@@ -482,27 +487,27 @@ public final class GeyserSelectedItemHandler {
         if (prefix != null && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
             target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
         }
-        if (view == View.EQUIPMENT && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
+        int netId = item.getNetId();
+        if (netId <= 0 || (view == View.EQUIPMENT && !styles.isEmpty() && this.originals.containsKey(netId))) {
             return target;
         }
-        if (target != item && item.getNetId() > 0) {
-            this.originals.put(item.getNetId(), new Replacement(item, target));
+        if (target == item && ((view != View.HEAD && !selected) || GeyserTooltipStyles.marked(item))) {
+            return item;
+        }
+        GeyserItemReplacement replacement = GeyserItemReplacement.capture(stack, item, target, selected, this.originals.get(netId));
+        if (replacement == null) {
+            this.originals.remove(netId);
+        } else {
+            this.originals.put(netId, replacement);
             if (this.pending == null && this.overCapacity()) {
                 this.dirtySlots();
             }
-        } else if ((view == View.HEAD || selected) && item.getNetId() > 0 && !GeyserTooltipStyles.marked(item)) {
-            this.originals.remove(item.getNetId());
         }
         return target;
     }
 
     @Nullable
-    ItemData restore(@Nullable ItemData item, int slotNetId) {
-        return this.restore(item, slotNetId, null);
-    }
-
-    @Nullable
-    private ItemData restore(@Nullable ItemData item, int slotNetId, @Nullable StackIndex index) {
+    private ItemData restoreAction(@Nullable ItemData item, @Nullable StackIndex index) {
         item = this.heads.restore(item);
         if (item == null || this.originals.isEmpty()) {
             return item;
@@ -510,45 +515,31 @@ public final class GeyserSelectedItemHandler {
         if (!this.heads.isSlotReplacement(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
             return item;
         }
-        int netId = item.getNetId() > 0 ? item.getNetId() : slotNetId;
-        Replacement replacement = this.originals.get(netId);
-        if (replacement != null && netId != slotNetId && this.findStack(netId, index) == null) {
-            this.originals.remove(netId);
-            replacement = null;
+        int netId = item.getNetId();
+        if (netId > 0) {
+            GeyserItemReplacement replacement = this.originals.get(netId);
+            if (replacement == null || !replacement.matches(item)) {
+                return item;
+            }
+            if (!replacement.belongsTo(this.findStack(netId, index))) {
+                this.originals.remove(netId);
+                return item;
+            }
+            return replacement.restore(item);
         }
-        if (replacement == null && item.getNetId() <= 0) {
-            // A delayed sweep can retain a former stack; only a live stack can supply a missing network ID.
-            StackIndex live = index == null ? new StackIndex() : index;
-            ObjectIterator<Int2ObjectMap.Entry<Replacement>> iterator = this.originals.int2ObjectEntrySet().fastIterator();
-            while (iterator.hasNext()) {
-                Int2ObjectMap.Entry<Replacement> entry = iterator.next();
-                Replacement candidate = entry.getValue();
-                if (candidate.matches(item) && this.findStack(entry.getIntKey(), live) != null) {
-                    return candidate.restore(item);
-                }
+        StackIndex live = index == null ? new StackIndex() : index;
+        ObjectIterator<Int2ObjectMap.Entry<GeyserItemReplacement>> iterator = this.originals.int2ObjectEntrySet().fastIterator();
+        while (iterator.hasNext()) {
+            Int2ObjectMap.Entry<GeyserItemReplacement> entry = iterator.next();
+            GeyserItemReplacement candidate = entry.getValue();
+            if (candidate.matches(item) && candidate.belongsTo(this.findStack(entry.getIntKey(), live))) {
+                return candidate.restore(item);
             }
         }
-        return replacement != null && replacement.matches(item) ? replacement.restore(item) : item;
+        return item;
     }
 
     private static ItemData replaceDefinition(ItemData item, ItemDefinition definition, @Nullable BlockDefinition block) {
         return item.toBuilder().definition(definition).blockDefinition(block).build();
-    }
-
-    private record Replacement(ItemDefinition original, @Nullable BlockDefinition block, @Nullable NbtMap tag, ItemDefinition display, @Nullable NbtMap displayTag) {
-        Replacement(ItemData original, ItemData display) {
-            this(original.getDefinition(), original.getBlockDefinition(), original.getTag(), display.getDefinition(), display.getTag());
-        }
-
-        boolean matches(ItemData item) {
-            return item.getDefinition() == this.display && Objects.equals(item.getTag(), this.displayTag);
-        }
-
-        ItemData restore(ItemData item) {
-            if (item.getDefinition() == this.original && item.getBlockDefinition() == this.block && Objects.equals(item.getTag(), this.tag)) {
-                return item;
-            }
-            return item.toBuilder().definition(this.original).blockDefinition(this.block).tag(this.tag).build();
-        }
     }
 }
