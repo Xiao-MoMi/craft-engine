@@ -18,6 +18,7 @@ public final class GeyserHeadModels {
     private final Map<String, String> viewerBlocks = new HashMap<>();
     private final Map<String, Map<String, String>> collectedBlocks = new LinkedHashMap<>();
     private final Map<String, byte[]> textures = new LinkedHashMap<>();
+    private GeyserModelHeadCache cache;
     private int nextBlock;
 
     public static String key(JsonObject variant) {
@@ -48,7 +49,10 @@ public final class GeyserHeadModels {
         return this.textures;
     }
 
-    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, Path> cache) {
+    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, Path> skulls, @Nullable Path cacheDirectory) {
+        if (cacheDirectory != null) {
+            this.cache = new GeyserModelHeadCache(cacheDirectory);
+        }
         if (this.modelsByBlock.isEmpty()) {
             return;
         }
@@ -65,14 +69,15 @@ public final class GeyserHeadModels {
                 continue;
             }
             String hash = entry.getKey();
-            Path cached = cache.get(hash);
+            Path cached = skulls.get(hash);
             // 普通头颅和固定皮肤已由 Geyser 下载，失败时不要在启动期间重复请求。
             if (cached == null && skullSkinHashes.contains(hash)) {
                 continue;
             }
             String path = HEAD_TEXTURES + '/' + hash;
             try {
-                this.textures.put(path + ".png", GeyserHeadTextures.collected(hash, cached));
+                byte[] png = cached == null && this.cache != null ? this.cache.load(hash) : GeyserHeadTextures.collected(hash, cached);
+                this.textures.put(path + ".png", png);
             } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
                 GeyserTranslationManager.warn("extension.head_texture_failed", exception, hash);
                 continue;
@@ -85,6 +90,12 @@ public final class GeyserHeadModels {
             }
         }
         this.textures.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    public void cleanCache() {
+        if (this.cache != null) {
+            this.cache.prune();
+        }
     }
 
     private static void texture(JsonObject data, String id, String path) {

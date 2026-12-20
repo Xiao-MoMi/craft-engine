@@ -48,6 +48,7 @@ public record GeyserExtensionData(
             GeyserExtensionData runtime,
             GeyserRegistrationPlan items,
             GeyserRegistrationPlan blocks,
+            @Nullable Path modelHeadCache,
             @Nullable byte[] displays,
             @Nullable JsonObject elytraVariants,
             @Nullable JsonObject nativeModels,
@@ -73,10 +74,14 @@ public record GeyserExtensionData(
         try (ZipFile archive = new ZipFile(path.toFile())) {
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
             Path playerHeads = path.resolveSibling(PlayerHeadList.FILE_NAME);
-            try {
-                items.loadPlayerHeads(playerHeads);
-            } catch (IOException exception) {
-                GeyserTranslationManager.warn("extension.player_heads_failed", exception, playerHeads);
+            Path modelHeadCache = null;
+            if (Files.exists(playerHeads)) {
+                try {
+                    items.loadPlayerHeads(playerHeads);
+                    modelHeadCache = cacheDirectory.resolve("model_heads");
+                } catch (IOException | IllegalStateException | NumberFormatException exception) {
+                    GeyserTranslationManager.warn("extension.player_heads_failed", exception, playerHeads);
+                }
             }
             GeyserRegistrationPlan blocks = readPlan(archive, RegistrationPlanKind.BLOCK);
             byte[] displays = readDisplays(archive);
@@ -118,6 +123,7 @@ public record GeyserExtensionData(
                     runtime,
                     items,
                     blocks,
+                    modelHeadCache,
                     displays,
                     elytra,
                     nativeModels,

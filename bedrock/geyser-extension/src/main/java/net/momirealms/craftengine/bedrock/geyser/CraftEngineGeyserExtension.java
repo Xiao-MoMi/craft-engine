@@ -13,11 +13,7 @@ import net.momirealms.craftengine.bedrock.geyser.network.GeyserBedrockPackets;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserBedrockTranslators;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.network.protocol.GeyserCustomPayloads;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadTextures;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserSharedPacks;
+import net.momirealms.craftengine.bedrock.geyser.pack.*;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.GeyserSidebarManager;
@@ -174,6 +170,7 @@ public final class CraftEngineGeyserExtension implements Extension {
             this.blockManager.init();
             this.javaPackets.install(this, data.bossBars());
             this.bedrockTranslators.install();
+            data.items().headModels().cleanCache();
         });
         this.startup = null;
     }
@@ -267,7 +264,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.duringStartup(data -> {
             GeyserRegistrationPlan items = data.items();
             GeyserHeadModels heads = items.headModels();
-            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), SkullResourcePackManager.SKULL_SKINS);
+            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), SkullResourcePackManager.SKULL_SKINS, data.modelHeadCache());
             this.blockManager.registerBlocks(data.blocks(), event, heads);
         });
     }

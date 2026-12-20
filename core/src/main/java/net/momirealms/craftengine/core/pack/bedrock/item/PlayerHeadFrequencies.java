@@ -4,18 +4,9 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.google.common.collect.Ordering;
-import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2LongMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.*;
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
-import net.momirealms.sparrow.nbt.CompoundTag;
-import net.momirealms.sparrow.nbt.ListTag;
-import net.momirealms.sparrow.nbt.LongTag;
-import net.momirealms.sparrow.nbt.StringTag;
-import net.momirealms.sparrow.nbt.Tag;
+import net.momirealms.sparrow.nbt.*;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -247,10 +238,6 @@ final class PlayerHeadFrequencies {
         }
         this.published = new ObjectOpenHashSet<>(hashes);
         this.rebuildSingletons();
-    }
-
-    PlayerHeadList select(int limit, Collection<String> previous, long now) {
-        return this.select(limit, previous, now, this.fixed);
     }
 
     PlayerHeadList select(int limit, Collection<String> previous, long now, Set<String> fixed) {
