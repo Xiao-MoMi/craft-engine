@@ -336,16 +336,44 @@ public final class BedrockItem3DAttachables {
         return result;
     }
 
+    private void writeContextAnimations(String prefix, JsonObject animations) {
+        // 条件包含视角和阶段。同一视角的部件有独立的骨骼前缀，可以共用一次播放判断。
+        Map<String, JsonObject> bonesByCondition = new HashMap<>();
+        for (int index = 0; index < this.stages.size(); index++) {
+            Stage stage = this.stages.get(index);
+            String bonePrefix = "p" + this.contextGeometryIndices[index] + "_";
+            JsonObject bones = bonesByCondition.get(stage.condition());
+            if (bones == null) {
+                bones = BedrockItemAttachables.beginDisplayAnimation(
+                        prefix,
+                        bonePrefix + stage.view().animation,
+                        stage.condition(),
+                        animations,
+                        this.animationNames,
+                        this.animate
+                );
+                bonesByCondition.put(stage.condition(), bones);
+            }
+            BedrockItemAttachables.addDisplayBones(bones, stage.view(), stage.geometry().model(), bonePrefix);
+        }
+    }
+
     private void writeAnimations(JsonObject poseAnimations, JsonArray poseAnimate) throws IOException {
         JsonObject animations = new JsonObject();
         String animationPrefix = "animation." + this.prefix + '.';
         // 先登记各阶段的 Java display 变换，再把拉弓、格挡等物品专属动作追加到播放列表。
-        for (int index = 0; index < this.stages.size(); index++) {
-            Stage stage = this.stages.get(index);
-            if (this.contextPose != null) {
-                BedrockItemAttachables.contextAnimation(stage.view(), stage.geometry().model(), animationPrefix, "p" + this.contextGeometryIndices[index] + "_", stage.condition(), animations, this.animationNames, this.animate);
-            } else {
-                BedrockItemAttachables.displayAnimations(stage.geometry().model(), animationPrefix, index, animations, this.animationNames, this.animate);
+        if (this.contextPose != null) {
+            this.writeContextAnimations(animationPrefix, animations);
+        } else {
+            for (int index = 0; index < this.stages.size(); index++) {
+                BedrockItemAttachables.displayAnimations(
+                        this.stages.get(index).geometry().model(),
+                        animationPrefix,
+                        index,
+                        animations,
+                        this.animationNames,
+                        this.animate
+                );
             }
         }
         for (Map.Entry<String, JsonElement> pose : poseAnimations.entrySet()) {

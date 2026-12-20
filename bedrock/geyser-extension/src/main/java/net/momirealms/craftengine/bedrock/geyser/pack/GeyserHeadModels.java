@@ -16,7 +16,7 @@ import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData
 public final class GeyserHeadModels {
     private static final String VIEWER_TEXTURE = "ce_head_viewer";
     private final Map<String, Set<String>> modelsByBlock = new HashMap<>();
-    private final Map<String, List<Skin>> skinsByModel = new HashMap<>();
+    private final Map<String, List<BlockSkin>> skinsByModel = new HashMap<>();
     private final Map<String, Map<String, String>> heldTextures = new HashMap<>();
     private final Map<String, String> displayModels = new HashMap<>();
     private final Map<String, Integer> displaySkins = new HashMap<>();
@@ -101,33 +101,41 @@ public final class GeyserHeadModels {
         enabled.addAll(blocks);
         GeyserModelHeadLoader loader = new GeyserModelHeadLoader(this.cache, GeyserHeadTextures::collected);
         JsonObject data = new JsonObject();
+        int nextTexture = 0;
         for (Skin skin : loader.load(modelsByHash, enabled, skullSkinHashes, skulls, skullFiles)) {
             this.sources.put(skin.hash(), skin.source());
             if (skin.source() == MaterialSource.UNAVAILABLE) {
                 continue;
             }
-            // 手持和展示实体使用 PNG 路径，方块使用地形图集键。
-            String path = skin.source() == MaterialSource.GEYSER
-                    ? "textures/blocks/" + skin.hash().substring(0, Math.min(32, skin.hash().length()))
-                    : HEAD_TEXTURES + '/' + skin.hash();
-            boolean block = false;
+            // 加载结果已按哈希排序。只有公共包自带的贴图使用短名，缓存和皮肤匹配仍使用原哈希。
+            String path;
+            String textureKey;
+            if (skin.source() == MaterialSource.SHARED) {
+                String name = "s" + Integer.toString(nextTexture++, 36);
+                path = HEAD_TEXTURES + '/' + name;
+                textureKey = "ce_head_" + name;
+                this.textures.put(path + ".png", skin.png());
+            } else {
+                path = "textures/blocks/" + skin.hash().substring(0, Math.min(32, skin.hash().length()));
+                textureKey = skin.geyserTexture();
+            }
+            BlockSkin block = null;
             boolean display = false;
             for (String model : modelsByHash.get(skin.hash())) {
                 if (blocks.contains(model)) {
-                    block = true;
-                    this.skinsByModel.computeIfAbsent(model, ignored -> new ArrayList<>()).add(skin);
+                    if (block == null) {
+                        block = new BlockSkin(skin.hash(), textureKey);
+                        if (skin.source() == MaterialSource.SHARED) {
+                            texture(data, textureKey, path);
+                        }
+                    }
+                    this.skinsByModel.computeIfAbsent(model, ignored -> new ArrayList<>()).add(block);
                 }
                 Map<String, String> held = this.heldTextures.get(model);
                 if (held != null) {
                     held.put(skin.hash(), path);
                 }
                 display |= displays.contains(model);
-            }
-            if (skin.source() == MaterialSource.SHARED) {
-                this.textures.put(path + ".png", skin.png());
-                if (block) {
-                    texture(data, skin.texture(), path);
-                }
             }
             if (display) {
                 // 0 使用 Steve，1 使用查看者贴图，同一皮肤的多个模型共用一个序号。
@@ -171,10 +179,10 @@ public final class GeyserHeadModels {
         for (String model : models) {
             String key = key(model, block);
             this.viewerBlocks.put(key, viewer);
-            List<Skin> skins = this.skinsByModel.get(model);
+            List<BlockSkin> skins = this.skinsByModel.get(model);
             if (skins != null) {
                 Map<String, String> blocks = LinkedHashMap.newLinkedHashMap(skins.size());
-                for (Skin skin : skins) {
+                for (BlockSkin skin : skins) {
                     String name = registered.computeIfAbsent(skin.texture(), texture -> this.register(display, slot, texture, register));
                     blocks.put(skin.hash(), name);
                 }
@@ -190,5 +198,8 @@ public final class GeyserHeadModels {
         head.getAsJsonObject(MATERIALS).addProperty(slot, texture);
         register.accept(head);
         return name;
+    }
+
+    private record BlockSkin(String hash, String texture) {
     }
 }

@@ -83,9 +83,9 @@ final class GeyserModelHeadLoader {
         }
     }
 
-    record Skin(String hash, MaterialSource source, @Nullable String texture, byte @Nullable [] png) {
+    record Skin(String hash, MaterialSource source, @Nullable String geyserTexture, byte @Nullable [] png) {
         Skin(String hash, byte[] png) {
-            this(hash, MaterialSource.SHARED, "ce_head_" + hash, png);
+            this(hash, MaterialSource.SHARED, null, png);
         }
     }
 

@@ -49,7 +49,14 @@ public final class BedrockItemAttachables {
         String geometryId = "geometry." + attachment.prefix;
         JsonArray cubes = new JsonArray();
         BedrockGeneratedGeometry.addLayer(cubes, new BedrockGeneratedGeometry.Outline(new TextureData(image, null)), null, 0, image.getWidth(), image.getHeight(), EdgeMerging.PER_PIXEL);
-        displayAnimations(model, "animation." + attachment.prefix + '.', -1, attachment.animations, attachment.animationNames, attachment.animate);
+        displayAnimations(
+                model,
+                "animation." + attachment.prefix + '.',
+                -1,
+                attachment.animations,
+                attachment.animationNames,
+                attachment.animate
+        );
         attachment.addGeometry("default", geometryId, texture, displayGeometry(model, cubes, geometryId, MODEL_RADIUS));
         attachment.showInHand("controller.render.item_default");
         attachment.write(assets, null);
@@ -191,40 +198,56 @@ public final class BedrockItemAttachables {
         controller.add("textures", textures);
     }
 
-    static void displayAnimations(JavaModel model, String prefix, int stage, JsonObject animations, JsonObject names, JsonArray animate) {
-        displayAnimations(model, prefix, stage, "", animations, names, animate);
-    }
-
-    private static void displayAnimations(JavaModel model, String prefix, int stage, String bonePrefix,
-                                          JsonObject animations, JsonObject names, JsonArray animate) {
+    static void displayAnimations(
+            JavaModel model,
+            String prefix,
+            int stage,
+            JsonObject animations,
+            JsonObject names,
+            JsonArray animate
+    ) {
         for (View view : VIEWS) {
-            JavaModel.Transform source = model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY);
-            String name = bonePrefix + view.animation;
+            String name = view.animation;
             String expression = view.condition;
             if (stage >= 0) {
                 name = "stage_" + stage + '_' + name;
                 expression = "(" + expression + ") && variable.ce_stage == " + stage;
             }
-            animations.add(prefix + name, animation(view, source, bonePrefix));
-            names.addProperty(name, prefix + name);
-            JsonObject condition = new JsonObject();
-            condition.addProperty(name, expression);
-            animate.add(condition);
+            JsonObject bones = beginDisplayAnimation(
+                    prefix,
+                    name,
+                    expression,
+                    animations,
+                    names,
+                    animate
+            );
+            addDisplayBones(bones, view, model, "");
         }
     }
 
-    static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius) {
-        return displayGeometry(model, cubes, geometryId, modelRadius, "");
-    }
-
-    static void contextAnimation(View view, JavaModel model, String animationPrefix, String bonePrefix, String active, JsonObject animations, JsonObject names, JsonArray animate) {
-        String alias = bonePrefix + view.animation;
-        String name = animationPrefix + alias;
-        animations.add(name, animation(view, model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY), bonePrefix));
+    static JsonObject beginDisplayAnimation(
+            String prefix,
+            String alias,
+            String active,
+            JsonObject animations,
+            JsonObject names,
+            JsonArray animate
+    ) {
+        JsonObject bones = new JsonObject();
+        JsonObject animation = new JsonObject();
+        animation.addProperty("loop", true);
+        animation.add("bones", bones);
+        String name = prefix + alias;
+        animations.add(name, animation);
         names.addProperty(alias, name);
         JsonObject condition = new JsonObject();
         condition.addProperty(alias, active);
         animate.add(condition);
+        return bones;
+    }
+
+    static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius) {
+        return displayGeometry(model, cubes, geometryId, modelRadius, "");
     }
 
     static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius, String bonePrefix) {
@@ -334,7 +357,8 @@ public final class BedrockItemAttachables {
         return bone;
     }
 
-    private static JsonObject animation(View view, JavaModel.Transform source, String bonePrefix) {
+    static void addDisplayBones(JsonObject bones, View view, JavaModel model, String bonePrefix) {
+        JavaModel.Transform source = model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY);
         float side = view.leftHand ? -1 : 1;
         JsonObject slot = new JsonObject();
         slot.add("rotation", VectorUtils.toJson(view.pose.rotation));
@@ -349,15 +373,10 @@ public final class BedrockItemAttachables {
         JsonObject z = new JsonObject();
         z.add("rotation", VectorUtils.toJson(0, 0, source.rotation().z * side));
         z.add("scale", VectorUtils.toJson(source.scale()));
-        JsonObject bones = new JsonObject();
         bones.add(bonePrefix + SLOT, slot);
         bones.add(bonePrefix + X, x);
         bones.add(bonePrefix + Y, y);
         bones.add(bonePrefix + Z, z);
-        JsonObject animation = new JsonObject();
-        animation.addProperty("loop", true);
-        animation.add("bones", bones);
-        return animation;
     }
 
     private static JsonObject bowWieldAnimation() {
@@ -439,7 +458,7 @@ public final class BedrockItemAttachables {
         private final DisplayPosition position;
         private final boolean leftHand;
         private final SlotPose pose;
-        private final String animation;
+        final String animation;
         final String condition;
 
         View(DisplayPosition position, boolean leftHand, SlotPose pose, String animation, String condition) {
