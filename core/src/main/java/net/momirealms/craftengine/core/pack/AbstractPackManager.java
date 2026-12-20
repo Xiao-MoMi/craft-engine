@@ -19,6 +19,7 @@ import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadIndex;
 import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
@@ -53,7 +54,6 @@ import net.momirealms.craftengine.core.pack.workflow.PackWorkflow;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowContext;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowValidation;
-import net.momirealms.craftengine.core.pack.workflow.impl.PublishGeyserHeadsWorkflow;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.ResourceOperationCoordinator;
 import net.momirealms.craftengine.core.plugin.config.*;
@@ -330,15 +330,7 @@ public abstract class AbstractPackManager implements PackManager {
             this.playerHeadUsage.close();
             return;
         }
-        Set<Path> directories = new LinkedHashSet<>();
-        for (PackWorkflowSequence sequence : this.workflows.values()) {
-            for (PackWorkflow step : sequence.workflows()) {
-                if (step instanceof PublishGeyserHeadsWorkflow publish) {
-                    directories.add(this.resolveWorkflowPath(publish.output()).getParent());
-                }
-            }
-        }
-        this.playerHeadUsage.configure(Config.bedrockPlayerHeadMaxCollected(), Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels(), directories);
+        this.playerHeadUsage.configure(Config.bedrockPlayerHeadMaxCollected(), Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels());
     }
 
     @Override
@@ -1221,7 +1213,7 @@ public abstract class AbstractPackManager implements PackManager {
             if (Config.bedrockBetterHudEnabled() && betterHud.pack() == null) {
                 AbstractPackManager.this.plugin.logger().warn("No BetterHud layout is ready. Generating the Bedrock pack without BetterHud");
             }
-            BedrockPackGenerator.generate(
+            PlayerHeadIndex heads = BedrockPackGenerator.generate(
                     sourcePath,
                     vanilla,
                     VersionHelper.MINECRAFT_VERSION,
@@ -1230,7 +1222,7 @@ public abstract class AbstractPackManager implements PackManager {
                     protection,
                     betterHud
             );
-            AbstractPackManager.this.playerHeadUsage.packGenerated(dataPath.getParent());
+            AbstractPackManager.this.playerHeadUsage.packGenerated(heads);
             TranslationManager.info("resource_pack.bedrock.workflow.bundle_finished", dataPath.toString(), String.valueOf(timestamp.deltaMillis()));
         }
 

@@ -8,6 +8,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadIndex;
 import net.momirealms.craftengine.core.util.GsonHelper;
 
 import java.io.IOException;
@@ -26,6 +27,7 @@ public final class BedrockRegistrationPlans {
     private final Set<String> geometries = new HashSet<>();
     private final Set<String> items = new HashSet<>();
     private final Set<String> blocks = new HashSet<>();
+    private final PlayerHeadIndex playerHeads = new PlayerHeadIndex();
     private Map<String, String> geometryAliases = Map.of();
 
     Set<String> geometries() {
@@ -38,6 +40,10 @@ public final class BedrockRegistrationPlans {
 
     Set<String> blocks() {
         return this.blocks;
+    }
+
+    public PlayerHeadIndex playerHeads() {
+        return this.playerHeads;
     }
 
     void geometryAliases(Map<String, String> aliases) {

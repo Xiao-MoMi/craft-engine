@@ -17,6 +17,7 @@ import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.ItemRegistrationPlanWriter;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadIndex;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.BedrockItemDisplayGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.model.NativeModelAssets;
@@ -50,7 +51,7 @@ public final class BedrockPackGenerator {
         BedrockPackPlan prepare(JavaModelResources models) throws IOException;
     }
 
-    public static void generate(
+    public static PlayerHeadIndex generate(
             Path source,
             Path vanilla,
             MinecraftVersion version,
@@ -70,6 +71,7 @@ public final class BedrockPackGenerator {
                 NativeModelAssets.write(nativeModels, target.pack(), target.data().resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
             }
             target.finish(output, main.metadata().name(), main.metadata().description());
+            return target.plans().playerHeads();
         }
     }
 

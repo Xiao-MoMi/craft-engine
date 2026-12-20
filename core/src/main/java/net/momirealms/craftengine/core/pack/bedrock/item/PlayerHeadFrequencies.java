@@ -20,10 +20,9 @@ final class PlayerHeadFrequencies {
     private final PlayerHeadAliases aliases;
     private final ObjectOpenHashSet<String> ordinary = new ObjectOpenHashSet<>();
     private final Object2ObjectOpenHashMap<String, Set<String>> models = new Object2ObjectOpenHashMap<>();
-    private Set<String> allowedModels = Set.of();
+    private Set<String> enabledModels = Set.of();
     private final ObjectLinkedOpenHashSet<String> singletons = new ObjectLinkedOpenHashSet<>();
-    private Set<String> fixedEverywhere = Set.of();
-    private Set<String> fixedAnywhere = Set.of();
+    private Set<String> fixed = Set.of();
     private Set<String> published = Set.of();
     private long decayInterval;
     private long lastDecay;
@@ -72,9 +71,8 @@ final class PlayerHeadFrequencies {
         }
     }
 
-    synchronized void configure(int limit, int decayDays, long now, Set<String> allowedModels, PlayerHeadPlan plan) {
-        this.allowedModels = allowedModels;
-        this.fixed(plan);
+    synchronized void configure(int limit, int decayDays, long now, PlayerHeadPlan plan) {
+        this.applyPlan(plan);
         this.capacity = 4L * limit;
         this.decayInterval = TimeUnit.DAYS.toMillis(decayDays);
         this.decay(now);
@@ -131,7 +129,7 @@ final class PlayerHeadFrequencies {
     }
 
     private boolean recordOwner(String hash, @Nullable Object owner) {
-        if (!this.counts.containsKey(hash) && !this.fixedAnywhere.contains(hash)) {
+        if (!this.counts.containsKey(hash) && !this.fixed.contains(hash)) {
             if (owner != null) {
                 this.dirty |= this.aliases.forget(owner);
             }
@@ -151,7 +149,7 @@ final class PlayerHeadFrequencies {
             }
             return;
         }
-        if (!this.allowedModels.contains(model)) {
+        if (!this.enabledModels.contains(model)) {
             return;
         }
         Set<String> ids = this.models.get(hash);
@@ -169,14 +167,14 @@ final class PlayerHeadFrequencies {
 
     private void removeHash(String hash) {
         this.ordinary.remove(hash);
-        if (!this.fixedAnywhere.contains(hash)) {
+        if (!this.fixed.contains(hash)) {
             this.aliases.removeHash(hash);
             this.models.remove(hash);
         }
     }
 
     private void increment(String hash, int visits) {
-        if (this.fixedEverywhere.contains(hash)) {
+        if (this.fixed.contains(hash)) {
             return;
         }
         long count = this.counts.getLong(hash);
@@ -243,17 +241,17 @@ final class PlayerHeadFrequencies {
         this.dirty = true;
     }
 
-    synchronized void fixed(PlayerHeadPlan plan) {
-        this.fixedEverywhere = plan.fixed();
-        this.fixedAnywhere = plan.fixedAnywhere();
-        if (plan == PlayerHeadPlan.EMPTY) {
+    synchronized void applyPlan(PlayerHeadPlan plan) {
+        this.fixed = plan.fixed();
+        this.enabledModels = plan.headModelIds();
+        if (plan == PlayerHeadPlan.MISSING) {
             return;
         }
-        this.dirty |= this.aliases.retain(this.counts.keySet(), this.fixedAnywhere);
-        this.dirty |= this.models.keySet().removeIf(hash -> !this.counts.containsKey(hash) && !this.fixedAnywhere.contains(hash));
-        this.singletons.removeAll(this.fixedEverywhere);
-        this.dirty |= this.ordinary.removeAll(this.fixedEverywhere);
-        this.dirty |= this.counts.keySet().removeAll(this.fixedEverywhere);
+        this.dirty |= this.aliases.retain(this.counts.keySet(), this.fixed);
+        this.dirty |= this.models.keySet().removeIf(hash -> !this.counts.containsKey(hash) && !this.fixed.contains(hash));
+        this.singletons.removeAll(this.fixed);
+        this.dirty |= this.ordinary.removeAll(this.fixed);
+        this.dirty |= this.counts.keySet().removeAll(this.fixed);
     }
 
     synchronized void published(Collection<String> hashes) {
@@ -264,22 +262,24 @@ final class PlayerHeadFrequencies {
         this.rebuildSingletons();
     }
 
-    Publication prepare(int limit, Collection<String> previous, long now, PlayerHeadPlan output) {
+    Publication prepare(int limit, Collection<String> previous, long now) {
         CompoundTag data;
         Object2LongLinkedOpenHashMap<String> ranking;
         Map<Object, String> aliases;
         Map<String, Set<String>> models;
+        Set<String> fixed;
         Set<String> enabledModels;
         Set<String> ordinary;
         synchronized (this) {
             data = this.snapshot(now);
             ranking = this.counts.clone();
             aliases = this.aliases.snapshot();
-            enabledModels = Sets.intersection(output.headModelIds(), this.allowedModels);
+            fixed = this.fixed;
+            enabledModels = this.enabledModels;
             models = this.models.isEmpty() || enabledModels.isEmpty() ? Map.of() : this.models.clone();
             ordinary = this.ordinary.isEmpty() ? Set.of() : this.ordinary.clone();
         }
-        // 只筛选当前输出的快照，保留其他目录和暂时停用的模型使用记录。
+        // 只筛选发布快照，保留暂时停用的模型使用记录。
         if (!models.isEmpty()) {
             models.replaceAll((hash, ids) -> {
                 if (enabledModels.containsAll(ids)) {
@@ -289,8 +289,7 @@ final class PlayerHeadFrequencies {
             });
             models.values().removeIf(Set::isEmpty);
         }
-        Set<String> fixed = output.fixed();
-        ranking.keySet().removeIf(hash -> fixed.contains(hash) || (!ordinary.contains(hash) && !models.containsKey(hash)));
+        ranking.keySet().removeIf(hash -> !ordinary.contains(hash) && !models.containsKey(hash));
         String[] hashes;
         if (ranking.size() > limit) {
             Set<String> retained = new ObjectOpenHashSet<>(previous);
@@ -317,7 +316,7 @@ final class PlayerHeadFrequencies {
         CompoundTag saved = new CompoundTag();
         this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
         root.put("counts", saved);
-        root.put("aliases", this.aliases.save(this.counts.keySet(), this.fixedAnywhere));
+        root.put("aliases", this.aliases.save());
         if (!this.ordinary.isEmpty()) {
             ListTag savedOrdinary = new ListTag();
             for (String hash : this.ordinary) {

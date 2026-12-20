@@ -24,10 +24,9 @@ import java.util.stream.Collectors;
 public final class PlayerHeadUsage {
     private final Plugin plugin;
     private final Path cache;
-    private final Map<Path, PlayerHeadPlan> plans = new HashMap<>();
-    private final Map<Path, List<String>> published = new HashMap<>();
+    private final Path indexFile;
     private volatile PlayerHeadFrequencies frequencies;
-    private volatile PlayerHeadPlan plan = PlayerHeadPlan.EMPTY;
+    private volatile PlayerHeadPlan plan = PlayerHeadPlan.MISSING;
     private Set<String> models = Set.of();
     private SchedulerTask saveTask;
     private int limit;
@@ -35,69 +34,48 @@ public final class PlayerHeadUsage {
     public PlayerHeadUsage(Plugin plugin) {
         this.plugin = plugin;
         this.cache = plugin.dataFolderPath().resolve("cache/bedrock/head_usage.nbt");
+        this.indexFile = this.cache.resolveSibling("head_index.nbt");
     }
 
-    public void configure(int limit, int decayDays, Set<Key> models) {
-        this.configure(limit, decayDays, models, Set.of());
-    }
-
-    public synchronized void configure(int limit, int decayDays, Set<Key> models, Set<Path> directories) {
+    public synchronized void configure(int limit, int decayDays, Set<Key> models) {
         if (limit == 0) {
             this.close();
             return;
         }
         this.limit = limit;
-        this.models = models.stream().map(Key::asString).collect(Collectors.toUnmodifiableSet());
-        this.plans.keySet().retainAll(directories);
-        this.published.keySet().retainAll(directories);
-        for (Path directory : directories) {
-            this.readPlan(directory);
-        }
+        Set<String> allowed = models.stream().map(Key::asString).collect(Collectors.toUnmodifiableSet());
+        PlayerHeadPlan plan = this.loadPlan(allowed);
+        this.models = allowed;
         long now = System.currentTimeMillis();
-        PlayerHeadPlan merged = PlayerHeadPlan.merge(this.plans.values());
         PlayerHeadFrequencies frequencies = this.frequencies;
         if (frequencies == null) {
             frequencies = new PlayerHeadFrequencies(this.load(), now, Ticker.systemTicker());
             this.saveTask = this.plugin.scheduler().asyncRepeating(this::save, 1, 1, TimeUnit.HOURS);
         }
-        frequencies.configure(limit, decayDays, now, this.models, merged);
-        this.plan = merged;
+        frequencies.configure(limit, decayDays, now, plan);
+        this.plan = plan;
         this.frequencies = frequencies;
-        this.updatePublished();
     }
 
-    public synchronized void packGenerated(Path directory) {
-        if (this.plans.containsKey(directory)) {
-            this.readPlan(directory);
-            this.updatePlan();
+    public synchronized void packGenerated(PlayerHeadIndex index) throws IOException {
+        CompoundTag data = index.data();
+        PlayerHeadPlan plan = this.frequencies == null ? PlayerHeadPlan.MISSING : PlayerHeadPlan.read(data, this.models);
+        AtomicFile.write(this.indexFile, output -> NBTUtils.writeCompressed(data, output));
+        if (this.frequencies != null) {
+            this.frequencies.applyPlan(plan);
+            this.plan = plan;
         }
     }
 
-    private PlayerHeadPlan readPlan(Path directory) {
-        try {
-            PlayerHeadPlan plan = PlayerHeadPlan.read(directory, this.models);
-            this.plans.put(directory, plan);
-            return plan;
+    private PlayerHeadPlan loadPlan(Set<String> allowed) {
+        try (InputStream input = Files.newInputStream(this.indexFile)) {
+            return PlayerHeadPlan.read(NBTUtils.readCompressed(input), allowed);
+        } catch (NoSuchFileException missing) {
+            return PlayerHeadPlan.MISSING;
         } catch (IOException | RuntimeException e) {
-            this.plugin.logger().warn(directory, "Failed to load player head models, keeping the previous plan", e);
-            return this.plans.computeIfAbsent(directory, ignored -> PlayerHeadPlan.EMPTY);
+            this.plugin.logger().warn(this.indexFile, "Failed to load player head index", e);
+            return this.models.equals(allowed) ? this.plan : PlayerHeadPlan.MISSING;
         }
-    }
-
-    private void updatePlan() {
-        PlayerHeadPlan merged = PlayerHeadPlan.merge(this.plans.values());
-        this.frequencies.fixed(merged);
-        this.plan = merged;
-    }
-
-    private void updatePublished() {
-        if (this.published.size() == 1) {
-            this.frequencies.published(this.published.values().iterator().next());
-            return;
-        }
-        Set<String> hashes = new HashSet<>();
-        this.published.values().forEach(hashes::addAll);
-        this.frequencies.published(hashes);
     }
 
     @Nullable
@@ -129,6 +107,10 @@ public final class PlayerHeadUsage {
 
     public synchronized void publish(Path file) throws IOException {
         PlayerHeadFrequencies frequencies = this.frequencies;
+        // 没有生成过索引时，不能把已有名单当成空模型集重新发布。
+        if (frequencies == null ? !Files.isRegularFile(this.indexFile) : this.plan == PlayerHeadPlan.MISSING) {
+            return;
+        }
         PlayerHeadList previous;
         try {
             previous = PlayerHeadList.read(file);
@@ -142,12 +124,9 @@ public final class PlayerHeadUsage {
             previous = null;
         }
         PlayerHeadList selected = PlayerHeadList.EMPTY;
-        Path directory = file.getParent();
         if (frequencies != null) {
-            PlayerHeadPlan output = this.readPlan(directory);
-            this.updatePlan();
             List<String> published = previous == null ? List.of() : previous.hashes();
-            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis(), output);
+            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis());
             this.persist(publication.data());
             selected = publication.selected();
         }
@@ -155,8 +134,7 @@ public final class PlayerHeadUsage {
             selected.write(file);
         }
         if (frequencies != null) {
-            this.published.put(directory, selected.hashes());
-            this.updatePublished();
+            frequencies.published(selected.hashes());
         }
     }
 
@@ -166,9 +144,8 @@ public final class PlayerHeadUsage {
             this.saveTask = null;
             this.save();
             this.frequencies = null;
-            this.plan = PlayerHeadPlan.EMPTY;
-            this.plans.clear();
-            this.published.clear();
+            this.plan = PlayerHeadPlan.MISSING;
+            this.models = Set.of();
         }
     }
 

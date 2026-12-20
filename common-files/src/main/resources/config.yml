@@ -39,7 +39,8 @@ resource-pack:
       #   input: "./generated/resource_pack.zip"
       #   output: "../Geyser-Spigot/extensions/craftengine/data/craftengine.cedata"
       #   protection: false  # requires premium version
-    # Publish the list on startup and shutdown, or run /ce workflow publish_geyser_heads manually.
+    # Generate the Bedrock pack once to build the head index. Publishing skips missing indexes.
+    # Publish on startup and shutdown, or run /ce workflow publish_geyser_heads manually.
     publish_geyser_heads:
       trigger: [server_start, server_stop]
       steps:

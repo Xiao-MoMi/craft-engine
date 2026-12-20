@@ -133,13 +133,9 @@ final class PlayerHeadAliases {
         return new PlayerHeadList(published, names, uuids, models, ordinary);
     }
 
-    CompoundTag save(Set<String> collected, Set<String> fixed) {
+    CompoundTag save() {
         CompoundTag saved = new CompoundTag();
-        this.byOwner.forEach((owner, hash) -> {
-            if (collected.contains(hash) || fixed.contains(hash)) {
-                saved.putString(owner.toString(), hash);
-            }
-        });
+        this.byOwner.forEach((owner, hash) -> saved.putString(owner.toString(), hash));
         return saved;
     }
 }

@@ -39,6 +39,7 @@ public final class ItemRegistrationPlanWriter {
             if (!plan.skullSkinHashes().isEmpty()) {
                 writer.name(SKULL_SKIN_HASHES).beginArray();
                 for (String hash : plan.skullSkinHashes()) {
+                    plans.playerHeads().addFixed(hash);
                     writer.value(hash);
                 }
                 writer.endArray();
@@ -79,6 +80,9 @@ public final class ItemRegistrationPlanWriter {
                 continue;
             }
             JsonObject json = entryToJson(entry, generatedItems.variants().getOrDefault(id, List.of()));
+            if (entry.clientItemType().equals(PLAYER_HEAD)) {
+                plans.playerHeads().add(entry.itemModel().asString(), json.getAsJsonArray(VARIANTS));
+            }
             if (vanillaModelOverride) {
                 json.addProperty(VANILLA_MODEL_OVERRIDE, true);
             }
