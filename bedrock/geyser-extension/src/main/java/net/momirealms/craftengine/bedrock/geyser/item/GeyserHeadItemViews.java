@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.item.ResolvableProfileProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
@@ -149,11 +150,12 @@ final class GeyserHeadItemViews {
     }
 
     @Nullable
-    ItemDefinition display(GeyserSession session, GeyserItemStack stack, @Nullable DataComponents components, boolean viewer, @Nullable ItemDefinition skin) {
+    ItemDefinition display(GeyserPlayer player, GeyserItemStack stack, @Nullable DataComponents components, boolean viewer, @Nullable ItemDefinition skin) {
         Map<String, ItemDefinition> models = this.modelsBySkin.get(skin);
         if (!viewer && models == null) {
             return skin;
         }
+        GeyserSession session = player.session();
         DataComponents data = components == null ? stack.getAllComponents() : components;
         ItemDefinition model = GeyserWorldItemViews.inView(HEAD_MODEL, () -> CustomItemTranslator.getCustomItem(session, stack.getAmount(), data, stack.getMapping(session)));
         if (model == null) {
@@ -161,6 +163,10 @@ final class GeyserHeadItemViews {
         }
         String id = model.getIdentifier();
         if (viewer && this.viewerModels.contains(id)) {
+            // 本人包覆盖主包的 Steve 贴图。缺少本人包时，优先使用已登记的同款皮肤模型。
+            if (models != null && !player.viewerPackLoaded()) {
+                return models.getOrDefault(id, model);
+            }
             return model;
         }
         return models == null ? skin : models.getOrDefault(id, skin);

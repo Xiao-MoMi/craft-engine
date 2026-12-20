@@ -273,7 +273,7 @@ public final class GeyserSelectedItemHandler {
             View view = View.INVENTORY;
             ItemDefinition skin = null;
             if (head) {
-                boolean canShowViewer = this.player.viewerPackLoaded() && this.heads.hasViewerModels();
+                boolean canShowViewer = this.player.clientPackLoaded() && this.heads.hasViewerModels();
                 boolean nativeHead = GeyserPlayerHeads.isCustomSkull(item.getDefinition().getIdentifier());
                 boolean canUseCollected = !nativeHead && this.heads.hasCollected();
                 ResolvableProfile profile = canShowViewer || canUseCollected ? stack.getComponent(DataComponentTypes.PROFILE) : null;
@@ -505,7 +505,7 @@ public final class GeyserSelectedItemHandler {
             target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
         }
         if (head && target.getDefinition() == item.getDefinition()) {
-            ItemDefinition display = this.heads.display(this.session, stack, components, view == View.VIEWER_HEAD, skin);
+            ItemDefinition display = this.heads.display(this.player, stack, components, view == View.VIEWER_HEAD, skin);
             if (display != null && display != item.getDefinition()) {
                 target = target.toBuilder().definition(display).blockDefinition(null).build();
             }
