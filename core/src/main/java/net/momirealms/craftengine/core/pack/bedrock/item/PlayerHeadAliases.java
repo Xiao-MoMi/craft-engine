@@ -111,12 +111,15 @@ final class PlayerHeadAliases {
         return this.byOwner.isEmpty() ? Map.of() : this.byOwner.clone();
     }
 
-    static PlayerHeadList select(String[] hashes, Set<String> fixed, Map<Object, String> aliases) {
+    static PlayerHeadList select(String[] hashes, Set<String> fixed, Map<Object, String> aliases, Map<String, Set<String>> models) {
         List<String> published = Arrays.asList(hashes);
-        if (aliases.isEmpty()) {
-            return new PlayerHeadList(published, Map.of(), Map.of());
+        if (aliases.isEmpty() && models.isEmpty()) {
+            return new PlayerHeadList(published, Map.of(), Map.of(), Map.of());
         }
         Set<String> selected = new ObjectOpenHashSet<>(hashes);
+        if (!models.isEmpty()) {
+            models.keySet().removeIf(hash -> !selected.contains(hash) && !fixed.contains(hash));
+        }
         Map<String, String> names = new Object2ObjectOpenHashMap<>();
         Map<UUID, String> uuids = new Object2ObjectOpenHashMap<>();
         aliases.forEach((owner, hash) -> {
@@ -128,7 +131,7 @@ final class PlayerHeadAliases {
                 }
             }
         });
-        return new PlayerHeadList(published, names, uuids);
+        return new PlayerHeadList(published, names, uuids, models);
     }
 
     CompoundTag save(Set<String> collected, Set<String> fixed) {

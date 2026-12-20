@@ -1,9 +1,13 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture;
 
 import com.google.gson.*;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.PlayerHeadTexture;
+import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.host.HttpClientManager;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,6 +30,12 @@ public final class PlayerHeadSkins {
     public static final Key DEFAULT = Key.minecraft("entity/player/wide/steve");
     private static final Pattern SKIN_URL = Pattern.compile("https?://textures\\.minecraft\\.net/texture/([a-f0-9]{32,64})", Pattern.CASE_INSENSITIVE);
     private final Map<Key, String> hashes = new HashMap<>();
+
+    public static void writeViewerFallback(JavaPackTextureSource textures, Path pack) throws IOException {
+        BufferedImage steve = textures.read(new JavaModel.Texture(DEFAULT, false, true), TextureUsage.ITEM).image();
+        ImageUtils.writePng(steve, pack.resolve(BedrockPackLayout.VIEWER_HEAD_TEXTURE + ".png"));
+        ImageUtils.writePng(PlayerHeadTexture.face(steve), pack.resolve(BedrockPackLayout.VIEWER_FACE_TEXTURE + ".png"));
+    }
 
     @Nullable
     public Key resolve(JsonElement profile, Key item) {

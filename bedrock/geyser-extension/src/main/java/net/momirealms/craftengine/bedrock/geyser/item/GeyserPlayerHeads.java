@@ -9,7 +9,6 @@ import java.util.UUID;
 
 public final class GeyserPlayerHeads {
     static final String PLAYER_HEAD = "minecraft:player_head";
-    static final String VIEWER_HEAD = "ce:viewer_head";
 
     private GeyserPlayerHeads() {
     }

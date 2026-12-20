@@ -18,47 +18,44 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.HEAD_PORTRAIT;
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.HEAD_MODEL;
 
 final class GeyserHeadItemViews {
     private final Map<String, ItemDefinition> head;
     private final Map<String, ItemDefinition> inventory;
     private final Map<String, ItemDefinition> byName;
     private final Map<UUID, ItemDefinition> byUuid;
-    private final Set<String> portraits;
-    private final ItemDefinition viewer;
+    private final Set<String> viewerModels = new HashSet<>();
+    private final Set<String> displayItems = new HashSet<>();
+    private final Map<ItemDefinition, Map<String, ItemDefinition>> modelsBySkin = new IdentityHashMap<>();
 
-    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Set<String> portraits, PlayerHeadList playerHeads) {
+    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Map<String, Model> models, PlayerHeadList playerHeads) {
         this.byName = registeredHeads(mappings, playerHeads.names());
         this.byUuid = registeredHeads(mappings, playerHeads.uuids());
-        this.portraits = portraits;
-        if (identifiers.isEmpty()) {
-            this.head = Map.of();
-            this.inventory = Map.of();
-            this.viewer = portraits.isEmpty() ? null : mappings.getDefinition(GeyserPlayerHeads.VIEWER_HEAD);
-            return;
-        }
-        Set<String> needed = new HashSet<>(identifiers.keySet());
-        needed.addAll(identifiers.values());
-        needed.add(GeyserPlayerHeads.VIEWER_HEAD);
-        Map<String, ItemDefinition> definitions = HashMap.newHashMap(needed.size());
-        Map<?, ?> byId = (Map<?, ?>) ItemMappingsProxy.INSTANCE.itemDefinitions(mappings);
-        for (Object entry : byId.values()) {
-            ItemDefinition definition = (ItemDefinition) entry;
-            String id = definition.getIdentifier();
-            if (needed.contains(id)) {
-                definitions.put(id, definition);
-                if (definitions.size() == needed.size()) {
-                    break;
-                }
+        models.forEach((id, model) -> {
+            if (model.viewer()) {
+                this.viewerModels.add(id);
             }
-        }
-        this.viewer = definitions.get(GeyserPlayerHeads.VIEWER_HEAD);
+            this.displayItems.addAll(model.skins().values());
+        });
+        Set<String> needed = new HashSet<>(this.displayItems);
+        needed.addAll(identifiers.keySet());
+        needed.addAll(identifiers.values());
+        Map<String, ItemDefinition> definitions = definitions(mappings, needed);
+        // Geyser 已把原生头颅翻译为当前协议的物品定义。复用其身份，槽位更新时无需重新解析纹理。
+        models.forEach((id, model) -> model.skins().forEach((hash, display) -> {
+            ItemDefinition skin = skull(mappings, hash);
+            ItemDefinition item = definitions.get(display);
+            if (skin != null && item != null) {
+                this.modelsBySkin.computeIfAbsent(skin, ignored -> new HashMap<>(2)).put(id, item);
+            }
+        }));
         this.head = HashMap.newHashMap(identifiers.size());
         this.inventory = HashMap.newHashMap(identifiers.size());
         identifiers.forEach((base, alias) -> {
@@ -71,19 +68,44 @@ final class GeyserHeadItemViews {
         });
     }
 
+    private static Map<String, ItemDefinition> definitions(ItemMappings mappings, Set<String> needed) {
+        if (needed.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ItemDefinition> definitions = HashMap.newHashMap(needed.size());
+        Map<?, ?> byId = (Map<?, ?>) ItemMappingsProxy.INSTANCE.itemDefinitions(mappings);
+        for (Object entry : byId.values()) {
+            ItemDefinition definition = (ItemDefinition) entry;
+            String id = definition.getIdentifier();
+            if (needed.contains(id)) {
+                definitions.put(id, definition);
+                if (definitions.size() == needed.size()) {
+                    break;
+                }
+            }
+        }
+        return definitions;
+    }
+
+    @Nullable
+    private static ItemDefinition skull(ItemMappings mappings, String hash) {
+        CustomSkull skull = BlockRegistries.CUSTOM_SKULLS.get(hash);
+        if (skull == null) {
+            return null;
+        }
+        Map<?, ?> items = (Map<?, ?>) ItemMappingsProxy.INSTANCE.customBlockItemDefinitions(mappings);
+        return (ItemDefinition) items.get(skull.getCustomBlockData());
+    }
+
     private static <K> Map<K, ItemDefinition> registeredHeads(ItemMappings mappings, Map<K, String> aliases) {
         if (aliases.isEmpty()) {
             return Map.of();
         }
-        Map<?, ?> items = (Map<?, ?>) ItemMappingsProxy.INSTANCE.customBlockItemDefinitions(mappings);
         Map<K, ItemDefinition> definitions = HashMap.newHashMap(aliases.size());
         aliases.forEach((key, hash) -> {
-            CustomSkull skull = BlockRegistries.CUSTOM_SKULLS.get(hash);
-            if (skull != null) {
-                ItemDefinition item = (ItemDefinition) items.get(skull.getCustomBlockData());
-                if (item != null) {
-                    definitions.put(key, item);
-                }
+            ItemDefinition item = skull(mappings, hash);
+            if (item != null) {
+                definitions.put(key, item);
             }
         });
         return Map.copyOf(definitions);
@@ -91,6 +113,14 @@ final class GeyserHeadItemViews {
 
     boolean hasCollected() {
         return !this.byUuid.isEmpty() || !this.byName.isEmpty();
+    }
+
+    boolean hasViewerModels() {
+        return !this.viewerModels.isEmpty();
+    }
+
+    boolean hasModels(ItemDefinition skin) {
+        return this.modelsBySkin.containsKey(skin);
     }
 
     @Nullable
@@ -115,19 +145,25 @@ final class GeyserHeadItemViews {
 
     boolean isSlotReplacement(ItemData item) {
         String identifier = item.getDefinition().getIdentifier();
-        return this.portraits.contains(identifier) || this.hasCollected() && GeyserPlayerHeads.isCustomSkull(identifier);
+        return this.viewerModels.contains(identifier) || this.displayItems.contains(identifier) || this.hasCollected() && GeyserPlayerHeads.isCustomSkull(identifier);
     }
 
-    ItemData containerPortrait(GeyserSession session, GeyserItemStack stack, ItemData item, @Nullable DataComponents components) {
-        ItemDefinition icon = this.viewer;
-        if (this.portraits.size() > 1) {
-            DataComponents data = components == null ? stack.getAllComponents() : components;
-            ItemDefinition model = GeyserWorldItemViews.inView(HEAD_PORTRAIT, () -> CustomItemTranslator.getCustomItem(session, stack.getAmount(), data, stack.getMapping(session)));
-            if (model != null && this.portraits.contains(model.getIdentifier())) {
-                icon = model;
-            }
+    @Nullable
+    ItemDefinition display(GeyserSession session, GeyserItemStack stack, @Nullable DataComponents components, boolean viewer, @Nullable ItemDefinition skin) {
+        Map<String, ItemDefinition> models = this.modelsBySkin.get(skin);
+        if (!viewer && models == null) {
+            return skin;
         }
-        return item.toBuilder().definition(icon).blockDefinition(null).build();
+        DataComponents data = components == null ? stack.getAllComponents() : components;
+        ItemDefinition model = GeyserWorldItemViews.inView(HEAD_MODEL, () -> CustomItemTranslator.getCustomItem(session, stack.getAmount(), data, stack.getMapping(session)));
+        if (model == null) {
+            return skin;
+        }
+        String id = model.getIdentifier();
+        if (viewer && this.viewerModels.contains(id)) {
+            return model;
+        }
+        return models == null ? skin : models.getOrDefault(id, skin);
     }
 
     ItemData equipped(ItemData item) {
@@ -145,5 +181,8 @@ final class GeyserHeadItemViews {
         }
         ItemDefinition replacement = definitions.get(item.getDefinition().getIdentifier());
         return replacement == null ? item : item.toBuilder().definition(replacement).build();
+    }
+
+    record Model(boolean viewer, Map<String, String> skins) {
     }
 }

@@ -35,6 +35,9 @@ final class BedrockAssetObfuscator {
         try (Stream<Path> paths = Files.walk(pack)) {
             for (Path file : paths.filter(Files::isRegularFile).sorted().toList()) {
                 String name = pack.relativize(file).toString().replace('\\', '/');
+                if (name.startsWith(BedrockPackLayout.HEAD_TEXTURES + '/')) {
+                    continue;
+                }
                 if (name.endsWith(".json")) {
                     definitions.add(name);
                 } else if ((name.endsWith(".png") || name.endsWith(".tga")) && (name.startsWith(BedrockPackLayout.CRAFTENGINE_TEXTURES + '/') || name.startsWith(BedrockPackLayout.CRAFTENGINE_PARTICLE_TEXTURES + '/'))) {

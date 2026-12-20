@@ -19,11 +19,11 @@ final class GeyserItemBindingPlan {
     final boolean usesDimension;
     final Map<String, GeyserItemTints> tints;
     private final Map<String, String> heads;
-    private final Set<String> portraits;
+    private final Map<String, GeyserHeadItemViews.Model> headModels;
     private final PlayerHeadList playerHeads;
     private final Map<ItemMappings, Bindings> byMappings = new IdentityHashMap<>();
 
-    GeyserItemBindingPlan(Map<String, CustomItemDefinition> definitions, Map<String, String> heads, Map<String, GeyserItemTints> tints, Set<String> portraits, PlayerHeadList playerHeads) {
+    GeyserItemBindingPlan(Map<String, CustomItemDefinition> definitions, Map<String, String> heads, Map<String, GeyserItemTints> tints, Map<String, GeyserHeadItemViews.Model> headModels, PlayerHeadList playerHeads) {
         Set<String> contextual = new HashSet<>();
         Set<String> selectedModels = new HashSet<>();
         boolean dimension = false;
@@ -49,7 +49,7 @@ final class GeyserItemBindingPlan {
         this.selected = Set.copyOf(selected);
         this.usesDimension = dimension;
         this.heads = Map.copyOf(heads);
-        this.portraits = portraits;
+        this.headModels = headModels;
         this.playerHeads = playerHeads;
         this.tints = Map.copyOf(tints);
     }
@@ -84,7 +84,7 @@ final class GeyserItemBindingPlan {
                 }
             }
         }
-        return new Bindings(affected.toIntArray(), contextual, new GeyserHeadItemViews(original, this.heads, this.portraits, this.playerHeads));
+        return new Bindings(affected.toIntArray(), contextual, new GeyserHeadItemViews(original, this.heads, this.headModels, this.playerHeads));
     }
 
     record Bindings(int[] affected, Set<CustomItemDefinition> contextual, GeyserHeadItemViews heads) {

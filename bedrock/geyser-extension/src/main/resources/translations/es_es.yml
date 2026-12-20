@@ -3,6 +3,8 @@ extension.starting: 'CraftEngine se está iniciando. Vuelve a conectarte en unos
 extension.data_failed: 'No se pudieron cargar los datos de la extensión CraftEngine: <arg:0>'
 extension.data_missing: 'No se encontró el archivo <arg:0>. Se omitirá la carga de los datos de la extensión CraftEngine.'
 extension.player_heads_failed: 'No se pudieron cargar las cabezas de jugador recopiladas en <arg:0>. Solo se registrarán las cabezas del archivo .cedata.'
+extension.head_texture_failed: 'No se pudo leer la textura de la cabeza <arg:0>.'
+extension.viewer_pack_failed: 'No se pudo crear el paquete de recursos de cabezas personalizado.'
 registration.invalid_format: 'Formato de plan de registro no válido en <arg:0>.'
 registration.version_mismatch: 'La versión del formato del plan de registro en <arg:0> no coincide. Versión actual: <arg:1>, versión esperada: <arg:2>. Vuelve a generar el archivo .cedata.'
 extension.pocket_packs_failed: 'No se pudieron crear los paquetes de recursos del inventario de Pocket. El paquete principal sigue activo.'

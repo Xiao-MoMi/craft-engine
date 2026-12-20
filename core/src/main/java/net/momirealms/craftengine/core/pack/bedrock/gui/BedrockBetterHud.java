@@ -2,7 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.gui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.text.BetterHudFrame;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping;
 import net.momirealms.craftengine.bedrock.text.BetterHudMapping.Glyph;
@@ -38,11 +38,18 @@ final class BedrockBetterHud {
         JsonObject metadata = new JsonObject();
         metadata.addProperty("namespace", pack.namespace());
         metadata.addProperty("prefix", pack.prefix());
-        if (pack.mapping() != null) {
-            metadata.addProperty("mapping", Base64.getEncoder().encodeToString(pack.mapping().encode()));
+        BetterHudMapping mapping = pack.mapping();
+        if (mapping != null) {
+            metadata.addProperty("mapping", Base64.getEncoder().encodeToString(mapping.encode()));
         } else {
             metadata.addProperty("default_font", pack.fonts().defaultFont());
             metadata.addProperty("space_font", pack.fonts().spaceFont());
+        }
+        boolean viewerHead = mapping == null
+                ? pack.slots().stream().anyMatch(slot -> slot.kind() == Kind.HEAD)
+                : mapping.groups().stream().anyMatch(group -> group.kind() == Kind.HEAD);
+        if (viewerHead) {
+            metadata.addProperty("viewer_head", true);
         }
         return metadata;
     }
@@ -178,11 +185,7 @@ final class BedrockBetterHud {
         // 锚点偏移和尺寸以父控件大小为单位。用 1×1 的原点把它们转换为像素。
         JsonObject origin = topLeft("panel");
         origin.add("size", GsonHelper.createArray(1, 1));
-        JsonObject element = topLeft(switch (kind) {
-            case IMAGE -> "image";
-            case TEXT -> "label";
-            case HEAD -> "panel";
-        });
+        JsonObject element = topLeft(kind == Kind.TEXT ? "label" : "image");
         element.addProperty("use_anchored_offset", true);
         element.addProperty("alpha", opacity);
         JsonObject properties = new JsonObject();
@@ -204,15 +207,13 @@ final class BedrockBetterHud {
                 properties.addProperty("#size_binding_y", 0.0);
                 bind(bindings, "(" + field(12, 16) + " + 0)", "#size_binding_y");
             }
+            element.addProperty("keep_ratio", false);
             if (kind == Kind.HEAD) {
-                BedrockHeadPortrait.addRenderer(element);
+                element.addProperty("texture", BedrockPackLayout.VIEWER_FACE_TEXTURE);
+            } else if (image != null && image.texture() >= 0) {
+                element.addProperty("texture", TEXTURES + String.format(Locale.ROOT, "%04d", image.texture()));
             } else {
-                element.addProperty("keep_ratio", false);
-                if (image != null && image.texture() >= 0) {
-                    element.addProperty("texture", TEXTURES + String.format(Locale.ROOT, "%04d", image.texture()));
-                } else {
-                    bind(bindings, field(16, 20, TEXTURES), "#texture").addProperty("binding_condition", "visible");
-                }
+                bind(bindings, field(16, 20, TEXTURES), "#texture").addProperty("binding_condition", "visible");
             }
         } else {
             element.addProperty("text", "#text");

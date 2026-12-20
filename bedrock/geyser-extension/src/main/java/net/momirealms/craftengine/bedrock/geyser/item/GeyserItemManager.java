@@ -10,9 +10,9 @@ import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdap
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedVariant;
 import net.momirealms.craftengine.bedrock.geyser.item.component.*;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
-import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
 import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomItemsEvent;
@@ -24,15 +24,14 @@ import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 public final class GeyserItemManager {
     private final CraftEngineGeyserExtension extension;
     private final Map<String, Boolean> blockIconsByItem = new HashMap<>();
-    private Map<String, BedrockHeadPortrait> portraits = Map.of();
     private final GeyserWorldItemViews worldItemViews = new GeyserWorldItemViews();
     private GeyserItemBindingPlan bindingPlan;
     private GeyserItemBindingPlan tooltipPlan;
@@ -53,13 +52,13 @@ public final class GeyserItemManager {
         this.extension = extension;
     }
 
-    public void registerItems(@Nullable GeyserRegistrationPlan plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event) {
+    public void registerItems(@Nullable GeyserRegistrationPlan plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event, GeyserHeadModels headModels) {
         this.clearRegistrations();
         this.extension.blockManager().clearBlockItems();
         if (plan == null) {
             return;
         }
-        GeyserItemRegistrationAdapter adapter = new GeyserItemRegistrationAdapter(plan.sourceVersion());
+        GeyserItemRegistrationAdapter adapter = new GeyserItemRegistrationAdapter(plan.sourceVersion(), headModels);
         Registration registration = new Registration(event, elytraPlan);
         plan.forEachEntry((value, override) -> {
             if (!value.isJsonObject()) {
@@ -86,11 +85,8 @@ public final class GeyserItemManager {
         if (!registration.patches.isEmpty() || !registration.itemText.isEmpty()) {
             this.componentPatches = new GeyserItemComponentPatchCache(registration.patches, registration.itemText);
         }
-        Identifier playerHead = Identifier.of(GeyserPlayerHeads.PLAYER_HEAD);
-        event.register(playerHead, GeyserItemRegistrationAdapter.viewerHead(playerHead));
-        registration.portraits.put(GeyserPlayerHeads.VIEWER_HEAD, BedrockHeadPortrait.DEFAULT);
-        this.portraits = Map.copyOf(registration.portraits);
-        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, this.portraits.keySet(), plan.playerHeads());
+        Map<String, GeyserHeadItemViews.Model> models = this.registerHeadModels(registration, headModels);
+        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, models, plan.playerHeads());
         this.elytraVariants = Map.copyOf(registration.elytraVariants);
         this.creativeVariants = Map.copyOf(registration.creativeVariants);
         GeyserTranslationManager.info("item.registered", registration.registered, registration.skipped, registration.failed);
@@ -105,8 +101,8 @@ public final class GeyserItemManager {
             Integer headElytra = variant.head() == null ? null : registration.elytra(variant.head().bedrockIdentifier().toString());
             GeyserItemTints tints = variant.tintSources().isEmpty() ? null : GeyserItemTints.from(variant.tintSources());
             this.registerDefinition(item, definition, registration, inventory, elytra);
-            if (variant.portrait() != null) {
-                registration.portraits.put(primaryId, variant.portrait());
+            if (variant.headModel() != null) {
+                registration.headModels.put(primaryId, variant.headModel());
             }
             this.shelfViews |= "ON_SHELF".equals(variant.worldView());
             this.entityViews |= "GROUND".equals(variant.worldView()) || "FIXED".equals(variant.worldView());
@@ -130,6 +126,49 @@ public final class GeyserItemManager {
             }
             GeyserTranslationManager.error("item.register_failed", exception, definition.bedrockIdentifier(), item.itemType(), definition.model());
         }
+    }
+
+    private Map<String, GeyserHeadItemViews.Model> registerHeadModels(Registration registration, GeyserHeadModels headModels) {
+        if (registration.headModels.isEmpty()) {
+            return Map.of();
+        }
+        Identifier playerHead = Identifier.of(GeyserPlayerHeads.PLAYER_HEAD);
+        Map<String, String> blocks = this.extension.blockManager().displayBlocks();
+        Map<String, GeyserHeadItemViews.Model> models = new HashMap<>();
+        Map<String, GeyserHeadItemViews.Model> byModel = new HashMap<>();
+        Map<String, String> itemsByBlock = new HashMap<>();
+        for (String modelId : registration.headModels.values()) {
+            if (byModel.containsKey(modelId)) {
+                continue;
+            }
+            String viewer = headModels.viewerBlock(modelId);
+            Map<String, String> collected = headModels.collectedBlocks().getOrDefault(modelId, Map.of());
+            Map<String, String> skins = HashMap.newHashMap(collected.size());
+            for (Map.Entry<String, String> skin : collected.entrySet()) {
+                String block = blocks.get(skin.getValue());
+                if (block == null) {
+                    continue;
+                }
+                String item = itemsByBlock.get(block);
+                if (item == null) {
+                    item = "ce:head/" + skin.getValue();
+                    try {
+                        registration.event.register(playerHead, GeyserItemRegistrationAdapter.collectedHead(Identifier.of(item), Identifier.of(block)));
+                    } catch (RuntimeException exception) {
+                        registration.failed++;
+                        GeyserTranslationManager.error("item.register_failed", exception, item, playerHead, modelId);
+                        continue;
+                    }
+                    registration.registered++;
+                    this.blockIconsByItem.put(item, true);
+                    itemsByBlock.put(block, item);
+                }
+                skins.put(skin.getKey(), item);
+            }
+            byModel.put(modelId, new GeyserHeadItemViews.Model(viewer != null && blocks.containsKey(viewer), skins));
+        }
+        registration.headModels.forEach((id, model) -> models.put(id, byModel.get(model)));
+        return models;
     }
 
     private void registerDefinition(ConvertedItem item, CustomItemDefinition definition, Registration registration, boolean inventory, @Nullable Integer elytraVariant) {
@@ -176,7 +215,7 @@ public final class GeyserItemManager {
 
     public void init() {
         if (this.bindingPlan == null && !this.extension.extensionData().tooltipStyles().isEmpty()) {
-            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), Set.of(), PlayerHeadList.EMPTY);
+            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), Map.of(), PlayerHeadList.EMPTY);
         }
         if (this.shelfViews) {
             this.worldItemViews.installShelf();
@@ -242,10 +281,6 @@ public final class GeyserItemManager {
         return Boolean.TRUE.equals(this.blockIconsByItem.get(identifier));
     }
 
-    public Map<String, BedrockHeadPortrait> portraits() {
-        return this.portraits;
-    }
-
     public void disable() {
         this.worldItemViews.uninstallShelf();
         this.clearRegistrations();
@@ -253,7 +288,6 @@ public final class GeyserItemManager {
 
     private void clearRegistrations() {
         this.blockIconsByItem.clear();
-        this.portraits = Map.of();
         this.bindingPlan = null;
         this.tooltipPlan = null;
         this.creativeVariants = Map.of();
@@ -271,7 +305,7 @@ public final class GeyserItemManager {
     }
 
     private static final class Registration {
-        private final Map<String, BedrockHeadPortrait> portraits = new HashMap<>();
+        private final Map<String, String> headModels = new LinkedHashMap<>();
         private final GeyserDefineCustomItemsEvent event;
         private final JsonObject elytraPlan;
         private final Map<String, Integer> elytraVariants = new HashMap<>();

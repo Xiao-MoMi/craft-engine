@@ -845,6 +845,9 @@ bedrock:
     # Restart Geyser to apply changes
     player-heads:
       auto-collect: false
+      models:
+        - default:gui_head_size_1
+        - default:gui_head_size_4
       # Fixed skins do not count toward this limit. Set to 0 to disable collection
       max-collected: 512
       # Halve usage counts every N days. Minimum 1

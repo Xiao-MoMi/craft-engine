@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 
 public final class Config {
     private static final String[] ITEM_MODEL = ConfigKeys.of("item_model");
+    private static final Set<Key> DEFAULT_HEAD_MODELS = Set.of(Key.of("default:gui_head_size_1"), Key.of("default:gui_head_size_4"));
     private static Config instance;
     private final CraftEngine plugin;
     private final Path configFilePath;
@@ -348,6 +349,7 @@ public final class Config {
     private int bedrock$item$icon_size;
     private int bedrock$item$max_variants;
     private volatile boolean bedrock$item$player_heads$auto_collect;
+    private Set<Key> bedrock$item$player_heads$models = DEFAULT_HEAD_MODELS;
     private int bedrock$item$player_heads$max_collected = 512;
     private int bedrock$item$player_heads$decay_days = 3;
     private Set<Key> bedrock$item$exclude_items = Set.of();
@@ -920,6 +922,7 @@ public final class Config {
         this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
         this.bedrock$item$player_heads$max_collected = config.getInt("bedrock.item.player-heads.max-collected", 512, 0, Integer.MAX_VALUE);
         this.bedrock$item$player_heads$decay_days = config.getInt("bedrock.item.player-heads.decay-days", 3, 1, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$models = config.read("bedrock.item.player-heads.models", value -> Set.copyOf(config.getList(value, CollectingConfigReader::identifier)), DEFAULT_HEAD_MODELS);
         this.bedrock$item$player_heads$auto_collect = this.bedrock$enable && this.bedrock$item$player_heads$max_collected > 0 && config.getBoolean("bedrock.item.player-heads.auto-collect", false);
         this.bedrock$item$exclude_items = Set.copyOf(config.getList("bedrock.item.exclude-items", CollectingConfigReader::identifier));
         this.bedrock$item$exclude_item_patterns = config.getPatterns("bedrock.item.exclude-item-patterns");
@@ -1801,6 +1804,10 @@ public final class Config {
 
     public static boolean bedrockPlayerHeadAutoCollect() {
         return instance.bedrock$item$player_heads$auto_collect;
+    }
+
+    public static Set<Key> bedrockPlayerHeadModels() {
+        return instance.bedrock$item$player_heads$models;
     }
 
     public static int bedrockPlayerHeadMaxCollected() {

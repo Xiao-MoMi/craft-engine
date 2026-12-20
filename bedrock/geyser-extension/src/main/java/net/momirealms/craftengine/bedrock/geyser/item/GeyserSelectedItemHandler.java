@@ -262,7 +262,8 @@ public final class GeyserSelectedItemHandler {
         }
         boolean selected = container == ContainerId.INVENTORY && slot == this.session.getPlayerInventory().getHeldItemSlot() && this.runtime.hasSelected(item);
         GeyserItemTints tints = this.runtime.tints(item);
-        boolean head = (openContainer || container == ContainerId.INVENTORY && this.heads.hasCollected())
+        boolean cursor = container == ContainerId.UI && slot == 0;
+        boolean head = (openContainer || container == ContainerId.INVENTORY || cursor)
                 && item.getDamage() == 0 && GeyserPlayerHeads.isHead(item.getDefinition().getIdentifier());
         if (!head && !selected && tints == GeyserItemTints.DEFAULT && this.player.tooltipStyles().isEmpty()) {
             return item;
@@ -270,18 +271,21 @@ public final class GeyserSelectedItemHandler {
         GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
         if (stack != null) {
             View view = View.INVENTORY;
-            ItemDefinition collected = null;
+            ItemDefinition skin = null;
             if (head) {
-                boolean canShowPortrait = openContainer && this.player.slotPackLoaded();
+                boolean canShowViewer = this.player.viewerPackLoaded() && this.heads.hasViewerModels();
                 boolean nativeHead = GeyserPlayerHeads.isCustomSkull(item.getDefinition().getIdentifier());
                 boolean canUseCollected = !nativeHead && this.heads.hasCollected();
-                ResolvableProfile profile = canShowPortrait || canUseCollected ? stack.getComponent(DataComponentTypes.PROFILE) : null;
-                if (canShowPortrait && GeyserPlayerHeads.isViewer(this.session, profile)) {
-                    view = View.PORTRAIT;
+                ResolvableProfile profile = canShowViewer || canUseCollected ? stack.getComponent(DataComponentTypes.PROFILE) : null;
+                if (nativeHead) {
+                    skin = item.getDefinition();
                 } else if (canUseCollected) {
-                    collected = this.heads.collected(profile);
-                } else if (nativeHead && this.originals.containsKey(item.getNetId())) {
-                    view = View.NATIVE_HEAD;
+                    skin = this.heads.collected(profile);
+                }
+                if (canShowViewer && GeyserPlayerHeads.isViewer(this.session, profile)) {
+                    view = View.VIEWER_HEAD;
+                } else if (skin != null && (!nativeHead || this.heads.hasModels(skin) || this.originals.containsKey(item.getNetId()))) {
+                    view = View.HEAD;
                 }
             }
             item = this.render(
@@ -290,7 +294,7 @@ public final class GeyserSelectedItemHandler {
                     stack,
                     tints,
                     view,
-                    collected
+                    skin
             );
         }
         return helmet ? this.heads.equipped(item) : item;
@@ -457,7 +461,7 @@ public final class GeyserSelectedItemHandler {
     }
 
     private enum View {
-        EQUIPMENT, INVENTORY, PORTRAIT, NATIVE_HEAD
+        EQUIPMENT, INVENTORY, VIEWER_HEAD, HEAD
     }
 
     private ItemData render(
@@ -466,11 +470,12 @@ public final class GeyserSelectedItemHandler {
             GeyserItemStack stack,
             GeyserItemTints tints,
             View view,
-            @Nullable ItemDefinition collected
+            @Nullable ItemDefinition skin
     ) {
         Map<String, String> styles = this.player.tooltipStyles();
         String prefix = view != View.EQUIPMENT && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
-        if (view != View.PORTRAIT && view != View.NATIVE_HEAD && collected == null && prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
+        boolean head = view == View.VIEWER_HEAD || view == View.HEAD;
+        if (!head && prefix == null && !useSelected && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
         // 队列中的旧物品包不能读取新物品的颜色。保留 Geyser 原有的组件校验标记。
@@ -481,10 +486,6 @@ public final class GeyserSelectedItemHandler {
             if (tag.getInt("GeyserHash") != components.hashCode()) {
                 return item;
             }
-        }
-        if (view == View.NATIVE_HEAD) {
-            // 只有通过组件校验的原生头颅才能清除同一网络 ID 的还原记录。
-            this.originals.remove(item.getNetId());
         }
         ItemData target = item;
         if (useSelected) {
@@ -503,10 +504,11 @@ public final class GeyserSelectedItemHandler {
         if (prefix != null && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
             target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
         }
-        if (view == View.PORTRAIT) {
-            target = this.heads.containerPortrait(this.session, stack, target, components);
-        } else if (collected != null && target.getDefinition() == item.getDefinition()) {
-            target = target.toBuilder().definition(collected).blockDefinition(null).build();
+        if (head && target.getDefinition() == item.getDefinition()) {
+            ItemDefinition display = this.heads.display(this.session, stack, components, view == View.VIEWER_HEAD, skin);
+            if (display != null && display != item.getDefinition()) {
+                target = target.toBuilder().definition(display).blockDefinition(null).build();
+            }
         }
         if (view == View.EQUIPMENT && item.getNetId() > 0 && !styles.isEmpty() && this.originals.containsKey(item.getNetId())) {
             return target;
@@ -516,7 +518,7 @@ public final class GeyserSelectedItemHandler {
             if (this.pending == null && this.overCapacity()) {
                 this.dirtySlots();
             }
-        } else if (useSelected && item.getNetId() > 0 && !GeyserTooltipStyles.marked(item)) {
+        } else if ((head || useSelected) && item.getNetId() > 0 && !GeyserTooltipStyles.marked(item)) {
             this.originals.remove(item.getNetId());
         }
         return target;

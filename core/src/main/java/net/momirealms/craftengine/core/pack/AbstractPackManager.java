@@ -316,7 +316,7 @@ public abstract class AbstractPackManager implements PackManager {
     public synchronized void load() {
         this.loadHosts();
         this.loadWorkflows();
-        this.playerHeadUsage.configure(Config.bedrockPlayerHeadAutoCollect() ? Config.bedrockPlayerHeadMaxCollected() : 0, Config.bedrockPlayerHeadDecayDays());
+        this.playerHeadUsage.configure(Config.bedrockPlayerHeadAutoCollect() ? Config.bedrockPlayerHeadMaxCollected() : 0, Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels());
         this.loadPackPresets();
     }
 

@@ -34,9 +34,9 @@
   "ui/inventory_screen_pocket.json": {
     "namespace": "crafting_pocket",
     "recipe_book_scroll_panel_pocket": { "$grid_item_template": "crafting_pocket.ce_recipe_book_slot" },
-    "ce_recipe_book_slot@crafting.grid_item_for_recipe_book": { "$item_renderer": "common.ce_pocket_native_slot" },
-    "grid_item_for_inventory": { "$item_renderer|default": "common.ce_pocket_native_slot" },
-    "hotbar_grid_item": { "$item_renderer|default": "common.ce_pocket_native_slot" },
+    "ce_recipe_book_slot@crafting.grid_item_for_recipe_book": { "$item_renderer": "common.ce_pocket_block_slot" },
+    "grid_item_for_inventory": { "$item_renderer|default": "common.ce_pocket_block_slot" },
+    "hotbar_grid_item": { "$item_renderer|default": "common.ce_pocket_block_slot" },
     "crafting_input_grid_item": { "$item_renderer|default": "common.ce_pocket_block_slot" },
     "output_grid/work_bench_output": { "$item_renderer|default": "common.ce_pocket_block_slot" },
     "pocket_armor_tab_content/equipment_and_renderer/equipment/armor_grid": { "$item_renderer|default": "common.ce_pocket_block_slot" },

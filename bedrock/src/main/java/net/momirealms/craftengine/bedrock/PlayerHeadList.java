@@ -13,14 +13,14 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.Consumer;
 
-public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map<UUID, String> uuids) {
+public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map<UUID, String> uuids, Map<String, Set<String>> models) {
     public static final String FILE_NAME = "player_heads.json";
-    public static final PlayerHeadList EMPTY = new PlayerHeadList(List.of(), Map.of(), Map.of());
+    public static final PlayerHeadList EMPTY = new PlayerHeadList(List.of(), Map.of(), Map.of(), Map.of());
 
     public boolean isEmpty() {
-        return this.hashes.isEmpty() && this.names.isEmpty() && this.uuids.isEmpty();
+        return this.hashes.isEmpty() && this.names.isEmpty() && this.uuids.isEmpty() && this.models.isEmpty();
     }
 
     public static boolean isValidHash(String hash) {
@@ -56,14 +56,15 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
             List<String> hashes = null;
             Map<String, String> names = new HashMap<>();
             Map<UUID, String> uuids = new HashMap<>();
+            Map<String, Set<String>> models = new HashMap<>();
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
                     case "heads" -> {
                         hashes = new ArrayList<>();
-                        readGroup(reader, hashes, names, uuids);
+                        readGroup(reader, hashes, names, uuids, models);
                     }
-                    case "fixed" -> readGroup(reader, null, names, uuids);
+                    case "fixed" -> readGroup(reader, null, names, uuids, models);
                     default -> reader.skipValue();
                 }
             }
@@ -74,13 +75,13 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
             if (reader.peek() != JsonToken.END_DOCUMENT) {
                 throw new MalformedJsonException("Unexpected trailing player head data");
             }
-            return new PlayerHeadList(hashes, names, uuids);
+            return new PlayerHeadList(hashes, names, uuids, models);
         } catch (NoSuchFileException missing) {
             return EMPTY;
         }
     }
 
-    private static void readGroup(JsonReader reader, List<String> hashes, Map<String, String> names, Map<UUID, String> uuids) throws IOException {
+    private static void readGroup(JsonReader reader, List<String> hashes, Map<String, String> names, Map<UUID, String> uuids, Map<String, Set<String>> models) throws IOException {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) {
             throw new MalformedJsonException("Expected a player head group");
         }
@@ -97,8 +98,20 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
-                    case "names" -> readAliases(reader, hash, names, name -> name.toLowerCase(Locale.ROOT));
-                    case "uuids" -> readAliases(reader, hash, uuids, PlayerHeadList::parseUuid);
+                    case "names" -> readValues(reader, name -> names.put(name.toLowerCase(Locale.ROOT), hash));
+                    case "uuids" -> readValues(reader, value -> {
+                        UUID id = parseUuid(value);
+                        if (id != null) {
+                            uuids.put(id, hash);
+                        }
+                    });
+                    case "models" -> {
+                        Set<String> ids = new HashSet<>();
+                        readValues(reader, ids::add);
+                        if (!ids.isEmpty()) {
+                            models.put(hash, Set.copyOf(ids));
+                        }
+                    }
                     default -> reader.skipValue();
                 }
             }
@@ -107,9 +120,9 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         reader.endObject();
     }
 
-    private static <K> void readAliases(JsonReader reader, String hash, Map<K, String> aliases, Function<String, K> parse) throws IOException {
+    private static void readValues(JsonReader reader, Consumer<String> read) throws IOException {
         if (reader.peek() != JsonToken.BEGIN_ARRAY) {
-            throw new MalformedJsonException("Expected an array of player head aliases");
+            throw new MalformedJsonException("Expected an array of player head values");
         }
         reader.beginArray();
         while (reader.hasNext()) {
@@ -118,12 +131,8 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
                 continue;
             }
             String value = reader.nextString();
-            if (value.isBlank()) {
-                continue;
-            }
-            K key = parse.apply(value);
-            if (key != null) {
-                aliases.put(key, hash);
+            if (!value.isBlank()) {
+                read.accept(value);
             }
         }
         reader.endArray();
@@ -133,6 +142,7 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         Map<String, Aliases> aliases = new HashMap<>();
         this.names.forEach((name, hash) -> aliases.computeIfAbsent(hash, ignored -> new Aliases()).names.add(name));
         this.uuids.forEach((id, hash) -> aliases.computeIfAbsent(hash, ignored -> new Aliases()).uuids.add(id));
+        this.models.forEach((hash, models) -> aliases.computeIfAbsent(hash, ignored -> new Aliases()).models = new ArrayList<>(models));
         AtomicFile.write(file, output -> {
             try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
                 writer.beginObject();
@@ -159,6 +169,7 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         if (aliases != null) {
             writeAliases(writer, "names", aliases.names);
             writeAliases(writer, "uuids", aliases.uuids);
+            writeAliases(writer, "models", aliases.models);
         }
         writer.endObject();
     }
@@ -178,5 +189,6 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
     private static final class Aliases {
         private final List<String> names = new ArrayList<>(1);
         private final List<UUID> uuids = new ArrayList<>(1);
+        private List<String> models = List.of();
     }
 }

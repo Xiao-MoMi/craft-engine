@@ -26,6 +26,7 @@ import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockPackOutput;
 import net.momirealms.craftengine.core.pack.bedrock.sound.BedrockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
+import net.momirealms.craftengine.core.pack.bedrock.texture.PlayerHeadSkins;
 import net.momirealms.craftengine.core.pack.bedrock.texture.vanilla.BedrockVanillaTextures;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -151,6 +152,7 @@ public final class BedrockPackGenerator {
         Path pack = output.pack();
         Path data = output.data();
         JavaModelResources models = new JavaModelResources(resources);
+        PlayerHeadSkins.writeViewerFallback(models.textures(), pack);
         BlockInputs inputs = writeItems(models, planner.prepare(models), output);
         BedrockWorldBlocks.Result blocks;
         try (BedrockSounds sounds = new BedrockSounds(resources, inputs.soundReplacements())) {

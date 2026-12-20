@@ -29,6 +29,9 @@ public final class BedrockPackLayout {
     public static final String TEXT_VERTICAL_OFFSETS = "vertical_offsets";
     public static final String FONTS = "craftengine/fonts.json";
     public static final String CRAFTENGINE_TEXTURES = "textures/" + NAMESPACE;
+    public static final String HEAD_TEXTURES = CRAFTENGINE_TEXTURES + "/heads";
+    public static final String VIEWER_HEAD_TEXTURE = HEAD_TEXTURES + "/viewer";
+    public static final String VIEWER_FACE_TEXTURE = HEAD_TEXTURES + "/face";
     public static final String NATIVE_MODEL_TEXTURES = CRAFTENGINE_TEXTURES + "/native";
     public static final String CRAFTENGINE_PARTICLE_TEXTURES = "textures/particle/" + NAMESPACE;
     public static final String CRAFTENGINE_SOUNDS = "sounds/" + NAMESPACE;
@@ -60,7 +63,7 @@ public final class BedrockPackLayout {
 
     public static final String BEDROCK_IDENTIFIER = "bedrock_identifier";
     public static final String HEAD_IDENTIFIER = "head_identifier";
-    public static final String HEAD_PORTRAIT = "head_portrait";
+    public static final String HEAD_MODEL = "head_model";
     public static final String SKULL_SKIN_HASHES = "skull_skin_hashes";
     public static final String WORLD_VIEW = "world_view";
     public static final String TINT_SOURCES = "tint_sources";

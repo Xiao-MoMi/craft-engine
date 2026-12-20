@@ -44,8 +44,8 @@ public record ItemModelDefinitionBinding(DeferredItemRules deferredRules, List<I
         return false;
     }
 
-    ItemModelDefinitionBinding withHeadSkin(Key skin) {
-        return this.mapRules(rule -> bindHeadSkin(rule, skin));
+    ItemModelDefinitionBinding bindHeads(@Nullable Key skin, @Nullable Key modelId) {
+        return this.mapRules(rule -> bindHead(rule, skin, modelId));
     }
 
     ItemModelDefinitionBinding withHeadOverrides(Map<Float, ResolvedItemBinding> overrides) {
@@ -62,7 +62,7 @@ public record ItemModelDefinitionBinding(DeferredItemRules deferredRules, List<I
             if (source == null) {
                 return rule;
             }
-            ItemBindingRule bound = bindHeadSkin(rule, source.clientProperties().headTexture());
+            ItemBindingRule bound = bindHead(rule, source.clientProperties().headTexture(), source.itemId());
             if (bound == rule || source.definition().firstMatchingRule(condition -> true, candidate -> sameModel(candidate.target(), bound.target())) == null) {
                 return rule;
             }
@@ -113,12 +113,22 @@ public record ItemModelDefinitionBinding(DeferredItemRules deferredRules, List<I
     }
 
     @SuppressWarnings("DeconstructionCanBeUsed")
-    private static ItemBindingRule bindHeadSkin(ItemBindingRule rule, Key skin) {
+    @Nullable
+    private static ItemBindingRule bindHead(ItemBindingRule rule, @Nullable Key skin, @Nullable Key modelId) {
         ItemRenderTarget target = rule.target();
-        if (target instanceof ItemRenderTarget.Model model && model.dynamicHead()) {
-            target = new ItemRenderTarget.Model(model.model(), model.tints(), skin);
+        if (target instanceof ItemRenderTarget.Model model && model.dynamicHead() && model.headModel() == null) {
+            if (skin != null) {
+                target = new ItemRenderTarget.Model(model.model(), model.tints(), skin);
+            } else if (modelId != null) {
+                target = new ItemRenderTarget.Model(model.model(), model.tints(), model.headSkin(), true, modelId);
+            } else {
+                return null;
+            }
         } else if (target instanceof ItemRenderTarget.Composite composite) {
-            List<ItemBindingRule> parts = mapRules(composite.parts(), part -> bindHeadSkin(part, skin));
+            List<ItemBindingRule> parts = mapRules(composite.parts(), part -> bindHead(part, skin, modelId));
+            if (parts == null) {
+                return null;
+            }
             if (parts != composite.parts()) {
                 target = new ItemRenderTarget.Composite(parts);
             }
@@ -126,11 +136,15 @@ public record ItemModelDefinitionBinding(DeferredItemRules deferredRules, List<I
         return target == rule.target() ? rule : new ItemBindingRule(rule.conditions(), target, rule.transformations(), rule.sourcePath());
     }
 
+    @Nullable
     private static List<ItemBindingRule> mapRules(List<ItemBindingRule> rules, UnaryOperator<ItemBindingRule> mapper) {
         List<ItemBindingRule> result = rules;
         for (int index = 0; index < rules.size(); index++) {
             ItemBindingRule rule = rules.get(index);
             ItemBindingRule bound = mapper.apply(rule);
+            if (bound == null) {
+                return null;
+            }
             if (bound != rule) {
                 if (result == rules) {
                     result = new ArrayList<>(rules);

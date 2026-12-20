@@ -70,9 +70,10 @@ public final class BedrockResourceSharing {
         Map<String, String> pathsByHash = new HashMap<>();
         Map<String, String> aliases = new HashMap<>();
         Path nativeTextures = root.resolve(BedrockPackLayout.NATIVE_MODEL_TEXTURES);
+        Path headTextures = root.resolve(BedrockPackLayout.HEAD_TEXTURES);
         byte[] buffer = new byte[16 * 1024];
         for (Path file : files(root.resolve(BedrockPackLayout.CRAFTENGINE_TEXTURES), ".png")) {
-            if (file.startsWith(nativeTextures)) {
+            if (file.startsWith(nativeTextures) || file.startsWith(headTextures)) {
                 continue;
             }
             String path = root.relativize(file).toString().replace('\\', '/');

@@ -8,8 +8,8 @@ import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemCompon
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemText;
 import net.momirealms.craftengine.bedrock.geyser.item.predicate.GeyserItemPredicates;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.proxy.item.custom.GeyserCustomItemDefinitionBuilderProxy;
-import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemBedrockOptions;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinition;
@@ -30,9 +30,11 @@ import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData
 
 public final class GeyserItemRegistrationAdapter {
     private final int sourceVersion;
+    private final GeyserHeadModels headModels;
 
-    public GeyserItemRegistrationAdapter(int sourceVersion) {
+    public GeyserItemRegistrationAdapter(int sourceVersion, GeyserHeadModels headModels) {
         this.sourceVersion = sourceVersion;
+        this.headModels = headModels;
     }
 
     public ConvertedItem convert(JsonObject entry, Map<String, String> displayBlocks) {
@@ -62,7 +64,7 @@ public final class GeyserItemRegistrationAdapter {
             }
             JsonObject variant = branch.getAsJsonObject();
             try {
-                ConvertedVariant result = convertVariant(
+                ConvertedVariant result = this.convertVariant(
                         model,
                         variant,
                         displayBlocks,
@@ -93,7 +95,7 @@ public final class GeyserItemRegistrationAdapter {
         );
     }
 
-    private static ConvertedVariant convertVariant(
+    private ConvertedVariant convertVariant(
             Identifier model,
             JsonObject variant,
             Map<String, String> displayBlocks,
@@ -106,6 +108,8 @@ public final class GeyserItemRegistrationAdapter {
             throw new UnsupportedOperationException(GeyserTranslationManager.message("item.reason.missing_resource"));
         }
         Identifier id = Identifier.of(variant.get(BEDROCK_IDENTIFIER).getAsString());
+        String headModel = variant.has(HEAD_MODEL) ? GeyserHeadModels.key(variant) : null;
+        String viewer = headModel == null ? null : this.headModels.viewerBlock(headModel);
         CustomItemDefinition definition = buildDefinition(
                 model,
                 variant,
@@ -113,7 +117,8 @@ public final class GeyserItemRegistrationAdapter {
                 id,
                 displayBlocks,
                 priority,
-                displayName
+                displayName,
+                viewer == null ? null : displayBlocks.get(viewer)
         );
         CustomItemDefinition head = null;
         if (variant.has(HEAD_IDENTIFIER)) {
@@ -125,7 +130,8 @@ public final class GeyserItemRegistrationAdapter {
                     id,
                     displayBlocks,
                     0,
-                    displayName
+                    displayName,
+                    null
             );
         }
         boolean inventoryVisible = !variant.has(WORLD_VIEW) && (!variant.has(INVENTORY_VISIBLE) || variant.get(INVENTORY_VISIBLE).getAsBoolean());
@@ -135,7 +141,7 @@ public final class GeyserItemRegistrationAdapter {
                 tintSources(resources),
                 inventoryVisible ? creativeCategory : null,
                 variant.has(WORLD_VIEW) ? variant.get(WORLD_VIEW).getAsString() : null,
-                variant.has(HEAD_PORTRAIT) ? BedrockHeadPortrait.read(variant.getAsJsonArray(HEAD_PORTRAIT)) : null
+                headModel
         );
     }
 
@@ -172,18 +178,19 @@ public final class GeyserItemRegistrationAdapter {
             Identifier iconId,
             Map<String, String> displayBlocks,
             int priority,
-            @Nullable String displayName
+            @Nullable String displayName,
+            @Nullable String viewerBlock
     ) {
         CustomItemDefinition.Builder builder = CustomItemDefinition.builder(bedrockId, model);
         if (displayName != null) {
             builder.displayName(displayName);
         }
         builder.priority(priority);
-        applyConditions(builder, variant.getAsJsonArray(CONDITIONS));
-        if (variant.has(HEAD_PORTRAIT)) {
-            // 常规翻译保留 Geyser 按皮肤选中的头颅。只有查看者本人的槽位图标需要匹配头像布局。
-            builder.predicate(context -> GeyserWorldItemViews.matches(HEAD_PORTRAIT));
+        if (variant.has(HEAD_MODEL)) {
+            // 常规翻译保留 Geyser 的皮肤映射，仅在槽位显示时按原有条件选取头颅模型。
+            builder.predicate(context -> GeyserWorldItemViews.matches(HEAD_MODEL));
         }
+        applyConditions(builder, variant.getAsJsonArray(CONDITIONS));
         if (!bedrockId.equals(iconId)) {
             // 先让 Geyser 匹配耐久等条件；只有已选中的物品进入头槽时才替换其显示 ID。
             builder.predicate(context -> false);
@@ -192,7 +199,11 @@ public final class GeyserItemRegistrationAdapter {
             String view = variant.get(WORLD_VIEW).getAsString();
             builder.predicate(context -> GeyserWorldItemViews.matches(view));
         }
-        applyResources(builder, iconId, variant.getAsJsonObject(RESOURCES), displayBlocks);
+        if (viewerBlock != null) {
+            setBlockPlacer(builder, Identifier.of(viewerBlock), true);
+        } else {
+            applyResources(builder, iconId, variant.getAsJsonObject(RESOURCES), displayBlocks);
+        }
         return builder.build();
     }
 
@@ -231,10 +242,12 @@ public final class GeyserItemRegistrationAdapter {
         setBlockPlacer(builder, Identifier.of(block), !resources.has(DYE_COLOR));
     }
 
-    static CustomItemDefinition viewerHead(Identifier playerHead) {
-        CustomItemDefinition.Builder builder = CustomItemDefinition.builder(Identifier.of(GeyserPlayerHeads.VIEWER_HEAD), playerHead);
+    static CustomItemDefinition collectedHead(Identifier id, Identifier displayBlock) {
+        // 使用独立的模型键，避免每次翻译 player_head 都遍历所有已登记皮肤。
+        CustomItemDefinition.Builder builder = CustomItemDefinition.builder(id, id);
         builder.predicate(context -> false);
-        setBlockPlacer(builder, playerHead, true);
+        builder.displayName("item.player_head.name");
+        setBlockPlacer(builder, displayBlock, true);
         return builder.build();
     }
 
@@ -261,7 +274,7 @@ public final class GeyserItemRegistrationAdapter {
             Map<String, Integer> tintSources,
             @Nullable CreativeItemCategory creativeCategory,
             @Nullable String worldView,
-            @Nullable BedrockHeadPortrait portrait
+            @Nullable String headModel
     ) {
     }
 }

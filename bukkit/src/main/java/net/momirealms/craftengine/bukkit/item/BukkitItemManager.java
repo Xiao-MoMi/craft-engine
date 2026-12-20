@@ -217,7 +217,7 @@ public final class BukkitItemManager extends AbstractItemManager {
         if (ItemStackProxy.INSTANCE.getItem(displayed.minecraftItem()) != this.playerHeadItem) {
             return converted;
         }
-        this.playerHeadProfiles.record(displayed, player.uuid());
+        this.playerHeadProfiles.record(displayed, player.uuid(), player.name());
         return converted;
     }
 

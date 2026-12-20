@@ -34,6 +34,7 @@ public final class GeyserRegistrationPlan {
     private final int sourceVersion;
     private final Map<String, int[]> stateMappings = new LinkedHashMap<>();
     private final Set<String> skullSkinHashes = new LinkedHashSet<>();
+    private final GeyserHeadModels headModels = new GeyserHeadModels();
     private PlayerHeadList playerHeads = PlayerHeadList.EMPTY;
 
     GeyserRegistrationPlan(RegistrationPlanKind kind, byte[] utf8) throws IOException {
@@ -63,6 +64,10 @@ public final class GeyserRegistrationPlan {
     void loadPlayerHeads(Path path) throws IOException {
         this.playerHeads = PlayerHeadList.read(path);
         this.skullSkinHashes.addAll(this.playerHeads.hashes());
+    }
+
+    public GeyserHeadModels headModels() {
+        return this.headModels;
     }
 
     public PlayerHeadList playerHeads() {
@@ -124,12 +129,12 @@ public final class GeyserRegistrationPlan {
             if (!ENTRIES.equals(field)) {
                 throw new IOException("Expected registration entries");
             }
-            readEntries(reader, consumer, false);
+            this.readEntries(reader, consumer, false);
             if (this.kind == RegistrationPlanKind.BLOCK && reader.hasNext()) {
                 if (!VANILLA_OVERRIDES.equals(reader.nextName())) {
                     throw new IOException("Expected vanilla overrides");
                 }
-                readEntries(reader, consumer, true);
+                this.readEntries(reader, consumer, true);
             }
             reader.endObject();
             if (reader.peek() != JsonToken.END_DOCUMENT) {
@@ -173,16 +178,39 @@ public final class GeyserRegistrationPlan {
         reader.endObject();
     }
 
-    private static void readEntries(JsonReader reader, @Nullable BiConsumer<JsonElement, Boolean> consumer, boolean override) throws IOException {
+    private void readEntries(JsonReader reader, @Nullable BiConsumer<JsonElement, Boolean> consumer, boolean override) throws IOException {
         reader.beginArray();
         while (reader.hasNext()) {
-            if (consumer == null) {
-                reader.skipValue();
-            } else {
+            if (consumer != null) {
                 consumer.accept(JsonParser.parseReader(reader), override);
+            } else if (this.kind == RegistrationPlanKind.ITEM) {
+                this.readHeadModels(reader);
+            } else {
+                reader.skipValue();
             }
         }
         reader.endArray();
+    }
+
+    // 方块注册早于物品注册，首次校验时只读取玩家头颅的展示分支。
+    private void readHeadModels(JsonReader reader) throws IOException {
+        reader.beginObject();
+        boolean head = false;
+        while (reader.hasNext()) {
+            String name = reader.nextName();
+            if (ITEM_TYPE.equals(name)) {
+                head = "minecraft:player_head".equals(reader.nextString());
+            } else if (head && VARIANTS.equals(name)) {
+                reader.beginArray();
+                while (reader.hasNext()) {
+                    this.headModels.add(JsonParser.parseReader(reader).getAsJsonObject());
+                }
+                reader.endArray();
+            } else {
+                reader.skipValue();
+            }
+        }
+        reader.endObject();
     }
 
     static final class FormatException extends IOException {

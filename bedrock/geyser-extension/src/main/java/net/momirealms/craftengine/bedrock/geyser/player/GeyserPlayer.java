@@ -68,7 +68,8 @@ public final class GeyserPlayer {
     private BlockBreakHandler originalBlockBreakHandler;
     private BlockBreakHandler blockBreakHandler;
     private boolean clientPackOffered;
-    private boolean slotPackOffered;
+    private String viewerPackId;
+    private boolean viewerPackOffered;
     private volatile boolean clientPackLoaded;
     private final TitleSession titleSession;
     private BetterHudSession betterHud;
@@ -149,11 +150,14 @@ public final class GeyserPlayer {
         return this.session.getClientData().getUiProfile();
     }
 
+    public void viewerPackId(String id) {
+        this.viewerPackId = id;
+    }
+
     public void trackClientPack(ResourcePackStackPacket packet) {
         String packId = this.extension.clientPackId();
         this.clientPackOffered = packId != null && packet.getResourcePacks().stream().anyMatch(entry -> packId.equals(entry.getPackId()));
-        String slotPackId = this.extension.slotPackId(this.session.protocolVersion());
-        this.slotPackOffered = slotPackId != null && packet.getResourcePacks().stream().anyMatch(entry -> slotPackId.equals(entry.getPackId()));
+        this.viewerPackOffered = this.viewerPackId != null && packet.getResourcePacks().stream().anyMatch(entry -> this.viewerPackId.equals(entry.getPackId()));
         if (!this.clientPackOffered) {
             this.setClientPackLoaded(false);
         }
@@ -246,8 +250,8 @@ public final class GeyserPlayer {
         return this.clientPackLoaded;
     }
 
-    public boolean slotPackLoaded() {
-        return this.clientPackLoaded && this.slotPackOffered;
+    public boolean viewerPackLoaded() {
+        return this.clientPackLoaded && this.viewerPackOffered;
     }
 
     public GeyserGlyphData glyphs() {

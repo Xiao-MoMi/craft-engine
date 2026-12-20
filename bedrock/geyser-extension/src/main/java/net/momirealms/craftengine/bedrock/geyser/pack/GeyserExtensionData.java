@@ -43,7 +43,7 @@ public record GeyserExtensionData(
         @Nullable Path clientPack,
         BedrockPlayerPack playerPack
 ) {
-    public record Startup(GeyserExtensionData runtime, @Nullable GeyserRegistrationPlan items, @Nullable GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
+    public record Startup(GeyserExtensionData runtime, GeyserRegistrationPlan items, GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
 
         @Nullable
         public JsonObject modelDisplays() {

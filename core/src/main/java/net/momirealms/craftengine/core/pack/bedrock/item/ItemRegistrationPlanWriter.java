@@ -5,18 +5,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
-import net.momirealms.craftengine.bedrock.text.BedrockHeadPortrait;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.*;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockRegistrationPlans;
-import net.momirealms.craftengine.core.pack.model.generation.display.DisplayPosition;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.MinecraftVersion;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -54,7 +47,6 @@ public final class ItemRegistrationPlanWriter {
             appendEntries(
                     writer,
                     plan.explicitItems(),
-                    models,
                     generatedItems,
                     false,
                     plans,
@@ -63,7 +55,6 @@ public final class ItemRegistrationPlanWriter {
             appendEntries(
                     writer,
                     plan.vanillaOverrides(),
-                    models,
                     generatedItems,
                     true,
                     plans,
@@ -77,7 +68,6 @@ public final class ItemRegistrationPlanWriter {
     private static void appendEntries(
             JsonWriter writer,
             List<ResolvedItemBinding> items,
-            JavaModelResources models,
             BedrockItemResourceGenerator.Result generatedItems,
             boolean vanillaModelOverride,
             BedrockRegistrationPlans plans,
@@ -88,7 +78,7 @@ public final class ItemRegistrationPlanWriter {
             if (generatedItems.skippedItems().contains(id)) {
                 continue;
             }
-            JsonObject json = entryToJson(entry, generatedItems.variants().getOrDefault(id, List.of()), models);
+            JsonObject json = entryToJson(entry, generatedItems.variants().getOrDefault(id, List.of()));
             if (vanillaModelOverride) {
                 json.addProperty(VANILLA_MODEL_OVERRIDE, true);
             }
@@ -99,7 +89,7 @@ public final class ItemRegistrationPlanWriter {
         }
     }
 
-    private static JsonObject entryToJson(ResolvedItemBinding entry, List<GeneratedItemVariant> variants, JavaModelResources models) throws IOException {
+    private static JsonObject entryToJson(ResolvedItemBinding entry, List<GeneratedItemVariant> variants) {
         JsonObject json = new JsonObject();
         json.addProperty(BEDROCK_IDENTIFIER, entry.bedrockId().asString());
         json.addProperty(ITEM_TYPE, entry.clientItemType().asString());
@@ -119,10 +109,10 @@ public final class ItemRegistrationPlanWriter {
         boolean playerHead = entry.clientItemType().equals(PLAYER_HEAD);
         for (GeneratedItemVariant variant : variants) {
             JsonObject branch = variantToJson(variant);
-            if (playerHead) {
+            if (playerHead && variant.displayBlock() != null) {
                 ItemBindingRule gui = variant.displayModels().get(ItemDisplayContext.GUI);
-                if (gui != null && gui.target() instanceof ItemRenderTarget.Model target && target.dynamicHead()) {
-                    branch.add(HEAD_PORTRAIT, headPortrait(models, gui, target));
+                if (gui != null && gui.target() instanceof ItemRenderTarget.Model target && target.headModel() != null) {
+                    branch.addProperty(HEAD_MODEL, target.headModel().asString());
                 }
             }
             branches.add(branch);
@@ -148,19 +138,6 @@ public final class ItemRegistrationPlanWriter {
         }
         json.add(CLIENT_BEHAVIOR, behavior);
         return json;
-    }
-
-    private static JsonArray headPortrait(JavaModelResources models, ItemBindingRule gui, ItemRenderTarget.Model target) throws IOException {
-        JavaModel model = target.resolve(models.models());
-        JavaModel.Transform display = model.display().getOrDefault(DisplayPosition.GUI, JavaModel.Transform.IDENTITY);
-        Matrix4f pose = BedrockModelTransform.displayMatrix(display).translate(-0.5f, -0.5f, -0.5f)
-                .mul(BedrockModelTransform.compose(gui.transformations()));
-        // 26.1 起模型定义负责平移和翻转。将头部中心投影到以物品格中心为原点、向下为正的 UI 坐标系。
-        boolean legacy = models.pack().version().isBelow(MinecraftVersion.V26_1);
-        Vector3f center = legacy ? new Vector3f(0.5f, 0.25f, 0.5f) : new Vector3f(0, -0.25f, 0);
-        pose.transformPosition(center).mul(16);
-        Vector3f size = pose.getScale(new Vector3f()).mul(8);
-        return new BedrockHeadPortrait(size.x, size.y, center.x, center.y == 0 ? 0 : -center.y).toJson();
     }
 
     private static JsonObject variantToJson(GeneratedItemVariant variant) {

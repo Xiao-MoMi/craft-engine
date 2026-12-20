@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.block;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemManager;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
@@ -33,7 +34,7 @@ public final class GeyserBlockManager {
         this.blockItems.add(identifier);
     }
 
-    public void registerBlocks(@Nullable GeyserRegistrationPlan plan, GeyserDefineCustomBlocksEvent event) {
+    public void registerBlocks(@Nullable GeyserRegistrationPlan plan, GeyserDefineCustomBlocksEvent event, GeyserHeadModels heads) {
         this.displayBlocks.clear();
         this.worldBlocks.clearPending();
         if (plan == null) {
@@ -52,6 +53,7 @@ public final class GeyserBlockManager {
                         ? GeyserWorldBlocks.Definition.read(display) : null;
                 String identifier = GeyserBlockRegistrationAdapter.registerBlock(display, event, vanillaOverride);
                 this.displayBlocks.put(name, identifier);
+                heads.register(display, head -> this.displayBlocks.put(head.get(NAME).getAsString(), GeyserBlockRegistrationAdapter.registerBlock(head, event, false)));
                 if (definition != null) {
                     this.worldBlocks.add(definition);
                 }

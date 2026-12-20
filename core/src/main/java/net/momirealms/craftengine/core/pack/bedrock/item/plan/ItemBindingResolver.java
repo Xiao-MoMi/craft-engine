@@ -8,6 +8,7 @@ import net.momirealms.craftengine.core.item.network.ItemModelMappings;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
 import net.momirealms.craftengine.core.item.setting.value.ItemEquipment;
 import net.momirealms.craftengine.core.item.setting.value.SharedModelData;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import org.jetbrains.annotations.Nullable;
@@ -57,8 +58,13 @@ public final class ItemBindingResolver {
         ItemBehaviorDescription behavior = this.behaviorReader.read(serverItem, clientItem);
         ItemRegistrationProperties properties = this.registrationReader.read(clientItem, behavior);
         Key headTexture = properties.headTexture();
-        if (definition != null && headTexture != null) {
-            definition = definition.withHeadSkin(headTexture);
+        if (definition != null && (headTexture != null || PLAYER_HEAD.equals(clientItem.vanillaId()))) {
+            Key itemId = serverItem.id();
+            Key model = headTexture == null && Config.bedrockPlayerHeadModels().contains(itemId) ? itemId : null;
+            definition = definition.bindHeads(headTexture, model);
+            if (headTexture == null && model == null && definition.firstMatchingRule(condition -> true, rule -> true) == null) {
+                definition = null;
+            }
         }
         boolean trimmableArmor = false;
         if (item != null && item.is(TRIMMABLE_ARMOR_TAG)) {

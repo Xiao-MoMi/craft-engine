@@ -143,7 +143,7 @@ public final class ItemModelBindingCompiler {
                 case BaseItemModel base -> this.emit(new ItemRenderTarget.Model(base.path(), base.tints()), path);
                 case SpecialItemModel special -> {
                     if (special.specialModel() instanceof PlayerHeadSpecialModel || (special.specialModel() instanceof HeadSpecialModel head && head.kind().equals("player") && head.texture() == null)) {
-                        this.emit(new ItemRenderTarget.Model(special.base(), List.of(), PlayerHeadSkins.DEFAULT, true), path);
+                        this.emit(new ItemRenderTarget.Model(special.base(), List.of(), PlayerHeadSkins.DEFAULT, true, null), path);
                     } else {
                         this.emit(new ItemRenderTarget.Special(special.base(), special.specialModel()), path);
                     }

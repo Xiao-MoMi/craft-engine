@@ -14,6 +14,7 @@ import net.momirealms.craftengine.core.util.Key;
 import java.util.*;
 
 public final class BukkitItemRegistrationReader implements ItemRegistrationReader {
+    private static final Key PLAYER_HEAD = Key.minecraft("player_head");
     private static final Set<Key> EFFECTIVE_COMPONENTS = Set.of(
             DataComponentKeys.CUSTOM_NAME,
             DataComponentKeys.ITEM_NAME,
@@ -80,6 +81,7 @@ public final class BukkitItemRegistrationReader implements ItemRegistrationReade
         }
         JsonElement profile = DataComponentTypes.PROFILE == null ? null : item.getComponentAsJson(DataComponentTypes.PROFILE);
         Key texture = profile == null ? null : this.headSkins.resolve(profile, item.id());
-        return new ItemRegistrationProperties(components, texture, texture == null ? null : item.customModelData().orElse(null));
+        Integer headModelData = texture != null || PLAYER_HEAD.equals(item.vanillaId()) ? item.customModelData().orElse(null) : null;
+        return new ItemRegistrationProperties(components, texture, headModelData);
     }
 }
