@@ -131,7 +131,7 @@ public final class BedrockItemDisplayGenerator {
             result.add("blocks", blocks);
         }
         result.addProperty("vanilla_identifier", ID_PREFIX + name + "_held");
-        assets.finish(result);
+        assets.finish(result, appearances);
         result.addProperty("identifier", ID_PREFIX + name);
         if (!items.isEmpty()) {
             result.add("items", items);
@@ -139,9 +139,6 @@ public final class BedrockItemDisplayGenerator {
         result.add("appearances", appearances);
         if (!entityItems.isEmpty()) {
             result.add("entity_items", entityItems);
-        }
-        if (!assets.tintSources().isEmpty()) {
-            result.add("custom_model_data_colors", assets.tintSources());
         }
         return result;
     }

@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.entity.display.model;
 import net.momirealms.craftengine.bedrock.BedrockDisplayStyle;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayPose;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Appearance;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -11,6 +12,7 @@ import org.geysermc.geyser.api.entity.property.type.GeyserFloatEntityProperty;
 import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
 import org.geysermc.geyser.api.util.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.DISPLAY_DYE;
 
@@ -73,6 +75,15 @@ public final class ModelDisplayProperties {
         batch.update(this.pitch, pitch);
     }
 
+    void model(BatchPropertyUpdater batch, int shape, Appearance model, int previousShape, @Nullable Appearance previous) {
+        if (previous == null || shape != previousShape) {
+            batch.update(this.shape, shape);
+        }
+        this.modelPosition.write(batch, model.translation(), previous == null ? null : previous.translation());
+        this.modelRotation.write(batch, model.rotation(), previous == null ? null : previous.rotation());
+        this.modelScale.write(batch, model.scale(), previous == null ? null : previous.scale());
+    }
+
     private static GeyserFloatEntityProperty property(GeyserPropertyRegistration properties, String name, float initial) {
         return properties.registerFloat("ce:" + name, -1000000f, 1000000f, initial);
     }
@@ -81,9 +92,6 @@ public final class ModelDisplayProperties {
             BatchPropertyUpdater batch,
             DisplayPose pose,
             DisplayPose previous,
-            GeyserModelDisplayManager.Appearance model,
-            int shape,
-            boolean modelChanged,
             int dyeColor,
             boolean dyeChanged,
             int interpolation,
@@ -94,12 +102,6 @@ public final class ModelDisplayProperties {
             batch.update(this.interpolation, interpolation);
             batch.update(this.duration, duration);
             batch.update(this.delay, delay);
-        }
-        if (modelChanged) {
-            batch.update(this.shape, shape);
-            this.modelPosition.write(batch, model.translation());
-            this.modelRotation.write(batch, model.rotation());
-            this.modelScale.write(batch, model.scale());
         }
         if (dyeChanged) {
             this.dye.write(batch, dyeColor);
@@ -138,10 +140,16 @@ public final class ModelDisplayProperties {
     }
 
     private record Axes(GeyserFloatEntityProperty x, GeyserFloatEntityProperty y, GeyserFloatEntityProperty z) {
-        void write(BatchPropertyUpdater batch, Vector3f value) {
-            batch.update(this.x, value.getX());
-            batch.update(this.y, value.getY());
-            batch.update(this.z, value.getZ());
+        void write(BatchPropertyUpdater batch, Vector3f value, @Nullable Vector3f previous) {
+            if (previous == null || value.getX() != previous.getX()) {
+                batch.update(this.x, value.getX());
+            }
+            if (previous == null || value.getY() != previous.getY()) {
+                batch.update(this.y, value.getY());
+            }
+            if (previous == null || value.getZ() != previous.getZ()) {
+                batch.update(this.z, value.getZ());
+            }
         }
     }
 }

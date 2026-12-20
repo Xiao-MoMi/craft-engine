@@ -67,6 +67,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
 
     private DisplayPose sentPose;
     private Appearance sentAppearance;
+    private int sentShape;
     private ItemData sentEquipment = ItemData.AIR;
     private int sentDyeColor = -1;
     private int sentStyle;
@@ -342,10 +343,11 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
 
         boolean skinned = this.headSkin != NO_HEAD_MODEL && appearance.headShape() != 0;
+        int shape = skinned ? appearance.headShape() : appearance.shape();
         boolean carrierChanged = appearanceDirty && this.updateCarrierDefinition(skinned);
         DisplayPose pose = this.interpolation.target();
         boolean fullUpdate = spawning || resuming || carrierChanged || this.sentPose == null;
-        boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance;
+        boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance || shape != this.sentShape;
         boolean dyeChanged = fullUpdate || dyeColor != this.sentDyeColor;
         boolean interpolationChanged = fullUpdate || this.interpolation.dirty();
         boolean orientationChanged = fullUpdate || this.renderYaw != this.sentYaw || this.renderPitch != this.sentPitch;
@@ -359,18 +361,19 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
 
         DisplayPose previousPose = fullUpdate ? null : this.sentPose;
+        Appearance previousAppearance = fullUpdate ? null : this.sentAppearance;
         if (interpolationChanged && this.head != null) {
             this.interpolation.applyTo(this.head.transform, fullUpdate);
         }
         int interpolationSequence = interpolationChanged ? this.interpolation.consume(!this.valid || fullUpdate) : -1;
         this.updatePropertiesBatched(batch -> {
+            if (appearanceChanged) {
+                this.carrier.model(batch, shape, appearance, this.sentShape, previousAppearance);
+            }
             this.carrier.write(
                     batch,
                     pose,
                     previousPose,
-                    appearance,
-                    skinned ? appearance.headShape() : appearance.shape(),
-                    appearanceChanged,
                     dyeColor,
                     dyeChanged,
                     interpolationSequence,
@@ -386,6 +389,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }, false);
         this.sentPose = pose;
         this.sentAppearance = appearance;
+        this.sentShape = shape;
         this.sentStyle = style;
         this.sentDyeColor = dyeColor;
         this.sentYaw = this.renderYaw;
