@@ -66,7 +66,10 @@ public final class BedrockItemIconRenderer {
 
     @Nullable
     private List<TextureData> analyze(ItemRenderTarget.Model target) throws IOException {
-        JavaModel model = target.resolve(this.models);
+        JavaModel model = this.models.resolve(target.model());
+        if (target.headSkin() != null || model.kind() != GeometryKind.GENERATED) {
+            return null;
+        }
         if (this.iconLayers.containsKey(model)) {
             return this.iconLayers.get(model);
         }
@@ -77,10 +80,6 @@ public final class BedrockItemIconRenderer {
 
     @Nullable
     private List<TextureData> resolveIconLayers(JavaModel model) throws IOException {
-        // 几何类型是 GENERATED
-        if (model.kind() != GeometryKind.GENERATED) {
-            return null;
-        }
         // guiLight 与原版 item/generated 一致
         JavaModel vanilla = this.vanillaIconModel();
         if (model.guiLight() != vanilla.guiLight()) {

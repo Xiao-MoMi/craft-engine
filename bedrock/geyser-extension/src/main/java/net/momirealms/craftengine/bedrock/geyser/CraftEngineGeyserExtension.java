@@ -26,8 +26,10 @@ import org.geysermc.geyser.api.event.bedrock.SessionLoadResourcePacksEvent;
 import org.geysermc.geyser.api.event.lifecycle.*;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.pack.PackCodec;
+import org.geysermc.geyser.api.pack.PathPackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.option.PriorityOption;
+import org.geysermc.geyser.pack.SkullResourcePackManager;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMappings;
@@ -59,6 +61,7 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserSoundMappings sounds;
     private GeyserCustomPayloads customPayloads;
     private ResourcePack clientPack;
+    private ResourcePack skullPack;
     private boolean sharedPackHasHeadModels;
     private boolean hudUsesViewerHead;
     private Map<ItemMappings, ResourcePack> sharedPacks = Map.of();
@@ -105,8 +108,16 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe
     public void onDefineResourcePacks(GeyserDefineResourcePacksEvent event) {
         this.clientPack = null;
+        this.skullPack = null;
         if (this.extensionData == null) {
             return;
+        }
+        Path skullPath = this.geyserApi().configDirectory().resolve("cache/player_skulls.mcpack");
+        for (ResourcePack pack : event.resourcePacks()) {
+            if (pack.codec() instanceof PathPackCodec codec && skullPath.equals(codec.path())) {
+                this.skullPack = pack;
+                break;
+            }
         }
         try {
             ResourcePack resourcePack = ResourcePack.create(PackCodec.path(this.extensionData.clientPack()));
@@ -128,8 +139,12 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe(postOrder = PostOrder.LAST)
     public void onSessionLoadResourcePacks(SessionLoadResourcePacksEvent event) {
         GeyserPlayer player = this.playerManager.get(event.connection());
+        if (player == null) {
+            return;
+        }
         ResourcePack main = this.clientPack;
-        if (player == null || main == null || event.resourcePacks().stream().noneMatch(pack -> pack.uuid().equals(main.uuid()))) {
+        if (main == null || event.resourcePacks().stream().noneMatch(pack -> pack.uuid().equals(main.uuid()))) {
+            player.expectPacks(null, null, null, this.skullPack);
             return;
         }
         GeyserSession session = player.session();
@@ -142,7 +157,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         if (viewer != null) {
             event.register(viewer, PriorityOption.HIGH);
         }
-        player.expectPacks(main, heads, viewer);
+        player.expectPacks(main, heads, viewer, this.skullPack);
     }
 
     @Nullable
@@ -216,6 +231,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.extensionData = null;
         this.startup = null;
         this.clientPack = null;
+        this.skullPack = null;
         this.sharedPackHasHeadModels = false;
         this.hudUsesViewerHead = false;
         this.sharedPacks = Map.of();
@@ -264,7 +280,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.duringStartup(data -> {
             GeyserRegistrationPlan items = data.items();
             GeyserHeadModels heads = items.headModels();
-            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), BlockRegistries.CUSTOM_SKULLS.get(), data.modelHeadCache());
+            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), BlockRegistries.CUSTOM_SKULLS.get(), SkullResourcePackManager.SKULL_SKINS, data.modelHeadCache());
             this.blockManager.registerBlocks(data.blocks(), event, heads);
         });
     }

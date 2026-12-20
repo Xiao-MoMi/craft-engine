@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserHeadModels {
     private static final String VIEWER_TEXTURE = "ce_head_viewer";
@@ -18,6 +19,7 @@ public final class GeyserHeadModels {
     private final Map<String, List<Skin>> skinsByModel = new HashMap<>();
     private final Map<String, String> viewerBlocks = new HashMap<>();
     private final Map<String, Map<String, String>> collectedBlocks = new LinkedHashMap<>();
+    private final Map<String, MaterialSource> sources = new HashMap<>();
     private final Map<String, byte[]> textures = new LinkedHashMap<>();
     private GeyserModelHeadCache cache;
     private int nextBlock;
@@ -39,6 +41,14 @@ public final class GeyserHeadModels {
         return this.collectedBlocks;
     }
 
+    public Map<String, MaterialSource> sources() {
+        return this.sources;
+    }
+
+    public enum MaterialSource {
+        GEYSER, SHARED, UNAVAILABLE
+    }
+
     void add(JsonObject variant) {
         if (variant.has(HEAD_MODEL)) {
             String block = variant.getAsJsonObject(RESOURCES).get(DISPLAY_BLOCK).getAsString();
@@ -50,7 +60,7 @@ public final class GeyserHeadModels {
         return this.textures;
     }
 
-    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls, @Nullable Path cacheDirectory) {
+    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls, Map<String, Path> skullFiles, @Nullable Path cacheDirectory) {
         if (cacheDirectory != null) {
             this.cache = new GeyserModelHeadCache(cacheDirectory);
         }
@@ -66,8 +76,12 @@ public final class GeyserHeadModels {
         atlas.addProperty("texture_name", "atlas.terrain");
         atlas.add("texture_data", data);
         texture(data, VIEWER_TEXTURE, VIEWER_HEAD_TEXTURE);
-        for (Skin skin : loader.load(modelsByHash, enabled, skullSkinHashes, skulls)) {
-            if (skin.png() != null) {
+        for (Skin skin : loader.load(modelsByHash, enabled, skullSkinHashes, skulls, skullFiles)) {
+            this.sources.put(skin.hash(), skin.source());
+            if (skin.source() == MaterialSource.UNAVAILABLE) {
+                continue;
+            }
+            if (skin.source() == MaterialSource.SHARED) {
                 String path = HEAD_TEXTURES + '/' + skin.hash();
                 this.textures.put(path + ".png", skin.png());
                 texture(data, skin.texture(), path);
@@ -99,8 +113,10 @@ public final class GeyserHeadModels {
         if (models == null) {
             return;
         }
+        String slot = requireField(display, HEAD_MATERIAL).getAsString();
+        requireField(display.getAsJsonObject(MATERIALS), slot);
         // 独立模型与 CMD 分支可共用同一几何。每种贴图只注册一次，匹配仍按各自物品 ID。
-        String viewer = this.register(display, VIEWER_TEXTURE, register);
+        String viewer = this.register(display, slot, VIEWER_TEXTURE, register);
         Map<String, String> registered = new HashMap<>();
         for (String model : models) {
             String key = key(model, block);
@@ -109,7 +125,7 @@ public final class GeyserHeadModels {
             if (skins != null) {
                 Map<String, String> blocks = LinkedHashMap.newLinkedHashMap(skins.size());
                 for (Skin skin : skins) {
-                    String name = registered.computeIfAbsent(skin.texture(), texture -> this.register(display, texture, register));
+                    String name = registered.computeIfAbsent(skin.texture(), texture -> this.register(display, slot, texture, register));
                     blocks.put(skin.hash(), name);
                 }
                 this.collectedBlocks.put(key, blocks);
@@ -117,11 +133,11 @@ public final class GeyserHeadModels {
         }
     }
 
-    private String register(JsonObject display, String texture, Consumer<JsonObject> register) {
+    private String register(JsonObject display, String slot, String texture, Consumer<JsonObject> register) {
         JsonObject head = display.deepCopy();
         String name = PATH_PREFIX + "head_" + this.nextBlock++;
         head.addProperty(NAME, name);
-        head.getAsJsonObject(MATERIALS).addProperty("layer0", texture);
+        head.getAsJsonObject(MATERIALS).addProperty(slot, texture);
         register.accept(head);
         return name;
     }

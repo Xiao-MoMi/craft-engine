@@ -95,6 +95,9 @@ public final class BlockRegistrationPlanWriter {
         JsonObject materials = new JsonObject();
         block.materials().forEach(materials::addProperty);
         entry.add(MATERIALS, materials);
+        if (block.headMaterial() != null) {
+            entry.addProperty(HEAD_MATERIAL, block.headMaterial());
+        }
         return entry;
     }
 }

@@ -22,7 +22,12 @@ final class GeyserModelHeadCache {
     byte[] read(String hash) {
         this.retained.add(hash);
         Path file = this.directory.resolve(hash + ".png");
-        if (!Files.isRegularFile(file)) {
+        return Files.isRegularFile(file) ? readPng(file) : null;
+    }
+
+    @Nullable
+    static byte[] readPng(@Nullable Path file) {
+        if (file == null) {
             return null;
         }
         try {

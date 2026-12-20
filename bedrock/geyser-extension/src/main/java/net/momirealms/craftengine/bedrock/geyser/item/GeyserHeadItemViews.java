@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels.MaterialSource;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.item.ResolvableProfileProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
@@ -22,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 final class GeyserHeadItemViews {
-    private static final Skin VIEWER = new Skin(null, Map.of(), true);
+    private static final Skin VIEWER = new Skin(null, Map.of(), MaterialSource.SHARED, true);
     private final Map<String, ItemDefinition> head;
     private final Map<String, ItemDefinition> inventory;
     private final Map<String, Skin> byName;
@@ -33,8 +34,8 @@ final class GeyserHeadItemViews {
     private final Set<String> displayItems = new HashSet<>();
     private final boolean hasSlotHeads;
 
-    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Map<String, Model> models, PlayerHeadList playerHeads) {
-        models.forEach((id, model) -> {
+    GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Plan plan) {
+        plan.models().forEach((id, model) -> {
             if (model.viewer()) {
                 this.viewerModels.add(id);
             }
@@ -45,10 +46,10 @@ final class GeyserHeadItemViews {
         needed.addAll(identifiers.values());
         Map<String, ItemDefinition> definitions = definitions(mappings, needed);
         // 同一皮肤可以只绑定物品模型，没有对应的可放置头颅。
-        models.forEach((id, model) -> model.skins().forEach((hash, display) -> {
+        plan.models().forEach((id, model) -> model.skins().forEach((hash, display) -> {
             ItemDefinition item = definitions.get(display);
             if (item != null) {
-                Skin skin = this.byHash.computeIfAbsent(hash, key -> new Skin(skull(mappings, key), HashMap.newHashMap(2), false));
+                Skin skin = this.byHash.computeIfAbsent(hash, key -> new Skin(skull(mappings, key), HashMap.newHashMap(2), plan.sources().get(key), false));
                 skin.models().put(id, item);
             }
         }));
@@ -57,8 +58,8 @@ final class GeyserHeadItemViews {
                 this.bySkull.put(skin.skull(), skin);
             }
         }
-        this.byName = this.registeredHeads(mappings, playerHeads.names());
-        this.byUuid = this.registeredHeads(mappings, playerHeads.uuids());
+        this.byName = this.registeredHeads(mappings, plan, plan.players().names());
+        this.byUuid = this.registeredHeads(mappings, plan, plan.players().uuids());
         this.hasSlotHeads = !this.viewerModels.isEmpty() || !this.byHash.isEmpty() || !this.byName.isEmpty() || !this.byUuid.isEmpty();
         this.head = HashMap.newHashMap(identifiers.size());
         this.inventory = HashMap.newHashMap(identifiers.size());
@@ -101,7 +102,7 @@ final class GeyserHeadItemViews {
         return (ItemDefinition) items.get(skull.getCustomBlockData());
     }
 
-    private <K> Map<K, Skin> registeredHeads(ItemMappings mappings, Map<K, String> aliases) {
+    private <K> Map<K, Skin> registeredHeads(ItemMappings mappings, Plan plan, Map<K, String> aliases) {
         if (aliases.isEmpty()) {
             return Map.of();
         }
@@ -109,11 +110,14 @@ final class GeyserHeadItemViews {
         aliases.forEach((key, hash) -> {
             Skin skin = this.byHash.get(hash);
             if (skin == null) {
+                if (plan.sources().getOrDefault(hash, MaterialSource.GEYSER) != MaterialSource.GEYSER) {
+                    return;
+                }
                 ItemDefinition skull = skull(mappings, hash);
                 if (skull == null) {
                     return;
                 }
-                skin = new Skin(skull, Map.of(), false);
+                skin = new Skin(skull, Map.of(), MaterialSource.GEYSER, false);
             }
             definitions.put(key, skin);
         });
@@ -158,7 +162,7 @@ final class GeyserHeadItemViews {
         ResolvableProfile profile = stack.getComponent(DataComponentTypes.PROFILE);
         Skin skin = GeyserPlayerHeads.isCustomSkull(original.getIdentifier()) ? this.bySkull.get(original) : this.fromProfile(profile);
         if (!this.viewerModels.isEmpty() && player.headModelsLoaded() && GeyserPlayerHeads.isViewer(player.session(), profile)) {
-            return skin == null ? VIEWER : new Skin(skin.skull(), skin.models(), true);
+            return skin == null ? VIEWER : new Skin(skin.skull(), skin.models(), skin.source(), true);
         }
         return skin;
     }
@@ -172,8 +176,14 @@ final class GeyserHeadItemViews {
             @Nullable DataComponents components,
             boolean selected
     ) {
-        ItemDefinition fallback = skin.skull();
-        if (!player.headModelsLoaded() || (!skin.viewer() && skin.models().isEmpty())) {
+        boolean nativeTexture = skin.source() == MaterialSource.GEYSER && player.skullPackLoaded();
+        ItemDefinition fallback = nativeTexture ? skin.skull() : null;
+        boolean collected = !skin.models().isEmpty() && switch (skin.source()) {
+            case GEYSER -> nativeTexture && player.clientPackLoaded();
+            case SHARED -> player.headModelsLoaded();
+            case UNAVAILABLE -> false;
+        };
+        if (!skin.viewer() && !collected) {
             return fallback;
         }
         ItemDefinition model = runtime.headModel(stack, components, selected);
@@ -188,7 +198,7 @@ final class GeyserHeadItemViews {
             }
             fallback = model;
         }
-        return skin.models().getOrDefault(id, fallback);
+        return collected ? skin.models().getOrDefault(id, fallback) : fallback;
     }
 
     ItemData equipped(ItemData item) {
@@ -208,9 +218,13 @@ final class GeyserHeadItemViews {
         return replacement == null ? item : item.toBuilder().definition(replacement).build();
     }
 
+    record Plan(Map<String, Model> models, Map<String, MaterialSource> sources, PlayerHeadList players) {
+        static final Plan EMPTY = new Plan(Map.of(), Map.of(), PlayerHeadList.EMPTY);
+    }
+
     record Model(boolean viewer, Map<String, String> skins) {
     }
 
-    record Skin(@Nullable ItemDefinition skull, Map<String, ItemDefinition> models, boolean viewer) {
+    record Skin(@Nullable ItemDefinition skull, Map<String, ItemDefinition> models, MaterialSource source, boolean viewer) {
     }
 }

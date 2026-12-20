@@ -369,6 +369,7 @@ resource_pack.bedrock.flipbook.resized: "Se redujo el lado de cada fotograma de 
 resource_pack.bedrock.flipbook.skipped: "Se omitió el recurso de Bedrock <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Se omitió la variante de objeto de Bedrock <arg:0> del modelo <arg:1> en <arg:2>: <arg:3>"
 resource_pack.bedrock.item.display_skipped: "Se omitió el modelo de visualización de Bedrock para <arg:0> en el contexto <arg:1>: <arg:2>"
+resource_pack.bedrock.item.head_material: "Se omitió el cambio de apariencia de <arg:0> (variante <arg:1>) porque la cabeza no tiene una ranura de material que se pueda sustituir por separado."
 resource_pack.bedrock.item.armor_skipped: "Se omitió la armadura de Bedrock para <arg:0> con el equipamiento <arg:1>: <arg:2>"
 resource_pack.bedrock.sidebar.match: "Un perfil de sidebar requiere objective-id o title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "ID de elemento de sidebar duplicado: <arg:0>"

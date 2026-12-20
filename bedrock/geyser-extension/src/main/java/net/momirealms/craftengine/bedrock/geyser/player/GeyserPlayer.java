@@ -71,6 +71,7 @@ public final class GeyserPlayer {
     private String clientPackId;
     private String headPackId;
     private String viewerPackId;
+    private String skullPackId;
     private PackStack offeredPacks = PackStack.EMPTY;
     private volatile PackStack loadedPacks = PackStack.EMPTY;
     private final TitleSession titleSession;
@@ -152,16 +153,18 @@ public final class GeyserPlayer {
         return this.session.getClientData().getUiProfile();
     }
 
-    public void expectPacks(ResourcePack main, @Nullable ResourcePack heads, @Nullable ResourcePack viewer) {
-        this.clientPackId = main.uuid().toString();
+    public void expectPacks(@Nullable ResourcePack main, @Nullable ResourcePack heads, @Nullable ResourcePack viewer, @Nullable ResourcePack skulls) {
+        this.clientPackId = main == null ? null : main.uuid().toString();
         this.headPackId = heads == null ? null : heads.uuid().toString();
         this.viewerPackId = viewer == null ? null : viewer.uuid().toString();
+        this.skullPackId = skulls == null ? null : skulls.uuid().toString();
     }
 
     public void trackClientPack(ResourcePackStackPacket packet) {
         boolean main = false;
         boolean heads = false;
         boolean viewer = false;
+        boolean skulls = false;
         for (ResourcePackStackPacket.Entry entry : packet.getResourcePacks()) {
             String id = entry.getPackId();
             if (id.equals(this.clientPackId)) {
@@ -170,9 +173,11 @@ public final class GeyserPlayer {
                 heads = true;
             } else if (id.equals(this.viewerPackId)) {
                 viewer = true;
+            } else if (id.equals(this.skullPackId)) {
+                skulls = true;
             }
         }
-        this.offeredPacks = main ? new PackStack(true, heads, viewer) : PackStack.EMPTY;
+        this.offeredPacks = new PackStack(main, main && heads, main && viewer, skulls);
         this.setLoadedPacks(PackStack.EMPTY);
     }
 
@@ -273,8 +278,12 @@ public final class GeyserPlayer {
         return this.loadedPacks.viewer();
     }
 
-    private record PackStack(boolean main, boolean headModels, boolean viewer) {
-        private static final PackStack EMPTY = new PackStack(false, false, false);
+    public boolean skullPackLoaded() {
+        return this.loadedPacks.skulls();
+    }
+
+    private record PackStack(boolean main, boolean headModels, boolean viewer, boolean skulls) {
+        private static final PackStack EMPTY = new PackStack(false, false, false, false);
     }
 
     public GeyserGlyphData glyphs() {

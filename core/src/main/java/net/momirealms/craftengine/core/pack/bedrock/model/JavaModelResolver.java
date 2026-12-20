@@ -29,6 +29,7 @@ public final class JavaModelResolver {
     private final Map<Key, InheritedModel> inheritedModels = new HashMap<>();
     private final Map<Key, InheritedModel> vanillaInheritedModels = new HashMap<>();
     private final Map<Key, JavaModel> models = new HashMap<>();
+    private final Map<Key, Map<Key, JavaModel>> playerHeads = new HashMap<>();
     private final Map<Key, Boolean> changedModels = new HashMap<>();
     private final Map<Key, Boolean> changedItemModels = new HashMap<>();
 
@@ -119,7 +120,13 @@ public final class JavaModelResolver {
     }
 
     public JavaModel resolvePlayerHead(Key base, Key skin) throws IOException {
-        return JavaPlayerHeadModel.create(this.resolve(base), skin, this.pack.version().isBelow(MinecraftVersion.V26_1));
+        Map<Key, JavaModel> bySkin = this.playerHeads.computeIfAbsent(base, ignored -> new HashMap<>());
+        JavaModel model = bySkin.get(skin);
+        if (model == null) {
+            model = JavaPlayerHeadModel.create(this.resolve(base), skin, this.pack.version().isBelow(MinecraftVersion.V26_1));
+            bySkin.put(skin, model);
+        }
+        return model;
     }
 
     private JavaModel resolve(Key model, boolean vanilla) throws IOException {

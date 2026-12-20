@@ -126,9 +126,9 @@ public final class PlayerHeadUsage {
         PlayerHeadList selected = PlayerHeadList.EMPTY;
         if (frequencies != null) {
             List<String> published = previous == null ? List.of() : previous.hashes();
-            PlayerHeadFrequencies.Publication publication = frequencies.prepare(this.limit, published, System.currentTimeMillis());
-            this.persist(publication.data());
-            selected = publication.selected();
+            PlayerHeadFrequencies.Snapshot snapshot = frequencies.snapshot(System.currentTimeMillis());
+            this.persist(snapshot);
+            selected = PlayerHeadPublisher.select(snapshot, this.plan, this.limit, published);
         }
         if (!selected.equals(previous)) {
             selected.write(file);
@@ -165,18 +165,18 @@ public final class PlayerHeadUsage {
             return;
         }
         try {
-            this.persist(this.frequencies.snapshot(System.currentTimeMillis()));
+            this.persist(this.frequencies.changes(System.currentTimeMillis()));
         } catch (IOException e) {
             this.plugin.logger().warn(this.cache, "Failed to save player head usage", e);
         }
     }
 
-    private void persist(@Nullable CompoundTag data) throws IOException {
-        if (data == null) {
+    private void persist(@Nullable PlayerHeadFrequencies.Snapshot snapshot) throws IOException {
+        if (snapshot == null || !snapshot.dirty()) {
             return;
         }
         try {
-            AtomicFile.write(this.cache, output -> NBTUtils.writeCompressed(data, output));
+            AtomicFile.write(this.cache, output -> NBTUtils.writeCompressed(snapshot.data(), output));
         } catch (IOException e) {
             this.frequencies.retrySave();
             throw e;

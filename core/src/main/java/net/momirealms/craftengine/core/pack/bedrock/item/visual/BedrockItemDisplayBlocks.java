@@ -64,8 +64,11 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         List<BedrockCompositeParts.Piece> composite = null;
         JavaModel displayModel = null;
         GeneratedPart generatedPart = null;
+        String headMaterial = null;
+        boolean bakedHead = false;
         for (ItemBindingRule rule : models) {
             ItemRenderTarget.Model target = (ItemRenderTarget.Model) rule.target();
+            boolean dynamicHead = target.headModel() != null;
             JavaModel model = target.resolve(resolver);
             if (displayModel == null) {
                 displayModel = model;
@@ -101,7 +104,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 List<GeneratedLayer> inputs = identity && BedrockModelTransform.canBakeCubes(transformation) ? new ArrayList<>(layers.size()) : null;
                 for (int layer = 0; layer < layers.size(); layer++) {
                     int color = layer < target.tints().size() ? textures.resolveTint(target.tints().get(layer)) : WHITE;
-                    BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color), bindings, images, textures);
+                    BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color, false), bindings, images, textures);
                     TextureData data = images.get(material.name()).data();
                     int size = Math.max(data.image().getWidth(), data.image().getHeight());
                     if (inputs == null) {
@@ -133,7 +136,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                         } else {
                             transforms = this.displayTransforms(displayModel, cubes, null, 1, view);
                         }
-                        return this.registerAppearance(item, stored.shape(), transforms, this.writeMaterials(name, images));
+                        return this.registerAppearance(item, stored.shape(), transforms, this.writeMaterials(name, images), null);
                     }
                     for (int layer = 0; layer < inputs.size(); layer++) {
                         GeneratedLayer input = inputs.get(layer);
@@ -145,14 +148,24 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 for (JavaModel.Element element : model.elements()) {
                     for (JavaModel.Face face : element.faces().values()) {
                         int color = face.tintIndex() >= 0 && face.tintIndex() < target.tints().size() ? textures.resolveTint(target.tints().get(face.tintIndex())) : WHITE;
-                        faces.put(face, bindTexture(new TextureKey(face.texture(), color), bindings, images, textures));
+                        // 同一 PROFILE 的脸和帽子共用一槽，固定部件即使使用相同贴图也不能跟着换肤。
+                        BedrockElementGeometry.Material material = bindTexture(new TextureKey(face.texture(), color, dynamicHead), bindings, images, textures);
+                        faces.put(face, material);
+                        if (dynamicHead) {
+                            headMaterial = material.name();
+                        }
                     }
                 }
                 part = BedrockElementGeometry.convert(model, faces);
             } else {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
             }
+            int materialCount = images.size();
             JsonArray transformed = this.affineFaces.transform(part, transformation, images);
+            // 只有头颅自身的错切面烘焙了新贴图时，替换原槽才无法覆盖全部头颅面。
+            if (dynamicHead && images.size() > materialCount) {
+                bakedHead = true;
+            }
             if (composite != null) {
                 composite.add(new BedrockCompositeParts.Piece(transformed));
             } else {
@@ -177,7 +190,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
             }
             shape = this.findShape(null, hash, stored);
         }
-        DisplayBlock display = this.registerAppearance(item, shape, transforms, materials);
+        DisplayBlock display = this.registerAppearance(item, shape, transforms, materials, bakedHead ? null : headMaterial);
         if (generatedPart != null && geometryScale == 1) {
             this.generatedParts.put(generatedPart, new StoredShape(shape, generatedPart.shelf() == null ? null : transforms.getAsJsonObject("fixed")));
             if (this.generatedParts.size() > 256) {
@@ -279,10 +292,10 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return shape;
     }
 
-    private DisplayBlock registerAppearance(Key item, Shape shape, JsonObject transforms, Map<String, String> materials) {
+    private DisplayBlock registerAppearance(Key item, Shape shape, JsonObject transforms, Map<String, String> materials, @Nullable String headMaterial) {
         List<Geometry> appearances = shape.byMaterials().computeIfAbsent(materials, ignored -> new ArrayList<>(1));
         for (Geometry candidate : appearances) {
-            if (compatibleTransforms(candidate.transforms(), transforms)) {
+            if (Objects.equals(candidate.display().headMaterial(), headMaterial) && compatibleTransforms(candidate.transforms(), transforms)) {
                 for (Map.Entry<String, JsonElement> entry : transforms.entrySet()) {
                     if (!candidate.transforms().has(entry.getKey())) {
                         candidate.transforms().add(entry.getKey(), entry.getValue());
@@ -294,7 +307,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         }
         String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block";
         String name = item.namespace() + '/' + item.value();
-        DisplayBlock display = new DisplayBlock(name, identifier, materials);
+        DisplayBlock display = new DisplayBlock(name, identifier, materials, headMaterial);
         appearances.add(new Geometry(display, transforms, item));
         this.pendingAppearances.add(appearances);
         return display;
@@ -427,7 +440,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         return transforms;
     }
 
-    private record TextureKey(Texture texture, int color) {
+    private record TextureKey(Texture texture, int color, boolean dynamicHead) {
     }
 
     record GeneratedLayer(BedrockGeneratedGeometry.Outline outline, String material, int size) {
@@ -450,6 +463,6 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private record Geometry(DisplayBlock display, JsonObject transforms, Key item) {
     }
 
-    public record DisplayBlock(String name, String geometry, Map<String, String> materials) {
+    public record DisplayBlock(String name, String geometry, Map<String, String> materials, @Nullable String headMaterial) {
     }
 }

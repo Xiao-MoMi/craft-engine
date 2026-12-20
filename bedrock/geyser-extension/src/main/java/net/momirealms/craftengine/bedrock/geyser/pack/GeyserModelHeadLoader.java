@@ -1,10 +1,12 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels.MaterialSource;
 import org.geysermc.geyser.registry.type.CustomSkull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -20,7 +22,7 @@ final class GeyserModelHeadLoader {
         this.source = source;
     }
 
-    List<Skin> load(Map<String, Set<String>> modelsByHash, Set<String> enabled, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls) {
+    List<Skin> load(Map<String, Set<String>> modelsByHash, Set<String> enabled, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls, Map<String, Path> skullFiles) {
         List<Skin> skins = new ArrayList<>(modelsByHash.size());
         List<String> missing = new ArrayList<>();
         for (Map.Entry<String, Set<String>> entry : modelsByHash.entrySet()) {
@@ -29,15 +31,17 @@ final class GeyserModelHeadLoader {
             }
             String hash = entry.getKey();
             CustomSkull skull = skulls.get(hash);
-            if (skull != null) {
+            if (skull != null && GeyserModelHeadCache.readPng(skullFiles.get(hash)) != null) {
                 String texture = skull.getCustomBlockData().components().materialInstances().get("*").texture();
-                skins.add(new Skin(hash, texture, null));
+                skins.add(new Skin(hash, MaterialSource.GEYSER, texture, null));
                 continue;
             }
             // Geyser 已尝试注册的头颅只回退到本地缓存，避免重复请求。
             byte[] png = this.cache == null ? null : this.cache.read(hash);
             if (png != null) {
                 skins.add(new Skin(hash, png));
+            } else if (skull != null) {
+                skins.add(new Skin(hash, MaterialSource.UNAVAILABLE, null, null));
             } else if (!skullSkinHashes.contains(hash)) {
                 missing.add(hash);
             }
@@ -79,9 +83,9 @@ final class GeyserModelHeadLoader {
         }
     }
 
-    record Skin(String hash, String texture, byte @Nullable [] png) {
+    record Skin(String hash, MaterialSource source, @Nullable String texture, byte @Nullable [] png) {
         Skin(String hash, byte[] png) {
-            this(hash, "ce_head_" + hash, png);
+            this(hash, MaterialSource.SHARED, "ce_head_" + hash, png);
         }
     }
 

@@ -7,9 +7,12 @@ import com.google.gson.stream.JsonWriter;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.*;
+import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks.DisplayBlock;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockRegistrationPlans;
+import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -113,11 +116,8 @@ public final class ItemRegistrationPlanWriter {
         boolean playerHead = entry.clientItemType().equals(PLAYER_HEAD);
         for (GeneratedItemVariant variant : variants) {
             JsonObject branch = variantToJson(variant);
-            if (playerHead && variant.displayBlock() != null) {
-                ItemBindingRule gui = variant.displayModels().get(ItemDisplayContext.GUI);
-                if (gui != null && gui.target() instanceof ItemRenderTarget.Model target && target.headModel() != null) {
-                    branch.addProperty(HEAD_MODEL, target.headModel().asString());
-                }
+            if (playerHead) {
+                writeHeadModel(variant, branch);
             }
             branches.add(branch);
         }
@@ -142,6 +142,39 @@ public final class ItemRegistrationPlanWriter {
         }
         json.add(CLIENT_BEHAVIOR, behavior);
         return json;
+    }
+
+    private static void writeHeadModel(GeneratedItemVariant variant, JsonObject branch) {
+        ItemBindingRule gui = variant.displayModels().get(ItemDisplayContext.GUI);
+        if (gui == null) {
+            return;
+        }
+        Key model = dynamicHead(gui.target());
+        if (model == null) {
+            return;
+        }
+        DisplayBlock display = variant.displayBlock();
+        if (display == null || display.headMaterial() == null) {
+            TranslationManager.warn("resource_pack.bedrock.item.head_material", model.asString(), variant.id().asString());
+            return;
+        }
+        branch.addProperty(HEAD_MODEL, model.asString());
+    }
+
+    @Nullable
+    private static Key dynamicHead(ItemRenderTarget target) {
+        if (target instanceof ItemRenderTarget.Model model) {
+            return model.headModel();
+        }
+        if (target instanceof ItemRenderTarget.Composite composite) {
+            for (ItemBindingRule part : composite.parts()) {
+                Key id = dynamicHead(part.target());
+                if (id != null) {
+                    return id;
+                }
+            }
+        }
+        return null;
     }
 
     private static JsonObject variantToJson(GeneratedItemVariant variant) {

@@ -3,8 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.item;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
-import com.google.common.collect.Ordering;
-import com.google.common.collect.Sets;
 import it.unimi.dsi.fastutil.objects.*;
 import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.sparrow.nbt.*;
@@ -262,88 +260,71 @@ final class PlayerHeadFrequencies {
         this.rebuildSingletons();
     }
 
-    Publication prepare(int limit, Collection<String> previous, long now) {
-        CompoundTag data;
-        Object2LongLinkedOpenHashMap<String> ranking;
-        Map<Object, String> aliases;
-        Map<String, Set<String>> models;
-        Set<String> fixed;
-        Set<String> enabledModels;
-        Set<String> ordinary;
-        synchronized (this) {
-            data = this.snapshot(now);
-            ranking = this.counts.clone();
-            aliases = this.aliases.snapshot();
-            fixed = this.fixed;
-            enabledModels = this.enabledModels;
-            models = this.models.isEmpty() || enabledModels.isEmpty() ? Map.of() : this.models.clone();
-            ordinary = this.ordinary.isEmpty() ? Set.of() : this.ordinary.clone();
-        }
-        // 只筛选发布快照，保留暂时停用的模型使用记录。
-        if (!models.isEmpty()) {
-            models.replaceAll((hash, ids) -> {
-                if (enabledModels.containsAll(ids)) {
-                    return ids;
-                }
-                return ids.size() == 1 ? Set.of() : Set.copyOf(Sets.intersection(ids, enabledModels));
-            });
-            models.values().removeIf(Set::isEmpty);
-        }
-        ranking.keySet().removeIf(hash -> !ordinary.contains(hash) && !models.containsKey(hash));
-        String[] hashes;
-        if (ranking.size() > limit) {
-            Set<String> retained = new ObjectOpenHashSet<>(previous);
-            Comparator<String> order = Comparator.<String>comparingLong(ranking::getLong).reversed()
-                    .thenComparing(hash -> !retained.contains(hash))
-                    .thenComparing(Comparator.naturalOrder());
-            hashes = Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(String[]::new);
-        } else {
-            hashes = ranking.keySet().toArray(String[]::new);
-        }
-        Arrays.sort(hashes);
-        return new Publication(data, PlayerHeadAliases.select(hashes, fixed, aliases, models, ordinary));
+    synchronized Snapshot snapshot(long now) {
+        this.decay(now);
+        return this.capture();
     }
 
     @Nullable
-    synchronized CompoundTag snapshot(long now) {
+    synchronized Snapshot changes(long now) {
         this.decay(now);
-        if (!this.dirty) {
-            return null;
-        }
-        CompoundTag root = new CompoundTag();
-        root.putInt("format_version", FORMAT_VERSION);
-        root.putLong("last_decay", this.lastDecay);
-        CompoundTag saved = new CompoundTag();
-        this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
-        root.put("counts", saved);
-        root.put("aliases", this.aliases.save());
-        if (!this.ordinary.isEmpty()) {
-            ListTag savedOrdinary = new ListTag();
-            for (String hash : this.ordinary) {
-                savedOrdinary.add(new StringTag(hash));
-            }
-            root.put("ordinary", savedOrdinary);
-        }
-        if (!this.models.isEmpty()) {
-            CompoundTag savedModels = new CompoundTag();
-            this.models.forEach((hash, ids) -> {
-                ListTag list = new ListTag();
-                for (String id : ids) {
-                    list.add(new StringTag(id));
-                }
-                savedModels.put(hash, list);
-            });
-            root.put("models", savedModels);
-        }
+        return this.dirty ? this.capture() : null;
+    }
+
+    private Snapshot capture() {
+        // 模型 ID 集合写入后不再修改，复制外层容器即可在锁外编码 NBT 和筛选发布名单。
+        Snapshot snapshot = new Snapshot(
+                this.lastDecay,
+                this.dirty,
+                this.counts.clone(),
+                this.aliases.snapshot(),
+                this.ordinary.isEmpty() ? Set.of() : this.ordinary.clone(),
+                this.models.isEmpty() ? Object2ObjectMaps.emptyMap() : this.models.clone()
+        );
         this.dirty = false;
-        return root;
+        return snapshot;
     }
 
     synchronized void retrySave() {
         this.dirty = true;
     }
 
-    record Publication(@Nullable CompoundTag data, PlayerHeadList selected) {
+    record Snapshot(
+            long lastDecay,
+            boolean dirty,
+            Object2LongLinkedOpenHashMap<String> counts,
+            Map<Object, String> aliases,
+            Set<String> ordinary,
+            Object2ObjectMap<String, Set<String>> models
+    ) {
+        CompoundTag data() {
+            CompoundTag root = new CompoundTag();
+            root.putInt("format_version", FORMAT_VERSION);
+            root.putLong("last_decay", this.lastDecay);
+            CompoundTag saved = new CompoundTag();
+            this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
+            root.put("counts", saved);
+            CompoundTag savedAliases = new CompoundTag();
+            this.aliases.forEach((owner, hash) -> savedAliases.putString(owner.toString(), hash));
+            root.put("aliases", savedAliases);
+            if (!this.ordinary.isEmpty()) {
+                root.put("ordinary", strings(this.ordinary));
+            }
+            if (!this.models.isEmpty()) {
+                CompoundTag savedModels = new CompoundTag();
+                this.models.forEach((hash, ids) -> savedModels.put(hash, strings(ids)));
+                root.put("models", savedModels);
+            }
+            return root;
+        }
+
+        private static ListTag strings(Set<String> values) {
+            ListTag list = new ListTag(new ArrayList<>(values.size()));
+            for (String value : values) {
+                list.add(new StringTag(value));
+            }
+            return list;
+        }
     }
 
     private record Visit(UUID viewer, String hash) {

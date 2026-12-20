@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
-import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedItem;
@@ -84,7 +83,8 @@ public final class GeyserItemManager {
             this.componentPatches = new GeyserItemComponentPatchCache(registration.patches, registration.itemText);
         }
         Map<String, GeyserHeadItemViews.Model> models = this.registerHeadModels(registration, headModels);
-        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, models, plan.playerHeads());
+        GeyserHeadItemViews.Plan views = new GeyserHeadItemViews.Plan(models, headModels.sources(), plan.playerHeads());
+        this.bindingPlan = new GeyserItemBindingPlan(registration.contextualItems, registration.headIdentifiers, registration.tintSources, views);
         this.elytraVariants = Map.copyOf(registration.elytraVariants);
         this.creativeVariants = Map.copyOf(registration.creativeVariants);
         GeyserTranslationManager.info("item.registered", registration.registered, registration.skipped, registration.failed);
@@ -213,7 +213,7 @@ public final class GeyserItemManager {
 
     public void init() {
         if (this.bindingPlan == null && !this.extension.extensionData().tooltipStyles().isEmpty()) {
-            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), Map.of(), PlayerHeadList.EMPTY);
+            this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), GeyserHeadItemViews.Plan.EMPTY);
         }
         if (this.shelfViews) {
             this.worldItemViews.installShelf();

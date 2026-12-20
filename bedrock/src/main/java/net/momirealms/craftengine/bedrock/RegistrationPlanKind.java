@@ -2,7 +2,7 @@ package net.momirealms.craftengine.bedrock;
 
 public enum RegistrationPlanKind {
     ITEM("craftengine:item_registration_plan", "craftengine/items.json", 4),
-    BLOCK("craftengine:block_registration_plan", "craftengine/blocks.json", 2);
+    BLOCK("craftengine:block_registration_plan", "craftengine/blocks.json", 3);
 
     private final String id;
     private final String file;
