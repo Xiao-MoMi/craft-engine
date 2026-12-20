@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.attribute.vanilla.VanillaAttributeInstanc
 import net.momirealms.craftengine.core.attribute.vanilla.VanillaAttributes;
 import net.momirealms.craftengine.core.entity.LivingEntity;
 import net.momirealms.craftengine.core.entity.LivingEntityContext;
+import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.SwapList;
 import net.momirealms.craftengine.core.util.VersionHelper;
@@ -32,9 +33,11 @@ public class AttributeInstance {
     private final BaseValueSource baseValueSource;
     private final int baseUpdateInterval;
     private final BoundSyncTarget[] syncTargets;
-    private final Map<Key, Map<Key, AttributeModifier>> byOperation = new Object2ObjectArrayMap<>();
-    private final Map<Key, AttributeModifier> byId = new Object2ObjectArrayMap<>();
     private final LivingEntityContext context;
+    @Nullable
+    private Map<Key, Map<Key, AttributeModifier>> byOperation;
+    @Nullable
+    private Map<Key, AttributeModifier> byId;
     @Nullable
     private Map<Key, TrackedModifier> trackedById;
     @Nullable
@@ -87,11 +90,12 @@ public class AttributeInstance {
     }
 
     public boolean hasModifier(Key id) {
-        return this.byId.containsKey(id);
+        return this.byId != null && this.byId.containsKey(id);
     }
 
+    @Nullable
     public AttributeModifier getModifier(Key id) {
-        return this.byId.get(id);
+        return this.byId == null ? null : this.byId.get(id);
     }
 
     public void removeModifier(Key id) {
@@ -111,9 +115,12 @@ public class AttributeInstance {
     }
 
     private boolean removeModifierData(Key id) {
+        if (this.byId == null) {
+            return false;
+        }
         AttributeModifier removed = this.byId.remove(id);
         boolean changed = removed != null;
-        if (removed != null) {
+        if (removed != null && this.byOperation != null) {
             Map<Key, AttributeModifier> operations = this.byOperation.get(removed.operation());
             if (operations != null) {
                 operations.remove(id);
@@ -137,7 +144,7 @@ public class AttributeInstance {
     }
 
     public void addModifier(AttributeModifier modifier) {
-        if (this.byId.containsKey(modifier.id())) {
+        if (this.hasModifier(modifier.id())) {
             throw new IllegalArgumentException("Modifier is already applied on this attribute!");
         }
         this.addOrUpdateModifier(modifier);
@@ -155,9 +162,12 @@ public class AttributeInstance {
             }
             removalState = new RemovalState(modifier.id(), removalCondition, boundTick, removalCondition.nextCheckTick(removalContext));
         }
+        if (this.byId == null) {
+            this.byId = new Object2ObjectArrayMap<>();
+        }
         AttributeModifier oldModifier = this.byId.put(modifier.id(), modifier);
         if (modifier != oldModifier) {
-            if (oldModifier != null && !oldModifier.operation().equals(modifier.operation())) {
+            if (oldModifier != null && this.byOperation != null && !oldModifier.operation().equals(modifier.operation())) {
                 Map<Key, AttributeModifier> oldOperations = this.byOperation.get(oldModifier.operation());
                 if (oldOperations != null) {
                     oldOperations.remove(modifier.id());
@@ -244,12 +254,15 @@ public class AttributeInstance {
     }
 
     private void trackIfNeeded(AttributeModifier modifier) {
-        if (modifier.isDynamic() && modifier.updateInterval() > 0) {
+        int interval = modifier.isDynamic() ? modifier.updateInterval() : 0;
+        if (interval > 0) {
             if (this.trackedById == null) {
                 this.trackedById = new Object2ObjectOpenHashMap<>();
                 this.trackedList = new SwapList<>();
             }
-            TrackedModifier tracked = new TrackedModifier(modifier, modifier.amount(this.context), modifier.test(this.context));
+            boolean condition = modifier.test(this.context);
+            double amount = condition ? modifier.amount(this.context) : 0.0d;
+            TrackedModifier tracked = new TrackedModifier(modifier, interval, amount, condition);
             TrackedModifier previous = this.trackedById.put(modifier.id(), tracked);
             if (previous != null) {
                 // 原位替换列表中的旧快照
@@ -274,7 +287,9 @@ public class AttributeInstance {
     }
 
     public void updateTrackedModifiers(long tick) {
-        if (tick < this.nextTrackedTick) return;
+        if (tick < this.nextTrackedTick) {
+            return;
+        }
         SwapList<TrackedModifier> tracked = this.trackedList;
         if (tracked == null) {
             this.nextTrackedTick = Long.MAX_VALUE;
@@ -289,28 +304,43 @@ public class AttributeInstance {
         long nextDue = Long.MAX_VALUE;
         for (int i = 0; i < size; i++) {
             TrackedModifier state = (TrackedModifier) array[i];
-            if (state == null || state.index() == -1) continue;
-            AttributeModifier modifier = state.modifier;
-            int interval = modifier.updateInterval();
-            if (state.nextTick == -1) {
-                state.nextTick = tick + interval;
-            }
-            if (tick < state.nextTick) {
-                nextDue = Math.min(nextDue, state.nextTick);
+            if (state == null || state.index() == -1) {
                 continue;
             }
-            state.nextTick = tick + interval;
-            nextDue = Math.min(nextDue, state.nextTick);
-            boolean condition = modifier.test(this.context);
-            // 条件不满足时快照值不参与 recalculate，跳过 amount 求值
-            double amount = condition ? modifier.amount(this.context) : state.amount;
-            if (condition != state.condition || amount != state.amount) {
-                state.amount = amount;
-                state.condition = condition;
-                this.setDirty();
+            if (tick >= state.nextTick) {
+                this.pollModifier(state);
+                state.nextTick = tick + state.interval;
             }
+            nextDue = Math.min(nextDue, state.nextTick);
         }
         this.nextTrackedTick = nextDue;
+    }
+
+    private void pollModifier(TrackedModifier state) {
+        AttributeModifier modifier = state.modifier;
+        boolean condition;
+        double amount;
+        try {
+            state.interval = modifier.updateInterval();
+            if (state.nextTick == -1) {
+                return;
+            }
+            condition = modifier.test(this.context);
+            amount = condition ? modifier.amount(this.context) : state.amount;
+        } catch (RuntimeException exception) {
+            // 保留上次成功的快照，按原周期重试，避免单个修饰符中断整个实体的调度。
+            if (!state.failed) {
+                state.failed = true;
+                CraftEngine.instance().logger().warn("Failed to update modifier " + modifier.id() + " for attribute " + this.attribute.id(), exception);
+            }
+            return;
+        }
+        state.failed = false;
+        if (condition != state.condition || amount != state.amount) {
+            state.amount = amount;
+            state.condition = condition;
+            this.setDirty();
+        }
     }
 
     public void setDirty() {
@@ -323,6 +353,9 @@ public class AttributeInstance {
     }
 
     public Map<Key, AttributeModifier> getModifiersByOperation(Key operation) {
+        if (this.byOperation == null) {
+            this.byOperation = new Object2ObjectArrayMap<>();
+        }
         return this.byOperation.computeIfAbsent(operation, k -> new Object2ObjectOpenHashMap<>());
     }
 
@@ -349,6 +382,9 @@ public class AttributeInstance {
 
     public double recalculate() {
         double value = this.lastBase;
+        if (this.byOperation == null) {
+            return this.attribute.limit(value);
+        }
         Map<Key, TrackedModifier> tracked = this.trackedById;
         for (AttributeOperation operation : this.attribute.operations()) {
             Map<Key, AttributeModifier> attributeModifiers = this.byOperation.get(operation.id());
@@ -509,12 +545,15 @@ public class AttributeInstance {
     private static final class TrackedModifier implements SwapList.Indexed {
         private final AttributeModifier modifier;
         private long nextTick = -1;
+        private int interval;
         private double amount;
         private boolean condition;
+        private boolean failed;
         private int index = -1;
 
-        private TrackedModifier(AttributeModifier modifier, double amount, boolean condition) {
+        private TrackedModifier(AttributeModifier modifier, int interval, double amount, boolean condition) {
             this.modifier = modifier;
+            this.interval = interval;
             this.amount = amount;
             this.condition = condition;
         }

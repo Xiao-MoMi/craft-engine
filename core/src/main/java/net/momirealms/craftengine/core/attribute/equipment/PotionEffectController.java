@@ -27,7 +27,7 @@ public final class PotionEffectController {
 
     public PotionEffectController(LivingEntityHolder holder) {
         this.holder = holder;
-        this.entity = holder.entity;
+        this.entity = holder.entity();
         this.store = new PotionEffectStateStore(this.entity);
         for (Map.Entry<Key, PotionEffectSnapshot> entry : this.store.load().entrySet()) {
             this.states.put(entry.getKey(), new RuntimeState(
@@ -49,7 +49,7 @@ public final class PotionEffectController {
     }
 
     private static boolean isPossibleManagedLease(PotionEffectSnapshot actual) {
-        return actual.duration() >= 0 && actual.duration() <= LEASE_TICKS;
+        return actual.duration() > 0 && actual.duration() <= LEASE_TICKS;
     }
 
     static long nextManagedLeaseTick(long currentTick, int duration) {
@@ -182,7 +182,7 @@ public final class PotionEffectController {
             if (!wanted.sameEffect(state.managed)) {
                 remove(type);
                 actual = this.entity.getPotionEffect(type);
-            } else if (actual.duration() >= 0 && actual.duration() <= REFRESH_THRESHOLD) {
+            } else if (actual.duration() <= REFRESH_THRESHOLD) {
                 apply(wanted, LEASE_TICKS);
                 return nextManagedLeaseTick(currentTick, LEASE_TICKS);
             } else {
@@ -191,7 +191,7 @@ public final class PotionEffectController {
         }
 
         PotionEffectSnapshot shadow = state == null ? null : remainingShadow(state, currentTick);
-        PotionEffectSnapshot external = state == null ? actual : PotionEffectSnapshot.getBetterEffect(shadow, actual);
+        PotionEffectSnapshot external = PotionEffectSnapshot.getBetterEffect(shadow, actual);
         if (external != null && external.amplifier() >= wanted.amplifier()) {
             if (state != null) {
                 state.managed = null;
@@ -207,13 +207,10 @@ public final class PotionEffectController {
         }
 
         if (state == null) {
-            state = new RuntimeState(wanted, actual, currentTick);
+            state = new RuntimeState(wanted, external, currentTick);
             this.states.put(type, state);
         } else {
-            if (actual != null) {
-                state.setShadow(PotionEffectSnapshot.getBetterEffect(remainingShadow(state, currentTick), actual), currentTick);
-            }
-            state.managed = wanted;
+            state.setShadow(external, currentTick);
         }
         installManaged(wanted, state, actual, currentTick);
         return nextManagedLeaseTick(currentTick, LEASE_TICKS);
@@ -234,10 +231,8 @@ public final class PotionEffectController {
             actual = this.entity.getPotionEffect(type);
         }
         PotionEffectSnapshot shadow = remainingShadow(state, currentTick);
-        if (shadow != null && !shadow.isExpired()) {
-            if (actual == null || actual.amplifier() <= shadow.amplifier()) {
-                apply(shadow);
-            }
+        if (shadow != null && (actual == null || actual.isExpired() || actual.amplifier() <= shadow.amplifier())) {
+            apply(shadow);
         }
         this.states.remove(type);
         persist(currentTick);
@@ -286,9 +281,14 @@ public final class PotionEffectController {
     @Nullable
     private PotionEffectSnapshot remainingShadow(RuntimeState state, long currentTick) {
         PotionEffectSnapshot shadow = state.shadow;
-        if (shadow == null || shadow.isInfinite()) return shadow;
+        if (shadow == null || shadow.isInfinite()) {
+            return shadow;
+        }
         long elapsed = Math.max(0, currentTick - state.shadowAnchorTick);
-        return shadow.withDuration((int) Math.max(0, shadow.duration() - elapsed));
+        if (elapsed >= shadow.duration()) {
+            return null;
+        }
+        return elapsed == 0 ? shadow : shadow.withDuration(shadow.duration() - (int) elapsed);
     }
 
     private void persist(long currentTick) {
@@ -301,7 +301,7 @@ public final class PotionEffectController {
             RuntimeState state = entry.getValue();
             PotionEffectSnapshot shadow = remainingShadow(state, currentTick);
             state.setShadow(shadow, currentTick);
-            if (shadow != null && !shadow.isExpired()) {
+            if (shadow != null) {
                 if (persisted == null) {
                     persisted = new Object2ObjectArrayMap<>(this.states.size());
                 }

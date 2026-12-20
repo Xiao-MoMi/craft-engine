@@ -240,17 +240,21 @@ public abstract class AbstractAttributeManager implements AttributeManager {
     @Nullable
     private Set<Key> parseApplicableEntityTypes(ConfigSection section) {
         List<String> entities = section.getStringList("entities");
-        if (entities.isEmpty()) return null;
+        if (entities.isEmpty()) {
+            return null;
+        }
         Set<Key> types = new HashSet<>();
         for (String entry : entities) {
-            if (entry.isEmpty()) continue;
+            if (entry.isEmpty()) {
+                continue;
+            }
             if (entry.charAt(0) == '#') {
-                types.addAll(AbstractAttributeManager.this.plugin.entityManager().entityIdsByTag(Key.of(entry.substring(1))));
+                types.addAll(this.plugin.entityManager().entityIdsByTag(Key.of(entry.substring(1))));
             } else {
                 types.add(Key.of(entry));
             }
         }
-        return types.isEmpty() ? null : Set.copyOf(types);
+        return Set.copyOf(types);
     }
 
     protected record RegisteredProvider(int priority, ItemAttributeModifiersProvider provider) {

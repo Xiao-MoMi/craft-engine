@@ -79,7 +79,7 @@ public final class EntityDamageListener extends AbstractListener {
                     }
                 }, null, victim);
             } else {
-                if (damageEvent == null) {
+                if (!hit.context().contexts().has(DirectContextParameters.FINAL_DAMAGE)) {
                     hit.initFinalDamage();
                 }
                 this.displayIndicators(attackerUser, coreViewers, hit);

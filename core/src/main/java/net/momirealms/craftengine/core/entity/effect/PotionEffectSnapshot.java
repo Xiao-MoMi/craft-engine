@@ -41,17 +41,22 @@ public record PotionEffectSnapshot(
     }
 
     @Nullable
-    public static PotionEffectSnapshot getBetterEffect(
-            @Nullable PotionEffectSnapshot existing,
-            @Nullable PotionEffectSnapshot incoming
-    ) {
-        if (incoming == null || incoming.isExpired()) return existing;
-        if (existing == null || existing.isExpired()) return incoming;
+    public static PotionEffectSnapshot getBetterEffect(@Nullable PotionEffectSnapshot existing, @Nullable PotionEffectSnapshot incoming) {
+        if (incoming == null || incoming.isExpired()) {
+            return existing == null || existing.isExpired() ? null : existing;
+        }
+        if (existing == null || existing.isExpired()) {
+            return incoming;
+        }
         if (incoming.amplifier != existing.amplifier) {
             return incoming.amplifier > existing.amplifier ? incoming : existing;
         }
-        if (incoming.isInfinite()) return incoming;
-        if (existing.isInfinite()) return existing;
+        if (incoming.isInfinite()) {
+            return incoming;
+        }
+        if (existing.isInfinite()) {
+            return existing;
+        }
         return incoming.duration >= existing.duration ? incoming : existing;
     }
 }

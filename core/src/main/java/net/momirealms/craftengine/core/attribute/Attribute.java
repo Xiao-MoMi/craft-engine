@@ -96,9 +96,6 @@ public final class Attribute {
             return this.limit(this.derived.evaluate(resolver));
         } finally {
             stack.pop();
-            if (stack.isEmpty()) {
-                DERIVATION_STACK.remove();
-            }
         }
     }
 }
