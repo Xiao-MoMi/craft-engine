@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.entity;
 
 import net.momirealms.craftengine.core.attribute.EntityAttributes;
+import net.momirealms.craftengine.core.attribute.PlayerHealthSnapshot;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.entity.tick.EntityTickScheduler;
 import net.momirealms.craftengine.core.pack.Pack;
@@ -92,13 +93,24 @@ public abstract class AbstractEntityManager implements EntityManager {
     public LivingEntityHolder trackLivingEntity(LivingEntity entity) {
         UUID uuid = entity.uuid();
         LivingEntityHolder previous = this.livingEntities.remove(uuid);
-        boolean joining = previous != null && previous.entity == entity && previous.attributes instanceof EntityAttributes attributes && attributes.isJoining();
+        boolean joining = false;
+        PlayerHealthSnapshot transferHealth = null;
         if (previous != null) {
+            if (previous.entity == entity && entity instanceof Player && previous.attributes instanceof EntityAttributes attributes) {
+                joining = attributes.isJoining();
+                if (VersionHelper.hasFoliaPatch && !joining) {
+                    transferHealth = attributes.capturePlayerHealth();
+                }
+            }
             previous.close(false);
         }
-        LivingEntityHolder holder = createLivingEntityHolder(entity);
-        if (joining) {
-            holder.ifAttributesExist(EntityAttributes::onPlayerJoin);
+        LivingEntityHolder holder = this.createLivingEntityHolder(entity);
+        if (holder.attributes instanceof EntityAttributes attributes) {
+            if (joining) {
+                attributes.onPlayerJoin();
+            } else if (transferHealth != null) {
+                attributes.onPlayerTransfer(transferHealth);
+            }
         }
         LivingEntityHolder displaced = this.livingEntities.put(uuid, holder);
         if (displaced != null && displaced != holder) {

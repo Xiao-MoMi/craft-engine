@@ -22,6 +22,8 @@ public final class EntityAttributes implements AttributeGetter {
     private final BitSet scheduledInstances;
     @Nullable
     private final VanillaAttributeInstance maxHealth;
+    @Nullable
+    private PlayerHealthSnapshot transferHealth;
     private boolean joining;
     private boolean running;
 
@@ -81,6 +83,7 @@ public final class EntityAttributes implements AttributeGetter {
 
     public void onPlayerJoin() {
         if (this.maxHealth != null) {
+            this.transferHealth = null;
             this.joining = true;
             this.holder.wakeAttributes();
         }
@@ -88,6 +91,29 @@ public final class EntityAttributes implements AttributeGetter {
 
     public boolean isJoining() {
         return this.joining;
+    }
+
+    boolean isHealthRestorePending() {
+        return this.joining || this.transferHealth != null;
+    }
+
+    @Nullable
+    public PlayerHealthSnapshot capturePlayerHealth() {
+        if (this.maxHealth == null || this.joining) {
+            return null;
+        }
+        // 连续跨区或同步前退出时，上限可能还没恢复，沿用第一次传送前的快照。
+        if (this.transferHealth != null) {
+            return this.transferHealth;
+        }
+        return new PlayerHealthSnapshot(this.holder.entity.health(), (float) this.maxHealth.getValue());
+    }
+
+    public void onPlayerTransfer(PlayerHealthSnapshot health) {
+        if (this.maxHealth != null) {
+            this.transferHealth = health;
+            this.holder.wakeAttributes();
+        }
     }
 
     public void onPlayerUntrack(boolean death) {
@@ -99,9 +125,9 @@ public final class EntityAttributes implements AttributeGetter {
             player.removeCustomData(PlayerHealthSnapshot.DATA_KEY);
             return;
         }
-        // 首次同步前就断开时，保留上次退出的快照。
-        if (!this.joining) {
-            player.setCustomData(PlayerHealthSnapshot.DATA_KEY, new PlayerHealthSnapshot(player.health(), (float) this.maxHealth.getValue()));
+        PlayerHealthSnapshot health = this.capturePlayerHealth();
+        if (health != null) {
+            player.setCustomData(PlayerHealthSnapshot.DATA_KEY, health);
         }
     }
 
@@ -150,9 +176,12 @@ public final class EntityAttributes implements AttributeGetter {
             }
             this.flushDirtySyncInstances();
             if (this.joining && this.maxHealth != null) {
-                // 所有生命上限修饰符生效后，仅按退出时的比例恢复一次。
                 this.joining = false;
-                PlayerHealthSnapshot.restore(this.holder.entity, (float) this.maxHealth.getValue());
+                PlayerHealthSnapshot.restoreOnJoin(this.holder.entity, (float) this.maxHealth.getValue());
+            } else if (this.transferHealth != null && this.maxHealth != null) {
+                PlayerHealthSnapshot health = this.transferHealth;
+                this.transferHealth = null;
+                health.restore(this.holder.entity, (float) this.maxHealth.getValue());
             }
             return nextRequiredTick();
         } finally {

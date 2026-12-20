@@ -7,7 +7,7 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.Tag;
 
-record PlayerHealthSnapshot(double health, double maxHealth) {
+public record PlayerHealthSnapshot(double health, double maxHealth) {
     static final CustomDataKey<PlayerHealthSnapshot> DATA_KEY = new CustomDataKey<>(Key.ce("player_health"), new CustomDataSerializer<>() {
         @Override
         public Tag serialize(PlayerHealthSnapshot snapshot) {
@@ -26,14 +26,18 @@ record PlayerHealthSnapshot(double health, double maxHealth) {
         }
     });
 
-    static void restore(LivingEntity player, float maxHealth) {
+    static void restoreOnJoin(LivingEntity player, float maxHealth) {
         PlayerHealthSnapshot saved = player.getCustomData(DATA_KEY);
         if (saved == null) {
             return;
         }
         player.removeCustomData(DATA_KEY);
-        if (saved.health > 0 && saved.health <= saved.maxHealth && Double.isFinite(saved.maxHealth) && player.isAlive()) {
-            float health = (float) (saved.health / saved.maxHealth * maxHealth);
+        saved.restore(player, maxHealth);
+    }
+
+    void restore(LivingEntity player, float maxHealth) {
+        if (this.health > 0 && this.health <= this.maxHealth && Double.isFinite(this.maxHealth) && player.isAlive()) {
+            float health = (float) (this.health / this.maxHealth * maxHealth);
             if (health > 0 && Float.isFinite(health)) {
                 player.setHealth(health);
             }

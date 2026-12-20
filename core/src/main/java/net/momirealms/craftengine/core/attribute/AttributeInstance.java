@@ -413,7 +413,7 @@ public class AttributeInstance {
 
     private void updateVanillaModifier(BoundSyncTarget target, double amount) {
         LivingEntity living = this.context.entity;
-        if (target.maxHealth && !this.owner.isJoining()) {
+        if (target.maxHealth && !this.owner.isHealthRestorePending()) {
             double oldMaxHealth = target.attribute.getValue();
             double health = living.health();
             setVanillaModifier(target, amount);
