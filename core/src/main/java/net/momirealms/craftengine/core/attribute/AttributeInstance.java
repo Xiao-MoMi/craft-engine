@@ -413,7 +413,7 @@ public class AttributeInstance {
 
     private void updateVanillaModifier(BoundSyncTarget target, double amount) {
         LivingEntity living = this.context.entity;
-        if (isMaxHealth(target.syncTarget.target())) {
+        if (target.maxHealth && !this.owner.isJoining()) {
             double oldMaxHealth = target.attribute.getValue();
             double health = living.health();
             setVanillaModifier(target, amount);
@@ -435,6 +435,16 @@ public class AttributeInstance {
         }
     }
 
+    @Nullable
+    VanillaAttributeInstance maxHealthTarget() {
+        for (BoundSyncTarget target : this.syncTargets) {
+            if (target.maxHealth) {
+                return target.attribute;
+            }
+        }
+        return null;
+    }
+
     private static BoundSyncTarget[] bindSyncTargets(List<SyncTarget> targets, LivingEntity entity) {
         if (targets.isEmpty()) return EMPTY_SYNC_TARGETS;
         BoundSyncTarget[] bound = new BoundSyncTarget[targets.size()];
@@ -449,7 +459,7 @@ public class AttributeInstance {
         return size == bound.length ? bound : Arrays.copyOf(bound, size);
     }
 
-    private boolean isMaxHealth(Key id) {
+    private static boolean isMaxHealth(Key id) {
         if (VersionHelper.isOrAbove1_21_2) {
             return VanillaAttributes.MAX_HEALTH.equals(id);
         } else {
@@ -485,12 +495,14 @@ public class AttributeInstance {
     private static final class BoundSyncTarget {
         private final SyncTarget syncTarget;
         private final VanillaAttributeInstance attribute;
+        private final boolean maxHealth;
         private double lastAmount;
         private boolean applied;
 
         private BoundSyncTarget(SyncTarget target, VanillaAttributeInstance attribute) {
             this.syncTarget = target;
             this.attribute = attribute;
+            this.maxHealth = isMaxHealth(target.target());
         }
     }
 

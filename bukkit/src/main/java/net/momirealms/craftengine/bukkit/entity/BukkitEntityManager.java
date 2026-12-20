@@ -15,6 +15,7 @@ import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.bukkit.util.EquipmentSlotUtils;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
+import net.momirealms.craftengine.bukkit.util.ServerUtils;
 import net.momirealms.craftengine.core.attribute.equipment.EquipmentSetSlot;
 import net.momirealms.craftengine.core.entity.*;
 import net.momirealms.craftengine.core.entity.behavior.ConfiguredEntityBehavior;
@@ -466,6 +467,9 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         this.trackLivingEntities = false;
         if (this.paperEquipmentListener != null) {
             this.paperEquipmentListener.setActive(false);
+        }
+        if (!ServerUtils.isRunning()) {
+            super.saveOnlinePlayerHealth();
         }
         super.disable();
     }

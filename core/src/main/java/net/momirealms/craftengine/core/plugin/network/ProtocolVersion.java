@@ -35,6 +35,7 @@ public final class ProtocolVersion {
     public static final ProtocolVersion V26_2 = new ProtocolVersion(776, "26.2");
     public static final ProtocolVersion V26_3 = new ProtocolVersion(777, "26.3");
     public static final ProtocolVersion V26_4 = new ProtocolVersion(778, "26.4");
+    public static final ProtocolVersion V26_4_1 = new ProtocolVersion(779, "26.4.1");
 
     private final int id;
     private final String name;

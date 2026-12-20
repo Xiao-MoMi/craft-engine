@@ -1,5 +1,7 @@
 package net.momirealms.craftengine.core.entity;
 
+import net.momirealms.craftengine.core.attribute.EntityAttributes;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.entity.tick.EntityTickScheduler;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -90,10 +92,14 @@ public abstract class AbstractEntityManager implements EntityManager {
     public LivingEntityHolder trackLivingEntity(LivingEntity entity) {
         UUID uuid = entity.uuid();
         LivingEntityHolder previous = this.livingEntities.remove(uuid);
+        boolean joining = previous != null && previous.entity == entity && previous.attributes instanceof EntityAttributes attributes && attributes.isJoining();
         if (previous != null) {
             previous.close(false);
         }
         LivingEntityHolder holder = createLivingEntityHolder(entity);
+        if (joining) {
+            holder.ifAttributesExist(EntityAttributes::onPlayerJoin);
+        }
         LivingEntityHolder displaced = this.livingEntities.put(uuid, holder);
         if (displaced != null && displaced != holder) {
             displaced.close(false);
@@ -119,7 +125,23 @@ public abstract class AbstractEntityManager implements EntityManager {
     public void untrackLivingEntity(UUID uuid, boolean death) {
         LivingEntityHolder removed = this.livingEntities.remove(uuid);
         if (removed != null) {
-            removed.close(death);
+            try {
+                this.savePlayerHealth(removed, death);
+            } finally {
+                removed.close(death);
+            }
+        }
+    }
+
+    protected void saveOnlinePlayerHealth() {
+        for (LivingEntityHolder holder : this.livingEntities.values()) {
+            this.savePlayerHealth(holder, false);
+        }
+    }
+
+    private void savePlayerHealth(LivingEntityHolder holder, boolean death) {
+        if (holder.entity instanceof Player && holder.attributes instanceof EntityAttributes attributes) {
+            attributes.onPlayerUntrack(death);
         }
     }
 

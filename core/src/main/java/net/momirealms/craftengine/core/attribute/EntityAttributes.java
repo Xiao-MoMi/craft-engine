@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.attribute;
 
 import com.google.common.collect.ImmutableMap;
+import net.momirealms.craftengine.core.attribute.vanilla.VanillaAttributeInstance;
+import net.momirealms.craftengine.core.entity.LivingEntity;
 import net.momirealms.craftengine.core.entity.LivingEntityHolder;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -18,6 +20,9 @@ public final class EntityAttributes implements AttributeGetter {
     private final ImmutableMap<Key, AttributeInstance> instancesById;
     private final BitSet dirtySyncInstances;
     private final BitSet scheduledInstances;
+    @Nullable
+    private final VanillaAttributeInstance maxHealth;
+    private boolean joining;
     private boolean running;
 
     public EntityAttributes(LivingEntityHolder holder, List<Attribute> applicable) {
@@ -46,8 +51,12 @@ public final class EntityAttributes implements AttributeGetter {
         this.syncInstances = syncCount == 0 ? EMPTY_INSTANCES : new AttributeInstance[syncCount];
         this.dirtySyncInstances = new BitSet(syncCount);
         int syncIndex = 0;
+        VanillaAttributeInstance maxHealth = null;
         for (AttributeInstance instance : this.instances) {
             if (!instance.needVanillaSync()) continue;
+            if (maxHealth == null) {
+                maxHealth = instance.maxHealthTarget();
+            }
             instance.syncIndex(syncIndex);
             this.syncInstances[syncIndex] = instance;
             if (instance.needInitialVanillaSync()) {
@@ -55,6 +64,7 @@ public final class EntityAttributes implements AttributeGetter {
             }
             syncIndex++;
         }
+        this.maxHealth = maxHealth;
         if (!this.dirtySyncInstances.isEmpty() || nextRequiredTick() != Long.MAX_VALUE) {
             this.holder.wakeAttributes();
         }
@@ -67,6 +77,32 @@ public final class EntityAttributes implements AttributeGetter {
 
     long currentTick() {
         return this.holder.currentTick();
+    }
+
+    public void onPlayerJoin() {
+        if (this.maxHealth != null) {
+            this.joining = true;
+            this.holder.wakeAttributes();
+        }
+    }
+
+    public boolean isJoining() {
+        return this.joining;
+    }
+
+    public void onPlayerUntrack(boolean death) {
+        if (this.maxHealth == null) {
+            return;
+        }
+        LivingEntity player = this.holder.entity;
+        if (death || !player.isAlive()) {
+            player.removeCustomData(PlayerHealthSnapshot.DATA_KEY);
+            return;
+        }
+        // 首次同步前就断开时，保留上次退出的快照。
+        if (!this.joining) {
+            player.setCustomData(PlayerHealthSnapshot.DATA_KEY, new PlayerHealthSnapshot(player.health(), (float) this.maxHealth.getValue()));
+        }
     }
 
     public void clearSyncModifiers() {
@@ -112,7 +148,12 @@ public final class EntityAttributes implements AttributeGetter {
                     }
                 }
             }
-            flushDirtySyncInstances();
+            this.flushDirtySyncInstances();
+            if (this.joining && this.maxHealth != null) {
+                // 所有生命上限修饰符生效后，仅按退出时的比例恢复一次。
+                this.joining = false;
+                PlayerHealthSnapshot.restore(this.holder.entity, (float) this.maxHealth.getValue());
+            }
             return nextRequiredTick();
         } finally {
             this.running = false;
