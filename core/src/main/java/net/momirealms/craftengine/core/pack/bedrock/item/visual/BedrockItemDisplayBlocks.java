@@ -245,10 +245,9 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
         BedrockElementGeometry.Material material = bindings.get(key);
         if (material == null) {
             TextureData data = textures.read(key.texture(), TextureUsage.ITEM);
-            int width = data.image().getWidth();
-            int height = data.image().getHeight();
-            float size = Math.max(width, height);
-            material = new BedrockElementGeometry.Material("layer" + bindings.size(), width / size, height / size);
+            float uScale = (float) data.image().getWidth() / data.terrainWidth();
+            float vScale = (float) data.image().getHeight() / data.terrainHeight();
+            material = new BedrockElementGeometry.Material("layer" + bindings.size(), uScale, vScale);
             bindings.put(key, material);
             images.put(material.name(), new BedrockItemGeometry.Material(data, key.color()));
         }

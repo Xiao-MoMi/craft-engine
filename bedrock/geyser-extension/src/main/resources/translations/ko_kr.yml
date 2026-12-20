@@ -4,7 +4,7 @@ extension.data_failed: 'CraftEngine 확장 데이터를 불러오지 못했습�
 extension.data_missing: '데이터 파일 <arg:0>을 찾을 수 없어 CraftEngine 확장 데이터 로드를 건너뜁니다.'
 extension.player_heads_failed: '<arg:0>에서 수집한 플레이어 머리 목록을 불러오지 못했습니다. .cedata 파일의 머리만 등록합니다.'
 extension.head_texture_failed: '<arg:0> 머리 텍스처를 읽지 못했습니다.'
-extension.head_cache_failed: '모델 머리 텍스처 캐시 <arg:0>에 접근하지 못했습니다.'
+extension.head_cache_failed: '머리 텍스처 캐시 <arg:0>에 접근하지 못했습니다.'
 extension.viewer_pack_failed: '개인 머리 리소스 팩을 만들지 못했습니다.'
 registration.invalid_format: '<arg:0>의 등록 계획 형식이 올바르지 않습니다.'
 registration.version_mismatch: '<arg:0>의 등록 계획 형식 버전이 일치하지 않습니다. 현재 버전: <arg:1>, 필요한 버전: <arg:2>. .cedata 파일을 다시 생성하세요.'

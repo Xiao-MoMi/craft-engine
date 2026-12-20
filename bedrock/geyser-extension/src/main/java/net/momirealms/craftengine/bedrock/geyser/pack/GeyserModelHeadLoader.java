@@ -1,10 +1,10 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import org.geysermc.geyser.registry.type.CustomSkull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -20,38 +20,40 @@ final class GeyserModelHeadLoader {
         this.source = source;
     }
 
-    Map<String, byte[]> load(Map<String, Set<String>> modelsByHash, Set<String> enabled, Set<String> skullSkinHashes, Map<String, Path> skulls) {
-        Map<String, byte[]> images = new TreeMap<>();
+    List<Skin> load(Map<String, Set<String>> modelsByHash, Set<String> enabled, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls) {
+        List<Skin> skins = new ArrayList<>(modelsByHash.size());
         List<String> missing = new ArrayList<>();
         for (Map.Entry<String, Set<String>> entry : modelsByHash.entrySet()) {
             if (Collections.disjoint(enabled, entry.getValue())) {
                 continue;
             }
             String hash = entry.getKey();
-            Path skull = skulls.get(hash);
-            byte[] png = skull == null ? null : this.texture(hash, skull);
-            // Geyser 成功提供贴图后才淘汰旧的模型缓存，失败时复用旧图，不重复请求。
-            if (png == null && this.cache != null) {
-                this.cache.retain(hash);
-                png = this.cache.read(hash);
+            CustomSkull skull = skulls.get(hash);
+            if (skull != null) {
+                String texture = skull.getCustomBlockData().components().materialInstances().get("*").texture();
+                skins.add(new Skin(hash, texture, null));
+                continue;
             }
+            // Geyser 已尝试注册的头颅只回退到本地缓存，避免重复请求。
+            byte[] png = this.cache == null ? null : this.cache.read(hash);
             if (png != null) {
-                images.put(hash, png);
+                skins.add(new Skin(hash, png));
             } else if (!skullSkinHashes.contains(hash)) {
                 missing.add(hash);
             }
         }
         if (!missing.isEmpty()) {
-            this.download(missing, images);
+            this.download(missing, skins);
         }
-        return images;
+        skins.sort(Comparator.comparing(Skin::hash));
+        return skins;
     }
 
-    private void download(List<String> missing, Map<String, byte[]> images) {
+    private void download(List<String> missing, List<Skin> skins) {
         List<CompletableFuture<byte[]>> downloads = new ArrayList<>(missing.size());
         try (ExecutorService workers = Executors.newFixedThreadPool(DOWNLOAD_CONCURRENCY, Thread.ofVirtual().name("craft-engine-model-head-worker-", 0).factory())) {
             for (String hash : missing) {
-                downloads.add(CompletableFuture.supplyAsync(() -> this.texture(hash, null), workers));
+                downloads.add(CompletableFuture.supplyAsync(() -> this.texture(hash), workers));
             }
             for (int i = 0; i < downloads.size(); i++) {
                 byte[] png = downloads.get(i).join();
@@ -59,7 +61,7 @@ final class GeyserModelHeadLoader {
                     continue;
                 }
                 String hash = missing.get(i);
-                images.put(hash, png);
+                skins.add(new Skin(hash, png));
                 if (this.cache != null) {
                     this.cache.write(hash, png);
                 }
@@ -68,17 +70,23 @@ final class GeyserModelHeadLoader {
     }
 
     @Nullable
-    private byte[] texture(String hash, @Nullable Path skull) {
+    private byte[] texture(String hash) {
         try {
-            return this.source.load(hash, skull);
+            return this.source.load(hash);
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
             GeyserTranslationManager.warn("extension.head_texture_failed", exception, hash);
             return null;
         }
     }
 
+    record Skin(String hash, String texture, byte @Nullable [] png) {
+        Skin(String hash, byte[] png) {
+            this(hash, "ce_head_" + hash, png);
+        }
+    }
+
     @FunctionalInterface
     interface TextureSource {
-        byte[] load(String hash, @Nullable Path skull) throws IOException;
+        byte[] load(String hash) throws IOException;
     }
 }

@@ -214,12 +214,7 @@ public final class JavaPackTextureSource {
             if (image == null || (image.getWidth() != image.getHeight() && image.getWidth() != 2 * image.getHeight())) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.head_texture", skin.toString());
             }
-            if (image.getWidth() != image.getHeight()) {
-                BufferedImage square = new BufferedImage(image.getWidth(), image.getWidth(), BufferedImage.TYPE_INT_ARGB);
-                square.setRGB(0, 0, image.getWidth(), image.getHeight(), image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth()), 0, image.getWidth());
-                image = square;
-            }
-            data = new TextureData(image, null);
+            data = TextureData.playerHead(image);
         } catch (IOException | RuntimeException e) {
             if (hash == null) {
                 TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());

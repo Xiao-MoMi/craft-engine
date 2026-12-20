@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserModelHeadLoader.Skin;
+import org.geysermc.geyser.registry.type.CustomSkull;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
@@ -11,8 +13,9 @@ import java.util.function.Consumer;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 public final class GeyserHeadModels {
+    private static final String VIEWER_TEXTURE = "ce_head_viewer";
     private final Map<String, Set<String>> modelsByBlock = new HashMap<>();
-    private final Map<String, Set<String>> skinsByModel = new HashMap<>();
+    private final Map<String, List<Skin>> skinsByModel = new HashMap<>();
     private final Map<String, String> viewerBlocks = new HashMap<>();
     private final Map<String, Map<String, String>> collectedBlocks = new LinkedHashMap<>();
     private final Map<String, byte[]> textures = new LinkedHashMap<>();
@@ -47,7 +50,7 @@ public final class GeyserHeadModels {
         return this.textures;
     }
 
-    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, Path> skulls, @Nullable Path cacheDirectory) {
+    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls, @Nullable Path cacheDirectory) {
         if (cacheDirectory != null) {
             this.cache = new GeyserModelHeadCache(cacheDirectory);
         }
@@ -57,21 +60,21 @@ public final class GeyserHeadModels {
         Set<String> enabled = new HashSet<>();
         this.modelsByBlock.values().forEach(enabled::addAll);
         GeyserModelHeadLoader loader = new GeyserModelHeadLoader(this.cache, GeyserHeadTextures::collected);
-        Map<String, byte[]> images = loader.load(modelsByHash, enabled, skullSkinHashes, skulls);
         JsonObject atlas = new JsonObject();
         JsonObject data = new JsonObject();
         atlas.addProperty("resource_pack_name", "craftengine");
         atlas.addProperty("texture_name", "atlas.terrain");
         atlas.add("texture_data", data);
-        texture(data, "viewer", VIEWER_HEAD_TEXTURE);
-        for (Map.Entry<String, byte[]> entry : images.entrySet()) {
-            String hash = entry.getKey();
-            String path = HEAD_TEXTURES + '/' + hash;
-            this.textures.put(path + ".png", entry.getValue());
-            texture(data, hash, path);
-            for (String model : modelsByHash.get(hash)) {
+        texture(data, VIEWER_TEXTURE, VIEWER_HEAD_TEXTURE);
+        for (Skin skin : loader.load(modelsByHash, enabled, skullSkinHashes, skulls)) {
+            if (skin.png() != null) {
+                String path = HEAD_TEXTURES + '/' + skin.hash();
+                this.textures.put(path + ".png", skin.png());
+                texture(data, skin.texture(), path);
+            }
+            for (String model : modelsByHash.get(skin.hash())) {
                 if (enabled.contains(model)) {
-                    this.skinsByModel.computeIfAbsent(model, ignored -> new LinkedHashSet<>()).add(hash);
+                    this.skinsByModel.computeIfAbsent(model, ignored -> new ArrayList<>()).add(skin);
                 }
             }
         }
@@ -87,7 +90,7 @@ public final class GeyserHeadModels {
     private static void texture(JsonObject data, String id, String path) {
         JsonObject value = new JsonObject();
         value.addProperty("textures", path);
-        data.add("ce_head_" + id, value);
+        data.add(id, value);
     }
 
     public void register(JsonObject display, Consumer<JsonObject> register) {
@@ -97,17 +100,17 @@ public final class GeyserHeadModels {
             return;
         }
         // 独立模型与 CMD 分支可共用同一几何。每种贴图只注册一次，匹配仍按各自物品 ID。
-        String viewer = this.register(display, "ce_head_viewer", register);
+        String viewer = this.register(display, VIEWER_TEXTURE, register);
         Map<String, String> registered = new HashMap<>();
         for (String model : models) {
             String key = key(model, block);
             this.viewerBlocks.put(key, viewer);
-            Set<String> skins = this.skinsByModel.get(model);
+            List<Skin> skins = this.skinsByModel.get(model);
             if (skins != null) {
                 Map<String, String> blocks = LinkedHashMap.newLinkedHashMap(skins.size());
-                for (String hash : skins) {
-                    String name = registered.computeIfAbsent(hash, id -> this.register(display, "ce_head_" + id, register));
-                    blocks.put(hash, name);
+                for (Skin skin : skins) {
+                    String name = registered.computeIfAbsent(skin.texture(), texture -> this.register(display, texture, register));
+                    blocks.put(skin.hash(), name);
                 }
                 this.collectedBlocks.put(key, blocks);
             }

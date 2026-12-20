@@ -9,12 +9,14 @@ import org.geysermc.geyser.skin.SkinProvider;
 import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
-import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
 
 public final class GeyserHeadTextures {
@@ -41,68 +43,49 @@ public final class GeyserHeadTextures {
         return GeyserMemoryPack.create(files, pack.metadata());
     }
 
-    static byte[] collected(String hash, @Nullable Path cached) throws IOException {
-        boolean packed = cached != null;
-        BufferedImage source = packed
-                ? readSkull(cached)
-                : SkinProvider.requestImage(Constants.MINECRAFT_SKIN_SERVER_URL + hash, false);
-        BufferedImage head = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = head.createGraphics();
-        try {
-            // 原图沿用 Geyser 裁图时的默认混合方式，已有缓存直接复制以免半透明像素二次取整。
-            if (packed) {
-                graphics.setComposite(AlphaComposite.Src);
-            }
-            drawLayer(graphics, source, 0, packed);
-            drawLayer(graphics, source, 1, packed);
-        } finally {
-            graphics.dispose();
-        }
-        return png(head);
+    static byte[] collected(String hash) throws IOException {
+        BufferedImage skin = SkinProvider.requestImage(Constants.MINECRAFT_SKIN_SERVER_URL + hash, false);
+        return png(PlayerHeadTexture.crop(skin));
     }
 
-    private static BufferedImage readSkull(Path cached) throws IOException {
-        BufferedImage skull = ImageIO.read(cached.toFile());
-        if (skull == null || skull.getWidth() != 48 || skull.getHeight() != 16) {
-            throw new IOException("Invalid Geyser skull texture " + cached);
+    static byte[] optimize(byte[] original) throws IOException {
+        if (!GeyserHeadPng.validSkull(original)) {
+            return original;
         }
-        return skull;
+        BufferedImage image = decode(original);
+        if (!image.getColorModel().getColorSpace().isCS_sRGB() || image.getColorModel().getComponentSize(0) > 8) {
+            return original;
+        }
+        int[] pixels = pixels(image);
+        byte[] optimized = GeyserHeadPng.indexed(image.getWidth(), image.getHeight(), pixels);
+        if (optimized == null || optimized.length >= original.length) {
+            return original;
+        }
+        return Arrays.equals(pixels, pixels(decode(optimized))) ? optimized : original;
     }
 
-    private static void drawLayer(Graphics2D graphics, BufferedImage source, int layer, boolean packed) {
-        // Geyser 将头部和帽子各排成一行，每行依次是四个侧面、顶面和底面。
-        int x = layer * 32;
-        int sidesX = packed ? 0 : x;
-        int sidesY = packed ? layer * 8 : 8;
-        int capsX = packed ? 32 : x + 8;
-        int capsY = packed ? layer * 8 : 0;
-        graphics.drawImage(
-                source,
-                x,
-                8,
-                x + 32,
-                16,
-                sidesX,
-                sidesY,
-                sidesX + 32,
-                sidesY + 8,
-                null
-        );
-        graphics.drawImage(
-                source,
-                x + 8,
+    private static BufferedImage decode(byte[] png) throws IOException {
+        return ImageIO.read(new MemoryCacheImageInputStream(new ByteArrayInputStream(png)));
+    }
+
+    private static int[] pixels(BufferedImage image) {
+        return image.getRGB(
                 0,
-                x + 24,
-                8,
-                capsX,
-                capsY,
-                capsX + 16,
-                capsY + 8,
-                null
+                0,
+                image.getWidth(),
+                image.getHeight(),
+                null,
+                0,
+                image.getWidth()
         );
     }
 
-    private static byte[] png(BufferedImage image) throws IOException {
+    static byte[] png(BufferedImage image) throws IOException {
+        int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        byte[] indexed = GeyserHeadPng.indexed(image.getWidth(), image.getHeight(), pixels);
+        if (indexed != null) {
+            return indexed;
+        }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(1024);
         try (MemoryCacheImageOutputStream output = new MemoryCacheImageOutputStream(bytes)) {
             ImageIO.write(image, "png", output);

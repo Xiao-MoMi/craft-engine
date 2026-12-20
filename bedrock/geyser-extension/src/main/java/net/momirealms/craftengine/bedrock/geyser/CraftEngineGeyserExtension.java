@@ -29,6 +29,7 @@ import org.geysermc.geyser.api.pack.PackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.option.PriorityOption;
 import org.geysermc.geyser.pack.SkullResourcePackManager;
+import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
@@ -262,9 +263,12 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe(postOrder = PostOrder.LAST)
     public void onDefineCustomBlocks(GeyserDefineCustomBlocksEvent event) {
         this.duringStartup(data -> {
+            Path index = this.dataFolder().resolve("cache/skull_index.bin");
+            Path skullPack = this.geyserApi().configDirectory().resolve("cache/player_skulls.mcpack");
+            GeyserSkullOptimizer.optimize(SkullResourcePackManager.SKULL_SKINS, index, skullPack);
             GeyserRegistrationPlan items = data.items();
             GeyserHeadModels heads = items.headModels();
-            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), SkullResourcePackManager.SKULL_SKINS, data.modelHeadCache());
+            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), BlockRegistries.CUSTOM_SKULLS.get(), data.modelHeadCache());
             this.blockManager.registerBlocks(data.blocks(), event, heads);
         });
     }

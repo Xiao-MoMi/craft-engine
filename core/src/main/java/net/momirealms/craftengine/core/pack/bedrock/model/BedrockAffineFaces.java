@@ -73,13 +73,7 @@ public final class BedrockAffineFaces {
                     rectangleWidth += Math.abs(shear);
                     String material = face.get("material_instance").getAsString();
                     // 用平面矩形承载错切面，透明像素裁出平行四边形；按原贴图的像素密度采样。
-                    Bake key = new Bake(
-                            materials.get(material).data(),
-                            face.getAsJsonArray("uv").deepCopy(),
-                            face.getAsJsonArray("uv_size").deepCopy(),
-                            face.has("uv_rotation") ? face.get("uv_rotation").getAsInt() : 0,
-                            Math.round(shear / width * 1_000_000f) / 1_000_000f
-                    );
+                    Bake key = Bake.from(materials.get(material).data(), face, shear / width);
                     BakedTexture cached = this.textures.get(key);
                     if (cached == null) {
                         cached = new BakedTexture(this.textures.size(), bake(key));
@@ -160,9 +154,8 @@ public final class BedrockAffineFaces {
 
     private static TextureData bake(Bake key) throws IOException {
         BufferedImage source = key.texture().image();
-        int side = Math.max(source.getWidth(), source.getHeight());
-        double pixelsU = Math.abs(key.span().get(0).getAsDouble()) * side / 16;
-        double pixelsV = Math.abs(key.span().get(1).getAsDouble()) * side / 16;
+        double pixelsU = Math.abs(key.spanU());
+        double pixelsV = Math.abs(key.spanV());
         boolean turned = key.rotation() == 90 || key.rotation() == 270;
         int width = Math.max(1, (int) Math.ceil((turned ? pixelsV : pixelsU) * (1 + Math.abs(key.shear()))));
         int height = Math.max(1, (int) Math.ceil(turned ? pixelsU : pixelsV));
@@ -185,7 +178,6 @@ public final class BedrockAffineFaces {
 
     private static BufferedImage bakeFrame(BufferedImage source, Bake key, int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        int side = Math.max(source.getWidth(), source.getHeight());
         for (int y = 0; y < height; y++) {
             double v = (y + 0.5) / height;
             for (int x = 0; x < width; x++) {
@@ -205,15 +197,44 @@ public final class BedrockAffineFaces {
                     case 270 -> u;
                     default -> v;
                 };
-                int pixelX = (int) Math.floor((key.uv().get(0).getAsDouble() + textureU * key.span().get(0).getAsDouble()) * side / 16);
-                int pixelY = (int) Math.floor((key.uv().get(1).getAsDouble() + textureV * key.span().get(1).getAsDouble()) * side / 16);
+                int pixelX = (int) Math.floor(key.u() + textureU * key.spanU());
+                int pixelY = (int) Math.floor(key.v() + textureV * key.spanV());
                 image.setRGB(x, y, source.getRGB(Math.floorMod(pixelX, source.getWidth()), Math.floorMod(pixelY, source.getHeight())));
             }
         }
         return image;
     }
 
-    private record Bake(TextureData texture, JsonArray uv, JsonArray span, int rotation, float shear) {
+    private record Bake(
+            TextureData texture,
+            double u,
+            double v,
+            double spanU,
+            double spanV,
+            int rotation,
+            float shear
+    ) {
+        private static Bake from(TextureData texture, JsonObject face, float shear) {
+            JsonArray uv = face.getAsJsonArray("uv");
+            JsonArray span = face.getAsJsonArray("uv_size");
+            double scaleU = texture.terrainWidth() / 16d;
+            double scaleV = texture.terrainHeight() / 16d;
+            return new Bake(
+                    texture,
+                    pixel(uv.get(0), scaleU, texture.packedHead()),
+                    pixel(uv.get(1), scaleV, texture.packedHead()),
+                    pixel(span.get(0), scaleU, texture.packedHead()),
+                    pixel(span.get(1), scaleV, texture.packedHead()),
+                    face.has("uv_rotation") ? face.get("uv_rotation").getAsInt() : 0,
+                    Math.round(shear * 1_000_000f) / 1_000_000f
+            );
+        }
+
+        private static double pixel(JsonElement coordinate, double scale, boolean packedHead) {
+            // 头颅六列的边界都落在整像素上。消除 16 / 6 的浮点误差，避免烘焙向上取整时多出一列。
+            double pixel = coordinate.getAsDouble() * scale;
+            return packedHead ? Math.rint(pixel) : pixel;
+        }
     }
 
     private record BakedTexture(int index, TextureData data) {

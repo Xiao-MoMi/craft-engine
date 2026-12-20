@@ -59,16 +59,16 @@ public final class BedrockTerrainAtlas {
     }
 
     private String writeTexture(TextureData data, int color, String tile, Path root) throws IOException {
-        String path = "textures/" + tile;
         TextureAnimation animation = data.animation();
         int width = data.image().getWidth();
         int height = data.image().getHeight();
+        if (animation == null && (width == height || data.packedHead())) {
+            return this.itemTextures.staticPath(data, color);
+        }
+        String path = "textures/" + tile;
         int size = Math.max(width, height);
         BufferedImage first;
         if (animation == null) {
-            if (width == height) {
-                return this.itemTextures.staticPath(data, color);
-            }
             first = data.staticTexture(color).image();
         } else {
             BedrockFlipbookSettings.Layout layout = this.flipbookSettings.layout(animation, tile);
