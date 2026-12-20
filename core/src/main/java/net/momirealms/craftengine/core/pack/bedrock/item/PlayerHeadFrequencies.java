@@ -22,9 +22,11 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 final class PlayerHeadFrequencies {
+    private static final int FORMAT_VERSION = 1;
     private final Cache<Visit, Boolean> visits;
     private final Object2LongLinkedOpenHashMap<String> counts = new Object2LongLinkedOpenHashMap<>();
     private final PlayerHeadAliases aliases;
+    private final ObjectOpenHashSet<String> ordinary = new ObjectOpenHashSet<>();
     private final Object2ObjectOpenHashMap<String, Set<String>> models = new Object2ObjectOpenHashMap<>();
     private Set<String> allowedModels = Set.of();
     private final ObjectLinkedOpenHashSet<String> singletons = new ObjectLinkedOpenHashSet<>();
@@ -37,6 +39,12 @@ final class PlayerHeadFrequencies {
 
     PlayerHeadFrequencies(CompoundTag data, long now, Ticker ticker) {
         this.visits = Caffeine.newBuilder().ticker(ticker).expireAfterWrite(60, TimeUnit.SECONDS).maximumSize(65536).build();
+        if (data.getInt("format_version", 0) != FORMAT_VERSION) {
+            this.aliases = new PlayerHeadAliases(null);
+            this.lastDecay = now;
+            this.dirty = !data.isEmpty();
+            return;
+        }
         this.lastDecay = data.getLong("last_decay", now);
         CompoundTag saved = data.getCompound("counts");
         if (saved != null) {
@@ -47,6 +55,14 @@ final class PlayerHeadFrequencies {
             }
         }
         this.aliases = new PlayerHeadAliases(data.getCompound("aliases"));
+        ListTag savedOrdinary = data.getList("ordinary");
+        if (savedOrdinary != null) {
+            for (Tag tag : savedOrdinary) {
+                if (tag instanceof StringTag hash && this.counts.containsKey(hash.getAsString())) {
+                    this.ordinary.add(hash.getAsString());
+                }
+            }
+        }
         CompoundTag savedModels = data.getCompound("models");
         if (savedModels != null) {
             for (Map.Entry<String, Tag> entry : savedModels.entrySet()) {
@@ -118,7 +134,11 @@ final class PlayerHeadFrequencies {
                 this.aliases.trim(this.capacity);
                 this.dirty = true;
             }
-            if (model != null && this.allowedModels.contains(model)) {
+            if (PlayerHeadPlan.ORDINARY.equals(model)) {
+                if (!this.fixed.contains(hash)) {
+                    this.dirty |= this.ordinary.add(hash);
+                }
+            } else if (model != null && this.allowedModels.contains(model)) {
                 this.recordModel(hash, model);
             }
         }
@@ -141,6 +161,7 @@ final class PlayerHeadFrequencies {
     private void removeHash(String hash) {
         this.aliases.removeHash(hash);
         this.models.remove(hash);
+        this.ordinary.remove(hash);
     }
 
     private void increment(String hash) {
@@ -216,6 +237,7 @@ final class PlayerHeadFrequencies {
         this.dirty |= this.models.keySet().removeIf(hash -> !this.counts.containsKey(hash) && !fixed.contains(hash));
         this.fixed = fixed;
         this.singletons.removeAll(fixed);
+        this.dirty |= this.ordinary.removeAll(fixed);
         this.dirty |= this.counts.keySet().removeAll(fixed);
     }
 
@@ -228,22 +250,32 @@ final class PlayerHeadFrequencies {
     }
 
     PlayerHeadList select(int limit, Collection<String> previous, long now) {
+        return this.select(limit, previous, now, this.fixed);
+    }
+
+    PlayerHeadList select(int limit, Collection<String> previous, long now, Set<String> fixed) {
         String[] hashes;
         Object2LongLinkedOpenHashMap<String> ranking = null;
         Map<Object, String> aliases;
         Map<String, Set<String>> models;
-        Set<String> fixed;
+        Set<String> ordinary;
         synchronized (this) {
             this.decay(now);
-            if (this.counts.size() > limit) {
-                ranking = this.counts.clone();
+            // 其他目录可能仍需收集当前目录已固定的皮肤，只在本次排名中排除。
+            Object2LongLinkedOpenHashMap<String> candidates = this.counts;
+            if (fixed.size() > this.fixed.size()) {
+                candidates = this.counts.clone();
+                candidates.keySet().removeAll(fixed);
+            }
+            if (candidates.size() > limit) {
+                ranking = candidates == this.counts ? this.counts.clone() : candidates;
                 hashes = new String[limit];
             } else {
-                hashes = this.counts.keySet().toArray(String[]::new);
+                hashes = candidates.keySet().toArray(String[]::new);
             }
             aliases = this.aliases.snapshot();
             models = this.models.isEmpty() ? Map.of() : this.models.clone();
-            fixed = this.fixed;
+            ordinary = this.ordinary.isEmpty() ? Set.of() : this.ordinary.clone();
         }
         // 排序在锁外执行，未超出上限时只需按哈希确定发布顺序。
         if (ranking != null) {
@@ -254,7 +286,7 @@ final class PlayerHeadFrequencies {
             Ordering.from(order).leastOf(ranking.keySet(), limit).toArray(hashes);
         }
         Arrays.sort(hashes);
-        return PlayerHeadAliases.select(hashes, fixed, aliases, models);
+        return PlayerHeadAliases.select(hashes, fixed, aliases, models, ordinary);
     }
 
     @Nullable
@@ -264,11 +296,19 @@ final class PlayerHeadFrequencies {
             return null;
         }
         CompoundTag root = new CompoundTag();
+        root.putInt("format_version", FORMAT_VERSION);
         root.putLong("last_decay", this.lastDecay);
         CompoundTag saved = new CompoundTag();
         this.counts.object2LongEntrySet().fastForEach(entry -> saved.putLong(entry.getKey(), entry.getLongValue()));
         root.put("counts", saved);
         root.put("aliases", this.aliases.save(this.counts.keySet(), this.fixed));
+        if (!this.ordinary.isEmpty()) {
+            ListTag savedOrdinary = new ListTag();
+            for (String hash : this.ordinary) {
+                savedOrdinary.add(new StringTag(hash));
+            }
+            root.put("ordinary", savedOrdinary);
+        }
         if (!this.models.isEmpty()) {
             CompoundTag savedModels = new CompoundTag();
             this.models.forEach((hash, ids) -> {

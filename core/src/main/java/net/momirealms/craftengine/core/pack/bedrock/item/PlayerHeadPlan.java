@@ -10,6 +10,7 @@ import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.item.network.ItemModelMappings;
+import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -26,10 +27,13 @@ import java.util.zip.ZipFile;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 final class PlayerHeadPlan {
+    private static final Key PLAYER_HEAD_KEY = Key.minecraft("player_head");
+    private static final String PLAYER_HEAD = PLAYER_HEAD_KEY.asString();
     static final PlayerHeadPlan EMPTY = new PlayerHeadPlan();
-    private static final String PLAYER_HEAD = "minecraft:player_head";
+    static final String ORDINARY = "";
+    private final String mappedHead = ItemModelMappings.getMappings().getOrDefault(PLAYER_HEAD_KEY, PLAYER_HEAD_KEY).asString();
     private final Set<String> fixed = new HashSet<>();
-    private final Map<String, List<Branch>> models = new HashMap<>();
+    private final Map<String, List<Definition>> models = new HashMap<>();
 
     private PlayerHeadPlan() {
     }
@@ -40,36 +44,64 @@ final class PlayerHeadPlan {
 
     @Nullable
     String model(Item item) {
-        if (this.models.isEmpty()) {
-            return null;
-        }
         Object model = item.getExactComponent(DataComponentKeys.ITEM_MODEL);
-        List<Branch> branches = this.models.get(model == null ? PLAYER_HEAD : model.toString());
-        if (branches == null) {
-            return null;
+        String key = model == null ? PLAYER_HEAD : model.toString();
+        boolean vanilla = this.isVanilla(key);
+        List<Definition> definitions = this.models.get(key);
+        if (definitions == null) {
+            return vanilla ? ORDINARY : null;
         }
         String candidate = null;
         JsonObject data = null;
         boolean readData = false;
-        for (int i = 0; i < branches.size(); i++) {
-            Branch branch = branches.get(i);
-            if (!readData && !branch.conditions.isEmpty()) {
-                data = item.getComponentAsJson(DataComponentKeys.CUSTOM_MODEL_DATA) instanceof JsonObject object ? object : null;
-                readData = true;
-            }
-            if (!branch.matches(data)) {
-                continue;
-            }
-            // 其他条件由 Geyser 判断。只在所有可能命中的分支指向同一动态模型时登记。
-            if (branch.model == null || (candidate != null && !candidate.equals(branch.model))) {
-                return null;
-            }
-            candidate = branch.model;
-            if (!branch.hasOtherConditions) {
-                break;
+        // 分支优先级只在同一物品定义内有效。共用 item_model 的其他物品和输出目录也要独立匹配。
+        for (int i = 0; i < definitions.size(); i++) {
+            for (Branch branch : definitions.get(i).branches) {
+                if (!readData && !branch.conditions.isEmpty()) {
+                    data = item.getComponentAsJson(DataComponentKeys.CUSTOM_MODEL_DATA) instanceof JsonObject object ? object : null;
+                    readData = true;
+                }
+                if (!branch.matches(data)) {
+                    continue;
+                }
+                if (branch.model == null || (candidate != null && !candidate.equals(branch.model))) {
+                    return null;
+                }
+                candidate = branch.model;
+                if (!branch.hasOtherConditions) {
+                    break;
+                }
             }
         }
-        return candidate;
+        // 空串不是合法的 CE ID，可随模型 ID 一起合并异步查询。null 仅记皮肤，不登记普通用途。
+        return candidate == null && vanilla ? ORDINARY : candidate;
+    }
+
+    private boolean isVanilla(String key) {
+        return PLAYER_HEAD.equals(key) || this.mappedHead.equals(key);
+    }
+
+    static PlayerHeadPlan merge(Collection<PlayerHeadPlan> plans) {
+        if (plans.isEmpty()) {
+            return EMPTY;
+        }
+        PlayerHeadPlan merged = new PlayerHeadPlan();
+        // 只有所有目录均预注册的皮肤才能免于全局计数。
+        merged.fixed.addAll(plans.iterator().next().fixed);
+        for (PlayerHeadPlan plan : plans) {
+            merged.fixed.retainAll(plan.fixed);
+            plan.models.forEach((key, definitions) -> merged.models.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(definitions));
+        }
+        if (!merged.models.isEmpty()) {
+            ItemModelMappings.getMappings().forEach((original, mapped) -> {
+                List<Definition> definitions = merged.models.get(mapped.asString());
+                if (definitions != null && !original.equals(mapped)) {
+                    merged.models.computeIfAbsent(original.asString(), ignored -> new ArrayList<>(definitions.size())).addAll(definitions);
+                }
+            });
+            merged.models.entrySet().removeIf(entry -> !merged.isVanilla(entry.getKey()) && entry.getValue().stream().noneMatch(Definition::dynamic));
+        }
+        return merged;
     }
 
     static PlayerHeadPlan read(Path directory, Set<String> allowed) throws IOException {
@@ -82,14 +114,6 @@ final class PlayerHeadPlan {
                 plan.readBundle(bundle, allowed);
             }
         }
-        if (!plan.models.isEmpty()) {
-            ItemModelMappings.getMappings().forEach((original, mapped) -> {
-                List<Branch> branches = plan.models.get(mapped.asString());
-                if (branches != null) {
-                    plan.models.putIfAbsent(original.asString(), branches);
-                }
-            });
-        }
         return plan;
     }
 
@@ -97,10 +121,11 @@ final class PlayerHeadPlan {
         try (ZipFile zip = new ZipFile(bundle.toFile())) {
             ZipEntry items = zip.getEntry(RegistrationPlanKind.ITEM.file());
             if (items == null) {
-                return;
+                throw new IOException("Missing " + RegistrationPlanKind.ITEM.file() + " in " + bundle);
             }
             try (JsonReader reader = new JsonReader(new InputStreamReader(zip.getInputStream(items), StandardCharsets.UTF_8))) {
                 reader.beginObject();
+                boolean hasEntries = false;
                 while (reader.hasNext()) {
                     switch (reader.nextName()) {
                         case SKULL_SKIN_HASHES -> {
@@ -111,9 +136,7 @@ final class PlayerHeadPlan {
                             reader.endArray();
                         }
                         case ENTRIES -> {
-                            if (allowed.isEmpty()) {
-                                return;
-                            }
+                            hasEntries = true;
                             reader.beginArray();
                             while (reader.hasNext()) {
                                 this.readEntry(reader, allowed);
@@ -124,6 +147,9 @@ final class PlayerHeadPlan {
                     }
                 }
                 reader.endObject();
+                if (!hasEntries) {
+                    throw new IOException("Missing item entries in " + bundle);
+                }
             }
         }
     }
@@ -162,8 +188,8 @@ final class PlayerHeadPlan {
             // 按 Geyser 的优先级保留固定分支，防止落入后面的动态默认分支。
             branches.add(readBranch(enabled, variant.getAsJsonArray(CONDITIONS)));
         }
-        if (dynamic) {
-            this.models.put(model, branches);
+        if (!branches.isEmpty()) {
+            this.models.computeIfAbsent(model, ignored -> new ArrayList<>(1)).add(new Definition(branches.toArray(Branch[]::new), dynamic));
         }
     }
 
@@ -209,6 +235,9 @@ final class PlayerHeadPlan {
     private static JsonElement component(@Nullable JsonObject data, String key, int index) {
         JsonArray values = data == null ? null : data.getAsJsonArray(key);
         return values == null || index >= values.size() ? null : values.get(index);
+    }
+
+    private record Definition(Branch[] branches, boolean dynamic) {
     }
 
     private record Branch(@Nullable String model, List<Predicate<JsonObject>> conditions, boolean hasOtherConditions) {

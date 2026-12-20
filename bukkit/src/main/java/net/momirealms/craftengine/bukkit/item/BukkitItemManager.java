@@ -209,8 +209,15 @@ public final class BukkitItemManager extends AbstractItemManager {
     }
 
     public Optional<Item> s2cSlot(Item item, Player player, int slot) {
-        Optional<Item> converted = this.s2c(item, player, ItemPacketSource.CONTAINER);
-        if (!Config.bedrockPlayerHeadAutoCollect() || slot < 0 || !player.isBedrockPlayer()) {
+        return slot < 0 ? this.s2c(item, player, ItemPacketSource.CONTAINER) : this.s2cSlot(item, player);
+    }
+
+    public Optional<Item> s2cSlot(Item item, Player player) {
+        if (item.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Item> converted = this.networkItemHandler.s2c(item, player, ItemPacketSource.CONTAINER);
+        if (!Config.bedrockPlayerHeadAutoCollect() || !player.isBedrockPlayer()) {
             return converted;
         }
         Item displayed = converted.orElse(item);

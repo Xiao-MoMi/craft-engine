@@ -22,6 +22,8 @@ import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.CustomItemTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+
+import static net.momirealms.craftengine.bedrock.BedrockPackLayout.HEAD_MODEL;
 
 public final class GeyserItemRuntime {
     private final GeyserSession session;
@@ -156,12 +160,24 @@ public final class GeyserItemRuntime {
         if (mapping.getCustomItemDefinitions() == null) {
             return GeyserItemTints.DEFAULT;
         }
+        ItemDefinition definition = this.match(stack, stack.getAllComponents(), mapping, selected);
+        return definition == null ? GeyserItemTints.DEFAULT : this.tintSources.getOrDefault(definition.getIdentifier(), GeyserItemTints.DEFAULT);
+    }
+
+    @Nullable
+    ItemDefinition headModel(GeyserItemStack stack, @Nullable DataComponents components, boolean selected) {
+        DataComponents data = components == null ? stack.getAllComponents() : components;
+        return GeyserWorldItemViews.inView(HEAD_MODEL, () -> this.match(stack, data, stack.getMapping(this.session), selected));
+    }
+
+    @Nullable
+    private ItemDefinition match(GeyserItemStack stack, DataComponents components, ItemMapping mapping, boolean selected) {
+        boolean previous = this.selected;
         this.selected = selected;
         try {
-            ItemDefinition definition = CustomItemTranslator.getCustomItem(this.session, stack.getAmount(), stack.getAllComponents(), mapping);
-            return definition == null ? GeyserItemTints.DEFAULT : this.tintSources.getOrDefault(definition.getIdentifier(), GeyserItemTints.DEFAULT);
+            return CustomItemTranslator.getCustomItem(this.session, stack.getAmount(), components, mapping);
         } finally {
-            this.selected = false;
+            this.selected = previous;
         }
     }
 
@@ -179,14 +195,17 @@ public final class GeyserItemRuntime {
         }
     }
 
-    private record SessionDefinition(Identifier bedrockIdentifier,
-                                     String displayName,
-                                     Identifier model,
-                                     String icon,
-                                     List<MinecraftPredicate<? super ItemPredicateContext>> predicates,
-                                     PredicateStrategy predicateStrategy, int priority,
-                                     CustomItemBedrockOptions bedrockOptions,
-                                     ItemDataComponentMap components,
-                                     List<Identifier> removedComponents) implements CustomItemDefinition {
+    private record SessionDefinition(
+            Identifier bedrockIdentifier,
+            String displayName,
+            Identifier model,
+            String icon,
+            List<MinecraftPredicate<? super ItemPredicateContext>> predicates,
+            PredicateStrategy predicateStrategy,
+            int priority,
+            CustomItemBedrockOptions bedrockOptions,
+            ItemDataComponentMap components,
+            List<Identifier> removedComponents
+    ) implements CustomItemDefinition {
     }
 }

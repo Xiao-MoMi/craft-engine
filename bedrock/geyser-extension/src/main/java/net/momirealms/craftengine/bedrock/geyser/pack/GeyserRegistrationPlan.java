@@ -63,7 +63,7 @@ public final class GeyserRegistrationPlan {
 
     void loadPlayerHeads(Path path) throws IOException {
         this.playerHeads = PlayerHeadList.read(path);
-        this.skullSkinHashes.addAll(this.playerHeads.hashes());
+        this.skullSkinHashes.addAll(this.playerHeads.ordinary());
     }
 
     public GeyserHeadModels headModels() {

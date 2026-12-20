@@ -48,7 +48,7 @@ public final class GeyserHeadModels {
         return this.textures;
     }
 
-    public void prepare(Map<String, Set<String>> modelsByHash, Map<String, Path> cache) {
+    public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, Path> cache) {
         if (this.modelsByBlock.isEmpty()) {
             return;
         }
@@ -66,13 +66,14 @@ public final class GeyserHeadModels {
             }
             String hash = entry.getKey();
             Path cached = cache.get(hash);
-            if (cached == null) {
+            // 普通头颅和固定皮肤已由 Geyser 下载，失败时不要在启动期间重复请求。
+            if (cached == null && skullSkinHashes.contains(hash)) {
                 continue;
             }
             String path = HEAD_TEXTURES + '/' + hash;
             try {
-                this.textures.put(path + ".png", GeyserHeadTextures.collected(cached));
-            } catch (IOException exception) {
+                this.textures.put(path + ".png", GeyserHeadTextures.collected(hash, cached));
+            } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
                 GeyserTranslationManager.warn("extension.head_texture_failed", exception, hash);
                 continue;
             }

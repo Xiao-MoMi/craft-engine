@@ -26,8 +26,7 @@ public record Glyph(@Nullable BufferedImage image,
     }
 
     Glyph(@Nullable BufferedImage image, int x, int y, int width, int sourceHeight, int height, int ascent, float spacing, boolean nativeText, boolean unicode) {
-        this(image, x, y, width, sourceHeight, height, ascent, spacing, nativeText,
-                image == null ? 0 : measureWidth(image, x, y, width, sourceHeight), 1, unicode);
+        this(image, x, y, width, sourceHeight, height, ascent, spacing, nativeText, image == null ? 0 : measureWidth(image, x, y, width, sourceHeight), 1, unicode);
     }
 
     public Glyph(@Nullable BufferedImage image, int x, int y, int width, int sourceHeight, int height, int ascent, float spacing) {

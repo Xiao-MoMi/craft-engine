@@ -2,8 +2,10 @@ package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.PlayerHeadTexture;
+import org.geysermc.geyser.Constants;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.session.auth.BedrockClientData;
+import org.geysermc.geyser.skin.SkinProvider;
 import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
@@ -40,24 +42,65 @@ public final class GeyserHeadTextures {
         return GeyserMemoryPack.create(files, pack.metadata());
     }
 
-    public static byte[] collected(Path cached) throws IOException {
-        BufferedImage skull = ImageIO.read(cached.toFile());
-        if (skull == null || skull.getWidth() != 48 || skull.getHeight() != 16) {
-            throw new IOException("Invalid Geyser skull texture " + cached);
-        }
+    static byte[] collected(String hash, @Nullable Path cached) throws IOException {
+        boolean packed = cached != null;
+        BufferedImage source = packed
+                ? readSkull(cached)
+                : SkinProvider.requestImage(Constants.MINECRAFT_SKIN_SERVER_URL + hash, false);
         BufferedImage head = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = head.createGraphics();
         try {
-            // Geyser 将头部和帽子各排成一行，每行依次是四个侧面、顶面和底面。
-            graphics.setComposite(AlphaComposite.Src);
-            for (int layer = 0; layer < 2; layer++) {
-                graphics.drawImage(skull.getSubimage(0, layer * 8, 32, 8), layer * 32, 8, null);
-                graphics.drawImage(skull.getSubimage(32, layer * 8, 16, 8), layer * 32 + 8, 0, null);
+            // 原图沿用 Geyser 裁图时的默认混合方式，已有缓存直接复制以免半透明像素二次取整。
+            if (packed) {
+                graphics.setComposite(AlphaComposite.Src);
             }
+            drawLayer(graphics, source, 0, packed);
+            drawLayer(graphics, source, 1, packed);
         } finally {
             graphics.dispose();
         }
         return png(head);
+    }
+
+    private static BufferedImage readSkull(Path cached) throws IOException {
+        BufferedImage skull = ImageIO.read(cached.toFile());
+        if (skull == null || skull.getWidth() != 48 || skull.getHeight() != 16) {
+            throw new IOException("Invalid Geyser skull texture " + cached);
+        }
+        return skull;
+    }
+
+    private static void drawLayer(Graphics2D graphics, BufferedImage source, int layer, boolean packed) {
+        // Geyser 将头部和帽子各排成一行，每行依次是四个侧面、顶面和底面。
+        int x = layer * 32;
+        int sidesX = packed ? 0 : x;
+        int sidesY = packed ? layer * 8 : 8;
+        int capsX = packed ? 32 : x + 8;
+        int capsY = packed ? layer * 8 : 0;
+        graphics.drawImage(
+                source,
+                x,
+                8,
+                x + 32,
+                16,
+                sidesX,
+                sidesY,
+                sidesX + 32,
+                sidesY + 8,
+                null
+        );
+        graphics.drawImage(
+                source,
+                x + 8,
+                0,
+                x + 24,
+                8,
+                capsX,
+                capsY,
+                capsX + 16,
+                capsY + 8,
+                null
+        );
     }
 
     private static byte[] png(BufferedImage image) throws IOException {

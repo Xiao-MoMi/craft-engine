@@ -33,6 +33,7 @@ import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.floodgate.util.UiProfile;
+import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
 import org.jetbrains.annotations.Nullable;
@@ -67,10 +68,11 @@ public final class GeyserPlayer {
     private GeyserElytraEquipment elytra;
     private BlockBreakHandler originalBlockBreakHandler;
     private BlockBreakHandler blockBreakHandler;
-    private boolean clientPackOffered;
+    private String clientPackId;
+    private String headPackId;
     private String viewerPackId;
-    private boolean viewerPackOffered;
-    private volatile boolean clientPackLoaded;
+    private PackStack offeredPacks = PackStack.EMPTY;
+    private volatile PackStack loadedPacks = PackStack.EMPTY;
     private final TitleSession titleSession;
     private BetterHudSession betterHud;
     private ServerboundBedrockHandshakePacket handshake;
@@ -150,17 +152,28 @@ public final class GeyserPlayer {
         return this.session.getClientData().getUiProfile();
     }
 
-    public void viewerPackId(String id) {
-        this.viewerPackId = id;
+    public void expectPacks(ResourcePack main, @Nullable ResourcePack heads, @Nullable ResourcePack viewer) {
+        this.clientPackId = main.uuid().toString();
+        this.headPackId = heads == null ? null : heads.uuid().toString();
+        this.viewerPackId = viewer == null ? null : viewer.uuid().toString();
     }
 
     public void trackClientPack(ResourcePackStackPacket packet) {
-        String packId = this.extension.clientPackId();
-        this.clientPackOffered = packId != null && packet.getResourcePacks().stream().anyMatch(entry -> packId.equals(entry.getPackId()));
-        this.viewerPackOffered = this.viewerPackId != null && packet.getResourcePacks().stream().anyMatch(entry -> this.viewerPackId.equals(entry.getPackId()));
-        if (!this.clientPackOffered) {
-            this.setClientPackLoaded(false);
+        boolean main = false;
+        boolean heads = false;
+        boolean viewer = false;
+        for (ResourcePackStackPacket.Entry entry : packet.getResourcePacks()) {
+            String id = entry.getPackId();
+            if (id.equals(this.clientPackId)) {
+                main = true;
+            } else if (id.equals(this.headPackId)) {
+                heads = true;
+            } else if (id.equals(this.viewerPackId)) {
+                viewer = true;
+            }
         }
+        this.offeredPacks = main ? new PackStack(true, heads, viewer) : PackStack.EMPTY;
+        this.setLoadedPacks(PackStack.EMPTY);
     }
 
     public void confirmClientPack(ResourcePackClientResponsePacket.Status status) {
@@ -168,25 +181,27 @@ public final class GeyserPlayer {
             return;
         }
         if (status == ResourcePackClientResponsePacket.Status.COMPLETED) {
-            if (this.clientPackOffered && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
+            if (this.offeredPacks.main() && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
                 DeviceOs os = this.session.getClientData().getDeviceOs();
                 if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
                     GeyserExtensionData data = this.extension.extensionData();
                     this.playerList = new JavaPlayerList(this, data.glyphs(), data.playerListRefreshTicks());
                 }
             }
-            this.setClientPackLoaded(this.clientPackOffered);
+            this.setLoadedPacks(this.offeredPacks);
         } else if (status == ResourcePackClientResponsePacket.Status.REFUSED) {
-            this.clientPackOffered = false;
-            this.setClientPackLoaded(false);
+            this.offeredPacks = PackStack.EMPTY;
+            this.setLoadedPacks(PackStack.EMPTY);
         }
     }
 
-    private void setClientPackLoaded(boolean loaded) {
-        if (this.clientPackLoaded == loaded) {
+    private void setLoadedPacks(PackStack packs) {
+        boolean loaded = packs.main();
+        boolean wasLoaded = this.loadedPacks.main();
+        this.loadedPacks = packs;
+        if (wasLoaded == loaded) {
             return;
         }
-        this.clientPackLoaded = loaded;
         if (this.items == null && !this.tooltipStyles.isEmpty()) {
             if (loaded) {
                 this.tooltipItems = this.extension.itemManager().initTooltipPlayer(this);
@@ -233,12 +248,12 @@ public final class GeyserPlayer {
 
     @Nullable
     public TitleSession titleSession() {
-        return this.clientPackLoaded ? this.titleSession : null;
+        return this.clientPackLoaded() ? this.titleSession : null;
     }
 
     @Nullable
     public BetterHudSession betterHud() {
-        return this.clientPackLoaded && !this.closed ? this.betterHud : null;
+        return this.clientPackLoaded() && !this.closed ? this.betterHud : null;
     }
 
     @Nullable
@@ -247,11 +262,19 @@ public final class GeyserPlayer {
     }
 
     public boolean clientPackLoaded() {
-        return this.clientPackLoaded;
+        return this.loadedPacks.main();
+    }
+
+    public boolean headModelsLoaded() {
+        return this.loadedPacks.headModels();
     }
 
     public boolean viewerPackLoaded() {
-        return this.clientPackLoaded && this.viewerPackOffered;
+        return this.loadedPacks.viewer();
+    }
+
+    private record PackStack(boolean main, boolean headModels, boolean viewer) {
+        private static final PackStack EMPTY = new PackStack(false, false, false);
     }
 
     public GeyserGlyphData glyphs() {
@@ -259,7 +282,7 @@ public final class GeyserPlayer {
     }
 
     public Map<String, String> tooltipStyles() {
-        return this.clientPackLoaded && !this.closed ? this.tooltipStyles : Map.of();
+        return this.clientPackLoaded() && !this.closed ? this.tooltipStyles : Map.of();
     }
 
     public boolean isClosed() {
@@ -278,12 +301,12 @@ public final class GeyserPlayer {
 
     @Nullable
     public JavaPlayerList playerList() {
-        return this.clientPackLoaded && !this.closed ? this.playerList : null;
+        return this.clientPackLoaded() && !this.closed ? this.playerList : null;
     }
 
     @Nullable
     public synchronized SidebarSession sidebar() {
-        if (this.closed || !this.clientPackLoaded || this.extension.sidebarManager() == null) {
+        if (this.closed || !this.clientPackLoaded() || this.extension.sidebarManager() == null) {
             return null;
         }
         if (this.sidebar == null) {
@@ -397,7 +420,7 @@ public final class GeyserPlayer {
         this.session.executeInEventLoop(() -> {
             if (!this.session.isClosed()) {
                 try {
-                    this.setClientPackLoaded(false);
+                    this.setLoadedPacks(PackStack.EMPTY);
                 } catch (RuntimeException | LinkageError e) {
                     this.extension.logger().error("Failed to clear BetterHud on disconnect", e);
                 }

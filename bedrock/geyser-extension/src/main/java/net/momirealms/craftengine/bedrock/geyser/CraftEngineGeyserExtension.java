@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser;
 
-import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockManager;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserEntityManager;
@@ -17,7 +16,9 @@ import net.momirealms.craftengine.bedrock.geyser.network.protocol.GeyserCustomPa
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadTextures;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserSharedPacks;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.GeyserSidebarManager;
 import net.momirealms.craftengine.bedrock.geyser.sound.GeyserSoundMappings;
@@ -62,7 +63,8 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserSoundMappings sounds;
     private GeyserCustomPayloads customPayloads;
     private ResourcePack clientPack;
-    private boolean viewerHead;
+    private boolean sharedPackHasHeadModels;
+    private boolean hudUsesViewerHead;
     private Map<ItemMappings, ResourcePack> sharedPacks = Map.of();
 
     @Subscribe
@@ -110,12 +112,8 @@ public final class CraftEngineGeyserExtension implements Extension {
         if (this.extensionData == null) {
             return;
         }
-        Path pack = this.extensionData.clientPack();
-        if (pack == null) {
-            return;
-        }
         try {
-            ResourcePack resourcePack = ResourcePack.create(PackCodec.path(pack));
+            ResourcePack resourcePack = ResourcePack.create(PackCodec.path(this.extensionData.clientPack()));
             event.register(resourcePack);
             this.clientPack = resourcePack;
         } catch (RuntimeException | Error failure) {
@@ -123,35 +121,42 @@ public final class CraftEngineGeyserExtension implements Extension {
             throw failure;
         }
         // Geyser 重载只重新定义资源包，方块和物品映射仍沿用启动时的注册结果。
-        this.duringStartup(data -> this.sharedPacks = GeyserSharedPacks.createPacks(data.runtime().sharedPack(), data.items().headModels().textures(), this.itemManager::usesBlockIcon));
+        this.duringStartup(data -> {
+            Map<String, byte[]> heads = data.items().headModels().textures();
+            this.sharedPacks = GeyserSharedPacks.createPacks(data.runtime().sharedPack(), heads, this.itemManager::usesBlockIcon);
+            this.sharedPackHasHeadModels = !heads.isEmpty();
+            this.hudUsesViewerHead = data.hudUsesViewerHead();
+        });
     }
 
     @Subscribe(postOrder = PostOrder.LAST)
     public void onSessionLoadResourcePacks(SessionLoadResourcePacksEvent event) {
-        if (this.clientPack == null || event.resourcePacks().stream().noneMatch(pack -> pack.uuid().equals(this.clientPack.uuid()))) {
+        GeyserPlayer player = this.playerManager.get(event.connection());
+        ResourcePack main = this.clientPack;
+        if (player == null || main == null || event.resourcePacks().stream().noneMatch(pack -> pack.uuid().equals(main.uuid()))) {
             return;
         }
-        GeyserSession session = (GeyserSession) event.connection();
+        GeyserSession session = player.session();
         ResourcePack shared = this.sharedPacks.get(Registries.ITEMS.forVersion(session.protocolVersion()));
         if (shared != null) {
             event.register(shared, PriorityOption.NORMAL);
         }
-        if (this.viewerHead) {
-            try {
-                ResourcePack viewer = GeyserHeadTextures.viewer(session.getClientData(), this.extensionData.viewerPack());
-                if (viewer != null) {
-                    event.register(viewer, PriorityOption.HIGH);
-                    this.playerManager.get(session).viewerPackId(viewer.uuid().toString());
-                }
-            } catch (IOException exception) {
-                GeyserTranslationManager.warn("extension.viewer_pack_failed", exception);
-            }
+        ResourcePack heads = this.sharedPackHasHeadModels ? shared : null;
+        ResourcePack viewer = heads != null || this.hudUsesViewerHead ? this.viewerPack(session) : null;
+        if (viewer != null) {
+            event.register(viewer, PriorityOption.HIGH);
         }
+        player.expectPacks(main, heads, viewer);
     }
 
     @Nullable
-    public String clientPackId() {
-        return this.clientPack == null ? null : this.clientPack.uuid().toString();
+    private ResourcePack viewerPack(GeyserSession session) {
+        try {
+            return GeyserHeadTextures.viewer(session.getClientData(), this.extensionData.viewerPack());
+        } catch (IOException exception) {
+            GeyserTranslationManager.warn("extension.viewer_pack_failed", exception);
+            return null;
+        }
     }
 
     @Subscribe
@@ -214,7 +219,8 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.extensionData = null;
         this.startup = null;
         this.clientPack = null;
-        this.viewerHead = false;
+        this.sharedPackHasHeadModels = false;
+        this.hudUsesViewerHead = false;
         this.sharedPacks = Map.of();
         if (this.playerManager != null) {
             this.playerManager.disable();
@@ -248,10 +254,8 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe
     public void onDefineCustomSkulls(GeyserDefineCustomSkullsEvent event) {
         this.duringStartup(data -> {
-            if (data.items() != null) {
-                for (String hash : data.items().skullSkinHashes()) {
-                    event.register(hash, GeyserDefineCustomSkullsEvent.SkullTextureType.SKIN_HASH);
-                }
+            for (String hash : data.items().skullSkinHashes()) {
+                event.register(hash, GeyserDefineCustomSkullsEvent.SkullTextureType.SKIN_HASH);
             }
         });
     }
@@ -261,10 +265,9 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe(postOrder = PostOrder.LAST)
     public void onDefineCustomBlocks(GeyserDefineCustomBlocksEvent event) {
         this.duringStartup(data -> {
-            GeyserHeadModels heads = data.items().headModels();
-            heads.prepare(data.items().playerHeads().models(), SkullResourcePackManager.SKULL_SKINS);
-            JsonObject hud = data.bossBars() == null ? null : data.bossBars().getAsJsonObject("better_hud");
-            this.viewerHead = !heads.textures().isEmpty() || (hud != null && hud.has("viewer_head") && hud.get("viewer_head").getAsBoolean());
+            GeyserRegistrationPlan items = data.items();
+            GeyserHeadModels heads = items.headModels();
+            heads.prepare(items.playerHeads().models(), items.skullSkinHashes(), SkullResourcePackManager.SKULL_SKINS);
             this.blockManager.registerBlocks(data.blocks(), event, heads);
         });
     }
@@ -284,7 +287,7 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     @Subscribe
     public void onDefineCustomItems(GeyserDefineCustomItemsEvent event) {
-        this.duringStartup(data -> this.itemManager.registerItems(data.items(), data.elytraVariants(), event, data.items().headModels()));
+        this.duringStartup(data -> this.itemManager.registerItems(data.items(), data.elytraVariants(), event));
     }
 
     @Subscribe

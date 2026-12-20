@@ -7,7 +7,6 @@ import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,12 +33,9 @@ public final class GeyserBlockManager {
         this.blockItems.add(identifier);
     }
 
-    public void registerBlocks(@Nullable GeyserRegistrationPlan plan, GeyserDefineCustomBlocksEvent event, GeyserHeadModels heads) {
+    public void registerBlocks(GeyserRegistrationPlan plan, GeyserDefineCustomBlocksEvent event, GeyserHeadModels heads) {
         this.displayBlocks.clear();
         this.worldBlocks.clearPending();
-        if (plan == null) {
-            return;
-        }
         this.worldBlocks.stateMappings(plan.stateMappings());
         plan.forEachEntry((value, vanillaOverride) -> {
             String name = "?";

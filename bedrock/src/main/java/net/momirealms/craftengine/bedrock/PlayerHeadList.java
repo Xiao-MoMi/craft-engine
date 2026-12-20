@@ -15,9 +15,10 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
 
-public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map<UUID, String> uuids, Map<String, Set<String>> models) {
+public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map<UUID, String> uuids, Map<String, Set<String>> models, Set<String> ordinary) {
     public static final String FILE_NAME = "player_heads.json";
-    public static final PlayerHeadList EMPTY = new PlayerHeadList(List.of(), Map.of(), Map.of(), Map.of());
+    public static final PlayerHeadList EMPTY = new PlayerHeadList(List.of(), Map.of(), Map.of(), Map.of(), Set.of());
+    private static final int FORMAT_VERSION = 1;
 
     public boolean isEmpty() {
         return this.hashes.isEmpty() && this.names.isEmpty() && this.uuids.isEmpty() && this.models.isEmpty();
@@ -53,35 +54,38 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
             if (reader.peek() != JsonToken.BEGIN_OBJECT) {
                 throw new MalformedJsonException("Expected a player head list");
             }
-            List<String> hashes = null;
-            Map<String, String> names = new HashMap<>();
-            Map<UUID, String> uuids = new HashMap<>();
-            Map<String, Set<String>> models = new HashMap<>();
+            PlayerHeadList result = new PlayerHeadList(new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new LinkedHashSet<>());
+            int version = 0;
+            boolean foundHeads = false;
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
+                    case "format_version" -> version = reader.nextInt();
                     case "heads" -> {
-                        hashes = new ArrayList<>();
-                        readGroup(reader, hashes, names, uuids, models);
+                        result.readGroup(reader, false);
+                        foundHeads = true;
                     }
-                    case "fixed" -> readGroup(reader, null, names, uuids, models);
+                    case "fixed" -> result.readGroup(reader, true);
                     default -> reader.skipValue();
                 }
             }
             reader.endObject();
-            if (hashes == null) {
+            if (version != FORMAT_VERSION) {
+                throw new MalformedJsonException("Unsupported player head list format. Publish the head list again.");
+            }
+            if (!foundHeads) {
                 throw new MalformedJsonException("Missing player head group 'heads'");
             }
             if (reader.peek() != JsonToken.END_DOCUMENT) {
                 throw new MalformedJsonException("Unexpected trailing player head data");
             }
-            return new PlayerHeadList(hashes, names, uuids, models);
+            return result;
         } catch (NoSuchFileException missing) {
             return EMPTY;
         }
     }
 
-    private static void readGroup(JsonReader reader, List<String> hashes, Map<String, String> names, Map<UUID, String> uuids, Map<String, Set<String>> models) throws IOException {
+    private void readGroup(JsonReader reader, boolean fixed) throws IOException {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) {
             throw new MalformedJsonException("Expected a player head group");
         }
@@ -92,24 +96,29 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
                 reader.skipValue();
                 continue;
             }
-            if (hashes != null) {
-                hashes.add(hash);
+            if (!fixed) {
+                this.hashes.add(hash);
             }
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
-                    case "names" -> readValues(reader, name -> names.put(name.toLowerCase(Locale.ROOT), hash));
+                    case "ordinary" -> {
+                        if (reader.nextBoolean() && !fixed) {
+                            this.ordinary.add(hash);
+                        }
+                    }
+                    case "names" -> readValues(reader, name -> this.names.put(name.toLowerCase(Locale.ROOT), hash));
                     case "uuids" -> readValues(reader, value -> {
                         UUID id = parseUuid(value);
                         if (id != null) {
-                            uuids.put(id, hash);
+                            this.uuids.put(id, hash);
                         }
                     });
                     case "models" -> {
                         Set<String> ids = new HashSet<>();
                         readValues(reader, ids::add);
                         if (!ids.isEmpty()) {
-                            models.put(hash, Set.copyOf(ids));
+                            this.models.put(hash, Set.copyOf(ids));
                         }
                     }
                     default -> reader.skipValue();
@@ -146,16 +155,17 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         AtomicFile.write(file, output -> {
             try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
                 writer.beginObject();
+                writer.name("format_version").value(FORMAT_VERSION);
                 writer.name("heads").beginObject();
                 for (String hash : this.hashes) {
-                    writeHead(writer, hash, aliases.remove(hash));
+                    writeHead(writer, hash, aliases.remove(hash), this.ordinary.contains(hash));
                 }
                 writer.endObject();
                 // 剩余映射属于 .cedata 已经注册的固定皮肤。
                 if (!aliases.isEmpty()) {
                     writer.name("fixed").beginObject();
                     for (Map.Entry<String, Aliases> entry : new TreeMap<>(aliases).entrySet()) {
-                        writeHead(writer, entry.getKey(), entry.getValue());
+                        writeHead(writer, entry.getKey(), entry.getValue(), false);
                     }
                     writer.endObject();
                 }
@@ -164,8 +174,11 @@ public record PlayerHeadList(List<String> hashes, Map<String, String> names, Map
         });
     }
 
-    private static void writeHead(JsonWriter writer, String hash, Aliases aliases) throws IOException {
+    private static void writeHead(JsonWriter writer, String hash, Aliases aliases, boolean ordinary) throws IOException {
         writer.name(hash).beginObject();
+        if (ordinary) {
+            writer.name("ordinary").value(true);
+        }
         if (aliases != null) {
             writeAliases(writer, "names", aliases.names);
             writeAliases(writer, "uuids", aliases.uuids);

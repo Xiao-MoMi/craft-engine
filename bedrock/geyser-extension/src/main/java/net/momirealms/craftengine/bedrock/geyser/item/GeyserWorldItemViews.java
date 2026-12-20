@@ -36,11 +36,7 @@ public final class GeyserWorldItemViews {
         try {
             return translate.get();
         } finally {
-            if (previous == null) {
-                VIEW.remove();
-            } else {
-                VIEW.set(previous);
-            }
+            VIEW.set(previous);
         }
     }
 

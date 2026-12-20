@@ -53,6 +53,7 @@ import net.momirealms.craftengine.core.pack.workflow.PackWorkflow;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowContext;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowValidation;
+import net.momirealms.craftengine.core.pack.workflow.impl.PublishGeyserHeadsWorkflow;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.ResourceOperationCoordinator;
 import net.momirealms.craftengine.core.plugin.config.*;
@@ -316,12 +317,28 @@ public abstract class AbstractPackManager implements PackManager {
     public synchronized void load() {
         this.loadHosts();
         this.loadWorkflows();
-        this.playerHeadUsage.configure(Config.bedrockPlayerHeadAutoCollect() ? Config.bedrockPlayerHeadMaxCollected() : 0, Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels());
+        this.loadPlayerHeadUsage();
         this.loadPackPresets();
     }
 
     public PlayerHeadUsage playerHeadUsage() {
         return this.playerHeadUsage;
+    }
+
+    private void loadPlayerHeadUsage() {
+        if (!Config.bedrockPlayerHeadAutoCollect()) {
+            this.playerHeadUsage.close();
+            return;
+        }
+        Set<Path> directories = new LinkedHashSet<>();
+        for (PackWorkflowSequence sequence : this.workflows.values()) {
+            for (PackWorkflow step : sequence.workflows()) {
+                if (step instanceof PublishGeyserHeadsWorkflow publish) {
+                    directories.add(this.resolveWorkflowPath(publish.output()).getParent());
+                }
+            }
+        }
+        this.playerHeadUsage.configure(Config.bedrockPlayerHeadMaxCollected(), Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels(), directories);
     }
 
     @Override
@@ -1213,6 +1230,7 @@ public abstract class AbstractPackManager implements PackManager {
                     protection,
                     betterHud
             );
+            AbstractPackManager.this.playerHeadUsage.packGenerated(dataPath.getParent());
             TranslationManager.info("resource_pack.bedrock.workflow.bundle_finished", dataPath.toString(), String.valueOf(timestamp.deltaMillis()));
         }
 

@@ -40,11 +40,25 @@ public record GeyserExtensionData(
         boolean pocketClassicMenus,
         Map<String, Integer> verticalOffsets,
         Map<String, String> tooltipStyles,
-        @Nullable Path clientPack,
+        Path clientPack,
         GeyserPackMetadata sharedPack,
         GeyserPackMetadata viewerPack
 ) {
-    public record Startup(GeyserExtensionData runtime, GeyserRegistrationPlan items, GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
+    public record Startup(
+            GeyserExtensionData runtime,
+            GeyserRegistrationPlan items,
+            GeyserRegistrationPlan blocks,
+            @Nullable byte[] displays,
+            @Nullable JsonObject elytraVariants,
+            @Nullable JsonObject nativeModels,
+            @Nullable JsonObject soundMappings,
+            @Nullable JsonObject bossBars
+    ) {
+
+        public boolean hudUsesViewerHead() {
+            JsonObject hud = this.bossBars == null ? null : this.bossBars.getAsJsonObject("better_hud");
+            return hud != null && hud.has("viewer_head") && hud.get("viewer_head").getAsBoolean();
+        }
 
         @Nullable
         public JsonObject modelDisplays() {
@@ -100,7 +114,16 @@ public record GeyserExtensionData(
                     sharedPack,
                     viewerPack
             );
-            return new Startup(runtime, items, blocks, displays, elytra, nativeModels, sounds, bossBars);
+            return new Startup(
+                    runtime,
+                    items,
+                    blocks,
+                    displays,
+                    elytra,
+                    nativeModels,
+                    sounds,
+                    bossBars
+            );
         } catch (GeyserRegistrationPlan.FormatException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {

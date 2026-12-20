@@ -52,12 +52,10 @@ public final class GeyserItemManager {
         this.extension = extension;
     }
 
-    public void registerItems(@Nullable GeyserRegistrationPlan plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event, GeyserHeadModels headModels) {
+    public void registerItems(GeyserRegistrationPlan plan, @Nullable JsonObject elytraPlan, GeyserDefineCustomItemsEvent event) {
         this.clearRegistrations();
         this.extension.blockManager().clearBlockItems();
-        if (plan == null) {
-            return;
-        }
+        GeyserHeadModels headModels = plan.headModels();
         GeyserItemRegistrationAdapter adapter = new GeyserItemRegistrationAdapter(plan.sourceVersion(), headModels);
         Registration registration = new Registration(event, elytraPlan);
         plan.forEachEntry((value, override) -> {
