@@ -38,8 +38,12 @@ final class JavaPlayerHeadModel {
     private static JavaModel.Face face(JavaModel.Texture texture, int column, float v) {
         float left = 16f * column / 6;
         float right = 16f * (column + 1) / 6;
-        // Geyser 的最后两列是顶面和底面，Java 模型这两个面的 UV 方向相反。
-        JavaModel.Uv uv = column >= 4 ? new JavaModel.Uv(right, v + 8, left, v) : new JavaModel.Uv(left, v, right, v + 8);
+        // 顶面和底面都反转 U，只有顶面反转 V。
+        JavaModel.Uv uv = switch (column) {
+            case 4 -> new JavaModel.Uv(right, v + 8, left, v);
+            case 5 -> new JavaModel.Uv(right, v, left, v + 8);
+            default -> new JavaModel.Uv(left, v, right, v + 8);
+        };
         return new JavaModel.Face(texture, uv, 0, -1);
     }
 }
