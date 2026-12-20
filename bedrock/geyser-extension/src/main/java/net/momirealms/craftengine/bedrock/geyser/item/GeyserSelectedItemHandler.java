@@ -45,16 +45,16 @@ public final class GeyserSelectedItemHandler {
     private int selectedSlot;
     private String dimension;
 
-    GeyserSelectedItemHandler(GeyserPlayer player, GeyserItemRuntime runtime, GeyserHeadItemViews heads) {
+    GeyserSelectedItemHandler(GeyserPlayer player, GeyserItemRuntime runtime) {
         this.player = player;
         this.session = player.session();
         this.runtime = runtime;
-        this.heads = heads;
+        this.heads = runtime.heads();
         this.selectedSlot = this.session.getPlayerInventory().getHeldItemSlot();
     }
 
-    static GeyserSelectedItemHandler install(GeyserPlayer player, GeyserItemRuntime runtime, GeyserHeadItemViews heads, boolean usesDimension) {
-        GeyserSelectedItemHandler handler = new GeyserSelectedItemHandler(player, runtime, heads);
+    static GeyserSelectedItemHandler install(GeyserPlayer player, GeyserItemRuntime runtime, boolean usesDimension) {
+        GeyserSelectedItemHandler handler = new GeyserSelectedItemHandler(player, runtime);
         // 匹配与槽位读取均在 Geyser 事件循环执行，不能在网络线程临时修改匹配上下文。
         if (usesDimension && player.session().isSpawned()) {
             player.session().executeInEventLoop(handler::onWorldChanged);
@@ -121,7 +121,8 @@ public final class GeyserSelectedItemHandler {
 
     private void refreshSelection(PlayerInventory inventory, int slot) {
         int index = inventory.getOffsetForHotbar(slot);
-        if (this.runtime.usesSelection() || (this.heads.hasHeldFallbacks() && inventory.getItem(index).getJavaId() == Items.PLAYER_HEAD.javaId())) {
+        GeyserItemStack stack = inventory.getItem(index);
+        if (this.runtime.needsSelectionRefresh(stack) || (this.heads.hasHeldFallbacks() && stack.getJavaId() == Items.PLAYER_HEAD.javaId())) {
             this.dirtySlots().player |= 1L << index;
         }
     }
@@ -443,34 +444,22 @@ public final class GeyserSelectedItemHandler {
         if (item == null || stack.isEmpty()) {
             return item;
         }
-        boolean active = selected && (this.runtime.hasSelected(item) || this.heads.isHeldHead(item));
-        return this.render(item, active, stack, this.runtime.tints(item), own ? View.EQUIPMENT : View.REMOTE);
+        return this.render(item, selected, stack, this.runtime.tints(item), own ? View.EQUIPMENT : View.REMOTE);
     }
 
     private enum View {
-        EQUIPMENT, REMOTE, INVENTORY, HEAD, OFFHAND;
-
-        @Nullable
-        GeyserHeadItemViews.View headView(GeyserHeadItemViews heads, ItemData item, boolean selected) {
-            return switch (this) {
-                case HEAD -> selected ? GeyserHeadItemViews.View.SELECTED_SLOT : GeyserHeadItemViews.View.SLOT;
-                case OFFHAND -> GeyserHeadItemViews.View.EQUIPMENT;
-                case EQUIPMENT, REMOTE -> heads.isHeldHead(item) ? GeyserHeadItemViews.View.EQUIPMENT : null;
-                case INVENTORY -> null;
-            };
-        }
+        EQUIPMENT, REMOTE, INVENTORY, HEAD, OFFHAND
     }
 
     private ItemData render(ItemData item, boolean selected, GeyserItemStack stack, GeyserItemTints tints, View view) {
         Map<String, String> styles = this.player.tooltipStyles();
         boolean equipment = view == View.EQUIPMENT || view == View.REMOTE;
         String prefix = !equipment && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
-        GeyserHeadItemViews.View headView = view.headView(this.heads, item, selected);
-        boolean head = headView != null;
-        GeyserHeadItemViews.Skin skin = head ? this.heads.resolve(this.player, item.getDefinition(), stack) : null;
-        boolean selectItem = selected && !head;
-        boolean refreshHead = head && (this.originals.containsKey(item.getNetId()) || headView != GeyserHeadItemViews.View.SLOT && this.heads.hasHeldFallbacks());
-        if (skin == null && !refreshHead && prefix == null && !selectItem && tints == GeyserItemTints.DEFAULT) {
+        boolean head = view == View.HEAD || view == View.OFFHAND || equipment && this.heads.isHeldHead(item);
+        if (equipment && selected && !head) {
+            selected = this.runtime.hasSelected(item);
+        }
+        if (!head && !selected && prefix == null && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
         // 队列中的旧物品包不能读取新物品的颜色。保留 Geyser 原有的组件校验标记。
@@ -485,18 +474,18 @@ public final class GeyserSelectedItemHandler {
         ItemData target = item;
         if (head) {
             ItemDefinition display = this.heads.display(
-                    skin,
+                    item.getDefinition(),
                     this.player,
                     this.runtime,
                     stack,
                     components,
                     selected,
-                    headView
+                    equipment || view == View.OFFHAND
             );
             if (display != null && display != item.getDefinition()) {
                 target = replaceDefinition(item, display, null);
             }
-        } else if (selectItem) {
+        } else if (selected) {
             ItemData selectedItem = this.runtime.selected(stack);
             if (selectedItem.getDefinition() != item.getDefinition()) {
                 tints = this.runtime.tints(selectedItem);
@@ -519,7 +508,11 @@ public final class GeyserSelectedItemHandler {
         if (target == item && ((!head && !selected) || GeyserTooltipStyles.marked(item))) {
             return item;
         }
-        GeyserItemReplacement replacement = GeyserItemReplacement.capture(stack, item, target, selected, this.originals.get(netId));
+        GeyserItemReplacement last = this.originals.get(netId);
+        GeyserItemReplacement replacement = GeyserItemReplacement.capture(stack, item, target, selected, last);
+        if (replacement == last) {
+            return target;
+        }
         if (replacement == null) {
             this.originals.remove(netId);
         } else {

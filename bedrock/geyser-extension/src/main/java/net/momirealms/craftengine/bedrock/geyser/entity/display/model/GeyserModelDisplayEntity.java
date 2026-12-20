@@ -41,6 +41,7 @@ import java.util.Map;
 import static net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.DEFAULT_DISPLAY_CONTEXT;
 
 public final class GeyserModelDisplayEntity extends Entity implements Tickable {
+    private static final int NO_HEAD_MODEL = -1;
     private final GeyserModelDisplayManager displays;
     private final GeyserHeldItemTypes heldItemTypes;
     private final ModelDisplayInterpolation interpolation = new ModelDisplayInterpolation();
@@ -49,7 +50,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     private Model model;
     private String itemIdentifier;
     private GeyserItemStack displayItem;
-    private int headSkin;
+    private int headSkin = NO_HEAD_MODEL;
     private ResolvableProfile headProfile;
     private GeyserDisplayHead head;
     private ItemData equipment = ItemData.AIR;
@@ -100,7 +101,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         this.appearanceDirty = true;
         this.displayItem = GeyserItemStack.from(this.session, stack);
         this.clearHeldEquipment();
-        this.headSkin = 0;
+        this.headSkin = NO_HEAD_MODEL;
         if (stack != null && stack.getId() == Items.PLAYER_HEAD.javaId() && stack.getAmount() > 0 && this.tryHeadModel()) {
             this.headProfile(null);
             return;
@@ -129,10 +130,12 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         if (model == null) {
             return false;
         }
-        // 模型匹配与皮肤可用性独立。皮肤缺失仍保留该模型的边框、姿态和默认贴图。
         this.itemIdentifier = id;
         this.model = model;
-        this.headSkin = items.displayHeadSkin(player, id, this.displayItem);
+        // 皮肤 0 是同一载体内的 Steve。换肤只改属性，不打断插值和骑乘关系。
+        if (player.headModelsLoaded()) {
+            this.headSkin = items.displayHeadSkin(player, id, this.displayItem);
+        }
         return true;
     }
 
@@ -338,8 +341,8 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
             dyeColor = GeyserItemTints.color(this.displayItem, appearance.tintSource());
         }
 
-        boolean skinned = this.headSkin != 0 && this.displays.headShape(appearance.shape());
-        boolean carrierChanged = this.updateCarrierDefinition(skinned);
+        boolean skinned = this.headSkin != NO_HEAD_MODEL && appearance.headShape() != 0;
+        boolean carrierChanged = appearanceDirty && this.updateCarrierDefinition(skinned);
         DisplayPose pose = this.interpolation.target();
         boolean fullUpdate = spawning || resuming || carrierChanged || this.sentPose == null;
         boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance;
@@ -366,6 +369,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
                     pose,
                     previousPose,
                     appearance,
+                    skinned ? appearance.headShape() : appearance.shape(),
                     appearanceChanged,
                     dyeColor,
                     dyeChanged,

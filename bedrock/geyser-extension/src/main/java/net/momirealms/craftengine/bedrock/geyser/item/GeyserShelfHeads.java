@@ -16,16 +16,16 @@ final class GeyserShelfHeads {
     }
 
     static void apply(GeyserPlayer player, NbtMapBuilder target, NbtMap source) {
-        GeyserItemRuntime runtime = player.items();
+        GeyserHeadItemViews heads = player.items().heads();
         List<?> items = (List<?>) target.get("Items");
         NbtMap[] updated = null;
         for (int slot = 0; slot < items.size(); slot++) {
             NbtMap item = (NbtMap) items.get(slot);
             String id = item.getString("Name");
-            if (!runtime.isWorldHead(id)) {
+            if (!heads.isWorldHead(id)) {
                 continue;
             }
-            ItemDefinition head = runtime.worldHead(player, id, profile(source, slot));
+            ItemDefinition head = heads.worldHead(player, id, profile(source, slot));
             if (head == null || id.equals(head.getIdentifier())) {
                 continue;
             }

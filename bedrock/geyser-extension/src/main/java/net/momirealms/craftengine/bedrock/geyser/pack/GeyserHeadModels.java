@@ -93,17 +93,14 @@ public final class GeyserHeadModels {
         if (this.modelsByBlock.isEmpty() && this.heldTextures.isEmpty() && this.displayModels.isEmpty()) {
             return;
         }
+        Set<String> blocks = new HashSet<>();
+        this.modelsByBlock.values().forEach(blocks::addAll);
         Set<String> displays = new HashSet<>(this.displayModels.values());
         Set<String> enabled = new HashSet<>(this.heldTextures.keySet());
         enabled.addAll(displays);
-        this.modelsByBlock.values().forEach(enabled::addAll);
+        enabled.addAll(blocks);
         GeyserModelHeadLoader loader = new GeyserModelHeadLoader(this.cache, GeyserHeadTextures::collected);
-        JsonObject atlas = new JsonObject();
         JsonObject data = new JsonObject();
-        atlas.addProperty("resource_pack_name", "craftengine");
-        atlas.addProperty("texture_name", "atlas.terrain");
-        atlas.add("texture_data", data);
-        texture(data, VIEWER_TEXTURE, VIEWER_HEAD_TEXTURE);
         for (Skin skin : loader.load(modelsByHash, enabled, skullSkinHashes, skulls, skullFiles)) {
             this.sources.put(skin.hash(), skin.source());
             if (skin.source() == MaterialSource.UNAVAILABLE) {
@@ -113,28 +110,39 @@ public final class GeyserHeadModels {
             String path = skin.source() == MaterialSource.GEYSER
                     ? "textures/blocks/" + skin.hash().substring(0, Math.min(32, skin.hash().length()))
                     : HEAD_TEXTURES + '/' + skin.hash();
-            if (skin.source() == MaterialSource.SHARED) {
-                this.textures.put(path + ".png", skin.png());
-                texture(data, skin.texture(), path);
-            }
+            boolean block = false;
             boolean display = false;
             for (String model : modelsByHash.get(skin.hash())) {
-                if (enabled.contains(model)) {
-                    display |= displays.contains(model);
+                if (blocks.contains(model)) {
+                    block = true;
                     this.skinsByModel.computeIfAbsent(model, ignored -> new ArrayList<>()).add(skin);
-                    Map<String, String> held = this.heldTextures.get(model);
-                    if (held != null) {
-                        held.put(skin.hash(), path);
-                    }
+                }
+                Map<String, String> held = this.heldTextures.get(model);
+                if (held != null) {
+                    held.put(skin.hash(), path);
+                }
+                display |= displays.contains(model);
+            }
+            if (skin.source() == MaterialSource.SHARED) {
+                this.textures.put(path + ".png", skin.png());
+                if (block) {
+                    texture(data, skin.texture(), path);
                 }
             }
             if (display) {
-                // 0 保留静态展示，1 使用查看者贴图，同一皮肤的多个模型共用一个序号。
+                // 0 使用 Steve，1 使用查看者贴图，同一皮肤的多个模型共用一个序号。
                 this.displayTextures.add(path);
                 this.displaySkins.put(skin.hash(), this.displayTextures.size() + 1);
             }
         }
-        this.textures.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));
+        if (!blocks.isEmpty()) {
+            texture(data, VIEWER_TEXTURE, VIEWER_HEAD_TEXTURE);
+            JsonObject atlas = new JsonObject();
+            atlas.addProperty("resource_pack_name", "craftengine");
+            atlas.addProperty("texture_name", "atlas.terrain");
+            atlas.add("texture_data", data);
+            this.textures.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     public void cleanCache() {

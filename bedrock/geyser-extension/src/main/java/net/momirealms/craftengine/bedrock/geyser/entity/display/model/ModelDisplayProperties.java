@@ -82,6 +82,7 @@ public final class ModelDisplayProperties {
             DisplayPose pose,
             DisplayPose previous,
             GeyserModelDisplayManager.Appearance model,
+            int shape,
             boolean modelChanged,
             int dyeColor,
             boolean dyeChanged,
@@ -95,7 +96,7 @@ public final class ModelDisplayProperties {
             batch.update(this.delay, delay);
         }
         if (modelChanged) {
-            batch.update(this.shape, model.shape());
+            batch.update(this.shape, shape);
             this.modelPosition.write(batch, model.translation());
             this.modelRotation.write(batch, model.rotation());
             this.modelScale.write(batch, model.scale());

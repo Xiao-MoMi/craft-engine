@@ -15,12 +15,13 @@ final class GeyserDisplayHeadPack {
 
     static void write(JsonObject entity, JsonObject controllers, List<String> skins, Map<String, byte[]> files) {
         JsonObject description = entity.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
-        JsonObject textures = description.asMap().computeIfAbsent("textures", key -> new JsonObject()).getAsJsonObject();
-        JsonArray names = new JsonArray(skins.size() + 1);
-        textures.addProperty("h0", BedrockPackLayout.VIEWER_HEAD_TEXTURE);
+        JsonObject textures = description.getAsJsonObject("textures");
+        JsonArray names = new JsonArray(skins.size() + 2);
+        textures.addProperty("h1", BedrockPackLayout.VIEWER_HEAD_TEXTURE);
         names.add("Texture.h0");
+        names.add("Texture.h1");
         for (int i = 0; i < skins.size(); i++) {
-            String name = "h" + (i + 1);
+            String name = "h" + (i + 2);
             textures.addProperty(name, skins.get(i));
             names.add("Texture." + name);
         }
@@ -28,7 +29,7 @@ final class GeyserDisplayHeadPack {
         JsonObject lookup = new JsonObject();
         lookup.add("array.ce_heads", names);
         JsonArray selected = new JsonArray(1);
-        selected.add("array.ce_heads[v.ce_variant - 1]");
+        selected.add("array.ce_heads[v.ce_variant]");
         for (JsonElement value : controllers.asMap().values()) {
             JsonObject controller = value.getAsJsonObject();
             JsonObject arrays = controller.asMap().computeIfAbsent("arrays", key -> new JsonObject()).getAsJsonObject();

@@ -330,7 +330,7 @@ public final class GeyserItemManager {
     }
 
     public boolean hasSelectedItems() {
-        return this.bindingPlan != null && this.bindingPlan.usesSelection();
+        return this.bindingPlan != null && this.bindingPlan.usesSelection;
     }
 
     public boolean hasDimensionItems() {

@@ -16,7 +16,9 @@ import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinition;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemIcons;
 import org.geysermc.geyser.api.item.custom.v2.component.geyser.GeyserBlockPlacer;
 import org.geysermc.geyser.api.item.custom.v2.component.geyser.GeyserItemDataComponents;
+import org.geysermc.geyser.api.predicate.MinecraftPredicate;
 import org.geysermc.geyser.api.predicate.PredicateStrategy;
+import org.geysermc.geyser.api.predicate.context.item.ItemPredicateContext;
 import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,6 +31,7 @@ import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserItemRegistrationAdapter {
+    static final MinecraftPredicate<ItemPredicateContext> HEAD_VIEW = context -> GeyserWorldItemViews.matches(HEAD_MODEL);
     private final int sourceVersion;
     private final GeyserHeadModels headModels;
 
@@ -189,7 +192,7 @@ public final class GeyserItemRegistrationAdapter {
         builder.priority(priority);
         if (variant.has(HEAD_MODEL) && !variant.has(WORLD_VIEW)) {
             // 常规翻译保留 Geyser 的皮肤映射，仅在槽位显示时按原有条件选取头颅模型。
-            builder.predicate(context -> GeyserWorldItemViews.matches(HEAD_MODEL));
+            builder.predicate(HEAD_VIEW);
         }
         applyConditions(builder, variant.getAsJsonArray(CONDITIONS));
         if (!bedrockId.equals(iconId)) {

@@ -42,6 +42,7 @@ import static net.momirealms.craftengine.bedrock.BedrockPackLayout.HEAD_MODEL;
 public final class GeyserItemRuntime {
     private final GeyserSession session;
     private final Set<String> selectedItems;
+    private final Set<Object> selectedModels;
     private boolean selected;
     private final ItemMappings originalMappings;
     private ItemMappings boundMappings;
@@ -49,24 +50,25 @@ public final class GeyserItemRuntime {
     private final Map<String, GeyserItemTints> tintSources;
     private final GeyserHeadItemViews heads;
 
-    private GeyserItemRuntime(GeyserSession session, Set<String> selectedItems, Map<String, GeyserItemTints> tintSources, GeyserHeadItemViews heads) {
+    private GeyserItemRuntime(GeyserSession session, Set<String> selectedItems, Map<String, GeyserItemTints> tintSources, GeyserItemBindingPlan.Bindings bindings) {
         this.session = session;
         this.originalMappings = session.getItemMappings();
         this.selectedItems = selectedItems;
         this.tintSources = tintSources;
-        this.heads = heads;
+        this.heads = bindings.heads();
+        this.selectedModels = bindings.selectedModels();
     }
 
     static GeyserItemRuntime install(GeyserPlayer player, GeyserItemBindingPlan plan) {
         GeyserSession session = player.session();
         GeyserItemBindingPlan.Bindings bindings = plan.forMappings(session.getItemMappings(), Registries.ITEMS.forVersion(session.protocolVersion()));
-        GeyserItemRuntime runtime = new GeyserItemRuntime(session, plan.selected, plan.tints, bindings.heads());
+        GeyserItemRuntime runtime = new GeyserItemRuntime(session, plan.selected, plan.tints, bindings);
         try {
             if (bindings.affected().length != 0) {
                 runtime.boundMappings = runtime.bindMappings(runtime.originalMappings, bindings.affected(), bindings.contextual());
                 session.setItemMappings(runtime.boundMappings);
             }
-            runtime.selectedHandler = GeyserSelectedItemHandler.install(player, runtime, bindings.heads(), plan.usesDimension);
+            runtime.selectedHandler = GeyserSelectedItemHandler.install(player, runtime, plan.usesDimension);
             return runtime;
         } catch (RuntimeException | Error failure) {
             try {
@@ -147,8 +149,12 @@ public final class GeyserItemRuntime {
         return world == null ? null : world.toString();
     }
 
-    boolean usesSelection() {
-        return !this.selectedItems.isEmpty();
+    boolean needsSelectionRefresh(GeyserItemStack stack) {
+        if (stack.isEmpty() || this.selectedModels.isEmpty()) {
+            return false;
+        }
+        Object model = stack.getComponent(DataComponentTypes.ITEM_MODEL);
+        return model != null && (this.selectedModels.contains(model) || stack.getMapping(this.session).isContainsV1Mappings());
     }
 
     boolean hasTints() {
@@ -173,6 +179,10 @@ public final class GeyserItemRuntime {
 
     @Nullable
     ItemDefinition headModel(GeyserItemStack stack, @Nullable DataComponents components, boolean selected) {
+        ItemDefinition direct = this.heads.directModel(stack);
+        if (direct != null) {
+            return direct;
+        }
         DataComponents data = components == null ? stack.getAllComponents() : components;
         return GeyserWorldItemViews.inView(HEAD_MODEL, () -> this.match(stack, data, stack.getMapping(this.session), selected));
     }
@@ -187,13 +197,8 @@ public final class GeyserItemRuntime {
         return this.heads.displaySkin(player, id, stack.getComponent(DataComponentTypes.PROFILE));
     }
 
-    boolean isWorldHead(String id) {
-        return this.heads.isWorldHead(id);
-    }
-
-    @Nullable
-    ItemDefinition worldHead(GeyserPlayer player, String id, @Nullable ResolvableProfile profile) {
-        return this.heads.worldHead(player, id, profile);
+    GeyserHeadItemViews heads() {
+        return this.heads;
     }
 
     @Nullable
@@ -208,7 +213,7 @@ public final class GeyserItemRuntime {
         }
         GeyserItemStack stack = GeyserItemStack.from(this.session, item);
         ItemDefinition original = CustomItemTranslator.getCustomItem(this.session, stack.getAmount(), stack.getAllComponents(), stack.getMapping(this.session));
-        if (original == null || !this.isWorldHead(original.getIdentifier())) {
+        if (original == null || !this.heads.isWorldHead(original.getIdentifier())) {
             return null;
         }
         DataComponent<?, ?> key = this.heads.worldKey(player, original.getIdentifier(), profile);

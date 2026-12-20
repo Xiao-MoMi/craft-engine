@@ -28,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 final class GeyserHeadItemViews {
-    private static final Skin VIEWER = new Skin(null, Map.of(), MaterialSource.SHARED, true, null);
     private final Map<String, ItemDefinition> head;
     private final Map<String, ItemDefinition> inventory;
     private final Map<String, Skin> byName;
@@ -40,8 +39,10 @@ final class GeyserHeadItemViews {
     private final Map<String, ItemDefinition> heldFallbacks = new HashMap<>();
     private final Map<String, ItemDefinition> worldViewers = new HashMap<>();
     private final Map<String, String> displayModels;
+    private final Map<Object, ItemDefinition> directModels = new HashMap<>();
     private final Map<ItemDefinition, DataComponent<?, ?>> worldKeys = new IdentityHashMap<>();
     private final Set<String> displayItems = new HashSet<>();
+    private final boolean hasViewerModels;
     private final boolean hasSlotHeads;
 
     GeyserHeadItemViews(ItemMappings mappings, Map<String, String> identifiers, Plan plan) {
@@ -63,10 +64,10 @@ final class GeyserHeadItemViews {
                 }
             }
         });
-        if (!plan.worldViewers().isEmpty()) {
+        if (!plan.models().isEmpty() || !this.displayModels.isEmpty()) {
             needed.addAll(plan.worldViewers().values());
             needed.remove(null);
-            this.indexWorldKeys(mappings.getMapping(Items.PLAYER_HEAD).getCustomItemDefinitions(), DataComponentTypes.ITEM_MODEL, needed);
+            this.indexModels(mappings.getMapping(Items.PLAYER_HEAD).getCustomItemDefinitions(), DataComponentTypes.ITEM_MODEL, needed, plan);
         }
         needed.addAll(this.displayItems);
         needed.addAll(identifiers.keySet());
@@ -80,15 +81,15 @@ final class GeyserHeadItemViews {
             if (model.heldFallback() != null) {
                 this.heldFallbacks.put(id, definitions.get(model.heldFallback()));
             }
+            // 同一皮肤可以只绑定物品模型，没有对应的可放置头颅。
+            model.skins().forEach((hash, display) -> {
+                ItemDefinition item = definitions.get(display);
+                if (item != null) {
+                    Skin skin = this.byHash.computeIfAbsent(hash, key -> plan.skin(mappings, key, HashMap.newHashMap(2)));
+                    skin.models().put(id, item);
+                }
+            });
         });
-        // 同一皮肤可以只绑定物品模型，没有对应的可放置头颅。
-        plan.models().forEach((id, model) -> model.skins().forEach((hash, display) -> {
-            ItemDefinition item = definitions.get(display);
-            if (item != null) {
-                Skin skin = this.byHash.computeIfAbsent(hash, key -> plan.skin(mappings, key, HashMap.newHashMap(2)));
-                skin.models().put(id, item);
-            }
-        }));
         for (String hash : plan.displaySkins().keySet()) {
             this.byHash.computeIfAbsent(hash, key -> plan.skin(mappings, key, Map.of()));
         }
@@ -99,7 +100,8 @@ final class GeyserHeadItemViews {
         }
         this.byName = this.registeredHeads(mappings, plan, plan.players().names());
         this.byUuid = this.registeredHeads(mappings, plan, plan.players().uuids());
-        this.hasSlotHeads = !this.viewerModels.isEmpty() || !this.heldViewers.isEmpty() || !this.byHash.isEmpty() || !this.byName.isEmpty() || !this.byUuid.isEmpty();
+        this.hasViewerModels = !this.viewerModels.isEmpty() || !this.heldViewers.isEmpty();
+        this.hasSlotHeads = this.hasViewerModels || !this.byHash.isEmpty() || !this.byName.isEmpty() || !this.byUuid.isEmpty();
         this.head = HashMap.newHashMap(identifiers.size());
         this.inventory = HashMap.newHashMap(identifiers.size());
         identifiers.forEach((base, alias) -> {
@@ -112,14 +114,34 @@ final class GeyserHeadItemViews {
         });
     }
 
-    private <K> void indexWorldKeys(SortedSetMultimap<K, GeyserCustomMappingData> mappings, DataComponentType<K> type, Set<String> needed) {
-        // 使用平台注册的模型键，避免在扩展内构造重定位前的 Adventure Key。
-        for (Map.Entry<K, GeyserCustomMappingData> entry : mappings.entries()) {
-            ItemDefinition item = entry.getValue().itemDefinition();
-            if (needed.contains(item.getIdentifier())) {
-                this.worldKeys.put(item, type.getDataComponentFactory().create(type, entry.getKey()));
+    private <K> void indexModels(SortedSetMultimap<K, GeyserCustomMappingData> mappings, DataComponentType<K> type, Set<String> worldItems, Plan plan) {
+        if (mappings == null) {
+            return;
+        }
+        // 使用平台原有的模型键和优先级。只有首个可匹配分支无额外条件时才跳过 Geyser 的谓词求值。
+        for (Map.Entry<K, Collection<GeyserCustomMappingData>> entry : mappings.asMap().entrySet()) {
+            boolean first = true;
+            for (GeyserCustomMappingData mapping : entry.getValue()) {
+                ItemDefinition item = mapping.itemDefinition();
+                String id = item.getIdentifier();
+                if (worldItems.contains(id)) {
+                    this.worldKeys.put(item, type.getDataComponentFactory().create(type, entry.getKey()));
+                }
+                if (!first || plan.worldViewers().containsKey(id)) {
+                    continue;
+                }
+                first = false;
+                if ((plan.models().containsKey(id) || this.displayModels.containsKey(id))
+                        && mapping.definition().predicates().size() == 1 && mapping.definition().predicates().getFirst() == GeyserItemRegistrationAdapter.HEAD_VIEW) {
+                    this.directModels.put(entry.getKey(), item);
+                }
             }
         }
+    }
+
+    @Nullable
+    ItemDefinition directModel(GeyserItemStack stack) {
+        return this.directModels.isEmpty() ? null : this.directModels.get(stack.getComponent(DataComponentTypes.ITEM_MODEL));
     }
 
     private static Map<String, ItemDefinition> definitions(ItemMappings mappings, Set<String> needed) {
@@ -166,7 +188,7 @@ final class GeyserHeadItemViews {
                 if (skull == null) {
                     return;
                 }
-                skin = new Skin(skull, Map.of(), MaterialSource.GEYSER, false, null);
+                skin = new Skin(skull, Map.of(), MaterialSource.GEYSER, null);
             }
             definitions.put(key, skin);
         });
@@ -231,7 +253,7 @@ final class GeyserHeadItemViews {
     }
 
     int displaySkin(GeyserPlayer player, String id, @Nullable ResolvableProfile profile) {
-        if (profile == null || !player.headModelsLoaded()) {
+        if (profile == null) {
             return 0;
         }
         if (player.viewerPackLoaded() && GeyserPlayerHeads.isViewer(player.session(), profile)) {
@@ -264,42 +286,27 @@ final class GeyserHeadItemViews {
     }
 
     @Nullable
-    Skin resolve(GeyserPlayer player, ItemDefinition original, GeyserItemStack stack) {
-        boolean heldOnly = this.heldViewers.containsKey(original.getIdentifier());
-        if (heldOnly && !player.headModelsLoaded()) {
-            return null;
-        }
-        ResolvableProfile profile = stack.getComponent(DataComponentTypes.PROFILE);
-        Skin skin = GeyserPlayerHeads.isCustomSkull(original.getIdentifier()) ? this.bySkull.get(original) : this.fromProfile(profile);
-        if ((!this.viewerModels.isEmpty() || !this.heldViewers.isEmpty()) && player.headModelsLoaded() && GeyserPlayerHeads.isViewer(player.session(), profile)) {
-            return skin == null ? VIEWER : new Skin(skin.skull(), skin.models(), skin.source(), true, skin.display());
-        }
-        // 仅手持换肤的物品已有独立 GUI 外观，不能替换成原生立体头颅。
-        return heldOnly && skin != null && !skin.available(player) ? null : skin;
-    }
-
-    enum View {
-        SLOT, SELECTED_SLOT, EQUIPMENT
-    }
-
-    @Nullable
     ItemDefinition display(
-            @Nullable Skin skin,
+            ItemDefinition original,
             GeyserPlayer player,
             GeyserItemRuntime runtime,
             GeyserItemStack stack,
             @Nullable DataComponents components,
             boolean selected,
-            View view
+            boolean equipment
     ) {
-        boolean equipment = view == View.EQUIPMENT;
-        if (equipment && !player.headModelsLoaded()) {
+        boolean loaded = player.headModelsLoaded();
+        boolean heldOnly = this.heldViewers.containsKey(original.getIdentifier());
+        if ((equipment || heldOnly) && !loaded) {
             return null;
         }
-        ItemDefinition fallback = !equipment && skin != null && skin.source() == MaterialSource.GEYSER && player.skullPackLoaded() ? skin.skull() : null;
+        ResolvableProfile profile = stack.getComponent(DataComponentTypes.PROFILE);
+        boolean viewer = loaded && this.hasViewerModels && GeyserPlayerHeads.isViewer(player.session(), profile);
+        boolean hand = loaded && (selected || equipment);
+        Skin skin = GeyserPlayerHeads.isCustomSkull(original.getIdentifier()) ? this.bySkull.get(original) : this.fromProfile(profile);
         boolean collected = skin != null && skin.available(player);
-        boolean viewer = skin != null && skin.viewer();
-        boolean hand = view != View.SLOT && player.headModelsLoaded();
+        // 仅手持换肤的物品已有独立 GUI 外观，不能替换成原生立体头颅。
+        ItemDefinition fallback = equipment || heldOnly || skin == null ? null : skin.nativeHead(player);
         if (!viewer && !collected && !(hand && this.hasHeldFallbacks())) {
             return fallback;
         }
@@ -309,13 +316,10 @@ final class GeyserHeadItemViews {
         }
         String id = model.getIdentifier();
         if (this.heldViewers.containsKey(id)) {
-            if (!player.headModelsLoaded()) {
-                return null;
-            }
             if (viewer && player.viewerPackLoaded()) {
                 return this.heldViewers.get(id);
             }
-            return collected ? skin.models().get(id) : null;
+            return loaded && collected ? skin.models().get(id) : null;
         }
         if (equipment && !this.heldFallbacks.containsKey(id)) {
             return null;
@@ -370,17 +374,22 @@ final class GeyserHeadItemViews {
         private Skin skin(ItemMappings mappings, String hash, Map<String, ItemDefinition> items) {
             Integer index = this.displaySkins.get(hash);
             DisplaySkin display = index == null ? null : new DisplaySkin(index, this.players.models().get(hash));
-            return new Skin(skull(mappings, hash), items, this.sources.get(hash), false, display);
+            return new Skin(skull(mappings, hash), items, this.sources.get(hash), display);
         }
     }
 
     record Model(boolean viewer, Map<String, String> skins, @Nullable String heldViewer, @Nullable String heldFallback) {
     }
 
-    record DisplaySkin(int index, Set<String> models) {
+    private record DisplaySkin(int index, Set<String> models) {
     }
 
-    record Skin(@Nullable ItemDefinition skull, Map<String, ItemDefinition> models, MaterialSource source, boolean viewer, @Nullable DisplaySkin display) {
+    private record Skin(@Nullable ItemDefinition skull, Map<String, ItemDefinition> models, MaterialSource source, @Nullable DisplaySkin display) {
+        @Nullable
+        ItemDefinition nativeHead(GeyserPlayer player) {
+            return this.source == MaterialSource.GEYSER && player.skullPackLoaded() ? this.skull : null;
+        }
+
         boolean available(GeyserPlayer player) {
             return !this.models.isEmpty() && this.sourceAvailable(player);
         }

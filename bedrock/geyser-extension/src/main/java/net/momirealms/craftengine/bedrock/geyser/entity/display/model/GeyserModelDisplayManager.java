@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.entity.display.model;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
@@ -30,7 +31,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTyp
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +57,13 @@ public final class GeyserModelDisplayManager {
         return this.models.entityItems.isEmpty() ? null : new GeyserDisplayModelOwners(session);
     }
 
-    private static Appearance[] readAppearances(JsonObject displays) {
+    private static Appearance[] readAppearances(JsonObject displays, @Nullable JsonArray headShapes) {
+        Int2IntOpenHashMap headIndices = new Int2IntOpenHashMap(headShapes == null ? 0 : headShapes.size());
+        if (headShapes != null) {
+            for (int i = 0; i < headShapes.size(); i++) {
+                headIndices.put(headShapes.get(i).getAsInt(), i + 1);
+            }
+        }
         JsonArray values = displays.getAsJsonArray("appearances");
         JsonObject colors = displays.getAsJsonObject("custom_model_data_colors");
         Appearance[] appearances = new Appearance[values.size()];
@@ -68,6 +74,7 @@ public final class GeyserModelDisplayManager {
             JsonElement color = colors == null ? null : colors.get(Integer.toString(shape));
             appearances[i] = new Appearance(
                     shape,
+                    headIndices.get(shape),
                     readVector(pose, 1, Vector3f.ZERO),
                     readVector(pose, 2, Vector3f.ZERO),
                     readVector(pose, 3, Vector3f.ONE),
@@ -114,16 +121,13 @@ public final class GeyserModelDisplayManager {
     }
 
     public void define(JsonObject displays, GeyserDefineEntitiesEvent event) {
-        Appearance[] appearances = readAppearances(displays);
+        JsonArray headShapes = displays.getAsJsonArray("head_shapes");
+        Appearance[] appearances = readAppearances(displays, headShapes);
         ModelDisplayProperties modelCarrier = new ModelDisplayProperties(Identifier.of(displays.get("identifier").getAsString()));
         ModelDisplayProperties heldCarrier = new ModelDisplayProperties(Identifier.of(displays.get("vanilla_identifier").getAsString()));
         Models prepared = new Models();
-        JsonArray headShapes = displays.getAsJsonArray("head_shapes");
         if (headShapes != null && !headShapes.isEmpty()) {
             prepared.headCarrier = new ModelDisplayProperties(Identifier.of(BedrockPackLayout.DISPLAY_HEAD_IDENTIFIER));
-            for (JsonElement shape : headShapes) {
-                prepared.headShapes.set(shape.getAsInt());
-            }
         }
         JsonObject vanilla = displays.getAsJsonObject("vanilla");
         if (vanilla != null) {
@@ -281,15 +285,14 @@ public final class GeyserModelDisplayManager {
         return this.models.headCarrier == null ? null : this.players.get(session);
     }
 
-    boolean headShape(int shape) {
-        return this.models.headShapes.get(shape);
-    }
-
     ModelDisplayProperties headCarrier() {
         return this.models.headCarrier;
     }
 
     Model resolve(String identifier, GeyserSession session, int entityId) {
+        if (this.models.entityItems.isEmpty()) {
+            return this.models.items.get(identifier);
+        }
         GeyserPlayer player = this.players.get(session);
         GeyserDisplayModelOwners tracked = player == null ? null : player.displayOwners();
         if (tracked != null) {
@@ -336,15 +339,28 @@ public final class GeyserModelDisplayManager {
         private final Map<String, Model> vanillaItems = new LinkedHashMap<>();
         private final Map<BlockStateKey, Model> blocks = new LinkedHashMap<>();
         private final Map<Integer, Model> blocksById = new ConcurrentHashMap<>();
-        private final BitSet headShapes = new BitSet();
         private ModelDisplayProperties headCarrier;
     }
 
-    record Appearance(int shape, Vector3f translation, Vector3f rotation, Vector3f scale, int tintSource) {
+    record Appearance(
+            int shape,
+            int headShape,
+            Vector3f translation,
+            Vector3f rotation,
+            Vector3f scale,
+            int tintSource
+    ) {
         static final Appearance EMPTY = new Appearance(0, Vector3f.ZERO, Vector3f.ZERO, Vector3f.ONE);
 
         Appearance(int shape, Vector3f translation, Vector3f rotation, Vector3f scale) {
-            this(shape, translation, rotation, scale, -1);
+            this(
+                    shape,
+                    0,
+                    translation,
+                    rotation,
+                    scale,
+                    -1
+            );
         }
     }
 

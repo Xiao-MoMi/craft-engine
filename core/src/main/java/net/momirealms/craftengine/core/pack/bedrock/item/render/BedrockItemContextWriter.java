@@ -269,6 +269,7 @@ final class BedrockItemContextWriter {
         // 同一位置的同一模型部件只生成一次，任一对应阶段生效时都显示它
         Map<Layer, List<String>> layers = new LinkedHashMap<>();
         Map<List<ItemBindingRule>, String> expressions = new IdentityHashMap<>();
+        boolean playerHead = "minecraft:player_head".equals(plan.item().clientItemType().asString());
         for (ItemDisplayContext view : EQUIPMENT_VIEWS) {
             if (hasEquipmentAsset && view == ItemDisplayContext.HEAD) {
                 continue;
@@ -294,7 +295,7 @@ final class BedrockItemContextWriter {
                         expressions.put(rules, expression);
                     }
                     String stage = rules.size() == 1 ? expression : selector + " == " + i;
-                    String condition = "(" + viewCondition + ") && (" + stage + ")";
+                    String condition = playerHead && "1".equals(stage) ? viewCondition : "(" + viewCondition + ") && (" + stage + ")";
                     for (ItemBindingRule part : this.visuals.modelParts(rule)) {
                         layers.computeIfAbsent(new Layer(view, part), ignored -> new ObjectArrayList<>()).add(condition);
                     }

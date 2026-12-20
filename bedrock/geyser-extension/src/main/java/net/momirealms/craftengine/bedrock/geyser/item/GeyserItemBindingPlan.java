@@ -15,6 +15,7 @@ import java.util.*;
 final class GeyserItemBindingPlan {
     private final Set<String> contextual;
     final Set<String> selected;
+    final boolean usesSelection;
     final boolean usesDimension;
     final Map<String, GeyserItemTints> tints;
     private final Map<String, String> heads;
@@ -45,6 +46,7 @@ final class GeyserItemBindingPlan {
         }
         this.contextual = Set.copyOf(contextual);
         this.selected = Set.copyOf(selected);
+        this.usesSelection = !selected.isEmpty() || playerHeads.models().values().stream().anyMatch(model -> model.heldFallback() != null);
         this.usesDimension = dimension;
         this.heads = Map.copyOf(heads);
         this.playerHeads = playerHeads;
@@ -60,12 +62,9 @@ final class GeyserItemBindingPlan {
         }
     }
 
-    boolean usesSelection() {
-        return !this.selected.isEmpty() || this.playerHeads.models().values().stream().anyMatch(model -> model.heldFallback() != null);
-    }
-
     private Bindings prepare(ItemMappings original) {
         IntArrayList affected = new IntArrayList();
+        Set<Object> selectedModels = new HashSet<>();
         Set<CustomItemDefinition> contextual = Collections.newSetFromMap(new IdentityHashMap<>());
         if (!this.contextual.isEmpty()) {
             ItemMapping[] items = original.getItems();
@@ -73,10 +72,15 @@ final class GeyserItemBindingPlan {
                 SortedSetMultimap<?, GeyserCustomMappingData> mappings = items[index].getCustomItemDefinitions();
                 if (mappings != null) {
                     boolean bind = false;
-                    for (GeyserCustomMappingData mapping : mappings.values()) {
-                        if (this.contextual.contains(mapping.definition().bedrockIdentifier().toString())) {
+                    for (Map.Entry<?, GeyserCustomMappingData> entry : mappings.entries()) {
+                        GeyserCustomMappingData mapping = entry.getValue();
+                        String id = mapping.definition().bedrockIdentifier().toString();
+                        if (this.contextual.contains(id)) {
                             contextual.add(mapping.definition());
                             bind = true;
+                            if (this.selected.contains(id)) {
+                                selectedModels.add(entry.getKey());
+                            }
                         }
                     }
                     if (bind) {
@@ -85,9 +89,9 @@ final class GeyserItemBindingPlan {
                 }
             }
         }
-        return new Bindings(affected.toIntArray(), contextual, new GeyserHeadItemViews(original, this.heads, this.playerHeads));
+        return new Bindings(affected.toIntArray(), contextual, Set.copyOf(selectedModels), new GeyserHeadItemViews(original, this.heads, this.playerHeads));
     }
 
-    record Bindings(int[] affected, Set<CustomItemDefinition> contextual, GeyserHeadItemViews heads) {
+    record Bindings(int[] affected, Set<CustomItemDefinition> contextual, Set<Object> selectedModels, GeyserHeadItemViews heads) {
     }
 }

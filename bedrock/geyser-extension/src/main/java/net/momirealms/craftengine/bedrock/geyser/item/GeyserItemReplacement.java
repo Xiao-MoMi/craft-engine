@@ -27,28 +27,51 @@ final class GeyserItemReplacement {
         if (item == display && last == null) {
             return null;
         }
-        GeyserItemReplacement current = new GeyserItemReplacement(stack, item, display, selected, last);
-        return item != display || current.previous != null ? current : null;
+        NbtMap tag = item.getTag();
+        int hash = tag != null && tag.containsKey("GeyserHash") ? tag.getInt("GeyserHash") : Objects.hashCode(stack.getComponents());
+        Previous previous = null;
+        if (last != null && last.stack == stack && last.componentHash == hash && last.damage == display.getDamage()) {
+            // 切栏刷新可能先于客户端使用旧外观的事务。只保留同一栈上一次切换前的外观。
+            if (last.selected != selected && last.display != display.getDefinition()) {
+                previous = new Previous(last.display, last.displayTag, last.damage);
+            } else if (last.matches(display)) {
+                previous = last.previous;
+                if (last.selected == selected && last.original == item.getDefinition() && last.block == item.getBlockDefinition() && Objects.equals(last.tag, tag)) {
+                    return last;
+                }
+            }
+        }
+        if (item == display && previous == null) {
+            return null;
+        }
+        return new GeyserItemReplacement(
+                stack,
+                hash,
+                item,
+                display,
+                selected,
+                previous
+        );
     }
 
-    private GeyserItemReplacement(GeyserItemStack stack, ItemData item, ItemData display, boolean selected, @Nullable GeyserItemReplacement last) {
+    private GeyserItemReplacement(
+            GeyserItemStack stack,
+            int componentHash,
+            ItemData item,
+            ItemData display,
+            boolean selected,
+            @Nullable Previous previous
+    ) {
         this.stack = stack;
         this.damage = display.getDamage();
         this.original = item.getDefinition();
         this.block = item.getBlockDefinition();
         this.tag = item.getTag();
-        this.componentHash = this.tag != null && this.tag.containsKey("GeyserHash") ? this.tag.getInt("GeyserHash") : Objects.hashCode(stack.getComponents());
+        this.componentHash = componentHash;
         this.display = display.getDefinition();
         this.displayTag = display.getTag();
         this.selected = selected;
-        // 切栏刷新可能先于客户端使用旧外观的事务。只保留同一栈上一次切换前的外观。
-        if (last == null || last.stack != stack || last.componentHash != this.componentHash || last.damage != this.damage) {
-            this.previous = null;
-        } else if (last.selected != selected && last.display != this.display) {
-            this.previous = new Previous(last.display, last.displayTag, last.damage);
-        } else {
-            this.previous = last.matches(display) ? last.previous : null;
-        }
+        this.previous = previous;
     }
 
     @Nullable
