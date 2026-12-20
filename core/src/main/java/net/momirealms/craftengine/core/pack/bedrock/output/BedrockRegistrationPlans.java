@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +29,13 @@ public final class BedrockRegistrationPlans {
     private final Set<String> items = new HashSet<>();
     private final Set<String> blocks = new HashSet<>();
     private final PlayerHeadIndex playerHeads = new PlayerHeadIndex();
+    private final BedrockAttachableTemplates templates;
+    private final Map<String, String> displayHeads = new HashMap<>();
     private Map<String, String> geometryAliases = Map.of();
+
+    BedrockRegistrationPlans(BedrockAttachableTemplates templates) {
+        this.templates = templates;
+    }
 
     Set<String> geometries() {
         return this.geometries;
@@ -57,6 +64,32 @@ public final class BedrockRegistrationPlans {
             JsonObject variant = branch.getAsJsonObject();
             this.collectId(variant, BEDROCK_IDENTIFIER);
             this.collectId(variant, HEAD_IDENTIFIER);
+        }
+    }
+
+    public void registerDisplayHead(String variant, String model) {
+        this.displayHeads.put(variant, model);
+    }
+
+    public void collectHeadModels(JsonObject entry) {
+        if (!this.templates.hasHeldHeads() && this.displayHeads.isEmpty()) {
+            return;
+        }
+        for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
+            JsonObject variant = branch.getAsJsonObject();
+            if (variant.has(WORLD_VIEW)) {
+                continue;
+            }
+            String id = variant.get(BEDROCK_IDENTIFIER).getAsString();
+            String display = this.displayHeads.get(id);
+            if (display != null) {
+                variant.addProperty(DISPLAY_HEAD_MODEL, display);
+            }
+            BedrockAttachableTemplates.HeldHead head = this.templates.heldHead(id);
+            if (head != null) {
+                variant.addProperty(HELD_HEAD_MODEL, head.model().asString());
+                variant.addProperty(HELD_HEAD_MATERIAL, head.material());
+            }
         }
     }
 
@@ -108,8 +141,39 @@ public final class BedrockRegistrationPlans {
         });
     }
 
+    void finishItems(Path data, Map<String, String> clientIds, Map<String, String> blockNames, Map<String, String> icons) throws IOException {
+        if (clientIds.isEmpty() && blockNames.isEmpty() && icons.isEmpty() && !this.templates.hasHeldHeads()) {
+            return;
+        }
+        rewrite(data, RegistrationPlanKind.ITEM, entry -> {
+            GsonHelper.replaceStringValues(entry, BEDROCK_IDENTIFIER, clientIds);
+            for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
+                JsonObject variant = branch.getAsJsonObject();
+                JsonObject resource = variant.getAsJsonObject(RESOURCES);
+                // 图集和手持模板都用原始变体 ID 查找，模板内的引用要等资源合并和混淆完成后再展开。
+                String id = variant.get(BEDROCK_IDENTIFIER).getAsString();
+                if (variant.has(HELD_HEAD_MODEL)) {
+                    variant.add(HELD_ATTACHABLE, this.templates.description(this.templates.heldHead(id).template()));
+                }
+                if (!icons.isEmpty()) {
+                    String icon = icons.get(id);
+                    if (icon != null) {
+                        resource.addProperty(ICON, icon);
+                    }
+                    String dyed = icons.get(dyedIconKey(id));
+                    if (dyed != null) {
+                        resource.addProperty(DYED_ICON, dyed);
+                    }
+                }
+                GsonHelper.replaceStringValues(variant, BEDROCK_IDENTIFIER, clientIds);
+                GsonHelper.replaceStringValues(variant, HEAD_IDENTIFIER, clientIds);
+                GsonHelper.replaceStringValues(resource, DISPLAY_BLOCK, blockNames);
+            }
+        });
+    }
+
     // 注册计划先写入当前生成的工作区。共享和保护映射全部确定后，逐条应用，避免重复加载整份计划。
-    static void rewrite(Path data, RegistrationPlanKind kind, Consumer<JsonObject> transform) throws IOException {
+    private static void rewrite(Path data, RegistrationPlanKind kind, Consumer<JsonObject> transform) throws IOException {
         Path file = data.resolve(kind.file());
         Path output = file.resolveSibling(file.getFileName() + ".tmp");
         try (JsonReader reader = new JsonReader(Files.newBufferedReader(file));

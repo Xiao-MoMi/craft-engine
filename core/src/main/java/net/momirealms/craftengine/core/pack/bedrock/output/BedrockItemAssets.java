@@ -86,6 +86,10 @@ public final class BedrockItemAssets {
         this.attachables.put(id, description);
     }
 
+    public void bindHeldHead(Key id, Key model, String material, boolean viewer) {
+        this.pending.add(() -> this.attachables.bindHeldHead(id, model, material, viewer));
+    }
+
     public void writeBlockGeometry(String identifier, JsonObject geometry) throws IOException {
         this.blocks.append(identifier, Definitions.encode(geometry), true);
     }

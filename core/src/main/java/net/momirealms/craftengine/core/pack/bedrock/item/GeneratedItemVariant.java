@@ -83,15 +83,14 @@ public record GeneratedItemVariant(
         return new GeneratedItemVariant(id, conditions, null, display, null);
     }
 
-    public static GeneratedItemVariant worldAlias(GeneratedItemVariant visual, ItemDisplayContext view) {
-        // 别名只替换指定世界场景的外观，沿用主变体的注册条件；不再生成自己的手持、头部或展示实体映射
+    public GeneratedItemVariant worldAlias(GeneratedItemVariant visual, ItemDisplayContext view) {
         return new GeneratedItemVariant(
                 visual.id(),
-                visual.conditions(),
+                this.conditions,
                 visual.iconTexture(),
                 visual.displayBlock(),
                 visual.dyeColor(),
-                Map.of(),
+                this.displayModels,
                 view,
                 null,
                 visual.tintSources(),

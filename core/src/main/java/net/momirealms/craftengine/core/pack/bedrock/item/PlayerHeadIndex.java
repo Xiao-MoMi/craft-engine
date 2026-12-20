@@ -21,15 +21,25 @@ public final class PlayerHeadIndex {
 
     void add(String model, JsonArray variants) {
         ListTag branches = new ListTag();
+        String headModel = null;
         for (JsonElement element : variants) {
             JsonObject variant = element.getAsJsonObject();
+            // 同一变体的世界别名紧跟在一起，排在主分支之前。任一场景可换肤就按主分支的条件采集一次。
+            if (variant.has(HEAD_MODEL)) {
+                headModel = variant.get(HEAD_MODEL).getAsString();
+            } else if (variant.has(HELD_HEAD_MODEL)) {
+                headModel = variant.get(HELD_HEAD_MODEL).getAsString();
+            } else if (variant.has(DISPLAY_HEAD_MODEL)) {
+                headModel = variant.get(DISPLAY_HEAD_MODEL).getAsString();
+            }
             if (variant.has(WORLD_VIEW)) {
                 continue;
             }
             // 固定分支也参与优先级匹配，不能让它落入后面的动态默认分支。
             CompoundTag branch = new CompoundTag();
-            if (variant.has(HEAD_MODEL)) {
-                branch.putString(HEAD_MODEL, variant.get(HEAD_MODEL).getAsString());
+            if (headModel != null) {
+                branch.putString(HEAD_MODEL, headModel);
+                headModel = null;
             }
             if (variant.has(CONDITIONS)) {
                 writeConditions(branch, variant.getAsJsonArray(CONDITIONS));

@@ -117,7 +117,7 @@ public final class BedrockPackGenerator {
         Path itemPlanPath = data.resolve(RegistrationPlanKind.ITEM.file());
         Files.createDirectories(itemPlanPath.getParent());
         BedrockItemResourceGenerator.Result items = BedrockItemResourceGenerator.write(models, plan.items(), assets, atlas, definitions);
-        JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), assets);
+        JsonObject modelDisplays = BedrockItemDisplayGenerator.write(models, items, plan.items(), assets, output.plans());
         ItemRegistrationPlanWriter.write(
                 plan.items(),
                 models,

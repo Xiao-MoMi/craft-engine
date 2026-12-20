@@ -120,7 +120,7 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
             this.intercept(ClientboundSetEntityDataPacket.class, (player, packet, original) -> {
                 player.activeUse().onEntityData(packet);
                 if (extension.itemManager().hasEntityViews()) {
-                    GeyserWorldItemViews.translateMetadata(player.session(), packet, original);
+                    GeyserWorldItemViews.translateMetadata(player, packet, original);
                 } else {
                     original.translate(player.session(), packet);
                 }

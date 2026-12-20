@@ -2,6 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.output;
 
 import com.google.gson.*;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemUseScripts;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -22,6 +23,7 @@ final class BedrockAttachableTemplates {
     private static final String DIRECTORY = "attachables/";
     private static final String SUFFIX = ".attachable.json";
     private final NavigableMap<String, Binding> owners = new TreeMap<>();
+    private final Map<String, HeldHead> heldHeads = new HashMap<>();
     private int nextOwner;
     private final List<Object> parts = new ArrayList<>();
     private final Object2IntOpenHashMap<Object> partIds = new Object2IntOpenHashMap<>();
@@ -49,6 +51,26 @@ final class BedrockAttachableTemplates {
         Binding previous = this.owners.get(path);
         int number = previous == null ? this.nextOwner++ : previous.number();
         this.owners.put(path, new Binding(number, template));
+    }
+
+    void bindHeldHead(Key id, Key model, String material, boolean viewer) {
+        int template = this.owners.get(path(id)).template();
+        this.heldHeads.put(id.asString(), new HeldHead(model, material, template));
+        if (viewer) {
+            // 主 ID 给本人使用，头槽及扩展生成的其他手持外观沿用原始静态模板。
+            JsonObject description = this.expand(template).getAsJsonObject();
+            description.getAsJsonObject("textures").addProperty(material, BedrockPackLayout.VIEWER_HEAD_TEXTURE);
+            this.put(id, description);
+        }
+    }
+
+    boolean hasHeldHeads() {
+        return !this.heldHeads.isEmpty();
+    }
+
+    @Nullable
+    HeldHead heldHead(String id) {
+        return this.heldHeads.get(id);
     }
 
     private int object(JsonObject object, boolean description) {
@@ -162,7 +184,7 @@ final class BedrockAttachableTemplates {
         }
     }
 
-    private byte[] fields(int template) {
+    JsonObject description(int template) {
         JsonObject description = this.expand(template).getAsJsonObject();
         GsonHelper.replaceStringValues(description, "textures", this.textureAliases);
         GsonHelper.replaceStringValues(description, "geometry", this.geometryAliases);
@@ -170,8 +192,12 @@ final class BedrockAttachableTemplates {
         if (this.clientValues != null) {
             GsonHelper.replaceStrings(description, this.clientValues, this.clientKeys);
         }
+        return description;
+    }
+
+    private byte[] fields(int template) {
         StringWriter writer = new StringWriter();
-        GsonHelper.writeJson(description, writer);
+        GsonHelper.writeJson(this.description(template), writer);
         return writer.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -200,6 +226,9 @@ final class BedrockAttachableTemplates {
     }
 
     private record Binding(int number, int template) {
+    }
+
+    record HeldHead(Key model, String material, int template) {
     }
 
     private record Literal(String json) {

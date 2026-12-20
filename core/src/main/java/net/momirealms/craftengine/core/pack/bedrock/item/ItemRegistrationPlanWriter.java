@@ -84,6 +84,7 @@ public final class ItemRegistrationPlanWriter {
             }
             JsonObject json = entryToJson(entry, generatedItems.variants().getOrDefault(id, List.of()));
             if (entry.clientItemType().equals(PLAYER_HEAD)) {
+                plans.collectHeadModels(json);
                 plans.playerHeads().add(entry.itemModel().asString(), json.getAsJsonArray(VARIANTS));
             }
             if (vanillaModelOverride) {
@@ -111,17 +112,7 @@ public final class ItemRegistrationPlanWriter {
             json.add(COMPONENTS, components);
         }
 
-        // Geyser 按数组顺序分配优先级，靠前的变体优先。
-        JsonArray branches = new JsonArray(variants.size());
-        boolean playerHead = entry.clientItemType().equals(PLAYER_HEAD);
-        for (GeneratedItemVariant variant : variants) {
-            JsonObject branch = variantToJson(variant);
-            if (playerHead) {
-                writeHeadModel(variant, branch);
-            }
-            branches.add(branch);
-        }
-        json.add(VARIANTS, branches);
+        json.add(VARIANTS, variantsToJson(variants, entry.clientItemType().equals(PLAYER_HEAD)));
 
         ItemBehaviorDescription.Use use = entry.useBehavior();
         JsonObject useData = new JsonObject();
@@ -144,21 +135,31 @@ public final class ItemRegistrationPlanWriter {
         return json;
     }
 
-    private static void writeHeadModel(GeneratedItemVariant variant, JsonObject branch) {
-        ItemBindingRule gui = variant.displayModels().get(ItemDisplayContext.GUI);
-        if (gui == null) {
-            return;
+    private static JsonArray variantsToJson(List<GeneratedItemVariant> variants, boolean playerHead) {
+        // Geyser 按数组顺序分配优先级，靠前的变体优先。
+        JsonArray branches = new JsonArray(variants.size());
+        Key warnedModel = null;
+        for (GeneratedItemVariant variant : variants) {
+            JsonObject branch = variantToJson(variant);
+            branches.add(branch);
+            if (!playerHead) {
+                continue;
+            }
+            ItemDisplayContext view = variant.worldView() == null ? ItemDisplayContext.GUI : variant.worldView();
+            ItemBindingRule rule = variant.displayModels().get(view);
+            Key model = rule == null ? null : dynamicHead(rule.target());
+            if (model == null) {
+                continue;
+            }
+            DisplayBlock display = variant.displayBlock();
+            if (display != null && display.headMaterial() != null) {
+                branch.addProperty(HEAD_MODEL, model.asString());
+            } else if (!model.equals(warnedModel)) {
+                TranslationManager.warn("resource_pack.bedrock.item.head_material", model.asString(), variant.id().asString());
+                warnedModel = model;
+            }
         }
-        Key model = dynamicHead(gui.target());
-        if (model == null) {
-            return;
-        }
-        DisplayBlock display = variant.displayBlock();
-        if (display == null || display.headMaterial() == null) {
-            TranslationManager.warn("resource_pack.bedrock.item.head_material", model.asString(), variant.id().asString());
-            return;
-        }
-        branch.addProperty(HEAD_MODEL, model.asString());
+        return branches;
     }
 
     @Nullable

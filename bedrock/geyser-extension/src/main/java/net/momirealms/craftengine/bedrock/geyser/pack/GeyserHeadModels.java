@@ -17,6 +17,10 @@ public final class GeyserHeadModels {
     private static final String VIEWER_TEXTURE = "ce_head_viewer";
     private final Map<String, Set<String>> modelsByBlock = new HashMap<>();
     private final Map<String, List<Skin>> skinsByModel = new HashMap<>();
+    private final Map<String, Map<String, String>> heldTextures = new HashMap<>();
+    private final Map<String, String> displayModels = new HashMap<>();
+    private final Map<String, Integer> displaySkins = new HashMap<>();
+    private final List<String> displayTextures = new ArrayList<>();
     private final Map<String, String> viewerBlocks = new HashMap<>();
     private final Map<String, Map<String, String>> collectedBlocks = new LinkedHashMap<>();
     private final Map<String, MaterialSource> sources = new HashMap<>();
@@ -50,6 +54,12 @@ public final class GeyserHeadModels {
     }
 
     void add(JsonObject variant) {
+        if (variant.has(DISPLAY_HEAD_MODEL)) {
+            this.displayModels.put(variant.get(BEDROCK_IDENTIFIER).getAsString(), variant.get(DISPLAY_HEAD_MODEL).getAsString());
+        }
+        if (variant.has(HELD_HEAD_MODEL)) {
+            this.heldTextures.computeIfAbsent(variant.get(HELD_HEAD_MODEL).getAsString(), ignored -> new LinkedHashMap<>());
+        }
         if (variant.has(HEAD_MODEL)) {
             String block = variant.getAsJsonObject(RESOURCES).get(DISPLAY_BLOCK).getAsString();
             this.modelsByBlock.computeIfAbsent(block, ignored -> new LinkedHashSet<>()).add(variant.get(HEAD_MODEL).getAsString());
@@ -60,14 +70,32 @@ public final class GeyserHeadModels {
         return this.textures;
     }
 
+    public Map<String, String> heldTextures(String model) {
+        return this.heldTextures.get(model);
+    }
+
+    public Map<String, String> displayModels() {
+        return this.displayModels;
+    }
+
+    public Map<String, Integer> displaySkins() {
+        return this.displaySkins;
+    }
+
+    void prepareDisplayHeads(JsonObject entity, JsonObject controllers) {
+        GeyserDisplayHeadPack.write(entity, controllers, this.displayTextures, this.textures);
+    }
+
     public void prepare(Map<String, Set<String>> modelsByHash, Set<String> skullSkinHashes, Map<String, CustomSkull> skulls, Map<String, Path> skullFiles, @Nullable Path cacheDirectory) {
         if (cacheDirectory != null) {
             this.cache = new GeyserModelHeadCache(cacheDirectory);
         }
-        if (this.modelsByBlock.isEmpty()) {
+        if (this.modelsByBlock.isEmpty() && this.heldTextures.isEmpty() && this.displayModels.isEmpty()) {
             return;
         }
-        Set<String> enabled = new HashSet<>();
+        Set<String> displays = new HashSet<>(this.displayModels.values());
+        Set<String> enabled = new HashSet<>(this.heldTextures.keySet());
+        enabled.addAll(displays);
         this.modelsByBlock.values().forEach(enabled::addAll);
         GeyserModelHeadLoader loader = new GeyserModelHeadLoader(this.cache, GeyserHeadTextures::collected);
         JsonObject atlas = new JsonObject();
@@ -81,15 +109,29 @@ public final class GeyserHeadModels {
             if (skin.source() == MaterialSource.UNAVAILABLE) {
                 continue;
             }
+            // 手持和展示实体使用 PNG 路径，方块使用地形图集键。
+            String path = skin.source() == MaterialSource.GEYSER
+                    ? "textures/blocks/" + skin.hash().substring(0, Math.min(32, skin.hash().length()))
+                    : HEAD_TEXTURES + '/' + skin.hash();
             if (skin.source() == MaterialSource.SHARED) {
-                String path = HEAD_TEXTURES + '/' + skin.hash();
                 this.textures.put(path + ".png", skin.png());
                 texture(data, skin.texture(), path);
             }
+            boolean display = false;
             for (String model : modelsByHash.get(skin.hash())) {
                 if (enabled.contains(model)) {
+                    display |= displays.contains(model);
                     this.skinsByModel.computeIfAbsent(model, ignored -> new ArrayList<>()).add(skin);
+                    Map<String, String> held = this.heldTextures.get(model);
+                    if (held != null) {
+                        held.put(skin.hash(), path);
+                    }
                 }
+            }
+            if (display) {
+                // 0 保留静态展示，1 使用查看者贴图，同一皮肤的多个模型共用一个序号。
+                this.displayTextures.add(path);
+                this.displaySkins.put(skin.hash(), this.displayTextures.size() + 1);
             }
         }
         this.textures.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));

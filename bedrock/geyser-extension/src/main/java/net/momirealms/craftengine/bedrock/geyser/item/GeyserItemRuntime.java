@@ -24,6 +24,8 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.CustomItemTranslator;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponent;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.jetbrains.annotations.Nullable;
@@ -45,18 +47,20 @@ public final class GeyserItemRuntime {
     private ItemMappings boundMappings;
     private GeyserSelectedItemHandler selectedHandler;
     private final Map<String, GeyserItemTints> tintSources;
+    private final GeyserHeadItemViews heads;
 
-    private GeyserItemRuntime(GeyserSession session, Set<String> selectedItems, Map<String, GeyserItemTints> tintSources) {
+    private GeyserItemRuntime(GeyserSession session, Set<String> selectedItems, Map<String, GeyserItemTints> tintSources, GeyserHeadItemViews heads) {
         this.session = session;
         this.originalMappings = session.getItemMappings();
         this.selectedItems = selectedItems;
         this.tintSources = tintSources;
+        this.heads = heads;
     }
 
     static GeyserItemRuntime install(GeyserPlayer player, GeyserItemBindingPlan plan) {
         GeyserSession session = player.session();
-        GeyserItemRuntime runtime = new GeyserItemRuntime(session, plan.selected, plan.tints);
-        GeyserItemBindingPlan.Bindings bindings = plan.forMappings(runtime.originalMappings, Registries.ITEMS.forVersion(session.protocolVersion()));
+        GeyserItemBindingPlan.Bindings bindings = plan.forMappings(session.getItemMappings(), Registries.ITEMS.forVersion(session.protocolVersion()));
+        GeyserItemRuntime runtime = new GeyserItemRuntime(session, plan.selected, plan.tints, bindings.heads());
         try {
             if (bindings.affected().length != 0) {
                 runtime.boundMappings = runtime.bindMappings(runtime.originalMappings, bindings.affected(), bindings.contextual());
@@ -171,6 +175,49 @@ public final class GeyserItemRuntime {
     ItemDefinition headModel(GeyserItemStack stack, @Nullable DataComponents components, boolean selected) {
         DataComponents data = components == null ? stack.getAllComponents() : components;
         return GeyserWorldItemViews.inView(HEAD_MODEL, () -> this.match(stack, data, stack.getMapping(this.session), selected));
+    }
+
+    @Nullable
+    public String displayHeadModel(GeyserItemStack stack) {
+        ItemDefinition model = this.headModel(stack, null, false);
+        return model != null && this.heads.isDisplayHead(model.getIdentifier()) ? model.getIdentifier() : null;
+    }
+
+    public int displayHeadSkin(GeyserPlayer player, String id, GeyserItemStack stack) {
+        return this.heads.displaySkin(player, id, stack.getComponent(DataComponentTypes.PROFILE));
+    }
+
+    boolean isWorldHead(String id) {
+        return this.heads.isWorldHead(id);
+    }
+
+    @Nullable
+    ItemDefinition worldHead(GeyserPlayer player, String id, @Nullable ResolvableProfile profile) {
+        return this.heads.worldHead(player, id, profile);
+    }
+
+    @Nullable
+    ItemStack entityHead(GeyserPlayer player, ItemStack item) {
+        if (!this.heads.hasWorldHeads()) {
+            return null;
+        }
+        DataComponents patch = item.getDataComponentsPatch();
+        ResolvableProfile profile = patch == null ? null : patch.get(DataComponentTypes.PROFILE);
+        if (profile == null) {
+            return null;
+        }
+        GeyserItemStack stack = GeyserItemStack.from(this.session, item);
+        ItemDefinition original = CustomItemTranslator.getCustomItem(this.session, stack.getAmount(), stack.getAllComponents(), stack.getMapping(this.session));
+        if (original == null || !this.isWorldHead(original.getIdentifier())) {
+            return null;
+        }
+        DataComponent<?, ?> key = this.heads.worldKey(player, original.getIdentifier(), profile);
+        if (key == null) {
+            return null;
+        }
+        GeyserItemStack copy = stack.copy();
+        copy.getOrCreateComponents().getDataComponents().put(DataComponentTypes.ITEM_MODEL, key);
+        return copy.getItemStack();
     }
 
     @Nullable

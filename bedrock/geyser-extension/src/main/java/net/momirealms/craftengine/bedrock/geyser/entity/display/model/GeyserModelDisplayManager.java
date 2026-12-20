@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BlockStateKey;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayEntityDefinitions;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
@@ -29,6 +30,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTyp
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -115,11 +117,14 @@ public final class GeyserModelDisplayManager {
         Appearance[] appearances = readAppearances(displays);
         ModelDisplayProperties modelCarrier = new ModelDisplayProperties(Identifier.of(displays.get("identifier").getAsString()));
         ModelDisplayProperties heldCarrier = new ModelDisplayProperties(Identifier.of(displays.get("vanilla_identifier").getAsString()));
-        if (modelCarrier.id().equals(heldCarrier.id())) {
-            throw new IllegalArgumentException("Duplicate display carrier " + modelCarrier.id());
-        }
-
         Models prepared = new Models();
+        JsonArray headShapes = displays.getAsJsonArray("head_shapes");
+        if (headShapes != null && !headShapes.isEmpty()) {
+            prepared.headCarrier = new ModelDisplayProperties(Identifier.of(BedrockPackLayout.DISPLAY_HEAD_IDENTIFIER));
+            for (JsonElement shape : headShapes) {
+                prepared.headShapes.set(shape.getAsInt());
+            }
+        }
         JsonObject vanilla = displays.getAsJsonObject("vanilla");
         if (vanilla != null) {
             for (Map.Entry<String, JsonElement> entry : vanilla.entrySet()) {
@@ -154,27 +159,22 @@ public final class GeyserModelDisplayManager {
         }
 
         Appearance blockAppearance = new Appearance(0, Vector3f.from(8, 8, -8), Vector3f.from(0, 180, 0), Vector3f.ONE);
-        CustomEntityDefinition model = CustomEntityDefinition.of(modelCarrier.id());
-        CustomEntityDefinition held = CustomEntityDefinition.of(heldCarrier.id());
-        if (model.registered()) {
-            throw new IllegalStateException("Display carrier already registered " + modelCarrier.id());
+        List<ModelDisplayProperties> carriers = prepared.headCarrier == null
+                ? List.of(modelCarrier, heldCarrier)
+                : List.of(modelCarrier, heldCarrier, prepared.headCarrier);
+        Map<Identifier, CustomEntityDefinition> definitions = new LinkedHashMap<>();
+        for (ModelDisplayProperties carrier : carriers) {
+            CustomEntityDefinition definition = CustomEntityDefinition.of(carrier.id());
+            if (definition.registered() || definitions.put(carrier.id(), definition) != null) {
+                throw new IllegalStateException("Duplicate display carrier " + carrier.id());
+            }
         }
-        if (held.registered()) {
-            throw new IllegalStateException("Display carrier already registered " + heldCarrier.id());
-        }
-        try {
-            event.register(model);
-        } catch (RuntimeException failure) {
-            throw new IllegalStateException("Failed to register display carrier " + modelCarrier.id(), failure);
-        }
-        try {
-            event.register(held);
-        } catch (RuntimeException failure) {
-            throw new IllegalStateException("Failed to register display carrier " + heldCarrier.id() + " after registering " + modelCarrier.id(), failure);
+        for (CustomEntityDefinition definition : definitions.values()) {
+            event.register(definition);
         }
         this.models = prepared;
         this.heldBlock = new Model(heldCarrier, new Appearance[]{blockAppearance});
-        this.carriers = List.of(modelCarrier, heldCarrier);
+        this.carriers = carriers;
     }
 
     public BedrockEntityDefinition emptyCarrier() {
@@ -276,6 +276,19 @@ public final class GeyserModelDisplayManager {
         return player == null ? null : player.displayCameraAngles();
     }
 
+    @Nullable
+    GeyserPlayer headViewer(GeyserSession session) {
+        return this.models.headCarrier == null ? null : this.players.get(session);
+    }
+
+    boolean headShape(int shape) {
+        return this.models.headShapes.get(shape);
+    }
+
+    ModelDisplayProperties headCarrier() {
+        return this.models.headCarrier;
+    }
+
     Model resolve(String identifier, GeyserSession session, int entityId) {
         GeyserPlayer player = this.players.get(session);
         GeyserDisplayModelOwners tracked = player == null ? null : player.displayOwners();
@@ -323,6 +336,8 @@ public final class GeyserModelDisplayManager {
         private final Map<String, Model> vanillaItems = new LinkedHashMap<>();
         private final Map<BlockStateKey, Model> blocks = new LinkedHashMap<>();
         private final Map<Integer, Model> blocksById = new ConcurrentHashMap<>();
+        private final BitSet headShapes = new BitSet();
+        private ModelDisplayProperties headCarrier;
     }
 
     record Appearance(int shape, Vector3f translation, Vector3f rotation, Vector3f scale, int tintSource) {

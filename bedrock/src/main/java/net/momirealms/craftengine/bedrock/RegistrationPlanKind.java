@@ -1,7 +1,7 @@
 package net.momirealms.craftengine.bedrock;
 
 public enum RegistrationPlanKind {
-    ITEM("craftengine:item_registration_plan", "craftengine/items.json", 4),
+    ITEM("craftengine:item_registration_plan", "craftengine/items.json", 7),
     BLOCK("craftengine:block_registration_plan", "craftengine/blocks.json", 3);
 
     private final String id;

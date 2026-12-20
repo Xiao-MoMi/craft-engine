@@ -62,7 +62,8 @@ final class BedrockAssetObfuscator {
         Map<String, String> values = new HashMap<>(identifiers);
         values.putAll(paths);
 
-        Map<String, String> clientIds = BedrockIdentityObfuscator.rewritePlans(pack, data, plans, values);
+        BedrockIdentityObfuscator.Aliases aliases = BedrockIdentityObfuscator.rewritePlans(pack, data, plans, values);
+        Map<String, String> clientIds = aliases.clientIds();
         Map<String, String> clientKeys = new HashMap<>(identifiers);
         clientKeys.putAll(clientIds);
         index.templates.protect(pack);
@@ -78,6 +79,7 @@ final class BedrockAssetObfuscator {
             return replacement != null ? replacement : BedrockIdentityObfuscator.rewriteMolang(value, clientIds);
         };
         index.templates.rewriteWith(clientValues, clientKeys);
+        plans.finishItems(data, clientIds, aliases.blockNames(), aliases.icons());
         for (String definition : definitions) {
             Path file = pack.resolve(paths.getOrDefault(definition, definition));
             JsonObject document = definitionDocuments.remove(definition);

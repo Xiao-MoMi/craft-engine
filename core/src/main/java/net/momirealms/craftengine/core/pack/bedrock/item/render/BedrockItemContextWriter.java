@@ -159,7 +159,15 @@ final class BedrockItemContextWriter {
         }
 
         GeneratedItemVariant inventory = this.writeInventory(plan, tints.get(ItemDisplayContext.GUI).defaultColor(), context);
-        this.writeAttachables(plan, headId, equipmentAppearance, features.hasEquipmentAsset(), tints, context);
+        this.writeAttachables(
+                plan,
+                headId,
+                equipmentAppearance,
+                features.hasEquipmentAsset(),
+                tints,
+                context,
+                inventory.displayBlock() != null && inventory.displayBlock().headMaterial() != null
+        );
         // 把各位置选好的闲置规则交给后续的世界物品外观和展示实体生成器
         return GeneratedItemVariant.displayContextItem(inventory, plan.idleRules(), headId);
     }
@@ -189,12 +197,15 @@ final class BedrockItemContextWriter {
         }
     }
 
-    private void writeAttachables(BedrockItemPresentation plan,
-                                  @Nullable Key headId,
-                                  BedrockEquipmentResources.Appearance equipmentAppearance,
-                                  boolean hasEquipmentAsset,
-                                  Map<ItemDisplayContext, BedrockItemTint> tints,
-                                  BedrockItemGenerationContext context) throws IOException {
+    private void writeAttachables(
+            BedrockItemPresentation plan,
+            @Nullable Key headId,
+            BedrockEquipmentResources.Appearance equipmentAppearance,
+            boolean hasEquipmentAsset,
+            Map<ItemDisplayContext, BedrockItemTint> tints,
+            BedrockItemGenerationContext context,
+            boolean viewerHead
+    ) throws IOException {
         JsonArray selectors = new JsonArray();
         Map<Layer, List<String>> layers = this.collectEquipmentLayers(plan, selectors, hasEquipmentAsset);
         BedrockItemGeometryBuilder mesh = new BedrockItemGeometryBuilder(this.resources.models(), this.resources.textures(), TextureUsage.ITEM, true, false);
@@ -203,6 +214,7 @@ final class BedrockItemContextWriter {
         Map<GeometryKey, BedrockItemGeometry> geometries = new HashMap<>();
         List<BedrockItem3DAttachables.Stage> stages = new ObjectArrayList<>(layers.size());
         boolean hasHandModel = false;
+        Key heldHead = null;
         for (Map.Entry<Layer, List<String>> entry : layers.entrySet()) {
             Layer layer = entry.getKey();
             try {
@@ -214,7 +226,13 @@ final class BedrockItemContextWriter {
                     geometries.put(key, geometry);
                 }
                 stages.add(new BedrockItem3DAttachables.Stage(geometry, String.join(" || ", entry.getValue()), equippedView(layer.view())));
-                hasHandModel |= layer.view() != ItemDisplayContext.HEAD && !geometry.cubes().isEmpty();
+                if (layer.view() != ItemDisplayContext.HEAD && !geometry.cubes().isEmpty()) {
+                    hasHandModel = true;
+                    ItemRenderTarget.Model model = (ItemRenderTarget.Model) layer.part().target();
+                    if (model.headModel() != null) {
+                        heldHead = model.headModel();
+                    }
+                }
             } catch (BedrockResourceException e) {
                 BedrockItemVisualWriter.warn(plan.id(), layer.view(), e);
             }
@@ -229,7 +247,19 @@ final class BedrockItemContextWriter {
         }
         pose.scripts().addAll(selectors);
         Key id = plan.id();
-        BedrockItem3DAttachables.writeDisplayContexts(id, headId, stages, materials, pose, equipmentAppearance, context.assets());
+        BedrockItem3DAttachables.writeDisplayContexts(
+                id,
+                headId,
+                stages,
+                materials,
+                pose,
+                equipmentAppearance,
+                context.assets(),
+                heldHead == null ? null : mesh.headMaterial()
+        );
+        if (heldHead != null) {
+            context.assets().bindHeldHead(id, heldHead, mesh.headMaterial(), viewerHead);
+        }
         if (hasHandModel) {
             plan.strategy().registerHandModel(context.playerAnimations(), id, plan.item());
         }

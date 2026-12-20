@@ -60,6 +60,10 @@ final class GeyserItemBindingPlan {
         }
     }
 
+    boolean usesSelection() {
+        return !this.selected.isEmpty() || this.playerHeads.models().values().stream().anyMatch(model -> model.heldFallback() != null);
+    }
+
     private Bindings prepare(ItemMappings original) {
         IntArrayList affected = new IntArrayList();
         Set<CustomItemDefinition> contextual = Collections.newSetFromMap(new IdentityHashMap<>());

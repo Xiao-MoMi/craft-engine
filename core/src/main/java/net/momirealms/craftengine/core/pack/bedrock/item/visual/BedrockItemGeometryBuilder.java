@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
 import net.momirealms.craftengine.core.pack.model.definition.tint.CustomModelDataTint;
 import net.momirealms.craftengine.core.pack.model.definition.tint.Tint;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4fc;
 
 import java.io.IOException;
@@ -29,6 +30,7 @@ public final class BedrockItemGeometryBuilder {
     private final boolean preserveComponentTints;
     private final boolean singleTintSource;
     private Integer tintSource;
+    private String headMaterial;
     private final Map<TextureKey, BedrockElementGeometry.Material> bindings = new LinkedHashMap<>();
     private final List<BedrockItemGeometry.Material> materials = new ArrayList<>();
 
@@ -84,6 +86,11 @@ public final class BedrockItemGeometryBuilder {
         return this.tintSource == null ? BedrockTintSource.NONE : this.tintSource;
     }
 
+    @Nullable
+    public String headMaterial() {
+        return this.headMaterial;
+    }
+
     private JsonArray geometry(JavaModel model, ItemRenderTarget.Model target, boolean preserveDye, boolean mergeEdges) throws IOException {
         if (model.kind() == JavaModel.GeometryKind.GENERATED) {
             JsonArray cubes = new JsonArray();
@@ -131,16 +138,19 @@ public final class BedrockItemGeometryBuilder {
             this.tintSource = source;
         }
         int color = tint != null && dye == null ? this.textures.resolveTint(tint) : WHITE;
-        TextureKey key = new TextureKey(texture, color, dye);
+        TextureKey key = new TextureKey(texture, color, dye, target.headModel() != null);
         BedrockElementGeometry.Material material = this.bindings.get(key);
         if (material == null) {
             material = new BedrockElementGeometry.Material("layer" + this.materials.size(), 1, 1);
             this.materials.add(new BedrockItemGeometry.Material(this.textures.read(key.texture(), this.textureUsage), key.color(), key.dyeColor()));
             this.bindings.put(key, material);
+            if (key.dynamicHead()) {
+                this.headMaterial = material.name();
+            }
         }
         return material;
     }
 
-    private record TextureKey(JavaModel.Texture texture, int color, Integer dyeColor) {
+    private record TextureKey(JavaModel.Texture texture, int color, Integer dyeColor, boolean dynamicHead) {
     }
 }

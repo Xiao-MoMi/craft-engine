@@ -18,6 +18,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockRegistrationPlans;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
 import net.momirealms.craftengine.core.pack.model.definition.Transformation;
 import net.momirealms.craftengine.core.pack.model.definition.tint.Tint;
@@ -59,7 +60,7 @@ public final class BedrockItemDisplayGenerator {
         return positions;
     }
 
-    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets) throws IOException {
+    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
             BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());
@@ -95,6 +96,10 @@ public final class BedrockItemDisplayGenerator {
                     }
                 }
                 items.add(variant.id().asString(), contexts);
+                Key headModel = assets.headModel(contexts, appearances);
+                if (headModel != null) {
+                    plans.registerDisplayHead(variant.id().asString(), headModel.asString());
+                }
                 if (!byModel.isEmpty()) {
                     entityItems.add(variant.id().asString(), byModel);
                 }
@@ -111,7 +116,7 @@ public final class BedrockItemDisplayGenerator {
             result.add("blocks", blocks);
         }
         result.addProperty("vanilla_identifier", ID_PREFIX + name + "_held");
-        assets.finish();
+        assets.finish(result);
         result.addProperty("identifier", ID_PREFIX + name);
         if (!items.isEmpty()) {
             result.add("items", items);

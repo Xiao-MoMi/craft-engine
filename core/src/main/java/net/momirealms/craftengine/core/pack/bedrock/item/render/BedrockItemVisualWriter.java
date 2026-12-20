@@ -70,7 +70,7 @@ final class BedrockItemVisualWriter {
         try {
             // 沿用主变体的损耗等匹配条件，再用 world_view 限定这个外观的生效场景
             GeneratedItemVariant visual = this.writeVisual(alias, item.conditions(), rule, DisplayPosition.valueOf(view.name()), context);
-            output.add(GeneratedItemVariant.worldAlias(visual, view));
+            output.add(item.worldAlias(visual, view));
         } catch (BedrockResourceException e) {
             context.assets().identifiers().discardVariant(alias);
             warn(id, view, e);

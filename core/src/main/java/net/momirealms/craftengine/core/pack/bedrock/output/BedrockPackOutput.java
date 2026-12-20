@@ -21,7 +21,7 @@ public final class BedrockPackOutput {
     private final Path data;
     private final boolean protection;
     private final BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
-    private final BedrockRegistrationPlans plans = new BedrockRegistrationPlans();
+    private final BedrockRegistrationPlans plans = new BedrockRegistrationPlans(this.definitions.templates);
     private byte[] mainIcon;
 
     public BedrockPackOutput(FileSystem fileSystem, boolean protection) {
@@ -114,6 +114,11 @@ public final class BedrockPackOutput {
             BedrockAssetObfuscator.obfuscate(this.pack, this.data, bundles, this.definitions, this.plans);
         } else {
             this.plans.finishBlocks(this.data, Map.of(), Map.of(), Map.of());
+            this.plans.finishItems(this.data, Map.of(), Map.of(), Map.of());
+        }
+        Path headDisplay = this.pack.resolve("entity/item_display_head.entity.json");
+        if (Files.exists(headDisplay)) {
+            Files.move(headDisplay, this.data.resolve(BedrockPackLayout.DISPLAY_HEADS));
         }
     }
 }

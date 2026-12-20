@@ -56,7 +56,7 @@ public final class ModelDisplayProperties {
         this.modelScale = axes(properties, "model_size", 1);
         this.pitch = property(properties, "pitch", 0);
         this.yaw = property(properties, "yaw", 0);
-        // 两种载体共用属性索引，billboard、可见性和手持类型共用第 32 个属性
+        // 第 32 个属性的低三位表示朝向和可见性，高位按载体存手持类型或皮肤序号。
         this.style = properties.registerInteger(BedrockDisplayStyle.PROPERTY, 0, BedrockDisplayStyle.MAX, 0);
     }
 

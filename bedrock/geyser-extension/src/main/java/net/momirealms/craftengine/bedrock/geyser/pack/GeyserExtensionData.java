@@ -51,6 +51,7 @@ public record GeyserExtensionData(
             GeyserRegistrationPlan blocks,
             @Nullable Path modelHeadCache,
             @Nullable byte[] displays,
+            @Nullable JsonObject displayHeads,
             @Nullable JsonObject elytraVariants,
             @Nullable JsonObject nativeModels,
             @Nullable JsonObject soundMappings,
@@ -69,6 +70,12 @@ public record GeyserExtensionData(
             }
             return JsonParser.parseReader(new InputStreamReader(new ByteArrayInputStream(this.displays), StandardCharsets.UTF_8)).getAsJsonObject();
         }
+
+        public void prepareDisplayHeads(@Nullable JsonObject displays) {
+            if (this.displayHeads != null && displays != null) {
+                this.items.headModels().prepareDisplayHeads(this.displayHeads, requireField(displays, "head_controllers").getAsJsonObject());
+            }
+        }
     }
 
     public static Startup read(Path path, Path cacheDirectory) throws IOException {
@@ -86,6 +93,7 @@ public record GeyserExtensionData(
             }
             GeyserRegistrationPlan blocks = readPlan(archive, RegistrationPlanKind.BLOCK);
             byte[] displays = readDisplays(archive);
+            JsonObject displayHeads = readJson(archive, BedrockPackLayout.DISPLAY_HEADS);
             JsonObject elytra = readJson(archive, BedrockPackLayout.ELYTRA_VARIANTS);
             JsonObject nativeModels = readJson(archive, BedrockPackLayout.NATIVE_MODELS);
             JsonObject sounds = readJson(archive, BedrockPackLayout.SOUND_MAPPINGS);
@@ -126,6 +134,7 @@ public record GeyserExtensionData(
                     blocks,
                     modelHeadCache,
                     displays,
+                    displayHeads,
                     elytra,
                     nativeModels,
                     sounds,

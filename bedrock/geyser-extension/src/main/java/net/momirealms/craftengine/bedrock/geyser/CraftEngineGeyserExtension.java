@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser;
 
+import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockManager;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserEntityManager;
@@ -181,7 +182,7 @@ public final class CraftEngineGeyserExtension implements Extension {
             this.bedrockPackets = new GeyserBedrockPackets(this.sidebarManager != null);
             this.javaPackets = new GeyserJavaPackets(this.playerManager, Registries.JAVA_PACKET_TRANSLATORS);
             this.bedrockTranslators = new GeyserBedrockTranslators(this.playerManager, Registries.BEDROCK_PACKET_TRANSLATORS);
-            this.itemManager.init();
+            this.itemManager.init(this.playerManager);
             this.blockManager.init();
             this.javaPackets.install(this, data.bossBars());
             this.bedrockTranslators.install();
@@ -287,7 +288,11 @@ public final class CraftEngineGeyserExtension implements Extension {
 
     @Subscribe
     public void onDefineEntities(GeyserDefineEntitiesEvent event) {
-        this.duringStartup(data -> this.entityManager.registerEntities(data.modelDisplays(), event));
+        this.duringStartup(data -> {
+            JsonObject displays = data.modelDisplays();
+            data.prepareDisplayHeads(displays);
+            this.entityManager.registerEntities(displays, event);
+        });
     }
 
     @Subscribe

@@ -109,7 +109,7 @@ public final class GeyserItemRegistrationAdapter {
         }
         Identifier id = Identifier.of(variant.get(BEDROCK_IDENTIFIER).getAsString());
         String headModel = variant.has(HEAD_MODEL) ? GeyserHeadModels.key(variant) : null;
-        String viewer = headModel == null ? null : this.headModels.viewerBlock(headModel);
+        String viewer = headModel == null || variant.has(WORLD_VIEW) ? null : this.headModels.viewerBlock(headModel);
         CustomItemDefinition definition = buildDefinition(
                 model,
                 variant,
@@ -141,7 +141,8 @@ public final class GeyserItemRegistrationAdapter {
                 tintSources(resources),
                 inventoryVisible ? creativeCategory : null,
                 variant.has(WORLD_VIEW) ? variant.get(WORLD_VIEW).getAsString() : null,
-                headModel
+                headModel,
+                variant.has(HELD_HEAD_MODEL) ? GeyserHeldHead.read(variant) : null
         );
     }
 
@@ -186,7 +187,7 @@ public final class GeyserItemRegistrationAdapter {
             builder.displayName(displayName);
         }
         builder.priority(priority);
-        if (variant.has(HEAD_MODEL)) {
+        if (variant.has(HEAD_MODEL) && !variant.has(WORLD_VIEW)) {
             // 常规翻译保留 Geyser 的皮肤映射，仅在槽位显示时按原有条件选取头颅模型。
             builder.predicate(context -> GeyserWorldItemViews.matches(HEAD_MODEL));
         }
@@ -242,12 +243,24 @@ public final class GeyserItemRegistrationAdapter {
         setBlockPlacer(builder, Identifier.of(block), !resources.has(DYE_COLOR));
     }
 
-    static CustomItemDefinition collectedHead(Identifier id, Identifier displayBlock) {
+    static CustomItemDefinition displayHead(Identifier id, Identifier displayBlock) {
         // 使用独立的模型键，避免每次翻译 player_head 都遍历所有已登记皮肤。
+        CustomItemDefinition.Builder builder = CustomItemDefinition.builder(id, id);
+        builder.predicate(context -> GeyserWorldItemViews.matches(GeyserWorldItemViews.WORLD_HEAD));
+        builder.displayName("item.player_head.name");
+        setBlockPlacer(builder, displayBlock, true);
+        return builder.build();
+    }
+
+    static CustomItemDefinition heldHead(Identifier id, JsonObject resources, @Nullable String skinBlock, Map<String, String> displayBlocks) {
         CustomItemDefinition.Builder builder = CustomItemDefinition.builder(id, id);
         builder.predicate(context -> false);
         builder.displayName("item.player_head.name");
-        setBlockPlacer(builder, displayBlock, true);
+        if (skinBlock == null) {
+            applyResources(builder, id, resources, displayBlocks);
+        } else {
+            setBlockPlacer(builder, Identifier.of(skinBlock), true);
+        }
         return builder.build();
     }
 
@@ -274,7 +287,8 @@ public final class GeyserItemRegistrationAdapter {
             Map<String, Integer> tintSources,
             @Nullable CreativeItemCategory creativeCategory,
             @Nullable String worldView,
-            @Nullable String headModel
+            @Nullable String headModel,
+            @Nullable GeyserHeldHead heldHead
     ) {
     }
 }

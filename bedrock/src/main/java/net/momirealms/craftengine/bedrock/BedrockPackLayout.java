@@ -13,6 +13,8 @@ public final class BedrockPackLayout {
     public static final String BOSS_BAR_FONT_BASELINES = "font_baselines";
     public static final String SOUND_MAPPINGS = "craftengine/sounds.json";
     public static final String MODEL_DISPLAYS = "craftengine/model_displays.json";
+    public static final String DISPLAY_HEADS = "craftengine/display_heads.json";
+    public static final String DISPLAY_HEAD_IDENTIFIER = ID_PREFIX + "item_display_head";
     public static final String ELYTRA_VARIANTS = "craftengine/elytra_variants.json";
     public static final String NATIVE_MODELS = "craftengine/native_models.json";
     public static final String ANIMATION_BITS = "animation_bits";
@@ -70,6 +72,10 @@ public final class BedrockPackLayout {
     public static final String HEAD_IDENTIFIER = "head_identifier";
     public static final String HEAD_MODEL = "head_model";
     public static final String HEAD_MATERIAL = "head_material";
+    public static final String HELD_HEAD_MODEL = "held_head_model";
+    public static final String DISPLAY_HEAD_MODEL = "display_head_model";
+    public static final String HELD_HEAD_MATERIAL = "held_head_material";
+    public static final String HELD_ATTACHABLE = "held_attachable";
     public static final String SKULL_SKIN_HASHES = "skull_skin_hashes";
     public static final String WORLD_VIEW = "world_view";
     public static final String TINT_SOURCES = "tint_sources";

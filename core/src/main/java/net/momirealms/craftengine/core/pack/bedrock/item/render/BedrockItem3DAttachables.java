@@ -44,6 +44,7 @@ public final class BedrockItem3DAttachables {
     private final JsonArray animate = new JsonArray();
     private final JsonObject localChannels = new JsonObject();
     private int[] contextGeometryIndices;
+    private String heldHeadMaterial;
     private BedrockAttachablePose contextPose;
     private BedrockEquipmentResources.Appearance equipmentAppearance = BedrockEquipmentResources.Appearance.EMPTY;
 
@@ -74,8 +75,18 @@ public final class BedrockItem3DAttachables {
         writer.writeAttachable(preAnimation);
     }
 
-    static void writeDisplayContexts(Key id, Key headId, List<Stage> stages, List<Material> materials, BedrockAttachablePose pose, BedrockEquipmentResources.Appearance equipmentAppearance, BedrockItemAssets assets) throws IOException {
+    static void writeDisplayContexts(
+            Key id,
+            @Nullable Key headId,
+            List<Stage> stages,
+            List<Material> materials,
+            BedrockAttachablePose pose,
+            BedrockEquipmentResources.Appearance equipmentAppearance,
+            BedrockItemAssets assets,
+            @Nullable String heldHeadMaterial
+    ) throws IOException {
         BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, new JsonArray());
+        writer.heldHeadMaterial = heldHeadMaterial;
         writer.contextPose = pose;
         writer.equipmentAppearance = equipmentAppearance;
         writer.groupContextGeometries();
@@ -156,6 +167,7 @@ public final class BedrockItem3DAttachables {
         // 各阶段共用这一层的贴图。每个有可见面的阶段各自注册控制器，由 ce_stage 选中当前阶段。
         Map<LocalGeometry, JsonObject> layerGeometries = this.contextPose == null ? new HashMap<>() : null;
         String[] contextGeometryIds = this.contextPose == null ? null : new String[this.stages.size()];
+        JsonArray wornFrames = null;
         for (int index = 0; index < this.stages.size(); index++) {
             Stage stage = this.stages.get(index);
             String alias = "stage_" + index + '_' + layerName;
@@ -171,7 +183,12 @@ public final class BedrockItem3DAttachables {
                 this.registerGeometry(alias, cubes, stage.geometry(), layerGeometries);
             }
             String controllerId = "controller.render." + this.prefix + '.' + alias;
-            this.renderControllers.add(controllerId, this.renderController(alias, material.data().animation(), frames, defaultFrames, stage.view()));
+            // 手持和佩戴可以共用几何，佩戴控制器必须始终引用原始贴图。
+            boolean worn = stage.view() == BedrockItemAttachables.View.HEAD && layerName.equals(this.heldHeadMaterial);
+            if (worn && wornFrames == null) {
+                wornFrames = this.assets.textures().writeFrames(material.data(), material.color(), "worn_head", this.textureNames);
+            }
+            this.renderControllers.add(controllerId, this.renderController(alias, material.data().animation(), worn ? wornFrames : frames, defaultFrames, stage.view()));
             JsonObject active = new JsonObject();
             active.addProperty(controllerId, this.contextPose != null ? stage.condition() : "(context.item_slot == 'main_hand' || context.item_slot == 'off_hand') && variable.ce_stage == " + index);
             this.activeControllers.add(active);

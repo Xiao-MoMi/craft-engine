@@ -5,8 +5,10 @@ import net.momirealms.craftengine.bedrock.BedrockHeldItemType;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayPose;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Appearance;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Model;
+import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRuntime;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemTints;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserPlayerHeads;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.math.GenericMath;
 import org.cloudburstmc.math.imaginary.Quaternionf;
@@ -47,6 +49,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
     private Model model;
     private String itemIdentifier;
     private GeyserItemStack displayItem;
+    private int headSkin;
     private ResolvableProfile headProfile;
     private GeyserDisplayHead head;
     private ItemData equipment = ItemData.AIR;
@@ -95,18 +98,42 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
 
     void item(ItemStack stack) {
         this.appearanceDirty = true;
-        ItemData translated = stack == null || stack.getAmount() <= 0 ? ItemData.AIR : ItemTranslator.translateToBedrock(this.session, stack);
-        ItemDefinition definition = translated.getDefinition();
-        String identifier = definition.getIdentifier();
-        this.itemIdentifier = identifier;
-        this.model = this.displays.resolve(identifier, this.session, this.entityId);
         this.displayItem = GeyserItemStack.from(this.session, stack);
         this.clearHeldEquipment();
+        this.headSkin = 0;
+        if (stack != null && stack.getId() == Items.PLAYER_HEAD.javaId() && stack.getAmount() > 0 && this.tryHeadModel()) {
+            this.headProfile(null);
+            return;
+        }
+        ItemData translated = stack == null || stack.getAmount() <= 0 ? ItemData.AIR : ItemTranslator.translateToBedrock(this.session, stack);
+        this.itemIdentifier = translated.getDefinition().getIdentifier();
+        this.model = this.displays.resolve(this.itemIdentifier, this.session, this.entityId);
         ResolvableProfile profile = null;
         if (this.model == null && translated != ItemData.AIR) {
             profile = this.vanillaItem(stack, translated);
         }
         this.headProfile(profile);
+    }
+
+    private boolean tryHeadModel() {
+        GeyserPlayer player = this.displays.headViewer(this.session);
+        if (player == null || !player.clientPackLoaded()) {
+            return false;
+        }
+        GeyserItemRuntime items = player.items();
+        String id = items == null ? null : items.displayHeadModel(this.displayItem);
+        if (id == null) {
+            return false;
+        }
+        Model model = this.displays.resolve(id, this.session, this.entityId);
+        if (model == null) {
+            return false;
+        }
+        // 模型匹配与皮肤可用性独立。皮肤缺失仍保留该模型的边框、姿态和默认贴图。
+        this.itemIdentifier = id;
+        this.model = model;
+        this.headSkin = items.displayHeadSkin(player, id, this.displayItem);
+        return true;
     }
 
     @Nullable
@@ -283,7 +310,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
             if (!this.renderingSuspended) {
                 this.renderingSuspended = true;
                 this.removeHead();
-                int style = BedrockDisplayStyle.pack(this.billboard, true, this.heldItemType);
+                int style = this.sentStyle | BedrockDisplayStyle.HIDDEN_FLAG;
                 this.updatePropertiesBatched(batch -> this.carrier.style(batch, style), false);
                 this.sentStyle = style;
                 this.updateEquipment();
@@ -298,7 +325,6 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
         this.appearanceDirty = false;
         this.orientationDirty = false;
-        boolean carrierChanged = this.updateCarrierDefinition();
         Appearance appearance;
         int dyeColor;
         if (!appearanceDirty) {
@@ -312,13 +338,15 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
             dyeColor = GeyserItemTints.color(this.displayItem, appearance.tintSource());
         }
 
+        boolean skinned = this.headSkin != 0 && this.displays.headShape(appearance.shape());
+        boolean carrierChanged = this.updateCarrierDefinition(skinned);
         DisplayPose pose = this.interpolation.target();
         boolean fullUpdate = spawning || resuming || carrierChanged || this.sentPose == null;
         boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance;
         boolean dyeChanged = fullUpdate || dyeColor != this.sentDyeColor;
         boolean interpolationChanged = fullUpdate || this.interpolation.dirty();
         boolean orientationChanged = fullUpdate || this.renderYaw != this.sentYaw || this.renderPitch != this.sentPitch;
-        int style = BedrockDisplayStyle.pack(this.billboard, this.hidden, this.heldItemType);
+        int style = BedrockDisplayStyle.pack(this.billboard, this.hidden, skinned ? this.headSkin : this.heldItemType.id());
         boolean styleChanged = fullUpdate || style != this.sentStyle;
         if (!spawning && !carrierChanged && (appearanceDirty || styleChanged)) {
             this.updateEquipment();
@@ -363,11 +391,15 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
     }
 
-    private boolean updateCarrierDefinition() {
-        if (this.model == null || this.carrier == this.model.carrier()) {
+    private boolean updateCarrierDefinition(boolean skinned) {
+        if (this.model == null) {
             return false;
         }
-        this.carrier = this.model.carrier();
+        ModelDisplayProperties target = skinned ? this.displays.headCarrier() : this.model.carrier();
+        if (this.carrier == target) {
+            return false;
+        }
+        this.carrier = target;
         this.bedrockDefinition = Registries.BEDROCK_ENTITY_DEFINITIONS.get(this.carrier.id());
         return true;
     }

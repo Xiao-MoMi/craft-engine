@@ -1,8 +1,6 @@
 package net.momirealms.craftengine.core.pack.bedrock.output;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,41 +25,22 @@ final class BedrockIdentityObfuscator {
     private BedrockIdentityObfuscator() {
     }
 
-    static Map<String, String> rewritePlans(Path pack, Path data, BedrockRegistrationPlans plans, Map<String, String> resources) throws IOException {
+    static Aliases rewritePlans(Path pack, Path data, BedrockRegistrationPlans plans, Map<String, String> resources) throws IOException {
         SecureRandom random = new SecureRandom();
         Map<String, String> blockNames = randomNames(plans.blocks(), PATH_PREFIX + "b", random);
         Map<String, String> clientIds = randomNames(plans.items(), ID_PREFIX + "i", random);
         Map<String, String> icons = BedrockAtlasObfuscator.obfuscateItems(pack);
         Map<String, String> tiles = BedrockAtlasObfuscator.obfuscateTerrain(pack);
         plans.finishBlocks(data, blockNames, tiles, resources);
-        if (!clientIds.isEmpty() || !blockNames.isEmpty() || !icons.isEmpty()) {
-            BedrockRegistrationPlans.rewrite(data, RegistrationPlanKind.ITEM, entry -> {
-                GsonHelper.replaceStringValues(entry, BEDROCK_IDENTIFIER, clientIds);
-                for (JsonElement branch : entry.getAsJsonArray(VARIANTS)) {
-                    JsonObject variant = branch.getAsJsonObject();
-                    JsonObject resource = variant.getAsJsonObject(RESOURCES);
-                    // 图集按原始变体标识符建立，客户端标识符替换必须在图标查找之后。
-                    String id = variant.get(BEDROCK_IDENTIFIER).getAsString();
-                    String icon = icons.get(id);
-                    if (icon != null) {
-                        resource.addProperty(ICON, icon);
-                    }
-                    String dyed = icons.get(dyedIconKey(id));
-                    if (dyed != null) {
-                        resource.addProperty(DYED_ICON, dyed);
-                    }
-                    GsonHelper.replaceStringValues(variant, BEDROCK_IDENTIFIER, clientIds);
-                    GsonHelper.replaceStringValues(variant, HEAD_IDENTIFIER, clientIds);
-                    GsonHelper.replaceStringValues(resource, DISPLAY_BLOCK, blockNames);
-                }
-            });
-        }
         if (!clientIds.isEmpty()) {
             rewriteItemLookup(data.resolve(MODEL_DISPLAYS), clientIds, "items", "entity_items");
             rewriteItemLookup(data.resolve(ELYTRA_VARIANTS), clientIds);
         }
         blockNames.forEach((original, alias) -> clientIds.put(GEYSER_CUSTOM_BLOCK_PREFIX + original, GEYSER_CUSTOM_BLOCK_PREFIX + alias));
-        return clientIds;
+        return new Aliases(clientIds, blockNames, icons);
+    }
+
+    record Aliases(Map<String, String> clientIds, Map<String, String> blockNames, Map<String, String> icons) {
     }
 
     private static void rewriteItemLookup(Path file, Map<String, String> itemAliases, String... sections) throws IOException {
