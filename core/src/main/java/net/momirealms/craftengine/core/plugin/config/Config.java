@@ -1,7 +1,7 @@
 package net.momirealms.craftengine.core.plugin.config;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
+import net.momirealms.craftengine.bedrock.BedrockPackMetadata;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicator;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicators;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
@@ -334,9 +334,9 @@ public final class Config {
     private BedrockEntitySettings bedrockEntities = BedrockEntitySettings.DEFAULT;
     private Set<Key> bedrock$display_entity$vanilla_items = Set.of();
     private List<String> bedrock$display_entity$vanilla_blocks = List.of();
-    private String bedrock$main_pack$name;
-    private String bedrock$main_pack$description;
-    private BedrockPlayerPack bedrock$player_pack;
+    private BedrockPack bedrock$main_pack;
+    private BedrockPack bedrock$shared_pack;
+    private BedrockPack bedrock$viewer_pack;
     private boolean bedrock$ui$convert_java_textures;
     private boolean bedrock$ui$integration$betterhud$enable;
     private boolean bedrock$ui$integration$betterhud$rendered;
@@ -895,11 +895,9 @@ public final class Config {
         this.bedrockEntities = config.read("bedrock.custom-entity", value -> BedrockEntitySettings.read(value.getAsSection()), BedrockEntitySettings.DEFAULT);
         this.bedrock$display_entity$vanilla_items = Set.copyOf(config.getList("bedrock.display-entity.vanilla-items", CollectingConfigReader::identifier));
         this.bedrock$display_entity$vanilla_blocks = List.copyOf(config.getList("bedrock.display-entity.vanilla-blocks", ConfigValue::getAsString));
-        this.bedrock$main_pack$name = config.getString("bedrock.main-pack.name", "CraftEngine ResourcePack");
-        this.bedrock$main_pack$description = config.getString("bedrock.main-pack.description", "Generated from the Java resource pack");
-        this.bedrock$player_pack = new BedrockPlayerPack(
-                config.getString("bedrock.player-pack.name", BedrockPlayerPack.DEFAULT.name()),
-                config.getString("bedrock.player-pack.description", BedrockPlayerPack.DEFAULT.description()));
+        this.bedrock$main_pack = this.readBedrockPack(config, "bedrock.main-pack", BedrockPackMetadata.MAIN);
+        this.bedrock$shared_pack = this.readBedrockPack(config, "bedrock.shared-pack", BedrockPackMetadata.SHARED);
+        this.bedrock$viewer_pack = this.readBedrockPack(config, "bedrock.viewer-pack", BedrockPackMetadata.VIEWER);
         this.bedrock$ui$convert_java_textures = config.getBoolean("bedrock.ui.convert-java-textures", false);
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
@@ -947,6 +945,16 @@ public final class Config {
 
         this.firstTime = false;
         this.reportErrors(errors);
+    }
+
+    private BedrockPack readBedrockPack(CollectingConfigReader config, String section, BedrockPackMetadata defaults) {
+        String name = config.getString(section + ".name", defaults.name());
+        String description = config.getString(section + ".description", defaults.description());
+        Path icon = config.read(section + ".icon", value -> {
+            String path = CollectingConfigReader.string(value);
+            return path.isBlank() ? null : this.resolvePath(path);
+        }, null);
+        return new BedrockPack(new BedrockPackMetadata(name, description), icon);
     }
 
     private Map<String, String> parseInvalidObjectMapping(CollectingConfigReader config, String path) {
@@ -1750,16 +1758,19 @@ public final class Config {
         return instance.bedrock$ui$integration$betterhud$static_gui_scale;
     }
 
-    public static String bedrockPackName() {
-        return instance.bedrock$main_pack$name;
+    public record BedrockPack(BedrockPackMetadata metadata, @Nullable Path icon) {
     }
 
-    public static BedrockPlayerPack bedrockPlayerPack() {
-        return instance.bedrock$player_pack;
+    public static BedrockPack bedrockMainPack() {
+        return instance.bedrock$main_pack;
     }
 
-    public static String bedrockPackDescription() {
-        return instance.bedrock$main_pack$description;
+    public static BedrockPack bedrockSharedPack() {
+        return instance.bedrock$shared_pack;
+    }
+
+    public static BedrockPack bedrockViewerPack() {
+        return instance.bedrock$viewer_pack;
     }
 
     public static boolean bedrockConvertVanillaUiTextures() {

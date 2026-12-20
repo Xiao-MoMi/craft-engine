@@ -17,7 +17,7 @@ public final class BedrockPackFiles {
     public static final String DATA_EXTENSION = ".cedata";
     public static final String CLIENT_PACK = "client.mcpack";
     public static final String CLIENT_SHA256 = "craftengine/client.sha256";
-    public static final String CONTENT_SHA256 = "craftengine/client-content.sha256";
+    public static final String CONTENT_SHA256 = "craftengine/client_content.sha256";
 
     private BedrockPackFiles() {
     }

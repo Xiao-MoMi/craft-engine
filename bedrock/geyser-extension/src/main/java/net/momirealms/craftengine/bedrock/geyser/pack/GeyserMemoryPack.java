@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
+import net.momirealms.craftengine.bedrock.BedrockPackMetadata;
 import org.geysermc.geyser.api.pack.ResourcePack;
 
 import java.io.ByteArrayOutputStream;
@@ -26,7 +26,7 @@ public final class GeyserMemoryPack {
     private GeyserMemoryPack() {
     }
 
-    public static ResourcePack create(Map<String, byte[]> files, BedrockPlayerPack metadata) throws IOException {
+    public static ResourcePack create(Map<String, byte[]> files, BedrockPackMetadata metadata) throws IOException {
         byte[] manifest = manifest(metadata, files).toString().getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(4096);
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
@@ -53,7 +53,7 @@ public final class GeyserMemoryPack {
         zip.closeEntry();
     }
 
-    private static JsonObject manifest(BedrockPlayerPack metadata, Map<String, byte[]> files) {
+    private static JsonObject manifest(BedrockPackMetadata metadata, Map<String, byte[]> files) {
         JsonObject manifest = MANIFEST.deepCopy();
         JsonObject header = manifest.getAsJsonObject("header");
         header.addProperty("name", metadata.name());

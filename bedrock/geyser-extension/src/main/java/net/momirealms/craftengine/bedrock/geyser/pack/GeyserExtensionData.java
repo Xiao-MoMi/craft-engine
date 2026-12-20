@@ -41,7 +41,8 @@ public record GeyserExtensionData(
         Map<String, Integer> verticalOffsets,
         Map<String, String> tooltipStyles,
         @Nullable Path clientPack,
-        BedrockPlayerPack playerPack
+        GeyserPackMetadata sharedPack,
+        GeyserPackMetadata viewerPack
 ) {
     public record Startup(GeyserExtensionData runtime, GeyserRegistrationPlan items, GeyserRegistrationPlan blocks, @Nullable byte[] displays, @Nullable JsonObject elytraVariants, @Nullable JsonObject nativeModels, @Nullable JsonObject soundMappings, @Nullable JsonObject bossBars) {
 
@@ -77,17 +78,13 @@ public record GeyserExtensionData(
             boolean chatImages = title.has(BedrockPackLayout.CHAT_IMAGES) && title.get(BedrockPackLayout.CHAT_IMAGES).getAsBoolean();
             boolean pocketClassicMenus = requireField(title, BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
             Map<String, Integer> verticalOffsets = readVerticalOffsets(title);
-            JsonObject metadata = readJson(archive, BedrockPackLayout.PLAYER_PACK);
-            if (metadata == null) {
-                throw new IOException("Missing " + BedrockPackLayout.PLAYER_PACK);
-            }
-            BedrockPlayerPack playerPack = new BedrockPlayerPack(requireField(metadata, "name").getAsString(), requireField(metadata, "description").getAsString());
             GeyserGlyphData glyphs = readFonts(archive, verticalOffsets);
             GeyserLanguageData languages = GeyserTranslations.parse(readJson(archive, BedrockPackLayout.TRANSLATIONS));
             SidebarProfiles scoreboard = SidebarProfiles.parse(readJson(archive, BedrockPackLayout.SCOREBOARD));
             boolean javaPlayerList = title.has(BedrockPackLayout.JAVA_PLAYER_LIST) && title.get(BedrockPackLayout.JAVA_PLAYER_LIST).getAsBoolean();
             int refreshTicks = javaPlayerList ? Math.max(1, requireField(title, BedrockPackLayout.PLAYER_LIST_REFRESH_TICKS).getAsInt()) : 1;
-            Path clientPack = extractClientPack(archive, cacheDirectory);
+            GeyserPackMetadata sharedPack = readPack(archive, BedrockPackLayout.SHARED_PACK, BedrockPackLayout.SHARED_PACK_ICON);
+            GeyserPackMetadata viewerPack = readPack(archive, BedrockPackLayout.VIEWER_PACK, BedrockPackLayout.VIEWER_PACK_ICON);
             GeyserExtensionData runtime = new GeyserExtensionData(
                     glyphs,
                     languages,
@@ -99,8 +96,9 @@ public record GeyserExtensionData(
                     pocketClassicMenus,
                     verticalOffsets,
                     readTooltipStyles(readJson(archive, BedrockPackLayout.TOOLTIP_STYLES)),
-                    clientPack,
-                    playerPack
+                    extractClientPack(archive, cacheDirectory),
+                    sharedPack,
+                    viewerPack
             );
             return new Startup(runtime, items, blocks, displays, elytra, nativeModels, sounds, bossBars);
         } catch (GeyserRegistrationPlan.FormatException exception) {
@@ -108,6 +106,16 @@ public record GeyserExtensionData(
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Failed to load " + path + ". Regenerate the Bedrock pack and update the Geyser extension together.", exception);
         }
+    }
+
+    private static GeyserPackMetadata readPack(ZipFile archive, String file, String icon) throws IOException {
+        JsonObject metadata = readJson(archive, file);
+        if (metadata == null) {
+            throw new IOException("Missing " + file);
+        }
+        BedrockPackMetadata pack = new BedrockPackMetadata(requireField(metadata, "name").getAsString(), requireField(metadata, "description").getAsString());
+        ZipEntry entry = archive.getEntry(icon);
+        return new GeyserPackMetadata(pack, entry == null ? null : readBytes(archive, entry));
     }
 
     public static JsonElement requireField(JsonObject object, String name) {

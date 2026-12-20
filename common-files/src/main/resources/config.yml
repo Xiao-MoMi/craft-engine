@@ -807,9 +807,17 @@ bedrock:
   main-pack:
     name: "CraftEngine Main Pack"
     description: "Generated from the Java resource pack"
-  player-pack:
-    name: "CraftEngine Player Pack"
-    description: "Dynamically generated for your Bedrock client version"
+    icon: ""
+  # Inventory layouts and shared head textures
+  shared-pack:
+    name: "CraftEngine Shared Pack"
+    description: ""
+    icon: ""
+  # head and portrait textures
+  viewer-pack:
+    name: "CraftEngine Skin Pack"
+    description: ""
+    icon: ""
   ui:
     # Convert Java UI textures
     convert-java-textures: false

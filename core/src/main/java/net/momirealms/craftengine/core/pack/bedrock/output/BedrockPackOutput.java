@@ -1,7 +1,13 @@
 package net.momirealms.craftengine.core.pack.bedrock.output;
 
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.BedrockPackMetadata;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.util.ClientPngReader;
+import net.momirealms.craftengine.core.util.GsonHelper;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,18 +17,16 @@ import java.nio.file.Path;
 import java.util.Map;
 
 public final class BedrockPackOutput {
-    private static final String ICON = "pack_icon.png";
     private final Path pack;
     private final Path data;
-    private final Path icon;
     private final boolean protection;
     private final BedrockDefinitionIndex definitions = new BedrockDefinitionIndex();
     private final BedrockRegistrationPlans plans = new BedrockRegistrationPlans();
+    private byte[] mainIcon;
 
     public BedrockPackOutput(FileSystem fileSystem, boolean protection) {
         this.pack = fileSystem.getPath("bedrock").toAbsolutePath();
         this.data = fileSystem.getPath("extension-data").toAbsolutePath();
-        this.icon = this.pack.resolveSibling(ICON);
         this.protection = protection;
     }
 
@@ -46,18 +50,51 @@ public final class BedrockPackOutput {
         return new BedrockItemAssets(this.pack, this.definitions);
     }
 
-    public void copyIcon(JavaResourcePack resources) throws IOException {
-        try (InputStream input = resources.openCustomResource("pack.png")) {
-            if (input != null) {
-                Files.copy(input, this.icon);
+    public void writePackSettings(JavaResourcePack resources, Config.BedrockPack main, Config.BedrockPack shared, Config.BedrockPack viewer) throws IOException {
+        Path mainPath = main.icon();
+        Path sharedPath = shared.icon();
+        byte[] defaultIcon = null;
+        if (mainPath == null || sharedPath == null) {
+            try (InputStream input = resources.openCustomResource("pack.png")) {
+                if (input != null) {
+                    defaultIcon = input.readAllBytes();
+                }
             }
+        }
+        this.mainIcon = readIcon(mainPath, defaultIcon);
+        Files.createDirectories(this.data.resolve(BedrockPackLayout.SHARED_PACK).getParent());
+        this.writeAddon(BedrockPackLayout.SHARED_PACK, BedrockPackLayout.SHARED_PACK_ICON, shared.metadata(), readIcon(sharedPath, defaultIcon));
+        this.writeAddon(BedrockPackLayout.VIEWER_PACK, BedrockPackLayout.VIEWER_PACK_ICON, viewer.metadata(), readIcon(viewer.icon(), null));
+    }
+
+    private void writeAddon(String file, String iconFile, BedrockPackMetadata metadata, byte @Nullable [] icon) throws IOException {
+        JsonObject json = new JsonObject();
+        json.addProperty("name", metadata.name());
+        json.addProperty("description", metadata.description());
+        GsonHelper.writeJsonFile(json, this.data.resolve(file));
+        if (icon != null) {
+            Files.write(this.data.resolve(iconFile), icon);
+        }
+    }
+
+    @Nullable
+    private static byte[] readIcon(@Nullable Path override, byte @Nullable [] fallback) throws IOException {
+        if (override == null) {
+            return fallback;
+        }
+        try {
+            byte[] icon = Files.readAllBytes(override);
+            ClientPngReader.validateStructure(icon);
+            return icon;
+        } catch (IOException exception) {
+            throw new IOException("Failed to read Bedrock pack icon " + override, exception);
         }
     }
 
     public void finish(Path destination, String name, String description) throws IOException {
         this.finishDefinitions();
-        if (Files.exists(this.icon)) {
-            Files.move(this.icon, this.pack.resolve(ICON));
+        if (this.mainIcon != null) {
+            Files.write(this.pack.resolve(BedrockPackLayout.PACK_ICON), this.mainIcon);
         }
         BedrockPackArchive.write(
                 this.pack,

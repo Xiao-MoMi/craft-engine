@@ -5,7 +5,6 @@ import com.google.common.jimfs.Jimfs;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.RegistrationPlanKind;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
@@ -63,22 +62,18 @@ public final class BedrockPackGenerator {
         boolean protection = obfuscation && VersionHelper.PREMIUM;
         try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.forCurrentPlatform())) {
             BedrockPackOutput target = new BedrockPackOutput(fileSystem, protection);
+            Config.BedrockPack main = Config.bedrockMainPack();
             try (JavaResourcePack resources = JavaResourcePack.openZip(source, vanilla, version)) {
+                target.writePackSettings(resources, main, Config.bedrockSharedPack(), Config.bedrockViewerPack());
                 List<NativeModelSource> nativeModels = writeItemsAndBlocks(resources, planner, target);
                 writeInterface(resources, target.pack(), target.data(), betterHud);
                 NativeModelAssets.write(nativeModels, target.pack(), target.data().resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
-                target.copyIcon(resources);
             }
-            target.finish(output, Config.bedrockPackName(), Config.bedrockPackDescription());
+            target.finish(output, main.metadata().name(), main.metadata().description());
         }
     }
 
     private static void writeInterface(JavaResourcePack resources, Path pack, Path data, BetterHudPack.Assets betterHud) throws IOException {
-        BedrockPlayerPack playerPack = Config.bedrockPlayerPack();
-        JsonObject playerPackMetadata = new JsonObject();
-        playerPackMetadata.addProperty("name", playerPack.name());
-        playerPackMetadata.addProperty("description", playerPack.description());
-        GsonHelper.writeJsonFile(playerPackMetadata, data.resolve(BedrockPackLayout.PLAYER_PACK));
         JsonObject translations = resources.translations();
         if (!translations.isEmpty()) {
             GsonHelper.writeJsonFile(translations, data.resolve(BedrockPackLayout.TRANSLATIONS));

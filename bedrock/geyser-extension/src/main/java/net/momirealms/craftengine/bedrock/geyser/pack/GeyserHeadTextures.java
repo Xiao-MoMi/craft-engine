@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.PlayerHeadTexture;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.session.auth.BedrockClientData;
@@ -15,7 +14,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class GeyserHeadTextures {
@@ -23,7 +21,7 @@ public final class GeyserHeadTextures {
     }
 
     @Nullable
-    public static ResourcePack viewer(BedrockClientData data, BedrockPlayerPack metadata) throws IOException {
+    public static ResourcePack viewer(@Nullable BedrockClientData data, GeyserPackMetadata pack) throws IOException {
         if (data == null || data.isPersonaSkin()) {
             return null;
         }
@@ -34,10 +32,12 @@ public final class GeyserHeadTextures {
             return null;
         }
         BufferedImage head = PlayerHeadTexture.fromRgba(rgba, width);
-        Map<String, byte[]> files = new LinkedHashMap<>();
+        byte[] face = png(PlayerHeadTexture.face(head));
+        Map<String, byte[]> files = pack.newFiles();
+        files.putIfAbsent(BedrockPackLayout.PACK_ICON, face);
         files.put(BedrockPackLayout.VIEWER_HEAD_TEXTURE + ".png", png(head));
-        files.put(BedrockPackLayout.VIEWER_FACE_TEXTURE + ".png", png(PlayerHeadTexture.face(head)));
-        return GeyserMemoryPack.create(files, metadata);
+        files.put(BedrockPackLayout.VIEWER_FACE_TEXTURE + ".png", face);
+        return GeyserMemoryPack.create(files, pack.metadata());
     }
 
     public static byte[] collected(Path cached) throws IOException {

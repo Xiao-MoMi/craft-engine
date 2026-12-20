@@ -17,7 +17,7 @@ import net.momirealms.craftengine.bedrock.geyser.network.protocol.GeyserCustomPa
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadTextures;
-import net.momirealms.craftengine.bedrock.geyser.pack.GeyserPocketItemSlots;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserSharedPacks;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.GeyserSidebarManager;
 import net.momirealms.craftengine.bedrock.geyser.sound.GeyserSoundMappings;
@@ -62,9 +62,8 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserSoundMappings sounds;
     private GeyserCustomPayloads customPayloads;
     private ResourcePack clientPack;
-    private ResourcePack headPack;
     private boolean viewerHead;
-    private Map<ItemMappings, ResourcePack> pocketSlotPacks = Map.of();
+    private Map<ItemMappings, ResourcePack> sharedPacks = Map.of();
 
     @Subscribe
     public void onPreInitialize(GeyserPreInitializeEvent event) {
@@ -108,7 +107,6 @@ public final class CraftEngineGeyserExtension implements Extension {
     @Subscribe
     public void onDefineResourcePacks(GeyserDefineResourcePacksEvent event) {
         this.clientPack = null;
-        this.pocketSlotPacks = Map.of();
         if (this.extensionData == null) {
             return;
         }
@@ -120,19 +118,12 @@ public final class CraftEngineGeyserExtension implements Extension {
             ResourcePack resourcePack = ResourcePack.create(PackCodec.path(pack));
             event.register(resourcePack);
             this.clientPack = resourcePack;
-            this.preparePocketSlotPacks(pack);
         } catch (RuntimeException | Error failure) {
             this.abortStartup(failure);
             throw failure;
         }
-    }
-
-    private void preparePocketSlotPacks(Path pack) {
-        try {
-            this.pocketSlotPacks = GeyserPocketItemSlots.createPacks(pack, this.itemManager::usesBlockIcon, this.extensionData.playerPack());
-        } catch (IOException | RuntimeException exception) {
-            GeyserTranslationManager.warn("extension.pocket_packs_failed", exception);
-        }
+        // Geyser 重载只重新定义资源包，方块和物品映射仍沿用启动时的注册结果。
+        this.duringStartup(data -> this.sharedPacks = GeyserSharedPacks.createPacks(data.runtime().sharedPack(), data.items().headModels().textures(), this.itemManager::usesBlockIcon));
     }
 
     @Subscribe(postOrder = PostOrder.LAST)
@@ -141,16 +132,13 @@ public final class CraftEngineGeyserExtension implements Extension {
             return;
         }
         GeyserSession session = (GeyserSession) event.connection();
-        ResourcePack slots = this.pocketSlotPacks.get(Registries.ITEMS.forVersion(session.protocolVersion()));
-        if (slots != null) {
-            event.register(slots, PriorityOption.NORMAL);
-        }
-        if (this.headPack != null) {
-            event.register(this.headPack, PriorityOption.NORMAL);
+        ResourcePack shared = this.sharedPacks.get(Registries.ITEMS.forVersion(session.protocolVersion()));
+        if (shared != null) {
+            event.register(shared, PriorityOption.NORMAL);
         }
         if (this.viewerHead) {
             try {
-                ResourcePack viewer = GeyserHeadTextures.viewer(session.getClientData(), this.extensionData.playerPack());
+                ResourcePack viewer = GeyserHeadTextures.viewer(session.getClientData(), this.extensionData.viewerPack());
                 if (viewer != null) {
                     event.register(viewer, PriorityOption.HIGH);
                     this.playerManager.get(session).viewerPackId(viewer.uuid().toString());
@@ -226,9 +214,8 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.extensionData = null;
         this.startup = null;
         this.clientPack = null;
-        this.headPack = null;
         this.viewerHead = false;
-        this.pocketSlotPacks = Map.of();
+        this.sharedPacks = Map.of();
         if (this.playerManager != null) {
             this.playerManager.disable();
         }
@@ -275,9 +262,9 @@ public final class CraftEngineGeyserExtension implements Extension {
     public void onDefineCustomBlocks(GeyserDefineCustomBlocksEvent event) {
         this.duringStartup(data -> {
             GeyserHeadModels heads = data.items().headModels();
-            this.headPack = heads.prepare(data.items().playerHeads().models(), SkullResourcePackManager.SKULL_SKINS, data.runtime().playerPack());
+            heads.prepare(data.items().playerHeads().models(), SkullResourcePackManager.SKULL_SKINS);
             JsonObject hud = data.bossBars() == null ? null : data.bossBars().getAsJsonObject("better_hud");
-            this.viewerHead = this.headPack != null || (hud != null && hud.has("viewer_head") && hud.get("viewer_head").getAsBoolean());
+            this.viewerHead = !heads.textures().isEmpty() || (hud != null && hud.has("viewer_head") && hud.get("viewer_head").getAsBoolean());
             this.blockManager.registerBlocks(data.blocks(), event, heads);
         });
     }

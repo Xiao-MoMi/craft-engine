@@ -1,13 +1,10 @@
 package net.momirealms.craftengine.bedrock.geyser.pack;
 
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
-import org.geysermc.geyser.api.pack.ResourcePack;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
@@ -20,6 +17,7 @@ public final class GeyserHeadModels {
     private final Map<String, Set<String>> skinsByModel = new HashMap<>();
     private final Map<String, String> viewerBlocks = new HashMap<>();
     private final Map<String, Map<String, String>> collectedBlocks = new LinkedHashMap<>();
+    private final Map<String, byte[]> textures = new LinkedHashMap<>();
     private int nextBlock;
 
     public static String key(JsonObject variant) {
@@ -46,14 +44,16 @@ public final class GeyserHeadModels {
         }
     }
 
-    @Nullable
-    public ResourcePack prepare(Map<String, Set<String>> modelsByHash, Map<String, Path> cache, BedrockPlayerPack metadata) {
+    public Map<String, byte[]> textures() {
+        return this.textures;
+    }
+
+    public void prepare(Map<String, Set<String>> modelsByHash, Map<String, Path> cache) {
         if (this.modelsByBlock.isEmpty()) {
-            return null;
+            return;
         }
         Set<String> enabled = new HashSet<>();
         this.modelsByBlock.values().forEach(enabled::addAll);
-        Map<String, byte[]> files = new LinkedHashMap<>();
         JsonObject atlas = new JsonObject();
         JsonObject data = new JsonObject();
         atlas.addProperty("resource_pack_name", "craftengine");
@@ -71,7 +71,7 @@ public final class GeyserHeadModels {
             }
             String path = HEAD_TEXTURES + '/' + hash;
             try {
-                files.put(path + ".png", GeyserHeadTextures.collected(cached));
+                this.textures.put(path + ".png", GeyserHeadTextures.collected(cached));
             } catch (IOException exception) {
                 GeyserTranslationManager.warn("extension.head_texture_failed", exception, hash);
                 continue;
@@ -83,12 +83,7 @@ public final class GeyserHeadModels {
                 }
             }
         }
-        files.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));
-        try {
-            return GeyserMemoryPack.create(files, metadata);
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
+        this.textures.put(TERRAIN_TEXTURE_ATLAS, atlas.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static void texture(JsonObject data, String id, String path) {

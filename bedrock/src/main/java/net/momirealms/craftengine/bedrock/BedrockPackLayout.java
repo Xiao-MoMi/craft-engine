@@ -20,7 +20,11 @@ public final class BedrockPackLayout {
     public static final String UI_VERSION = "ui_version";
     public static final int CURRENT_UI_VERSION = 1;
     public static final String JAVA_PLAYER_LIST = "java_player_list";
-    public static final String PLAYER_PACK = "craftengine/player-pack.json";
+    public static final String PACK_ICON = "pack_icon.png";
+    public static final String SHARED_PACK = "craftengine/shared_pack.json";
+    public static final String SHARED_PACK_ICON = "craftengine/shared_pack.png";
+    public static final String VIEWER_PACK = "craftengine/viewer_pack.json";
+    public static final String VIEWER_PACK_ICON = "craftengine/viewer_pack.png";
     public static final String SCOREBOARD = "craftengine/scoreboard.json";
     public static final String TITLE = "craftengine/title.json";
     public static final String FORCE_JAVA_LAYOUT = "force_java_layout";
