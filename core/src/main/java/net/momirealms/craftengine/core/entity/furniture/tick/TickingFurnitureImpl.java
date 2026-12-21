@@ -1,21 +1,19 @@
 package net.momirealms.craftengine.core.entity.furniture.tick;
 
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
-import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureController;
 
-public class TickingFurnitureImpl<T extends FurnitureController> implements TickingFurniture {
+public class TickingFurnitureImpl implements TickingFurniture {
     private final Furniture furniture;
-    private final FurnitureTicker<T> ticker;
+    private final FurnitureTicker ticker;
 
-    public TickingFurnitureImpl(Furniture furniture, FurnitureTicker<T> ticker) {
+    public TickingFurnitureImpl(Furniture furniture, FurnitureTicker ticker) {
         this.furniture = furniture;
         this.ticker = ticker;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public void tick() {
-        this.ticker.tick(this.furniture, (T) this.furniture.controller);
+        this.ticker.tick();
     }
 
     @Override

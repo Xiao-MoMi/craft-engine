@@ -3,18 +3,12 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 public final class BedrockItemUseScripts {
     private static final String USING = "variable.ce_using_item = context.item_slot == 'main_hand' && query.is_using_item && query.main_hand_item_use_duration > 0;";
@@ -51,28 +45,11 @@ public final class BedrockItemUseScripts {
         }
     }
 
-    public void trimAttachables(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return;
-        }
-        try (Stream<Path> files = Files.walk(directory)) {
-            Iterator<Path> iterator = files.filter(path -> path.toString().endsWith(".json") && Files.isRegularFile(path)).iterator();
-            while (iterator.hasNext()) {
-                Path path = iterator.next();
-                JsonObject document = GsonHelper.readJsonFromFile(path).getAsJsonObject();
-                JsonObject description = document.getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
-                if (this.trimUnused(description)) {
-                    GsonHelper.writeJsonFile(document, path);
-                }
-            }
-        }
-    }
-
-    public boolean trimUnused(JsonObject description) {
+    public void trimUnused(JsonObject description) {
         JsonObject scripts = description.getAsJsonObject("scripts");
         JsonArray preAnimation = scripts == null ? null : scripts.getAsJsonArray("pre_animation");
         if (preAnimation == null || preAnimation.isEmpty() || scripts.has("parent_setup") || scripts.has("variables")) {
-            return false;
+            return;
         }
         int[] assignments = new int[preAnimation.size()];
         int highestAssignment = 0;
@@ -88,15 +65,15 @@ public final class BedrockItemUseScripts {
         }
         // 剩余时间依赖已用时间，已用时间依赖使用状态。保留最高读取层及其所有前置赋值。
         if (required >= highestAssignment) {
-            return false;
+            return;
         }
         required = Math.max(required, this.resourceLevel(description));
         if (required >= highestAssignment) {
-            return false;
+            return;
         }
         required = Math.max(required, readLevel(description, preAnimation));
         if (required >= highestAssignment) {
-            return false;
+            return;
         }
         JsonArray kept = new JsonArray(preAnimation.size());
         for (int i = 0; i < assignments.length; i++) {
@@ -109,7 +86,6 @@ public final class BedrockItemUseScripts {
         } else {
             scripts.add("pre_animation", kept);
         }
-        return true;
     }
 
     private static int assignmentLevel(String statement) {

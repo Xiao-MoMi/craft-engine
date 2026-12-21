@@ -67,6 +67,9 @@ command.enchant.failure.no_target: '<red>无法应用任何魔咒</red>'
 command.enchant.failure.not_exist: '<red>未知的魔咒''<arg:0>''</red>'
 command.enchant.success.multiple: '<white>已将<arg:0>应用于<arg:1>个实体</white>'
 command.enchant.success.single: '<white>已将<arg:0>应用于<arg:1></white>'
+command.entity.spawn.failed: "<red>未能生成实体“<arg:0>”</red>"
+command.entity.spawn.success: "<white>已生成实体“<arg:0>”</white>"
+command.entity.spawn.unknown: "<red>未找到可生成的实体“<arg:0>”</red>"
 command.entity_culling.toggle.success: <white>已将<arg:1>的实体剔除状态设为<arg:0></white>
 command.entity_culling_distance_scale.set.success: <white>已将<arg:1>的实体剔除距离百分比设为<arg:0></white>
 command.item.browser.missing_element: <red>由于缺少GUI元素“<arg:0>”，无法打开物品浏览器</red><gray><i><newline>如果你不清楚自己做了什么导致了此错误，请点击<red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'释放插件内部资源'>这里</hover></click></u></b></red>释放插件的内部资源</i></gray>
@@ -98,6 +101,9 @@ command.pack_preset.no_permission: '<red>你没有使用资源包预设<arg:0>�
 command.pack_preset.success: '<white>已应用资源包预设<arg:0></white>'
 command.pack_preset.unchanged: '<red>资源包偏好已符合预设<arg:0></red>'
 command.pack_preset.unknown: '<red>未知的资源包预设：<arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> 将收到原始物品模型 ID。</white>
+command.item_model_obfuscation.on: <white><arg:0> 的物品模型混淆已恢复跟随服务器设置。</white>
+command.item_model_obfuscation.target_required: <red>从控制台执行此命令时，请指定一名在线玩家。</red>
 command.loot.input_disabled: '<red>此容器禁止放入物品</red>'
 command.loot.inserted: '<white>已放入来自 <arg:0> 组战利品的物品</white>'
 command.loot.not_container: '<red>目标方块不是容器</red>'
@@ -244,6 +250,14 @@ resource.configured_feature.invalid_feature: 无效的已配置的地物。输�
 resource.duplicated_id: 另一个文件（“<arg:0>”）包含一个具有相同ID的部分
 resource.emoji.invalid_image_format: 无效的图像格式“<arg:0>”
 resource.emoji.unknown_image: 未知的图像“<arg:0>”
+resource.entity.behavior.unsupported_base: "行为“<arg:0>”不支持基础实体“<arg:1>”"
+resource.entity.selector.requires_mob: "Goal 选择器需要 Mob，当前基础实体为“<arg:0>”"
+resource.entity.unsupported_base: "暂不支持自定义实体基类“<arg:0>”"
+resource.entity.vanilla_id: "自定义实体 ID“<arg:0>”已被原版实体类型使用"
+resource.entity.behavior.unknown_type: "未注册的实体行为类型“<arg:0>”"
+resource.entity.goal.unknown_type: "未注册的 Goal 类型“<arg:0>”"
+resource.entity.goal.unsupported_selector: "Goal“<arg:0>”不支持选择器“<arg:1>”"
+resource.entity.goal.unsupported_base: "Goal“<arg:0>”不支持基础实体“<arg:1>”"
 resource.equipment.invalid_sacrificed_armor: 无效的原版盔甲类型“<arg:0>”
 resource.equipment.unknown_type: 未知的装备类型“<arg:0>”
 resource.equipment_set.invalid_slot_name: 无效的套装槽位名称“<arg:0>”
@@ -311,10 +325,10 @@ resource.unknown_error: 未知错误类型
 resource_pack.bad_sprite: '方块''<arg:0>''使用的精灵''<arg:1>''应位于图集''<arg:2>''中，但仅在图集''<arg:3>''中定义'
 resource_pack.bedrock.block.bounds: "形状 <arg:1> 超出基岩版边界（高度上限为 <arg:0>）"
 resource_pack.bedrock.block.collision: "基岩版每个状态最多支持 16 个碰撞箱"
-resource_pack.bedrock.block.conflict: "共用显示状态 <arg:0> 的方块在碰撞、选区、光照或摩擦属性上存在冲突"
-resource_pack.bedrock.block.sound_conflict: "共用显示状态 <arg:0> 的方块声音不同：<arg:1> <arg:2>，<arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "无法解析 Java 声音事件 <arg:0> 的音频"
 resource_pack.bedrock.texture.fallback: "无法加载基岩版贴图 <arg:0>，已使用紫黑占位贴图。原因：<arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "物品 <arg:0> 的皮肤数据无效或地址不属于 Mojang 官方纹理服务，已使用默认玩家头颅。"
+resource_pack.bedrock.texture.skin_fallback: "无法加载 Mojang 皮肤 <arg:0>（<arg:1>），已使用默认玩家头颅。"
 resource_pack.bedrock.texture.no_sprite: "纹理图集中没有可用的精灵图"
 resource_pack.bedrock.block.sound_missing: "无法解析 <arg:1> 使用的声音 <arg:0>，对应动作将静音"
 resource_pack.bedrock.block.definition: "<arg:0> 的方块状态定义缺少 variants 或 multipart 字段"
@@ -352,6 +366,7 @@ resource_pack.bedrock.item.vanilla_occupied: "已跳过原版物品 <arg:0> 的�
 resource_pack.bedrock.reason.armor_animation: "不支持动画盔甲纹理：<arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "装备纹理宽高比不符合要求：<arg:0>"
 resource_pack.bedrock.reason.render_target: "不支持的渲染目标：<arg:0>"
+resource_pack.bedrock.reason.special_model: "不支持特殊模型 <arg:0>（基础模型 <arg:1>）"
 resource_pack.bedrock.reason.composite_child: "不支持的复合模型子节点：<arg:0>"
 resource_pack.bedrock.reason.static_icon: "模型无法渲染为静态图标：<arg:0>"
 resource_pack.bedrock.reason.geometry: "不支持的模型几何结构：<arg:0>"
@@ -360,10 +375,15 @@ resource_pack.bedrock.reason.affine_transform: "模型变换需要有限的仿�
 resource_pack.bedrock.reason.nonuniform_transform: "此紧凑几何路径需要正值等比缩放"
 resource_pack.bedrock.reason.head_texture: "玩家头颅贴图缺失或无效：<arg:0>"
 resource_pack.bedrock.item.tint_fallback: "物品 <arg:0> 在 <arg:1> 中使用多个动态染色源，已按各材质的默认颜色生成。"
+resource_pack.bedrock.item.variant_limit: "已跳过基岩版物品 <arg:0>（模型 <arg:1>）：注册变体数超过上限 <arg:2>（bedrock.item.max-variants）。"
+resource_pack.bedrock.item.missing_model: "已跳过基岩版物品 <arg:0>。物品定义 <arg:1> 引用的 Java 模型 <arg:2> 不存在。"
+resource_pack.bedrock.flipbook.resized: "基岩版动画纹理 <arg:0> 的单帧边长已从 <arg:1> 像素缩至 <arg:2> 像素（整条纹理上限 <arg:3> 像素）。"
+resource_pack.bedrock.flipbook.skipped: "已跳过基岩版资源 <arg:0>。<arg:1>"
 resource_pack.bedrock.item.variant_skipped: "已跳过模型 <arg:1> 在 <arg:2> 处的基岩版物品变体 <arg:0>：<arg:3>"
 resource_pack.bedrock.item.condition_fallback: "基岩版物品 <arg:0> 的 <arg:1> 场景无法求值条件 <arg:2>，已使用默认状态（布尔 false、选择 fallback、数值 0）。"
 resource_pack.bedrock.reason.tint_source: "尚不支持动态染色源 <arg:0>"
 resource_pack.bedrock.item.display_skipped: "已跳过物品 <arg:0> 在 <arg:1> 上下文中的基岩版展示模型：<arg:2>"
+resource_pack.bedrock.item.head_material: "物品 <arg:0> 的变体 <arg:1> 没有可单独替换的头颅材质槽，已跳过动态换肤。"
 resource_pack.bedrock.item.armor_skipped: "已跳过物品 <arg:0> 的基岩版盔甲，装备配置为 <arg:1>：<arg:2>"
 resource_pack.bedrock.sidebar.match: "Sidebar profile 必须配置 objective-id 或 title-contains。"
 resource_pack.bedrock.sidebar.duplicate_id: "Sidebar 图片元素 id 重复：<arg:0>"
@@ -387,6 +407,7 @@ resource_pack.export_finished: '已导出资源包到<arg:0>，耗时<arg:1>毫�
 resource_pack.generation_finished: 资源包生成完成，耗时<arg:0>毫秒
 resource_pack.generation_started: 正在生成资源包…
 resource_pack.invalid_overlay_format: 无效的叠加资源包格式“<arg:0>”。叠加资源包格式必须包含占位符“{version}”
+resource_pack.offset_space_version: '资源包最低支持版本为 <arg:0>。modern 偏移模式使用的 space 字体提供器需要 Minecraft 1.19 或更高版本。此设置不影响资源包生成。'
 resource_pack.item_model.conflict: 无法生成物品模型映射“<arg:0>”，因为文件“<arg:1>”已存在
 resource_pack.json_optimization_started: '> 正在优化json文件…'
 resource_pack.malformatted_json: Json文件“<arg:0>”的格式不正确

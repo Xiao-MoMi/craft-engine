@@ -21,7 +21,4 @@ public interface LegacyComponentSerializerProxy {
 
     @MethodInvoker(name = "deserialize")
     Object deserialize(Object serializer, String input);
-
-    @MethodInvoker(name = "toBuilder")
-    Object toBuilder(Object serializer);
 }

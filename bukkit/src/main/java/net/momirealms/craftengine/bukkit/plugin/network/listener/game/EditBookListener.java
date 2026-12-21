@@ -10,20 +10,28 @@ import net.momirealms.craftengine.core.plugin.network.listener.ByteBufferPacketL
 import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.Pair;
+import net.momirealms.craftengine.core.util.VersionHelper;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public final class EditBookListener implements ByteBufferPacketListener {
     public static final ByteBufferPacketListener INSTANCE = new EditBookListener();
+    private static final int MAX_PAGES = VersionHelper.isOrAbove1_21_2 ? 100 : 200;
+    private static final int MAX_PAGE_LENGTH = VersionHelper.isOrAbove1_21_2 ? 1024 : 8192;
+    private static final int MAX_TITLE_LENGTH = VersionHelper.isOrAbove1_21_2 ? 32 : 128;
 
     private EditBookListener() {}
 
     @Override
     public void onPacketReceive(NetWorkUser user, ByteBufPacketEvent event) {
-        if (!Config.filterBook()) return;
+        if (!Config.filterBook()) {
+            return;
+        }
         FontManager manager = CraftEngine.instance().fontManager();
-        if (!manager.isDefaultFontInUse()) return;
+        if (!manager.isDefaultFontInUse()) {
+            return;
+        }
         // check bypass
         if (((BukkitServerPlayer) user).hasPermission(FontManager.BYPASS_BOOK)) {
             return;
@@ -31,16 +39,15 @@ public final class EditBookListener implements ByteBufferPacketListener {
 
         FriendlyByteBuf buf = event.getBuffer();
         int slot = buf.readVarInt();
-        List<String> pages = buf.readStringList();
-        Optional<String> title = buf.readOptional(FriendlyByteBuf::readUtf);
+        List<String> pages = buf.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, MAX_PAGES), b -> b.readUtf(MAX_PAGE_LENGTH));
+        String title = buf.readNullable(b -> b.readUtf(MAX_TITLE_LENGTH));
 
         boolean changed = false;
 
-        if (title.isPresent()) {
-            String titleStr = title.get();
-            Pair<Boolean, String> result = processClientString(titleStr, manager);
+        if (title != null) {
+            Pair<Boolean, String> result = processClientString(title, manager);
             if (result.left()) {
-                title = Optional.of(result.right());
+                title = result.right();
                 changed = true;
             }
         }
@@ -59,8 +66,8 @@ public final class EditBookListener implements ByteBufferPacketListener {
             buf.clear();
             buf.writeVarInt(event.packetID());
             buf.writeVarInt(slot);
-            buf.writeStringList(pages);
-            buf.writeOptional(title, FriendlyByteBuf::writeUtf);
+            buf.writeCollection(pages, (b, page) -> b.writeUtf(page, MAX_PAGE_LENGTH));
+            buf.writeNullable(title, (b, value) -> b.writeUtf(value, MAX_TITLE_LENGTH));
         }
     }
 

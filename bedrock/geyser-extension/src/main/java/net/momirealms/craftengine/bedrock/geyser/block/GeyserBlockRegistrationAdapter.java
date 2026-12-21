@@ -4,12 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
+import org.geysermc.geyser.api.block.custom.CustomBlockState;
 import org.geysermc.geyser.api.block.custom.component.*;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
 
 import java.util.*;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserBlockRegistrationAdapter {
 
@@ -23,24 +25,21 @@ public final class GeyserBlockRegistrationAdapter {
         if (hasJavaBlockState) {
             // CraftEngine 自定义方块由扩展接管挖掘，原版覆盖沿用方块原本的硬度
             float hardness = vanillaOverride ? display.get("hardness").getAsFloat() : -1;
-            components.selectionBox(BoxComponent.fullBox())
-                    .collisionBoxes(BoxComponent.fullBox())
+            JsonArray collision = requireField(display, "collision_boxes").getAsJsonArray();
+            List<BoxComponent> boxes = new ArrayList<>(Math.max(1, collision.size()));
+            for (JsonElement box : collision) {
+                boxes.add(box(box));
+            }
+            if (boxes.isEmpty()) {
+                boxes.add(BoxComponent.emptyBox());
+            }
+            components.selectionBox(box(display.get("selection_box")))
+                    .collisionBoxes(boxes)
                     .destructibleByMining(hardness < 0 ? Float.MAX_VALUE : hardness)
                     .placeAir(false)
+                    .lightDampening(display.get("light_dampening").getAsInt())
+                    .friction(display.get("friction").getAsFloat())
                     .lightEmission(display.get("light_emission").getAsInt());
-            if (display.has("collision_boxes")) {
-                List<BoxComponent> boxes = new ArrayList<>(4);
-                for (JsonElement box : display.getAsJsonArray("collision_boxes")) {
-                    boxes.add(box(box, true));
-                }
-                if (boxes.isEmpty()) {
-                    boxes.add(BoxComponent.emptyBox());
-                }
-                components.collisionBoxes(boxes)
-                        .selectionBox(box(display.get("selection_box"), false))
-                        .lightDampening(display.get("light_dampening").getAsInt())
-                        .friction(display.get("friction").getAsFloat());
-            }
         } else {
             // 这个定义只用来渲染物品模型
             components.selectionBox(null)
@@ -71,26 +70,30 @@ public final class GeyserBlockRegistrationAdapter {
                 .includedInCreativeInventory(false)
                 .components(components.build())
                 .build();
+        String identifier = block.identifier();
+        String state = hasJavaBlockState ? display.get("java_state").getAsString() : null;
+        CustomBlockState override = hasJavaBlockState ? block.defaultBlockState() : null;
         event.register(block);
         if (hasJavaBlockState) {
-            event.registerOverride(display.get("java_state").getAsString(), block.defaultBlockState());
+            try {
+                event.registerOverride(state, override);
+            } catch (RuntimeException exception) {
+                throw new IllegalStateException("Block " + identifier + " already registered, override failed for " + state, exception);
+            }
         }
-        return block.identifier();
+        return identifier;
     }
 
-    private static BoxComponent box(JsonElement value, boolean collision) {
+    private static BoxComponent box(JsonElement value) {
         if (value == null || value.isJsonNull()) {
             return BoxComponent.emptyBox();
         }
         JsonObject box = value.getAsJsonObject();
         JsonArray origin = box.getAsJsonArray("origin");
         JsonArray size = box.getAsJsonArray("size");
-        float originX = origin.get(0).getAsFloat();
-        float sizeX = size.get(0).getAsFloat();
-        if (collision) {
-            // The plan mirrors X in model space. Geyser writes collision min/max in world axes.
-            originX = -originX - sizeX;
-        }
-        return new BoxComponent(originX, origin.get(1).getAsFloat(), origin.get(2).getAsFloat(), sizeX, size.get(1).getAsFloat(), size.get(2).getAsFloat());
+        return new BoxComponent(
+                origin.get(0).getAsFloat(), origin.get(1).getAsFloat(), origin.get(2).getAsFloat(),
+                size.get(0).getAsFloat(), size.get(1).getAsFloat(), size.get(2).getAsFloat()
+        );
     }
 }

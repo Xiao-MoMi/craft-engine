@@ -34,6 +34,8 @@ public interface Platform {
 
     Object createContainer(Container container);
 
+    Container wrapContainer(Object minecraftContainer);
+
     Item readItem(ByteBuf buf);
 
     void writeItem(ByteBuf buf, Item item);

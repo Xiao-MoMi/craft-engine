@@ -43,6 +43,8 @@ public interface LivingEntity extends Entity {
 
     void setItemInHand(InteractionHand hand, Item item);
 
+    void startUsingItem(InteractionHand hand);
+
     @NotNull
     Item getItemByEquipmentSlot(EquipmentSlot slot);
 

@@ -37,7 +37,7 @@ final class GeyserRecipeLore {
             return recipe;
         }
         return ShapedRecipeData.of(recipe.getType(), recipe.getId(), recipe.getWidth(), recipe.getHeight(), recipe.getIngredients(), results,
-                recipe.getUuid(), recipe.getTag(), recipe.getPriority(), recipe.getNetId(), recipe.isAssumeSymetry(), recipe.getRequirement());
+                recipe.getUuid(), recipe.getTag(), recipe.getPriority(), recipe.getNetId(), recipe.isAssumeSymmetry(), recipe.getRequirement());
     }
 
     private ShapelessRecipeData patchShapeless(ShapelessRecipeData recipe) {

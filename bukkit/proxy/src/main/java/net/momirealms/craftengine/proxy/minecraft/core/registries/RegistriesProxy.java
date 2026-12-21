@@ -46,6 +46,9 @@ public interface RegistriesProxy {
     @FieldGetter(name = "MOB_EFFECT", isStatic = true)
     Object getMobEffect();
 
+    @FieldGetter(name = "BLOCK_SOUND_SET", isStatic = true, activeIf = "min_version=26.4")
+    Object getBlockSoundSet();
+
     @FieldGetter(name = "SOUND_EVENT", isStatic = true)
     Object getSoundEvent();
 

@@ -17,7 +17,7 @@ public interface GsonComponentSerializerProxy {
     Object gson();
 
     static Object deserialize(String json) {
-        return Decoder.INSTANCE.deserialize(INSTANCE.gson(), json);
+        return DecoderProxy.INSTANCE.deserialize(INSTANCE.gson(), json);
     }
 
     @ReflectionProxy(name = {
@@ -26,8 +26,8 @@ public interface GsonComponentSerializerProxy {
             "org.geysermc.geyser.platform.velocity.shaded.net.kyori.adventure.text.serializer.ComponentSerializer",
             "net.kyori.adventure.text.serializer.ComponentSerializer"
     })
-    interface Decoder {
-        Decoder INSTANCE = ASMProxyFactory.create(Decoder.class);
+    interface DecoderProxy {
+        DecoderProxy INSTANCE = ASMProxyFactory.create(DecoderProxy.class);
 
         @MethodInvoker(name = "deserialize")
         Object deserialize(Object serializer, Object json);

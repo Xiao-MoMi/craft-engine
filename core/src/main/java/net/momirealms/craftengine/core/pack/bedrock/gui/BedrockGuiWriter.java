@@ -18,10 +18,6 @@ public final class BedrockGuiWriter {
     private final JsonArray smallRoutes = new JsonArray();
     private final boolean pocketClassicMenus;
 
-    public BedrockGuiWriter() {
-        this(false, false);
-    }
-
     BedrockGuiWriter(boolean images, boolean pocketClassicMenus) {
         this.pocketClassicMenus = pocketClassicMenus;
         this.controls.addProperty("namespace", "ce_gui");
@@ -99,7 +95,7 @@ public final class BedrockGuiWriter {
 
     private void addTitleLayers(JsonArray content, int rows) {
         String marker = ContainerTitleLayout.MARKER + rows + "/";
-        JsonObject panel = this.position(8 - ContainerTitleLayout.ORIGIN, 5, 0, 0);
+        JsonObject panel = this.position(8 - ContainerTitleLayout.ORIGIN, 6, 0, 0);
         panel.addProperty("type", "stack_panel");
         panel.addProperty("orientation", "horizontal");
         panel.addProperty("layer", 1);

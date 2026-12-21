@@ -30,6 +30,4 @@ public interface BonemealableBlock {
      * Returns: void
      */
     void performBonemeal(Object thisBlock, Object[] args);
-
-    // todo BEHAVIOR
 }

@@ -70,12 +70,6 @@ public final class TitleFrame {
         return value;
     }
 
-    public static String encode(int alpha, int titleCapacity, int subtitleCapacity, Content title, Content subtitle) {
-        TitleFrame frame = new TitleFrame();
-        frame.setContent(titleCapacity, subtitleCapacity, title, subtitle);
-        return frame.encode(alpha);
-    }
-
     public void setContent(int titleCapacity, int subtitleCapacity, Content title, Content subtitle) {
         int bodyStart = HEADER_BYTES + (titleCapacity + subtitleCapacity) * ENTRY_BYTES;
         this.buffer.setLength(0);

@@ -79,6 +79,7 @@ paper {
         register("Vault") { required = false }
         register("AxiomPaper") { required = false }
         register("QuickShop-Hikari") { required = false }
+        register("FakePlayerPlus") { required = false }
         register("CoreProtect") { required = false }
 
         // PacketEvents
@@ -94,12 +95,13 @@ paper {
         register("SlimeWorldManager") { required = false }
         register("ASPaperPlugin") { required = false }
 
-        // external tag
-        register("CustomNameplates") { required = false }
-
         // external models
         register("ModelEngine") { required = false }
         register("BetterModel") { required = false }
+
+        // external huds
+        register("BetterHud") { required = false }
+        register("CustomNameplates") { required = false }
 
         // external items
         register("AdvancedItems") { required = false }
@@ -180,6 +182,10 @@ paper {
         register("NoBuildPlus") { required = false }
         register("SimpleClaimSystem") { required = false }
         register("LandClaimPlugin") { required = false }
+        register("LWCX") { required = false }
+        register("Homestead") { required = false }
+        register("vane-regions") { required = false }
+        register("OneBlock") { required = false }
     }
 }
 
@@ -187,9 +193,10 @@ artifacts {
     implementation(tasks.shadowJar)
 }
 
+relocation.applyCommon()
+
 tasks {
     shadowJar {
-        relocation.applyCommon(this)
         manifest {
             attributes["paperweight-mappings-namespace"] = "mojang"
         }
@@ -202,7 +209,9 @@ tasks {
 listOf(
     "26.1.2",
     "26.2",
-    "26.3"
+    "26.3",
+    "26.4",
+    "26.4.1"
 ).forEach {
     registerPaperTask(it, javaVersion = 25)
 }

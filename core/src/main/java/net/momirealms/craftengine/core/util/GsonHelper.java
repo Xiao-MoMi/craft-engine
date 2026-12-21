@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonWriter;
 
 import java.io.*;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +34,14 @@ public final class GsonHelper {
         JsonArray array = new JsonArray(2);
         array.add(first);
         array.add(second);
+        return array;
+    }
+
+    public static JsonArray createArray(String... values) {
+        JsonArray array = new JsonArray(values.length);
+        for (String value : values) {
+            array.add(value);
+        }
         return array;
     }
 
@@ -127,26 +136,40 @@ public final class GsonHelper {
         }
     }
 
+    public static void writeGeneratedJsonFile(JsonElement json, Path path) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(path), StandardCharsets.UTF_8.newEncoder()), 512)) {
+            writeJson(json, writer);
+        }
+    }
+
     public static void writeJsonFileWithNulls(JsonElement json, Path path) throws IOException {
         try (BufferedWriter writer = Files.newBufferedWriter(path)) {
-            JsonTreeWriter jsonWriter = new JsonTreeWriter(writer);
+            JsonWriter jsonWriter = treeWriter(writer);
             jsonWriter.setSerializeNulls(true);
             jsonWriter.setStrictness(Strictness.LENIENT);
             GSON.getAdapter(JsonElement.class).write(jsonWriter, json);
         }
     }
 
+    public static JsonWriter treeWriter(Writer writer) {
+        return new JsonTreeWriter(writer);
+    }
+
     public static void writeJson(JsonElement json, Writer writer) {
-        GSON.toJson(json, new JsonTreeWriter(writer));
+        GSON.toJson(json, treeWriter(writer));
     }
 
     public static JsonElement readJsonFromFile(Path path) throws IOException, JsonParseException {
-        if (Files.size(path) <= 4096) {
-            return JsonParser.parseString(Files.readString(path));
-        }
-        try (Reader reader = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder())) {
+        try (Reader reader = openJsonFile(path)) {
             return JsonParser.parseReader(reader);
         }
+    }
+
+    static Reader openJsonFile(Path path) throws IOException {
+        if (Files.size(path) <= 4096) {
+            return new StringReader(Files.readString(path));
+        }
+        return new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder());
     }
 
     public static JsonElement readJsonFromResource(String path) {
@@ -169,6 +192,36 @@ public final class GsonHelper {
 
     public static JsonElement parseJson(String json) {
         return GSON.fromJson(json, JsonElement.class);
+    }
+
+    public static boolean equalsSerialized(JsonElement generated, JsonElement parsed) {
+        if (generated instanceof JsonArray array && parsed instanceof JsonArray other) {
+            if (array.size() != other.size()) {
+                return false;
+            }
+            for (int i = 0; i < array.size(); i++) {
+                if (!equalsSerialized(array.get(i), other.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (generated instanceof JsonObject object && parsed instanceof JsonObject other) {
+            if (object.size() != other.size()) {
+                return false;
+            }
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if (!equalsSerialized(entry.getValue(), other.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (generated instanceof JsonPrimitive first && first.isNumber() && parsed instanceof JsonPrimitive second && second.isNumber()) {
+            // Float 写出的是最短可往返的小数；直接按 double 比较可能与重新解析的十进制数不同。
+            return first.getAsString().equals(second.getAsString()) || first.getAsBigDecimal().compareTo(second.getAsBigDecimal()) == 0;
+        }
+        return generated.equals(parsed);
     }
 
     public static String toString(JsonElement json) {

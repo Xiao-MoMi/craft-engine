@@ -39,10 +39,22 @@ public sealed interface NativeModelPayload {
     record Scale(float x, float y, float z) {
     }
 
-    record Animation(String name, int mode) {
+    record Animation(String name, int state) {
         public static final int ONCE = 1;
         public static final int LOOP = 2;
         public static final int HOLD = 3;
+        public static final int REPLAY_BIT = 4;
+        private static final int MODE_MASK = REPLAY_BIT - 1;
+
+        public Animation {
+            if ((state & MODE_MASK) == 0 || (state & ~(MODE_MASK | REPLAY_BIT)) != 0) {
+                throw new IllegalArgumentException("Invalid native animation state: " + state);
+            }
+        }
+
+        public int mode() {
+            return this.state & MODE_MASK;
+        }
     }
 
     record NativeState(UUID instance,

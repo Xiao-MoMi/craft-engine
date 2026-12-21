@@ -21,6 +21,9 @@ public interface BlockProxy extends BlockBehaviourProxy {
     @FieldGetter(name = "BLOCK_STATE_REGISTRY", isStatic = true)
     Object getBlockStateRegistry();
 
+    @MethodInvoker(name = "box", isStatic = true)
+    Object box(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
+
     @FieldGetter(name = "stateDefinition")
     Object getStateDefinition(Object target);
 

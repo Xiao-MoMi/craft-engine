@@ -18,6 +18,9 @@ public interface MinecraftServerProxy {
     @MethodInvoker(name = "getServer", isStatic = true)
     Object getServer();
 
+    @MethodInvoker(name = "services", activeIf = "min_version=1.21.9")
+    Object services(Object target);
+
     @MethodInvoker(name = "getPackRepository")
     Object getPackRepository(Object target);
 

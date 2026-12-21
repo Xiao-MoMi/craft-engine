@@ -2,7 +2,6 @@ package net.momirealms.craftengine.core.entity.furniture.behavior;
 
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureSnapshotState;
-import net.momirealms.craftengine.core.entity.furniture.FurnitureVariant;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.tick.FurnitureTicker;
@@ -30,6 +29,10 @@ public abstract class FurnitureController {
         return this.furniture;
     }
 
+    public void forEach(Consumer<? super FurnitureController> action) {
+        action.accept(this);
+    }
+
     @SuppressWarnings("unchecked")
     public <C extends FurnitureController> void let(@NotNull Class<C> controllerClass, int index, @NotNull Consumer<C> consumer) {
         if (controllerClass.isInstance(this)) {
@@ -47,15 +50,10 @@ public abstract class FurnitureController {
 
     @SuppressWarnings("unchecked")
     public <C extends FurnitureController> C get(Class<C> clazz, int index) {
-        if (clazz.isInstance(this)) {
+        if (index == 0 && clazz.isInstance(this)) {
             return (C) this;
         }
         return null;
-    }
-
-    @SuppressWarnings("unchecked")
-    public static <C extends FurnitureController, T extends FurnitureController> FurnitureTicker<C> createTickerHelper(FurnitureTicker<? super T> ticker) {
-        return (FurnitureTicker<C>) ticker;
     }
 
     public void loadCustomData(CompoundTag data) {
@@ -70,14 +68,16 @@ public abstract class FurnitureController {
     /**
      * Creates a ticker that runs on the main server thread.
      */
-    public <T extends FurnitureController> FurnitureTicker<T> createFurnitureTicker() {
+    @Nullable
+    public FurnitureTicker createFurnitureTicker() {
         return null;
     }
 
     /**
      * Creates a ticker that runs asynchronously.
      */
-    public <T extends FurnitureController> FurnitureTicker<T> createAsyncFurnitureTicker() {
+    @Nullable
+    public FurnitureTicker createAsyncFurnitureTicker() {
         return null;
     }
 
@@ -89,7 +89,10 @@ public abstract class FurnitureController {
         return InteractionResult.PASS;
     }
 
-    public void onVariantChange(FurnitureVariant previousVariant) {
+    public void onVariantLoad() {
+    }
+
+    public void onVariantUnload() {
     }
 
     public void gatherElements(Consumer<FurnitureElement> consumer) {
@@ -113,7 +116,7 @@ public abstract class FurnitureController {
     public void onPlayerUntrack(Player player) {
     }
 
-    public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
+    public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
         return InteractionResult.PASS;
     }
 
@@ -170,6 +173,48 @@ public abstract class FurnitureController {
         };
     }
 
+    @Nullable
+    private static FurnitureTicker combineTickers(@Nullable FurnitureTicker first, @Nullable FurnitureTicker second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return new DualTicker(first, second);
+    }
+
+    private static final class DualTicker implements FurnitureTicker {
+        private final FurnitureTicker first;
+        private final FurnitureTicker second;
+
+        private DualTicker(FurnitureTicker first, FurnitureTicker second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        @Override
+        public void tick() {
+            this.first.tick();
+            this.second.tick();
+        }
+    }
+
+    private static final class CompositeTicker implements FurnitureTicker {
+        private final FurnitureTicker[] tickers;
+
+        private CompositeTicker(FurnitureTicker[] tickers) {
+            this.tickers = tickers;
+        }
+
+        @Override
+        public void tick() {
+            for (FurnitureTicker ticker : this.tickers) {
+                ticker.tick();
+            }
+        }
+    }
+
     private static final class DualController extends FurnitureController {
         private final FurnitureController first;
         private final FurnitureController second;
@@ -181,27 +226,21 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public <C extends FurnitureController> FurnitureTicker<C> createFurnitureTicker() {
-            FurnitureTicker<FurnitureController> firstFurnitureTicker = this.first.createFurnitureTicker();
-            FurnitureTicker<FurnitureController> secondFurnitureTicker = this.second.createFurnitureTicker();
-            return createTickerHelper(gettFurnitureTicker(firstFurnitureTicker, secondFurnitureTicker));
+        public void forEach(Consumer<? super FurnitureController> action) {
+            this.first.forEach(action);
+            this.second.forEach(action);
         }
 
         @Override
-        public <C extends FurnitureController> FurnitureTicker<C> createAsyncFurnitureTicker() {
-            FurnitureTicker<FurnitureController> firstFurnitureTicker = this.first.createAsyncFurnitureTicker();
-            FurnitureTicker<FurnitureController> secondFurnitureTicker = this.second.createAsyncFurnitureTicker();
-            return createTickerHelper(gettFurnitureTicker(firstFurnitureTicker, secondFurnitureTicker));
+        @Nullable
+        public FurnitureTicker createFurnitureTicker() {
+            return combineTickers(this.first.createFurnitureTicker(), this.second.createFurnitureTicker());
         }
 
-        private static FurnitureTicker<DualController> gettFurnitureTicker(FurnitureTicker<FurnitureController> firstFurnitureTicker, FurnitureTicker<FurnitureController> secondFurnitureTicker) {
-            if (firstFurnitureTicker == null && secondFurnitureTicker == null) return null;
-            if (firstFurnitureTicker == null) return (f, dualController) -> secondFurnitureTicker.tick(f, dualController.second);
-            if (secondFurnitureTicker == null) return (f, dualController) -> firstFurnitureTicker.tick(f, dualController.first);
-            return (f, dualController) -> {
-                firstFurnitureTicker.tick(f, dualController.first);
-                secondFurnitureTicker.tick(f, dualController.second);
-            };
+        @Override
+        @Nullable
+        public FurnitureTicker createAsyncFurnitureTicker() {
+            return combineTickers(this.first.createAsyncFurnitureTicker(), this.second.createAsyncFurnitureTicker());
         }
 
         @Override
@@ -262,9 +301,9 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
-            InteractionResult result = this.first.onPlayerHit(player, hitBox);
-            return result == InteractionResult.PASS ? this.second.onPlayerHit(player, hitBox) : result;
+        public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
+            InteractionResult result = this.first.handlePlayerHit(player, hitBox);
+            return result == InteractionResult.PASS ? this.second.handlePlayerHit(player, hitBox) : result;
         }
 
         @Override
@@ -316,9 +355,15 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
-            this.first.onVariantChange(previousVariant);
-            this.second.onVariantChange(previousVariant);
+        public void onVariantUnload() {
+            this.first.onVariantUnload();
+            this.second.onVariantUnload();
+        }
+
+        @Override
+        public void onVariantLoad() {
+            this.first.onVariantLoad();
+            this.second.onVariantLoad();
         }
 
         @Override
@@ -357,46 +402,54 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public <T extends FurnitureController> FurnitureTicker<T> createFurnitureTicker() {
-            return createCombinedTicker(FurnitureController::createFurnitureTicker);
+        public void forEach(Consumer<? super FurnitureController> action) {
+            for (FurnitureController controller : this.controllers) {
+                controller.forEach(action);
+            }
         }
 
         @Override
-        public <T extends FurnitureController> FurnitureTicker<T> createAsyncFurnitureTicker() {
-            return createCombinedTicker(FurnitureController::createAsyncFurnitureTicker);
+        @Nullable
+        public FurnitureTicker createFurnitureTicker() {
+            return this.createCombinedTicker(FurnitureController::createFurnitureTicker);
         }
 
-        @SuppressWarnings("unchecked")
-        private <T extends FurnitureController> FurnitureTicker<T> createCombinedTicker(
-                java.util.function.Function<FurnitureController, FurnitureTicker<FurnitureController>> tickerExtractor) {
+        @Override
+        @Nullable
+        public FurnitureTicker createAsyncFurnitureTicker() {
+            return this.createCombinedTicker(FurnitureController::createAsyncFurnitureTicker);
+        }
 
-            List<FurnitureTicker<FurnitureController>> furnitureTickers = new ArrayList<>(4);
-            List<FurnitureController> controllers = new ArrayList<>(4);
+        @Nullable
+        private FurnitureTicker createCombinedTicker(Function<FurnitureController, @Nullable FurnitureTicker> tickerExtractor) {
+            FurnitureTicker firstTicker = null;
+            FurnitureTicker secondTicker = null;
+            List<FurnitureTicker> tickers = null;
 
             for (FurnitureController controller : this.controllers) {
-                FurnitureTicker<FurnitureController> ticker = tickerExtractor.apply(controller);
-                if (ticker != null) {
-                    furnitureTickers.add(ticker);
-                    controllers.add(controller);
+                FurnitureTicker ticker = tickerExtractor.apply(controller);
+                if (ticker == null) {
+                    continue;
+                }
+                if (firstTicker == null) {
+                    firstTicker = ticker;
+                } else if (secondTicker == null) {
+                    secondTicker = ticker;
+                } else {
+                    if (tickers == null) {
+                        tickers = new ArrayList<>(this.controllers.length);
+                        tickers.add(firstTicker);
+                        tickers.add(secondTicker);
+                    }
+                    tickers.add(ticker);
                 }
             }
 
-            if (furnitureTickers.isEmpty()) return null;
-
-            if (furnitureTickers.size() == 1) {
-                FurnitureController firstController = controllers.getFirst();
-                FurnitureTicker<FurnitureController> firstTicker = furnitureTickers.getFirst();
-                return (f, c) -> firstTicker.tick(f, firstController);
+            if (tickers == null) {
+                return combineTickers(firstTicker, secondTicker);
             }
 
-            FurnitureTicker<FurnitureController>[] tickersArray = furnitureTickers.toArray(new FurnitureTicker[0]);
-            FurnitureController[] controllersArray = controllers.toArray(new FurnitureController[0]);
-
-            return (f, controller) -> {
-                for (int i = 0; i < controllersArray.length; i++) {
-                    tickersArray[i].tick(f, controllersArray[i]);
-                }
-            };
+            return new CompositeTicker(tickers.toArray(FurnitureTicker[]::new));
         }
 
         @Override
@@ -471,9 +524,9 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public InteractionResult onPlayerHit(Player player, FurnitureHitBox hitBox) {
+        public InteractionResult handlePlayerHit(Player player, FurnitureHitBox hitBox) {
             for (FurnitureController controller : this.controllers) {
-                InteractionResult result = controller.onPlayerHit(player, hitBox);
+                InteractionResult result = controller.handlePlayerHit(player, hitBox);
                 if (InteractionResult.PASS != result) {
                     return result;
                 }
@@ -538,9 +591,16 @@ public abstract class FurnitureController {
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
+        public void onVariantUnload() {
             for (FurnitureController controller : this.controllers) {
-                controller.onVariantChange(previousVariant);
+                controller.onVariantUnload();
+            }
+        }
+
+        @Override
+        public void onVariantLoad() {
+            for (FurnitureController controller : this.controllers) {
+                controller.onVariantLoad();
             }
         }
 

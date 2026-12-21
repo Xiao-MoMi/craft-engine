@@ -8,7 +8,7 @@ import net.momirealms.sparrow.reflection.proxy.annotation.*;
 
 import java.lang.reflect.Field;
 
-@ReflectionProxy(name = "net.minecraft.world.level.block.SoundType")
+@ReflectionProxy(name = "net.minecraft.world.level.block.SoundType", activeIf = "max_version=26.3")
 public interface SoundTypeProxy {
     SoundTypeProxy INSTANCE = ASMProxyFactory.create(SoundTypeProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.level.block.SoundType");

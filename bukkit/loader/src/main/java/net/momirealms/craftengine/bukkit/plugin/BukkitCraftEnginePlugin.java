@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin;
 
+import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.core.util.ByteBuddyUtils;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -15,6 +16,7 @@ public final class BukkitCraftEnginePlugin extends JavaPlugin {
         this.plugin.applyDependencies();
         this.plugin.setUpConfigAndLocale();
         this.plugin.setupProxy();
+        RuntimePatcher.checkAgentEnv(this.plugin);
     }
 
     @Override

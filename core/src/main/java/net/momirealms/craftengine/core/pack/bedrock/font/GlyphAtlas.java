@@ -3,8 +3,10 @@ package net.momirealms.craftengine.core.pack.bedrock.font;
 import it.unimi.dsi.fastutil.ints.*;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import net.momirealms.craftengine.core.font.BedrockImageRenderMode;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -19,21 +21,6 @@ final class GlyphAtlas {
     private final Set<Glyph> unsupported = new HashSet<>();
     private final List<GlyphPage> pages = new ArrayList<>();
 
-    static FontData.Rendering nativeFont(Int2ObjectMap<Glyph> glyphs) {
-        int[] codepoints = glyphs.keySet().toIntArray();
-        IntArrays.quickSort(codepoints);
-        FontData.Rendering result = new FontData.Rendering();
-        for (int codepoint : codepoints) {
-            Glyph glyph = glyphs.get(codepoint);
-            if (glyph.advanceOnly()) {
-                result.put(codepoint, spaceGlyph(codepoint, glyph.advance()));
-            } else {
-                result.put(codepoint, nativeGlyph(codepoint, glyph));
-            }
-        }
-        return result;
-    }
-
     private static FontGlyph spaceGlyph(int codepoint, float advance) {
         boolean ordinarySpace = codepoint == ' ' && advance == 4;
         return new FontGlyph(ordinarySpace ? ' ' : -1, ordinarySpace ? 4 : 0, 0);
@@ -44,61 +31,102 @@ final class GlyphAtlas {
         return advance == FontGlyph.NATIVE_FALLBACK ? FontGlyph.IDENTITY_FALLBACK : new FontGlyph(codepoint, advance, 0);
     }
 
-    FontData.Rendering allocateFont(Key font, Int2ObjectMap<Glyph> glyphs, Set<Integer> guiOnly) {
+    FontData.Font allocateFont(Key font, Int2ObjectMap<Glyph> glyphs, Int2ObjectMap<BedrockImageRenderMode> modes, boolean nativeFont, boolean excluded) {
+        FontData.Rendering result = new FontData.Rendering();
+        BitSet unicode = new BitSet();
         IntArrayList codepoints = new IntArrayList();
         Int2ObjectMaps.fastForEach(glyphs, entry -> {
             Glyph glyph = entry.getValue();
-            // 原生 Unicode 字形可由字体范围标记恢复。其他原生回退须保留码点，让布局使用 Java 字宽。
-            if (!glyph.nativeText() || glyph.image() != null || !glyph.unicode()) {
-                codepoints.add(entry.getIntKey());
+            int code = entry.getIntKey();
+            // 原生 Unicode 不占图集，偏移字体只需在回退位图中保留码点，无需参与排序。
+            if (glyph.unicode() && glyph.nativeText() && glyph.image() == null) {
+                unicode.set(code);
+                if (nativeFont) {
+                    result.put(code, FontGlyph.IDENTITY_FALLBACK);
+                }
+            } else {
+                codepoints.add(code);
             }
         });
         IntArrays.quickSort(codepoints.elements(), 0, codepoints.size());
-        // 多个字符可能引用同一字形，估算本字体所需空间时只计一个槽位。
-        Set<Glyph> pending = new LinkedHashSet<>();
-        boolean hasImages = !guiOnly.isEmpty();
+        boolean allocate = this.prepareBitmaps(font, codepoints, glyphs, modes, nativeFont);
+        if (!allocate) {
+            TranslationManager.warn("resource_pack.bedrock.font.capacity", font.asString());
+        }
         for (int i = 0; i < codepoints.size(); i++) {
-            int codepoint = codepoints.getInt(i);
-            Glyph glyph = glyphs.get(codepoint);
-            // 原生字符和纯间距字符无需绘制；此前已分配码位的字形可以复用原槽位。
-            if ((hasImages && guiOnly.contains(codepoint)) || glyph.nativeText() || glyph.advanceOnly() || this.allocations.containsKey(glyph) || this.unsupported.contains(glyph)) {
+            int code = codepoints.getInt(i);
+            Glyph glyph = glyphs.get(code);
+            FontGlyph mapped = this.mapGlyph(code, glyph, modes.get(code), nativeFont, allocate);
+            if (mapped != null) {
+                result.put(code, mapped);
+            }
+            if (glyph.unicode() && (mapped == null || (mapped.character(code) == code && mapped.bearing() == 0))) {
+                unicode.set(code);
+            }
+        }
+        return FontData.Font.of(
+                glyphs,
+                Glyph::advance,
+                Glyph::boldOffset,
+                result,
+                unicode,
+                excluded
+        );
+    }
+
+    @Nullable
+    private FontGlyph mapGlyph(int code, Glyph glyph, @Nullable BedrockImageRenderMode mode, boolean nativeFont, boolean allocate) {
+        if (nativeFont && mode != BedrockImageRenderMode.BOTH) {
+            return glyph.advanceOnly() ? spaceGlyph(code, glyph.advance()) : nativeGlyph(code, glyph);
+        }
+        if (mode == BedrockImageRenderMode.IMAGE) {
+            return FontGlyph.IDENTITY_FALLBACK;
+        }
+        if (glyph.nativeText()) {
+            return nativeGlyph(code, glyph);
+        }
+        if (glyph.advanceOnly()) {
+            return spaceGlyph(code, glyph.advance());
+        }
+        if (!allocate) {
+            return this.allocations.getOrDefault(glyph, FontGlyph.IDENTITY_FALLBACK);
+        }
+        return this.unsupported.contains(glyph) ? null : this.allocateBitmap(glyph);
+    }
+
+    private boolean prepareBitmaps(Key font, IntArrayList codepoints, Int2ObjectMap<Glyph> glyphs, Int2ObjectMap<BedrockImageRenderMode> modes, boolean nativeFont) {
+        // 偏移字体只给双用途图标分配图集码位。
+        if (nativeFont && !modes.containsValue(BedrockImageRenderMode.BOTH)) {
+            return true;
+        }
+        Set<Glyph> pending = new LinkedHashSet<>();
+        for (int i = 0; i < codepoints.size(); i++) {
+            int code = codepoints.getInt(i);
+            Glyph glyph = glyphs.get(code);
+            if (glyph.nativeText() || glyph.advanceOnly()) {
                 continue;
             }
-            // 测量得到的格子尺寸可供其他字体复用；失败也会记录，避免同一字形反复测量和告警。
+            BedrockImageRenderMode mode = modes.get(code);
+            if (nativeFont ? mode != BedrockImageRenderMode.BOTH : mode == BedrockImageRenderMode.IMAGE) {
+                continue;
+            }
+            if (this.allocations.containsKey(glyph) || this.unsupported.contains(glyph)) {
+                continue;
+            }
+            // 测量结果跨字体复用，同一字形只计一次容量，测量失败也只告警一次。
             if (!this.metrics.containsKey(glyph)) {
                 try {
                     this.metrics.put(glyph, GlyphMetrics.measure(glyph));
                 } catch (UnsupportedOperationException exception) {
                     this.unsupported.add(glyph);
-                    TranslationManager.warn("resource_pack.bedrock.font.glyph", font.asString(), Integer.toHexString(codepoint), exception.getLocalizedMessage());
+                    TranslationManager.warn("resource_pack.bedrock.font.glyph", font.asString(), Integer.toHexString(code), exception.getLocalizedMessage());
                     continue;
                 }
             }
             pending.add(glyph);
         }
-        // 容量检查通过后才分配，保证容量不足的字体不消耗任何槽位。
-        boolean allocate = this.hasRoomFor(pending);
-        if (!allocate) {
-            TranslationManager.warn("resource_pack.bedrock.font.capacity", font.asString());
-        }
-        FontData.Rendering result = new FontData.Rendering();
-        for (int i = 0; i < codepoints.size(); i++) {
-            int codepoint = codepoints.getInt(i);
-            Glyph glyph = glyphs.get(codepoint);
-            if (hasImages && guiOnly.contains(codepoint)) {
-                result.put(codepoint, FontGlyph.IDENTITY_FALLBACK);
-            } else if (glyph.nativeText()) {
-                result.put(codepoint, nativeGlyph(codepoint, glyph));
-            } else if (glyph.advanceOnly()) {
-                result.put(codepoint, spaceGlyph(codepoint, glyph.advance()));
-            } else if (!allocate) {
-                FontGlyph existing = this.allocations.get(glyph);
-                result.put(codepoint, existing == null ? FontGlyph.IDENTITY_FALLBACK : existing);
-            } else if (!this.unsupported.contains(glyph)) {
-                result.put(codepoint, this.allocateBitmap(glyph));
-            }
-        }
-        return result;
+        // 整套字体通过容量检查后才占用槽位。
+        return pending.isEmpty() || this.hasRoomFor(pending);
     }
 
     private boolean hasRoomFor(Set<Glyph> pending) {

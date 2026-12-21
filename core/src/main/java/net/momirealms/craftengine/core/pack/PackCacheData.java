@@ -5,6 +5,7 @@ import net.momirealms.craftengine.core.plugin.config.Config;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,9 +15,10 @@ public final class PackCacheData {
     private final Set<Path> externalFolders;
 
     PackCacheData(@NotNull CraftEngine plugin) {
+        boolean followLinks = Config.followResourcePackLinks();
         this.externalFolders = Config.foldersToMerge().stream()
                 .map(it -> plugin.dataFolderPath().getParent().resolve(it))
-                .filter(Files::exists)
+                .filter(path -> followLinks ? Files.exists(path) : Files.exists(path, LinkOption.NOFOLLOW_LINKS))
                 .collect(Collectors.toSet());
         this.externalZips = Config.zipsToMerge().stream()
                 .map(it -> plugin.dataFolderPath().getParent().resolve(it))

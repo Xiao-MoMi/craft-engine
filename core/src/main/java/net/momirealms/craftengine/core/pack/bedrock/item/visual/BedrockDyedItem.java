@@ -6,7 +6,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingCondition;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
-import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemGeometryBuilder;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
@@ -54,9 +53,8 @@ public final class BedrockDyedItem {
             BedrockItemGeometry geometry = mesh.build(part, true);
             icon.render(geometry, mesh.materials(), view);
         }
-        String texture = "textures/" + id.namespace() + '/' + id.value() + "/icon";
-        icon.write(context.root(), texture);
-        return new GeneratedItemVariant(id, conditions, texture, null, false, defaultColor);
+        String texture = icon.write(id, context.assets().textures());
+        return new GeneratedItemVariant(id, conditions, texture, null, defaultColor);
     }
 
     public static String colorScript() {

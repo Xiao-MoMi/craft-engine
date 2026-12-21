@@ -19,18 +19,24 @@ public final class AttributeModifiers {
     }
 
     public static double weaponValue(List<SlotAttributeModifierConfig> modifiers, Attribute attribute, Context context) {
+        if (modifiers.isEmpty()) {
+            return 0;
+        }
         double value = 0;
+        boolean applied = false;
         for (AttributeOperation operation : attribute.operations()) {
             double phaseBase = value;
             for (SlotAttributeModifierConfig config : modifiers) {
-                if (config.scope != AttributeModifierScope.WEAPON) continue;
-                if (!config.attribute.equals(attribute.id())) continue;
-                if (!config.operation.equals(operation.id())) continue;
-                if (!config.condition.test(context)) continue;
-                value = operation.apply(phaseBase, value, config.amount.getDouble(context));
+                if (config.scope == AttributeModifierScope.WEAPON
+                        && config.attribute.equals(attribute.id())
+                        && config.operation.equals(operation.id())
+                        && config.condition.test(context)) {
+                    value = operation.apply(phaseBase, value, config.amount.getDouble(context));
+                    applied = true;
+                }
             }
         }
-        return attribute.limit(value);
+        return applied ? attribute.limit(value) : 0;
     }
 
     public List<SlotAttributeModifierConfig> modifiers() {

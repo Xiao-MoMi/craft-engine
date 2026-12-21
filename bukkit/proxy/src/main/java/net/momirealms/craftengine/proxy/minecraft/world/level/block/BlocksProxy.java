@@ -29,6 +29,8 @@ public interface BlocksProxy {
     Object SMOKER = INSTANCE.getSmoker();
     Object BLAST_FURNACE = INSTANCE.getBlastFurnace();
     Object LIGHT = INSTANCE.getLight();
+    Object PISTON = INSTANCE.getPiston();
+    Object STICKY_PISTON = INSTANCE.getStickyPiston();
 
     Object AIR$defaultState = BlockProxy.INSTANCE.getDefaultBlockState(AIR);
     Object STONE$defaultState = BlockProxy.INSTANCE.getDefaultBlockState(STONE);
@@ -100,4 +102,10 @@ public interface BlocksProxy {
 
     @FieldGetter(name = "LIGHT", isStatic = true)
     Object getLight();
+
+    @FieldGetter(name = "PISTON", isStatic = true)
+    Object getPiston();
+
+    @FieldGetter(name = "STICKY_PISTON", isStatic = true)
+    Object getStickyPiston();
 }

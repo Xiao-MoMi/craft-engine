@@ -58,6 +58,15 @@ public class BedrockPlayerAnimations {
         this.crossbows.register3D(id, charged, chargeTicks);
     }
 
+    public void discard(Key id) {
+        this.spearPoseScriptsByItem.remove(id);
+        this.shieldsUsingJavaPose.remove(id);
+        this.bows.remove(id);
+        this.bowsUsingJavaPose.remove(id);
+        this.itemsUsingJavaSwing.remove(id);
+        this.crossbows.discard(id);
+    }
+
     public void write(Path root) throws IOException {
         BedrockPlayerAnimationController controller = new BedrockPlayerAnimationController(root);
         this.crossbows.write(controller, root);

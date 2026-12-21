@@ -1,18 +1,16 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
-import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
-import org.geysermc.geyser.api.util.Identifier;
 
 public record GeyserDyeProperties(GeyserIntEntityProperty red, GeyserIntEntityProperty greenBlue) {
 
-    public static GeyserDyeProperties register(GeyserDefineEntityPropertiesEvent event, Identifier entity, String name) {
+    public static GeyserDyeProperties register(GeyserPropertyRegistration properties, String name) {
         // 将 RGB 拆成 8 位与 16 位，两项都处于基岩实体整型属性的精确范围内。红色通道为 -1 表示未染色。
-        return new GeyserDyeProperties(
-                event.registerIntegerProperty(entity, Identifier.of(name + "_r"), -1, 255, -1),
-                event.registerIntegerProperty(entity, Identifier.of(name + "_gb"), 0, 65535, 0)
-        );
+        GeyserIntEntityProperty red = properties.registerInteger(name + "_r", -1, 255, -1);
+        GeyserIntEntityProperty greenBlue = properties.registerInteger(name + "_gb", 0, 65535, 0);
+        return new GeyserDyeProperties(red, greenBlue);
     }
 
     public void write(BatchPropertyUpdater batch, int rgb) {

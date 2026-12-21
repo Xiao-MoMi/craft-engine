@@ -66,6 +66,13 @@ public interface NetworkManager extends Manageable {
         return processIllegalCharacters(raw, '*');
     }
 
+    default String filterNetworkTags(String raw, char replacement) {
+        for (String tag : this.matchNetworkTags(raw).keySet()) {
+            raw = raw.replace(tag, String.valueOf(replacement));
+        }
+        return raw;
+    }
+
     IllegalCharacterProcessResult processIllegalCharacters(String raw, char replacement);
 
     void setServerPortHost(Consumer<ChannelPipeline> pipeline);

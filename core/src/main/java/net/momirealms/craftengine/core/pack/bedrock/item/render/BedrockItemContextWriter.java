@@ -11,10 +11,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingConditi
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockDyedItem;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemDisplayBlocks;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconRenderer;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTint;
+import net.momirealms.craftengine.core.pack.bedrock.item.visual.*;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
@@ -51,23 +48,37 @@ final class BedrockItemContextWriter {
     }
 
     List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
-        List<GeneratedItemVariant> output = new ObjectArrayList<>();
-        BedrockItemPresentation.ItemFeatures features = plan.features();
+        // 染色分析会解析每个变体的模型和父链。全部解析完再写共享动画和几何，避免后续变体缺模时留下半件物品。
+        List<BedrockItemPresentation> variants = plan.variants();
+        List<Map<ItemDisplayContext, BedrockItemTint>> variantTints = new ObjectArrayList<>(variants.size());
         Map<List<ItemBindingRule>, BedrockItemTint> cachedTints = new IdentityHashMap<>();
-        BedrockEquipmentResources.Appearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentResources.Appearance.EMPTY;
-        for (BedrockItemPresentation variant : plan.variants()) {
-            Map<ItemDisplayContext, BedrockItemTint> tints;
+        for (BedrockItemPresentation variant : variants) {
             try {
-                tints = this.resolveTints(variant, cachedTints);
+                variantTints.add(this.resolveTints(variant, cachedTints));
             } catch (BedrockResourceException exception) {
+                variantTints.add(null);
                 ItemBindingRule gui = variant.idleRules().get(ItemDisplayContext.GUI);
                 TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", variant.id().asString(), entry.itemModel().asString(), gui.sourcePath(), exception.getLocalizedMessage());
+            }
+        }
+
+        List<GeneratedItemVariant> output = new ObjectArrayList<>(variants.size());
+        BedrockItemPresentation.ItemFeatures features = plan.features();
+        BedrockEquipmentResources.Appearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentResources.Appearance.EMPTY;
+        for (int i = 0; i < variants.size(); i++) {
+            Map<ItemDisplayContext, BedrockItemTint> tints = variantTints.get(i);
+            if (tints == null) {
                 continue;
             }
+            BedrockItemPresentation variant = variants.get(i);
             Key id = variant.id();
-            Key headId = features.usesHeadModel() ? Key.of(id.namespace(), id.value() + "_view_head") : null;
+            Key headId = features.usesHeadModel() ? BedrockItemGenerationContext.headId(id) : null;
             if (equipmentAppearance == null) {
                 equipmentAppearance = this.equipmentResources.resolve(entry, features.equipmentSlot(), features.equipmentAssetId(), context.root());
+            }
+            context.assets().identifiers().claimItem(id, entry.itemId());
+            if (headId != null) {
+                context.assets().identifiers().claimItem(headId, entry.itemId());
             }
             GeneratedItemVariant item = this.writeVariant(variant, headId, equipmentAppearance, features, tints, context);
             if (features.hasDye()) {
@@ -80,8 +91,7 @@ final class BedrockItemContextWriter {
         return output;
     }
 
-    private Map<ItemDisplayContext, BedrockItemTint> resolveTints(BedrockItemPresentation plan,
-                                                                  Map<List<ItemBindingRule>, BedrockItemTint> cachedTints) throws IOException {
+    private Map<ItemDisplayContext, BedrockItemTint> resolveTints(BedrockItemPresentation plan, Map<List<ItemBindingRule>, BedrockItemTint> cachedTints) throws IOException {
         Map<ItemDisplayContext, BedrockItemTint> tints = new EnumMap<>(ItemDisplayContext.class);
         for (Map.Entry<ItemDisplayContext, List<ItemBindingRule>> view : plan.rulesByContext().entrySet()) {
             List<ItemBindingRule> rules = view.getValue();
@@ -149,7 +159,15 @@ final class BedrockItemContextWriter {
         }
 
         GeneratedItemVariant inventory = this.writeInventory(plan, tints.get(ItemDisplayContext.GUI).defaultColor(), context);
-        this.writeAttachables(plan, headId, equipmentAppearance, features.hasEquipmentAsset(), tints, context);
+        this.writeAttachables(
+                plan,
+                headId,
+                equipmentAppearance,
+                features.hasEquipmentAsset(),
+                tints,
+                context,
+                inventory.displayBlock() != null && inventory.displayBlock().headMaterial() != null
+        );
         // 把各位置选好的闲置规则交给后续的世界物品外观和展示实体生成器
         return GeneratedItemVariant.displayContextItem(inventory, plan.idleRules(), headId);
     }
@@ -165,11 +183,11 @@ final class BedrockItemContextWriter {
             if (defaultDye == null) {
                 return this.visuals.writeVisual(id, conditions, gui, plan.separateWorldViews() ? DisplayPosition.GUI : null, context);
             }
-            List<ItemBindingRule> parts = BedrockItemVisualWriter.modelParts(gui);
+            List<ItemBindingRule> parts = this.visuals.modelParts(gui);
             GeneratedItemVariant inventory = BedrockDyedItem.writeIcon(id, conditions, parts, this.resources, context, DisplayPosition.GUI, defaultDye);
             if (plan.item().clientBehavior().placesBlock() && !parts.isEmpty()) {
-                BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
-                return new GeneratedItemVariant(id, conditions, inventory.iconTexture(), display, false, defaultDye);
+                BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures());
+                return new GeneratedItemVariant(id, conditions, inventory.iconTexture(), display, defaultDye);
             }
             return inventory;
         } catch (BedrockResourceException e) {
@@ -179,20 +197,24 @@ final class BedrockItemContextWriter {
         }
     }
 
-    private void writeAttachables(BedrockItemPresentation plan,
-                                  @Nullable Key headId,
-                                  BedrockEquipmentResources.Appearance equipmentAppearance,
-                                  boolean hasEquipmentAsset,
-                                  Map<ItemDisplayContext, BedrockItemTint> tints,
-                                  BedrockItemGenerationContext context) throws IOException {
+    private void writeAttachables(
+            BedrockItemPresentation plan,
+            @Nullable Key headId,
+            BedrockEquipmentResources.Appearance equipmentAppearance,
+            boolean hasEquipmentAsset,
+            Map<ItemDisplayContext, BedrockItemTint> tints,
+            BedrockItemGenerationContext context,
+            boolean viewerHead
+    ) throws IOException {
         JsonArray selectors = new JsonArray();
-        Map<Layer, List<String>> layers = collectEquipmentLayers(plan, selectors, hasEquipmentAsset);
+        Map<Layer, List<String>> layers = this.collectEquipmentLayers(plan, selectors, hasEquipmentAsset);
         BedrockItemGeometryBuilder mesh = new BedrockItemGeometryBuilder(this.resources.models(), this.resources.textures(), TextureUsage.ITEM, true, false);
         // 第一和第三人称共用模型规则且动态染色模式相同时，可以复用几何，各自的姿态和显示条件仍按场景生成
         // 材质编号由当前 mesh 分配，几何缓存只在本次 attachable 生成中使用
         Map<GeometryKey, BedrockItemGeometry> geometries = new HashMap<>();
         List<BedrockItem3DAttachables.Stage> stages = new ObjectArrayList<>(layers.size());
         boolean hasHandModel = false;
+        Key heldHead = null;
         for (Map.Entry<Layer, List<String>> entry : layers.entrySet()) {
             Layer layer = entry.getKey();
             try {
@@ -204,7 +226,13 @@ final class BedrockItemContextWriter {
                     geometries.put(key, geometry);
                 }
                 stages.add(new BedrockItem3DAttachables.Stage(geometry, String.join(" || ", entry.getValue()), equippedView(layer.view())));
-                hasHandModel |= layer.view() != ItemDisplayContext.HEAD && !geometry.cubes().isEmpty();
+                if (layer.view() != ItemDisplayContext.HEAD && !geometry.cubes().isEmpty()) {
+                    hasHandModel = true;
+                    ItemRenderTarget.Model model = (ItemRenderTarget.Model) layer.part().target();
+                    if (model.headModel() != null) {
+                        heldHead = model.headModel();
+                    }
+                }
             } catch (BedrockResourceException e) {
                 BedrockItemVisualWriter.warn(plan.id(), layer.view(), e);
             }
@@ -219,16 +247,29 @@ final class BedrockItemContextWriter {
         }
         pose.scripts().addAll(selectors);
         Key id = plan.id();
-        BedrockItem3DAttachables.writeDisplayContexts(id, headId, stages, materials, pose, equipmentAppearance, context.root());
+        BedrockItem3DAttachables.writeDisplayContexts(
+                id,
+                headId,
+                stages,
+                materials,
+                pose,
+                equipmentAppearance,
+                context.assets(),
+                heldHead == null ? null : mesh.headMaterial()
+        );
+        if (heldHead != null) {
+            context.assets().bindHeldHead(id, heldHead, mesh.headMaterial(), viewerHead);
+        }
         if (hasHandModel) {
             plan.strategy().registerHandModel(context.playerAnimations(), id, plan.item());
         }
     }
 
-    private static Map<Layer, List<String>> collectEquipmentLayers(BedrockItemPresentation plan, JsonArray selectors, boolean hasEquipmentAsset) {
+    private Map<Layer, List<String>> collectEquipmentLayers(BedrockItemPresentation plan, JsonArray selectors, boolean hasEquipmentAsset) {
         // 同一位置的同一模型部件只生成一次，任一对应阶段生效时都显示它
         Map<Layer, List<String>> layers = new LinkedHashMap<>();
         Map<List<ItemBindingRule>, String> expressions = new IdentityHashMap<>();
+        boolean playerHead = "minecraft:player_head".equals(plan.item().clientItemType().asString());
         for (ItemDisplayContext view : EQUIPMENT_VIEWS) {
             if (hasEquipmentAsset && view == ItemDisplayContext.HEAD) {
                 continue;
@@ -254,8 +295,8 @@ final class BedrockItemContextWriter {
                         expressions.put(rules, expression);
                     }
                     String stage = rules.size() == 1 ? expression : selector + " == " + i;
-                    String condition = "(" + viewCondition + ") && (" + stage + ")";
-                    for (ItemBindingRule part : BedrockItemVisualWriter.modelParts(rule)) {
+                    String condition = playerHead && "1".equals(stage) ? viewCondition : "(" + viewCondition + ") && (" + stage + ")";
+                    for (ItemBindingRule part : this.visuals.modelParts(rule)) {
                         layers.computeIfAbsent(new Layer(view, part), ignored -> new ObjectArrayList<>()).add(condition);
                     }
                 } catch (BedrockResourceException e) {

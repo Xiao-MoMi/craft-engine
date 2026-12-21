@@ -26,6 +26,10 @@ public record EmptyPaletteStorage(int size) implements PaletteStorage {
     }
 
     @Override
+    public void fill(int value) {
+    }
+
+    @Override
     public int getAndSet(int index, int value) {
         return 0;
     }

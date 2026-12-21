@@ -62,6 +62,17 @@ public final class BlockEntity {
         return new BlockEntity(pos, blockState, tag);
     }
 
+    public static BlockEntity fromTag(CEChunk targetChunk, CompoundTag tag) {
+        BlockPos pos = readPosAndVerify(tag, targetChunk.chunkPos());
+        ImmutableBlockState state = targetChunk.getBlockState(pos);
+        if (!state.hasBlockEntity()) {
+            return inactive(pos, state, tag);
+        }
+        BlockEntity entity = new BlockEntity(pos, state);
+        entity.loadCustomData(tag);
+        return entity;
+    }
+
     public static BlockPos readPos(CompoundTag tag) {
         return new BlockPos(tag.getInt("x"), tag.getInt("y"), tag.getInt("z"));
     }

@@ -19,12 +19,13 @@ public final class BedrockTitleLayers {
     private BedrockTitleLayers() {
     }
 
-    static void bind(JsonArray bindings, String expression, String target) {
+    static JsonObject bind(JsonArray bindings, String expression, String target) {
         JsonObject binding = new JsonObject();
         binding.addProperty("binding_type", "view");
         binding.addProperty("source_property_name", expression);
         binding.addProperty("target_property_name", target);
         bindings.add(binding);
+        return binding;
     }
 
     static JsonArray layerBindings(String collection, String sourceControl) {
@@ -84,8 +85,10 @@ public final class BedrockTitleLayers {
             bind(bindings, "(#ce_line_marker = '" + ContainerTitleCodec.IMAGE_MARKER + "')", "#ce_image");
             int widthEnd = yEnd + GuiGlyphImage.DIMENSION_BYTES;
             int heightEnd = widthEnd + GuiGlyphImage.DIMENSION_BYTES;
-            int ascentEnd = heightEnd + GuiGlyphImage.ASCENT_BYTES;
-            imageFields(bindings, field(yEnd, widthEnd), field(widthEnd, heightEnd), field(heightEnd, ascentEnd), "(('^' + #ce_line) - ('^' + " + prefix(ascentEnd) + "))");
+            int ascentEnd = yEnd + GuiGlyphImage.TEXTURE_START;
+            // 减去字段前缀时保留公共目录，避免纯数字贴图编号被 UI 转成数值。
+            String texture = "(('" + GuiGlyphImage.DIRECTORY + "/^' + #ce_line) - ('^' + " + prefix(ascentEnd) + "))";
+            imageFields(bindings, field(yEnd, widthEnd), field(widthEnd, heightEnd), field(heightEnd, ascentEnd), texture);
         }
 
         JsonObject data = panel(0);

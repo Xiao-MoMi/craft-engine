@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.bukkit.entity.projectile;
 
-import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
-import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import org.bukkit.entity.Projectile;
@@ -27,20 +25,6 @@ public final class PaperProjectileEventListener implements Listener {
         ItemStack storedItem = this.manager.getItemFromProjectile(projectile, false);
         if (storedItem == null) {
             projectile.getPersistentDataContainer().set(PROJECTILE_ITEM, PersistentDataType.BYTE_ARRAY, BukkitItemManager.instance().wrap(event.getItemStack()).toBytes());
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
-    public void onEntityRemove(EntityRemoveFromWorldEvent event) {
-        if (event.getEntity() instanceof Projectile projectile) {
-            this.manager.projectiles.remove(projectile.getEntityId());
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
-    public void onEntityAdd(EntityAddToWorldEvent event) {
-        if (event.getEntity() instanceof Projectile projectile) {
-            this.manager.handleProjectileLoad(projectile, false);
         }
     }
 }

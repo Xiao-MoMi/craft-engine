@@ -1,11 +1,12 @@
 package net.momirealms.craftengine.core.plugin.config;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bedrock.BedrockPlayerPack;
+import net.momirealms.craftengine.bedrock.BedrockPackMetadata;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicator;
 import net.momirealms.craftengine.core.attribute.damage.DamageIndicators;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
 import net.momirealms.craftengine.core.entity.furniture.ColliderType;
+import net.momirealms.craftengine.core.font.OffsetFont;
 import net.momirealms.craftengine.core.item.ItemKeys;
 import net.momirealms.craftengine.core.item.network.encrypt.AESGCM;
 import net.momirealms.craftengine.core.item.network.encrypt.ChaCha20;
@@ -13,10 +14,11 @@ import net.momirealms.craftengine.core.item.network.encrypt.ItemCrypto;
 import net.momirealms.craftengine.core.item.network.encrypt.Xor;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockEntityDye;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockEntitySettings;
 import net.momirealms.craftengine.core.pack.bedrock.font.GuiGlyphSelector;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntityDye;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntitySettings;
 import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarConfig;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
 import net.momirealms.craftengine.core.pack.host.HttpClientManager;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -31,9 +33,11 @@ import net.momirealms.craftengine.core.world.chunk.storage.CompressionMethod;
 import net.momirealms.craftengine.core.world.chunk.storage.StorageType;
 import net.momirealms.sparrow.yaml.SparrowYaml;
 import net.momirealms.sparrow.yaml.YamlDocument;
+import net.momirealms.sparrow.yaml.route.Route;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradeBuilder;
 import net.momirealms.sparrow.yaml.upgrade.YamlUpgradePipeline;
 import net.momirealms.sparrow.yaml.upgrade.version.NumberVersionMatcher;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -42,11 +46,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public final class Config {
     private static final String[] ITEM_MODEL = ConfigKeys.of("item_model");
+    private static final Set<Key> DEFAULT_HEAD_MODELS = Set.of(Key.of("default:gui_head_size_1"), Key.of("default:gui_head_size_4"));
     private static Config instance;
     private final CraftEngine plugin;
     private final Path configFilePath;
@@ -91,6 +97,7 @@ public final class Config {
     private List<String> resource_pack$merge_external_zips;
     private List<Pattern> resource_pack$exclude_files = List.of();
     private Set<String> resource_pack$exclude_file_extensions;
+    private boolean resource_pack$follow_symbolic_links;
     private boolean resource_pack$cache_resource_files;
     private String resource_pack$description;
 
@@ -166,6 +173,7 @@ public final class Config {
     private Component resource_pack$delivery$prompt;
 
     private int chunk_system$compression_method;
+    private volatile boolean chunk_system$async_snapshot_save;
     private boolean chunk_system$restore_vanilla_blocks_on_chunk_unload;
     private boolean chunk_system$restore_custom_blocks_on_chunk_load;
     private boolean chunk_system$sync_custom_blocks_on_chunk_load;
@@ -188,6 +196,7 @@ public final class Config {
     private double attribute$health_scaling$visual_max_health;
 
     private boolean damage_indicator$enable;
+    private boolean damage_indicator$delay_one_tick;
     private DamageVisibility damage_indicator$default_visibility;
     private boolean damage_indicator$disable_vanilla_particles;
     private LazyReference<List<DamageIndicator>> damage_indicator$schemes = LazyReference.untilNotNull(List::of);
@@ -201,6 +210,8 @@ public final class Config {
     private boolean block$sound_system$process_cancelled_events$break;
     private String block$sound_system$silent_sound_path;
     private boolean block$simplify_adventure_break_check;
+    private int block$mining_prediction_interval;
+    private boolean block$correct_piston_movement_prediction;
     private boolean block$simplify_adventure_place_check;
     private boolean block$predict_breaking;
     private int block$predict_breaking_interval;
@@ -224,6 +235,7 @@ public final class Config {
     private boolean recipe$inject_block_entities;
 
     private List<String> entity$id_sources;
+    private boolean entity$custom_entity$enable;
     private boolean entity$tracking$enable;
     private boolean entity$tracking$whitelist;
     private Set<Key> entity$tracking$list;
@@ -233,6 +245,7 @@ public final class Config {
     private boolean image$illegal_characters_filter$anvil;
     private boolean image$illegal_characters_filter$sign;
     private boolean image$illegal_characters_filter$book;
+    private OffsetFont image$shift;
     private int image$codepoint_starting_value$default;
     private Map<Key, Integer> image$codepoint_starting_value$overrides;
 
@@ -311,21 +324,38 @@ public final class Config {
     private boolean bedrock$enable = true;
     private PocketContainerLayout bedrock$container$pocket_layout = PocketContainerLayout.CLASSIC;
     private int bedrock$title$layer;
-    private boolean bedrock$title$force_java_layout;
+    private boolean bedrock$title$use_java_layout;
+    private boolean bedrock$tooltip$use_java_layout;
+    private boolean bedrock$chat$use_java_layout;
+    private boolean bedrock$player_list$use_java_layout;
+    private int bedrock$player_list$refresh_interval_ticks = 1;
     private boolean bedrock$bossbar$use_java_layout = true;
     private BedrockSidebarConfig bedrock$scoreboard = BedrockSidebarConfig.DEFAULT;
     private List<ExternalItemModel> bedrock$item$external = List.of();
     private BedrockEntitySettings bedrockEntities = BedrockEntitySettings.DEFAULT;
     private Set<Key> bedrock$display_entity$vanilla_items = Set.of();
     private List<String> bedrock$display_entity$vanilla_blocks = List.of();
-    private String bedrock$main_pack$name;
-    private String bedrock$main_pack$description;
-    private BedrockPlayerPack bedrock$player_pack;
+    private BedrockPack bedrock$main_pack;
+    private BedrockPack bedrock$shared_pack;
+    private BedrockPack bedrock$viewer_pack;
     private boolean bedrock$ui$convert_java_textures;
-    private List<Pattern> bedrock$font$exclude = List.of();
+    private boolean bedrock$ui$integration$betterhud$enable;
+    private boolean bedrock$ui$integration$betterhud$rendered;
+    private int bedrock$ui$integration$betterhud$refresh_interval_ticks = 2;
+    private int bedrock$ui$integration$betterhud$static_gui_scale = 1;
+    private Set<Key> bedrock$font$exclude_fonts = Set.of();
+    private List<Pattern> bedrock$font$exclude_font_patterns = List.of();
     private Map<Key, List<GuiGlyphSelector>> bedrock$font$guiOnly = Map.of();
     private Map<Key, Integer> bedrock$font$verticalOffsets = Map.of();
     private int bedrock$item$icon_size;
+    private int bedrock$item$max_variants;
+    private volatile boolean bedrock$item$player_heads$auto_collect;
+    private Set<Key> bedrock$item$player_heads$models = DEFAULT_HEAD_MODELS;
+    private int bedrock$item$player_heads$max_collected = 512;
+    private int bedrock$item$player_heads$decay_days = 3;
+    private Set<Key> bedrock$item$exclude_items = Set.of();
+    private List<Pattern> bedrock$item$exclude_item_patterns = List.of();
+    private BedrockFlipbookSettings bedrock$flipbook = BedrockFlipbookSettings.DEFAULT;
     private boolean bedrock$item$creative_inventory_packet$enable = true;
     private boolean bedrock$item$creative_inventory_packet$async = true;
     private BedrockEntityDye displayDye = new BedrockEntityDye(10, List.of());
@@ -419,7 +449,31 @@ public final class Config {
     }
 
     static YamlUpgradePipeline mainConfigUpgradePipeline() {
+        Route legacy = YamlUtils.route("bedrock.font.exclude");
+        Route patterns = YamlUtils.route("bedrock.font.exclude-font-patterns");
+        Route workflows = YamlUtils.route("resource-pack.workflows");
+        Route publishHeads = YamlUtils.route("resource-pack.workflows.publish_geyser_heads");
         return yamlUpgradeBuilder()
+                .addPatch(NumberVersionMatcher.of(157), patch -> patch
+                        .patch((defaults, local, context) -> {
+                            if (local.getValue(legacy) instanceof List<?> previous && local.getValue(patterns) instanceof List<?> current) {
+                                Set<Object> merged = new LinkedHashSet<>(current);
+                                merged.addAll(previous);
+                                local.set(patterns, new ArrayList<>(merged));
+                                local.removeNode(legacy);
+                            }
+                            return local;
+                        })
+                        .relocate(legacy, patterns))
+                .addPatch(NumberVersionMatcher.of(160), patch -> patch
+                        .relocate(YamlUtils.route("bedrock.ui.tooltip-style"), YamlUtils.route("bedrock.tooltip.use-java-layout"))
+                        .relocate(YamlUtils.route("bedrock.title.force-java-layout"), YamlUtils.route("bedrock.title.use-java-layout")))
+                .addPatch(NumberVersionMatcher.of(164), patch -> patch.patch((defaults, local, context) -> {
+                    if (local.contains(workflows) && !local.contains(publishHeads)) {
+                        local.set(publishHeads, defaults.getNodeOrNull(publishHeads));
+                    }
+                    return local;
+                }))
                 .updateComments(true)
                 .deleteRemovedNodes(true)
                 .build();
@@ -485,6 +539,7 @@ public final class Config {
         this.resource_pack$merge_external_zips = config.getStringList("resource-pack.merge-external-zip-files");
         this.resource_pack$exclude_files = config.getPatterns("resource-pack.exclude-files");
         this.resource_pack$exclude_file_extensions = new HashSet<>(config.getStringList("resource-pack.exclude-file-extensions"));
+        this.resource_pack$follow_symbolic_links = config.getBoolean("resource-pack.follow-symbolic-links", true);
         this.resource_pack$cache_resource_files = config.getBoolean("resource-pack.cache-resource-files", true);
         this.resource_pack$delivery$send_on_join = config.getBoolean("resource-pack.delivery.send-on-join", true);
         this.resource_pack$delivery$kick_if_declined = config.getBoolean("resource-pack.delivery.kick-if-declined", true);
@@ -572,6 +627,7 @@ public final class Config {
         // chunk
         this.chunk_system$compression_method = config.getInt("chunk-system.compression-method", 4, 1, CompressionMethod.METHOD_COUNT);
         this.chunk_system$storage_type = config.getEnum("chunk-system.storage-type", StorageType.class, StorageType.MCA);
+        this.chunk_system$async_snapshot_save = config.getBoolean("chunk-system.async-snapshot-save", false);
         this.chunk_system$blacklisted_worlds = config.getPatterns("chunk-system.blacklisted-worlds");
         this.chunk_system$restore_vanilla_blocks_on_chunk_unload = config.getBoolean("chunk-system.restore-vanilla-blocks-on-chunk-unload", true);
         this.chunk_system$restore_custom_blocks_on_chunk_load = config.getBoolean("chunk-system.restore-custom-blocks-on-chunk-load", true);
@@ -603,6 +659,7 @@ public final class Config {
 
         // damage indicator
         this.damage_indicator$enable = config.getBoolean("damage-indicator.enable", false);
+        this.damage_indicator$delay_one_tick = config.getBoolean("damage-indicator.delay-one-tick", false);
         this.damage_indicator$default_visibility = config.getEnum("damage-indicator.default-visibility", DamageVisibility.class, DamageVisibility.SELF);
         this.damage_indicator$disable_vanilla_particles = config.getBoolean("damage-indicator.disable-vanilla-particles", false);
         this.damage_indicator$schemes = LazyReference.untilNotNull(() -> parseDamageIndicatorSchemes(settings()));
@@ -661,6 +718,7 @@ public final class Config {
         this.block$sound_system$process_cancelled_events$break = config.getBoolean("block.sound-system.process-cancelled-events.break", true);
         this.block$sound_system$silent_sound_path = FileUtils.pathWithoutExtension(config.getString("block.sound-system.silent-sound-path", "internal/silence.ogg"));
         this.block$simplify_adventure_break_check = config.getBoolean("block.simplify-adventure-break-check", false);
+        this.block$mining_prediction_interval = config.getInt("block.mining-prediction-interval", 0);
         this.block$simplify_adventure_place_check = config.getBoolean("block.simplify-adventure-place-check", false);
         this.block$predict_breaking = config.getBoolean("block.predict-breaking.enable", true);
         this.block$predict_breaking_interval = config.getClampedInt("block.predict-breaking.interval", 10, 1, Integer.MAX_VALUE);
@@ -668,6 +726,7 @@ public final class Config {
         this.block$light_system$async_update = config.getBoolean("block.light-system.async", true);
         this.block$light_system$enable = config.getBoolean("block.light-system.enable", true);
         if (this.firstTime) {
+            this.block$correct_piston_movement_prediction = config.getBoolean("block.correct-piston-movement-prediction", true);
             this.block$deceive_bukkit_material$default = config.getKey("block.deceive-bukkit-material.default", "bricks");
             this.block$deceive_bukkit_material$overrides = new HashMap<>();
             for (Map.Entry<String, Object> entry : config.getSection("block.deceive-bukkit-material.overrides").entrySet()) {
@@ -718,6 +777,9 @@ public final class Config {
 
         // entity identity providers used by loot sources and other entity systems
         this.entity$id_sources = config.getStringList("entity.id-sources");
+        if (this.firstTime) {
+            this.entity$custom_entity$enable = config.getBoolean("entity.custom-entity.enable", true);
+        }
         this.entity$tracking$enable = config.getBoolean("entity.tracking.enable", true);
         String trackingMode = config.getString("entity.tracking.mode", "whitelist");
         this.entity$tracking$whitelist = switch (trackingMode.toLowerCase(Locale.ROOT)) {
@@ -738,6 +800,10 @@ public final class Config {
         this.image$illegal_characters_filter$command = config.getBoolean("image.illegal-characters-filter.command", true);
         this.image$illegal_characters_filter$sign = config.getBoolean("image.illegal-characters-filter.sign", true);
 
+        this.image$shift = OffsetFont.read(config);
+        if (this.image$shift.mode() == OffsetFont.Mode.MODERN && this.resource_pack$supported_version$min.isBelow(MinecraftVersion.V1_19)) {
+            TranslationManager.warn("resource_pack.offset_space_version", this.resource_pack$supported_version$min.version());
+        }
         this.image$codepoint_starting_value$default = config.getInt("image.codepoint-starting-value.default", 0);
         this.image$codepoint_starting_value$overrides = config.getKeyIntMap("image.codepoint-starting-value.overrides");
 
@@ -813,11 +879,15 @@ public final class Config {
 
         // bedrock support
         if (this.firstTime) {
-            this.bedrock$enable = config.getBoolean("bedrock.enable", true);
+            this.bedrock$enable = config.getBoolean("bedrock.enable", true) && VersionHelper.isOrAbove1_21_4;
         }
         this.bedrock$container$pocket_layout = config.getEnum("bedrock.container.pocket-layout", PocketContainerLayout.class, PocketContainerLayout.CLASSIC);
         this.bedrock$title$layer = config.getInt("bedrock.title.layer", 1);
-        this.bedrock$title$force_java_layout = config.getBoolean("bedrock.title.force-java-layout", false);
+        this.bedrock$title$use_java_layout = config.getBoolean("bedrock.title.use-java-layout", config.getBoolean("bedrock.title.force-java-layout", false));
+        this.bedrock$tooltip$use_java_layout = config.getBoolean("bedrock.tooltip.use-java-layout", config.getBoolean("bedrock.ui.tooltip-style", false));
+        this.bedrock$chat$use_java_layout = config.getBoolean("bedrock.chat.use-java-layout", false);
+        this.bedrock$player_list$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.player-list.refresh-interval-ticks", 1));
+        this.bedrock$player_list$use_java_layout = config.getBoolean("bedrock.player-list.use-java-layout", false);
         this.bedrock$bossbar$use_java_layout = config.getBoolean("bedrock.bossbar.use-java-layout", true);
         this.bedrock$scoreboard = config.read("bedrock.scoreboard", value -> BedrockSidebarConfig.fromConfig(value.getAsSection(), config), BedrockSidebarConfig.DEFAULT);
         String[] BASE_ITEM = ConfigKeys.of("base_item");
@@ -829,25 +899,48 @@ public final class Config {
         this.bedrockEntities = config.read("bedrock.custom-entity", value -> BedrockEntitySettings.read(value.getAsSection()), BedrockEntitySettings.DEFAULT);
         this.bedrock$display_entity$vanilla_items = Set.copyOf(config.getList("bedrock.display-entity.vanilla-items", CollectingConfigReader::identifier));
         this.bedrock$display_entity$vanilla_blocks = List.copyOf(config.getList("bedrock.display-entity.vanilla-blocks", ConfigValue::getAsString));
-        this.bedrock$main_pack$name = config.getString("bedrock.main-pack.name", "CraftEngine ResourcePack");
-        this.bedrock$main_pack$description = config.getString("bedrock.main-pack.description", "Generated from the Java resource pack");
-        this.bedrock$player_pack = new BedrockPlayerPack(
-                config.getString("bedrock.player-pack.name", BedrockPlayerPack.DEFAULT.name()),
-                config.getString("bedrock.player-pack.description", BedrockPlayerPack.DEFAULT.description()));
+        this.bedrock$main_pack = this.readBedrockPack(config, "bedrock.main-pack", BedrockPackMetadata.MAIN);
+        this.bedrock$shared_pack = this.readBedrockPack(config, "bedrock.shared-pack", BedrockPackMetadata.SHARED);
+        this.bedrock$viewer_pack = this.readBedrockPack(config, "bedrock.viewer-pack", BedrockPackMetadata.VIEWER);
         this.bedrock$ui$convert_java_textures = config.getBoolean("bedrock.ui.convert-java-textures", false);
-        this.bedrock$font$exclude = config.getPatterns("bedrock.font.exclude");
+        this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
+        this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
+        this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
+        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", value -> {
+            double scale = value.getAsDouble(1, Integer.MAX_VALUE);
+            if (scale != (int) scale || value.value() instanceof Boolean) {
+                throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
+            }
+            return (int) scale;
+        }, 1);
+        this.bedrock$font$exclude_fonts = Set.copyOf(config.getList("bedrock.font.exclude-fonts", CollectingConfigReader::identifier));
+        this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
+        this.bedrock$flipbook = new BedrockFlipbookSettings(
+                config.getInt("bedrock.flipbook.max-size", BedrockFlipbookSettings.DEFAULT.maxSize(), 1, Integer.MAX_VALUE),
+                config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
+        );
+        this.bedrock$item$max_variants = config.getInt("bedrock.item.max-variants", 1024, 1, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$max_collected = config.getInt("bedrock.item.player-heads.max-collected", 512, 0, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$decay_days = config.getInt("bedrock.item.player-heads.decay-days", 3, 1, Integer.MAX_VALUE);
+        this.bedrock$item$player_heads$models = config.read("bedrock.item.player-heads.models", value -> Set.copyOf(config.getList(value, CollectingConfigReader::identifier)), DEFAULT_HEAD_MODELS);
+        this.bedrock$item$player_heads$auto_collect = this.bedrock$enable && this.bedrock$item$player_heads$max_collected > 0 && config.getBoolean("bedrock.item.player-heads.auto-collect", false);
+        this.bedrock$item$exclude_items = Set.copyOf(config.getList("bedrock.item.exclude-items", CollectingConfigReader::identifier));
+        this.bedrock$item$exclude_item_patterns = config.getPatterns("bedrock.item.exclude-item-patterns");
         this.bedrock$item$icon_size = config.getInt("bedrock.item.icon-size", 64, 1, Integer.MAX_VALUE);
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
         this.displayDye = config.read("bedrock.display-entity", value -> BedrockEntityDye.readDisplay(value.getAsSection(), false), new BedrockEntityDye(10, List.of()));
         Map<Key, BedrockEntityDye> displayOverrides = new HashMap<>();
-        for (Map.Entry<Key, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
+        for (Map.Entry<List<Key>, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
             ConfigSection section = value.getAsSection();
-            return Map.entry(section.getNonNullIdentifier(ITEM_MODEL), BedrockEntityDye.readDisplay(section, true));
+            List<Key> models = section.getNonNullValue(ITEM_MODEL, ConfigConstants.ARGUMENT_IDENTIFIER, model -> model.getAsNonEmptyList(ConfigValue::getAsIdentifier));
+            return Map.entry(models, BedrockEntityDye.readDisplay(section, true));
         })) {
-            displayOverrides.put(override.getKey(), override.getValue());
+            for (Key model : override.getKey()) {
+                displayOverrides.put(model, override.getValue());
+            }
         }
         this.displayDyeOverrides = Map.copyOf(displayOverrides);
         this.bedrock$additional_identification$name_prefix = config.getString("bedrock.additional-identification.name-prefix", "");
@@ -856,6 +949,16 @@ public final class Config {
 
         this.firstTime = false;
         this.reportErrors(errors);
+    }
+
+    private BedrockPack readBedrockPack(CollectingConfigReader config, String section, BedrockPackMetadata defaults) {
+        String name = config.getString(section + ".name", defaults.name());
+        String description = config.getString(section + ".description", defaults.description());
+        Path icon = config.read(section + ".icon", value -> {
+            String path = CollectingConfigReader.string(value);
+            return path.isBlank() ? null : this.resolvePath(path);
+        }, null);
+        return new BedrockPack(new BedrockPackMetadata(name, description), icon);
     }
 
     private Map<String, String> parseInvalidObjectMapping(CollectingConfigReader config, String path) {
@@ -1083,6 +1186,14 @@ public final class Config {
         return instance.block$simplify_adventure_break_check;
     }
 
+    public static int miningPredictionInterval() {
+        return instance.block$mining_prediction_interval;
+    }
+
+    public static boolean correctPistonMovementPrediction() {
+        return instance.block$correct_piston_movement_prediction;
+    }
+
     public static boolean simplifyAdventurePlaceCheck() {
         return instance.block$simplify_adventure_place_check;
     }
@@ -1128,11 +1239,14 @@ public final class Config {
     }
 
     public static boolean isFileExcluded(Path root, Path file) {
-        List<Pattern> patterns = instance.resource_pack$exclude_files;
-        if (patterns.isEmpty()) {
+        if (instance.resource_pack$exclude_files.isEmpty()) {
             return false;
         }
-        String relativePath = CharacterUtils.replaceBackslashWithSlash(root.relativize(file).toString());
+        return isFileExcluded(CharacterUtils.replaceBackslashWithSlash(root.relativize(file).toString()));
+    }
+
+    public static boolean isFileExcluded(String relativePath) {
+        List<Pattern> patterns = instance.resource_pack$exclude_files;
         for (int i = 0; i < patterns.size(); i++) {
             if (patterns.get(i).matcher(relativePath).matches()) {
                 return true;
@@ -1143,6 +1257,10 @@ public final class Config {
 
     public static Set<String> excludeFileExtensions() {
         return instance.resource_pack$exclude_file_extensions;
+    }
+
+    public static boolean followResourcePackLinks() {
+        return instance.resource_pack$follow_symbolic_links;
     }
 
     public static boolean cacheResourceFiles() {
@@ -1352,6 +1470,10 @@ public final class Config {
         return instance.item$break_power;
     }
 
+    public static OffsetFont offsetFont() {
+        return instance.image$shift;
+    }
+
     public static int codepointStartingValue(Key font) {
         if (instance.image$codepoint_starting_value$overrides.containsKey(font)) {
             return instance.image$codepoint_starting_value$overrides.get(font);
@@ -1369,6 +1491,10 @@ public final class Config {
 
     public static StorageType chunkStorageType() {
         return instance.chunk_system$storage_type;
+    }
+
+    public static boolean asyncSnapshotSave() {
+        return instance.chunk_system$async_snapshot_save;
     }
 
     public static boolean isBlacklistedWorld(String world) {
@@ -1596,36 +1722,83 @@ public final class Config {
         return instance.bedrock$title$layer;
     }
 
-    public static boolean bedrockTitleForceJavaLayout() {
-        return instance.bedrock$title$force_java_layout;
+    public static boolean bedrockTitleUseJavaLayout() {
+        return instance.bedrock$title$use_java_layout;
+    }
+
+    public static boolean bedrockChatUseJavaLayout() {
+        return instance.bedrock$chat$use_java_layout;
     }
 
     public static BedrockSidebarConfig bedrockScoreboard() {
         return instance.bedrock$scoreboard;
     }
 
+    public static int bedrockPlayerListRefreshIntervalTicks() {
+        return instance.bedrock$player_list$refresh_interval_ticks;
+    }
+
+    public static boolean bedrockPlayerListUseJavaLayout() {
+        return instance.bedrock$player_list$use_java_layout;
+    }
+
     public static boolean bedrockBossBarUseJavaLayout() {
         return instance.bedrock$bossbar$use_java_layout;
     }
 
-    public static String bedrockPackName() {
-        return instance.bedrock$main_pack$name;
+    public static boolean bedrockBetterHudEnabled() {
+        return instance.bedrock$enable && instance.bedrock$ui$integration$betterhud$enable;
     }
 
-    public static BedrockPlayerPack bedrockPlayerPack() {
-        return instance.bedrock$player_pack;
+    public static boolean bedrockBetterHudRendered() {
+        return instance.bedrock$ui$integration$betterhud$rendered;
     }
 
-    public static String bedrockPackDescription() {
-        return instance.bedrock$main_pack$description;
+    public static int bedrockBetterHudRefreshIntervalTicks() {
+        return instance.bedrock$ui$integration$betterhud$refresh_interval_ticks;
+    }
+
+    public static int bedrockBetterHudStaticGuiScale() {
+        return instance.bedrock$ui$integration$betterhud$static_gui_scale;
+    }
+
+    public record BedrockPack(BedrockPackMetadata metadata, @Nullable Path icon) {
+    }
+
+    public static BedrockPack bedrockMainPack() {
+        return instance.bedrock$main_pack;
+    }
+
+    public static BedrockPack bedrockSharedPack() {
+        return instance.bedrock$shared_pack;
+    }
+
+    public static BedrockPack bedrockViewerPack() {
+        return instance.bedrock$viewer_pack;
     }
 
     public static boolean bedrockConvertVanillaUiTextures() {
         return instance.bedrock$ui$convert_java_textures;
     }
 
+    public static boolean bedrockTooltipUseJavaLayout() {
+        return instance.bedrock$tooltip$use_java_layout;
+    }
+
     public static List<Pattern> bedrockExcludedFonts() {
-        return instance.bedrock$font$exclude;
+        if (instance.bedrock$font$exclude_fonts.isEmpty()) {
+            return instance.bedrock$font$exclude_font_patterns;
+        }
+        List<Pattern> all = new ArrayList<>(instance.bedrock$font$exclude_font_patterns);
+        for (Key id : instance.bedrock$font$exclude_fonts) {
+            all.add(Pattern.compile(id.asString(), Pattern.LITERAL));
+        }
+        return List.copyOf(all);
+    }
+
+    @Nullable
+    public static Predicate<Key> createBedrockFontExclusionFilter() {
+        return KeyMatcher.create(instance.bedrock$font$exclude_fonts, instance.bedrock$font$exclude_font_patterns);
     }
 
     public static Map<Key, List<GuiGlyphSelector>> bedrockGuiOnlyGlyphs() {
@@ -1634,6 +1807,35 @@ public final class Config {
 
     public static Map<Key, Integer> bedrockFontVerticalOffsets() {
         return instance.bedrock$font$verticalOffsets;
+    }
+
+    public static BedrockFlipbookSettings bedrockFlipbook() {
+        return instance.bedrock$flipbook;
+    }
+
+    public static int bedrockItemMaxVariants() {
+        return instance.bedrock$item$max_variants;
+    }
+
+    public static boolean bedrockPlayerHeadAutoCollect() {
+        return instance.bedrock$item$player_heads$auto_collect;
+    }
+
+    public static Set<Key> bedrockPlayerHeadModels() {
+        return instance.bedrock$item$player_heads$models;
+    }
+
+    public static int bedrockPlayerHeadMaxCollected() {
+        return instance.bedrock$item$player_heads$max_collected;
+    }
+
+    public static int bedrockPlayerHeadDecayDays() {
+        return instance.bedrock$item$player_heads$decay_days;
+    }
+
+    @Nullable
+    public static Predicate<Key> createBedrockItemExclusionFilter() {
+        return KeyMatcher.create(instance.bedrock$item$exclude_items, instance.bedrock$item$exclude_item_patterns);
     }
 
     public static int bedrockItemIconSize() {
@@ -1674,6 +1876,10 @@ public final class Config {
 
     public static List<String> entityIdSources() {
         return instance.entity$id_sources;
+    }
+
+    public static boolean enableCustomEntities() {
+        return instance.entity$custom_entity$enable;
     }
 
     public static boolean enableEntityTracking() {
@@ -1932,6 +2138,10 @@ public final class Config {
 
     public static boolean enableDamageIndicator() {
         return instance.damage_indicator$enable;
+    }
+
+    public static boolean delayDamageIndicatorOneTick() {
+        return instance.damage_indicator$delay_one_tick;
     }
 
     public static DamageVisibility damageIndicatorDefaultVisibility() {

@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.attribute;
 
 import com.google.common.collect.ImmutableMap;
+import net.momirealms.craftengine.core.attribute.vanilla.VanillaAttributeInstance;
+import net.momirealms.craftengine.core.entity.LivingEntity;
 import net.momirealms.craftengine.core.entity.LivingEntityHolder;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -16,17 +18,23 @@ public final class EntityAttributes implements AttributeGetter {
     private final AttributeInstance[] instances;
     private final AttributeInstance[] syncInstances;
     private final ImmutableMap<Key, AttributeInstance> instancesById;
+    @Nullable
     private final BitSet dirtySyncInstances;
     private final BitSet scheduledInstances;
+    @Nullable
+    private final VanillaAttributeInstance maxHealth;
+    @Nullable
+    private PlayerHealthSnapshot transferHealth;
+    private boolean joining;
     private boolean running;
 
     public EntityAttributes(LivingEntityHolder holder, List<Attribute> applicable) {
         this.holder = holder;
-        ImmutableMap.Builder<Key, AttributeInstance> mapBuilder = ImmutableMap.builder();
         int count = 0;
         for (Attribute attribute : applicable) {
             if (attribute.derived() == null) count++;
         }
+        ImmutableMap.Builder<Key, AttributeInstance> mapBuilder = ImmutableMap.builderWithExpectedSize(count);
         this.instances = new AttributeInstance[count];
         this.scheduledInstances = new BitSet(count);
         int index = 0;
@@ -43,11 +51,24 @@ public final class EntityAttributes implements AttributeGetter {
             index++;
         }
         this.instancesById = mapBuilder.build();
-        this.syncInstances = syncCount == 0 ? EMPTY_INSTANCES : new AttributeInstance[syncCount];
+        if (syncCount == 0) {
+            this.syncInstances = EMPTY_INSTANCES;
+            this.dirtySyncInstances = null;
+            this.maxHealth = null;
+            if (!this.scheduledInstances.isEmpty()) {
+                this.holder.wakeAttributes();
+            }
+            return;
+        }
+        this.syncInstances = new AttributeInstance[syncCount];
         this.dirtySyncInstances = new BitSet(syncCount);
         int syncIndex = 0;
+        VanillaAttributeInstance maxHealth = null;
         for (AttributeInstance instance : this.instances) {
             if (!instance.needVanillaSync()) continue;
+            if (maxHealth == null) {
+                maxHealth = instance.maxHealthTarget();
+            }
             instance.syncIndex(syncIndex);
             this.syncInstances[syncIndex] = instance;
             if (instance.needInitialVanillaSync()) {
@@ -55,6 +76,7 @@ public final class EntityAttributes implements AttributeGetter {
             }
             syncIndex++;
         }
+        this.maxHealth = maxHealth;
         if (!this.dirtySyncInstances.isEmpty() || nextRequiredTick() != Long.MAX_VALUE) {
             this.holder.wakeAttributes();
         }
@@ -67,6 +89,56 @@ public final class EntityAttributes implements AttributeGetter {
 
     long currentTick() {
         return this.holder.currentTick();
+    }
+
+    public void onPlayerJoin() {
+        if (this.maxHealth != null) {
+            this.transferHealth = null;
+            this.joining = true;
+            this.holder.wakeAttributes();
+        }
+    }
+
+    public boolean isJoining() {
+        return this.joining;
+    }
+
+    boolean isHealthRestorePending() {
+        return this.joining || this.transferHealth != null;
+    }
+
+    @Nullable
+    public PlayerHealthSnapshot capturePlayerHealth() {
+        if (this.maxHealth == null || this.joining) {
+            return null;
+        }
+        // 连续跨区或同步前退出时，上限可能还没恢复，沿用第一次传送前的快照。
+        if (this.transferHealth != null) {
+            return this.transferHealth;
+        }
+        return new PlayerHealthSnapshot(this.holder.entity.health(), (float) this.maxHealth.getValue());
+    }
+
+    public void onPlayerTransfer(PlayerHealthSnapshot health) {
+        if (this.maxHealth != null) {
+            this.transferHealth = health;
+            this.holder.wakeAttributes();
+        }
+    }
+
+    public void onPlayerUntrack(boolean death) {
+        if (this.maxHealth == null) {
+            return;
+        }
+        LivingEntity player = this.holder.entity;
+        if (death || !player.isAlive()) {
+            player.removeCustomData(PlayerHealthSnapshot.DATA_KEY);
+            return;
+        }
+        PlayerHealthSnapshot health = this.capturePlayerHealth();
+        if (health != null) {
+            player.setCustomData(PlayerHealthSnapshot.DATA_KEY, health);
+        }
     }
 
     public void clearSyncModifiers() {
@@ -86,7 +158,9 @@ public final class EntityAttributes implements AttributeGetter {
 
     void onInstanceDirty(AttributeInstance instance) {
         int syncIndex = instance.syncIndex();
-        if (syncIndex == -1) return;
+        if (syncIndex == -1 || this.dirtySyncInstances == null) {
+            return;
+        }
         this.dirtySyncInstances.set(syncIndex);
         if (!this.running) {
             this.holder.wakeAttributes();
@@ -112,7 +186,15 @@ public final class EntityAttributes implements AttributeGetter {
                     }
                 }
             }
-            flushDirtySyncInstances();
+            this.flushDirtySyncInstances();
+            if (this.joining && this.maxHealth != null) {
+                this.joining = false;
+                PlayerHealthSnapshot.restoreOnJoin(this.holder.entity, (float) this.maxHealth.getValue());
+            } else if (this.transferHealth != null && this.maxHealth != null) {
+                PlayerHealthSnapshot health = this.transferHealth;
+                this.transferHealth = null;
+                health.restore(this.holder.entity, (float) this.maxHealth.getValue());
+            }
             return nextRequiredTick();
         } finally {
             this.running = false;
@@ -130,6 +212,9 @@ public final class EntityAttributes implements AttributeGetter {
     }
 
     private void flushDirtySyncInstances() {
+        if (this.dirtySyncInstances == null) {
+            return;
+        }
         for (int index = this.dirtySyncInstances.nextSetBit(0); index >= 0; index = this.dirtySyncInstances.nextSetBit(index + 1)) {
             AttributeInstance instance = this.syncInstances[index];
             instance.getValue();
@@ -141,7 +226,7 @@ public final class EntityAttributes implements AttributeGetter {
     public EntityAttributesSnapshot createSnapshot() {
         CompoundTag data = new CompoundTag();
         for (AttributeInstance instance : this.instances) {
-            data.putDouble(instance.attribute().id().asString(), instance.getValue());
+            data.putDouble(instance.attribute().snapshotKey(), instance.getValue());
         }
         return new EntityAttributesSnapshot(data);
     }

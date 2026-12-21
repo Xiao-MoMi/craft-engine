@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bukkit.entity;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.momirealms.craftengine.bukkit.attribute.BukkitVanillaAttributeInstance;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -13,6 +12,7 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.InteractionHandProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.effect.MobEffectInstanceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EquipmentSlotProxy;
@@ -31,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 public class BukkitLivingEntity extends BukkitEntity implements net.momirealms.craftengine.core.entity.LivingEntity {
-    private Object2ObjectOpenHashMap<Key, BukkitVanillaAttributeInstance> vanillaAttributes;
 
     protected BukkitLivingEntity() {
         super();
@@ -167,6 +166,11 @@ public class BukkitLivingEntity extends BukkitEntity implements net.momirealms.c
     @Override
     public void setItemInHand(InteractionHand hand, Item item) {
         LivingEntityProxy.INSTANCE.setItemSlot(minecraftEntity(), hand == InteractionHand.MAIN_HAND ? EquipmentSlotProxy.MAINHAND : EquipmentSlotProxy.OFFHAND, item.minecraftItem());
+    }
+
+    @Override
+    public void startUsingItem(InteractionHand hand) {
+        LivingEntityProxy.INSTANCE.startUsingItem(this.minecraftEntity(), hand == InteractionHand.MAIN_HAND ? InteractionHandProxy.MAIN_HAND : InteractionHandProxy.OFF_HAND);
     }
 
     @NotNull

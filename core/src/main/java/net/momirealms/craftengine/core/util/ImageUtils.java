@@ -4,14 +4,47 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.function.Function;
 
 public final class ImageUtils {
 
     private ImageUtils() {
+    }
+
+    public static final class PixelDigest {
+        private int[] row = new int[0];
+        private ByteBuffer bytes = ByteBuffer.allocate(8);
+
+        public void update(MessageDigest digest, BufferedImage image) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            if (this.row.length < width) {
+                this.row = new int[width];
+                this.bytes = ByteBuffer.allocate(Math.max(8, width * Integer.BYTES));
+            }
+            digest.update(this.bytes.clear().putInt(width).putInt(height).flip());
+            for (int y = 0; y < height; y++) {
+                image.getRGB(
+                        0,
+                        y,
+                        width,
+                        1,
+                        this.row,
+                        0,
+                        width
+                );
+                this.bytes.clear();
+                for (int x = 0; x < width; x++) {
+                    this.bytes.putInt(this.row[x]);
+                }
+                digest.update(this.bytes.flip());
+            }
+        }
     }
 
     public static BufferedImage resize(BufferedImage image, int width, int height) {
@@ -83,14 +116,17 @@ public final class ImageUtils {
         BufferedImage result = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int pixel = image.getRGB(x, y);
-                int red = ((pixel >>> 16) & 255) * ((color >>> 16) & 255) / 255;
-                int green = ((pixel >>> 8) & 255) * ((color >>> 8) & 255) / 255;
-                int blue = (pixel & 255) * (color & 255) / 255;
-                result.setRGB(x, y, (pixel & 0xff000000) | (red << 16) | (green << 8) | blue);
+                result.setRGB(x, y, multiplyColor(image.getRGB(x, y), color));
             }
         }
         return result;
+    }
+
+    public static int multiplyColor(int pixel, int color) {
+        int red = ((pixel >>> 16) & 255) * ((color >>> 16) & 255) / 255;
+        int green = ((pixel >>> 8) & 255) * ((color >>> 8) & 255) / 255;
+        int blue = (pixel & 255) * (color & 255) / 255;
+        return (pixel & 0xff000000) | (red << 16) | (green << 8) | blue;
     }
 
     public static BufferedImage composite(List<BufferedImage> layers) {
@@ -124,39 +160,56 @@ public final class ImageUtils {
     public static void writePng(BufferedImage image, Path path) throws IOException {
         Files.createDirectories(path.getParent());
         try (OutputStream output = Files.newOutputStream(path)) {
-            new PngOptimizer(image, 0).write(output);
+            writePng(image, output);
         }
     }
 
+    public static void writePng(BufferedImage image, OutputStream output) throws IOException {
+        new PngOptimizer(image, 0).write(output);
+    }
+
     public static void writeTga(BufferedImage image, Path path) throws IOException {
-        int width = image.getWidth();
-        int height = image.getHeight();
-        if (width > 65535 || height > 65535) {
-            throw new IOException("TGA dimensions exceed 65535");
-        }
+        checkTgaSize(image);
         Files.createDirectories(path.getParent());
         try (OutputStream output = Files.newOutputStream(path)) {
-            byte[] header = new byte[18];
-            header[2] = 2;
-            header[12] = (byte) width;
-            header[13] = (byte) (width >>> 8);
-            header[14] = (byte) height;
-            header[15] = (byte) (height >>> 8);
-            header[16] = 32;
-            header[17] = 0x28;
-            output.write(header);
-            byte[] row = new byte[width * 4];
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    int pixel = image.getRGB(x, y);
-                    int offset = x * 4;
-                    row[offset] = (byte) pixel;
-                    row[offset + 1] = (byte) (pixel >>> 8);
-                    row[offset + 2] = (byte) (pixel >>> 16);
-                    row[offset + 3] = (byte) (pixel >>> 24);
-                }
-                output.write(row);
+            writeTgaPixels(image, output);
+        }
+    }
+
+    public static void writeTga(BufferedImage image, OutputStream output) throws IOException {
+        checkTgaSize(image);
+        writeTgaPixels(image, output);
+    }
+
+    private static void checkTgaSize(BufferedImage image) throws IOException {
+        if (image.getWidth() > 65535 || image.getHeight() > 65535) {
+            throw new IOException("TGA dimensions exceed 65535");
+        }
+    }
+
+    private static void writeTgaPixels(BufferedImage image, OutputStream output) throws IOException {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        byte[] header = new byte[18];
+        header[2] = 2;
+        header[12] = (byte) width;
+        header[13] = (byte) (width >>> 8);
+        header[14] = (byte) height;
+        header[15] = (byte) (height >>> 8);
+        header[16] = 32;
+        header[17] = 0x28;
+        output.write(header);
+        byte[] row = new byte[width * 4];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int pixel = image.getRGB(x, y);
+                int offset = x * 4;
+                row[offset] = (byte) pixel;
+                row[offset + 1] = (byte) (pixel >>> 8);
+                row[offset + 2] = (byte) (pixel >>> 16);
+                row[offset + 3] = (byte) (pixel >>> 24);
             }
+            output.write(row);
         }
     }
 }

@@ -167,7 +167,7 @@ public final class FurnitureEventListener implements Listener {
 
         // 触发家具点击
         BukkitFurniture furniture = event.furniture();
-        InteractionResult result = furniture.controller.onPlayerHit(player, event.hitBox());
+        InteractionResult result = furniture.controller.handlePlayerHit(player, event.hitBox());
         if (InteractionResult.SUCCESS_AND_CANCEL.equals(result)) {
             event.setCancelled(true);
             return;

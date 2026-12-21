@@ -6,6 +6,8 @@ import com.mojang.datafixers.util.Either;
 import net.momirealms.craftengine.bedrock.BlockStateKey;
 import net.momirealms.craftengine.core.block.BlockRegistryMirror;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
+import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.block.JavaBlockModelResolver;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
@@ -32,11 +34,7 @@ final class BedrockBlockDisplayGenerator {
     private BedrockBlockDisplayGenerator() {
     }
 
-    static JsonObject write(JavaModelResources resources,
-                            BedrockDisplayAssets assets,
-                            Map<List<BedrockItemDisplayGenerator.Part>, Integer> meshes,
-                            JsonArray appearances,
-                            List<String> selectors) {
+    static JsonObject write(JavaModelResources resources, BedrockDisplayAssets assets, Map<List<BedrockItemDisplayGenerator.Part>, Integer> meshes, JsonArray appearances, List<String> selectors) throws IOException {
         JsonObject result = new JsonObject();
         if (selectors.isEmpty()) {
             return result;
@@ -66,7 +64,7 @@ final class BedrockBlockDisplayGenerator {
                     poses.put(pose, index);
                 }
                 result.addProperty(key, index);
-            } catch (IOException | IllegalArgumentException | UnsupportedOperationException exception) {
+            } catch (BedrockInputException | JavaResourcePack.MissingModel | IllegalArgumentException | UnsupportedOperationException exception) {
                 TranslationManager.warn("resource_pack.bedrock.block.display_skipped", key, exception.getLocalizedMessage());
             }
         }

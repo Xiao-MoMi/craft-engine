@@ -11,8 +11,6 @@ import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitboxPart;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.entity.seat.Seat;
-import net.momirealms.craftengine.core.entity.seat.SeatOwner;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.context.ChainParameterSource;
@@ -281,13 +279,12 @@ public abstract class Furniture implements Cullable, ChainParameterSource {
     }
 
     /**
-     * 构建服务端变体快照：准备元素、交互箱、座椅、物理 Collider 和剔除数据。
+     * 构建服务端变体快照：准备元素、交互箱、物理 Collider 和剔除数据。
      * 此处只复用实体 ID、构造新状态，不发送客户端变体更新包。
      * 平台层完成行为回调和实体登记后再发布，由玩家网络线程比较已应用快照。
      */
     protected void setVariantInternal(FurnitureVariant variant) {
-        FurnitureVariant previousVariant = this.currentVariant;
-        buildVariantSnapshot(variant);
+        this.buildVariantSnapshot(variant);
 
         // 外部模型
         Supplier<ExternalModel> externalModel = variant.externalModel();
@@ -302,11 +299,6 @@ public abstract class Furniture implements Cullable, ChainParameterSource {
             });
         } else {
             this.hasExternalModel = false;
-        }
-
-        // 触发变体变化，可能变体也无变化，而只是移动
-        if (previousVariant != null) {
-            this.controller.onVariantChange(previousVariant);
         }
     }
 
@@ -350,8 +342,6 @@ public abstract class Furniture implements Cullable, ChainParameterSource {
         ObjectArrayList<ColliderConfig> colliderConfigs = new ObjectArrayList<>(furnitureHitBoxConfigs.size());
         List<FurnitureHitBox> hitboxes = new ObjectArrayList<>(furnitureHitBoxConfigs.size());
 
-        // 辅助map，用于排除重复的座椅
-        Map<Vector3f, Seat<SeatOwner>> seatMap = null;
         for (int configIndex = 0, configCount = furnitureHitBoxConfigs.size(); configIndex < configCount; configIndex++) {
             FurnitureHitBoxConfig<?> furnitureHitBoxConfig = furnitureHitBoxConfigs.get(configIndex);
             FurnitureHitBox hitbox = furnitureHitBoxConfig.create(this);
@@ -372,13 +362,6 @@ public abstract class Furniture implements Cullable, ChainParameterSource {
             for (int i = 0, count = hitbox.partCount(); i < count; i++) {
                 FurnitureHitboxPart part = hitbox.part(i);
                 hitboxMap.put(part.entityId(), hitbox);
-            }
-            Seat<SeatOwner>[] seats = hitbox.seats();
-            for (int index = 0; index < seats.length; index++) {
-                if (seatMap == null) seatMap = new HashMap<>(4);
-                Vector3f seatPos = seats[index].config().position();
-                Seat<SeatOwner> existing = seatMap.putIfAbsent(seatPos, seats[index]);
-                if (existing != null) seats[index] = existing;
             }
             hitbox.collectInteractableEntityId(interactableCollector);
             int colliderCount = hitbox.colliderConfigCount();
@@ -564,13 +547,6 @@ public abstract class Furniture implements Cullable, ChainParameterSource {
 
     public void addCollidersToWorld() {
         this.snapshot.addCollidersToWorld(this.world());
-    }
-
-    /**
-     * Destroys all seats associated with this furniture.
-     */
-    public void destroySeats() {
-        this.snapshot.destroySeats();
     }
 
     public boolean isValid() {

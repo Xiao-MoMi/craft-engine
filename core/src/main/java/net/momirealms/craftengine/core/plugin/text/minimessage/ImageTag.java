@@ -16,7 +16,9 @@ import java.util.Optional;
 public final class ImageTag extends StaticTagResolver {
     public static final ImageTag INSTANCE = new ImageTag();
 
-    private ImageTag() { super("image"); }
+    private ImageTag() {
+        super("image", "glyph");
+    }
 
     @Override
     public Tag resolve(@NotNull String name, @NotNull ArgumentQueue arguments, @NotNull Context ctx) throws ParsingException {

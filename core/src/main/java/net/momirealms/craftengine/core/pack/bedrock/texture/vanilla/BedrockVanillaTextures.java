@@ -23,7 +23,7 @@ public final class BedrockVanillaTextures {
 
     public static void write(JavaResourcePack resources, Path root, BedrockTerrainAtlas atlas) throws IOException {
         VanillaTextureRegistry textures = new VanillaTextureRegistry();
-        VanillaTextureWriter output = new VanillaTextureWriter(root, textures, Config.bedrockConvertVanillaUiTextures());
+        VanillaTextureWriter output = new VanillaTextureWriter(root, textures, Config.bedrockConvertVanillaUiTextures(), atlas.flipbookSettings());
         VanillaTextureContext context = new VanillaTextureContext(resources, root, output);
         for (BedrockTextureConverter converter : CONVERTERS) {
             converter.convert(context);

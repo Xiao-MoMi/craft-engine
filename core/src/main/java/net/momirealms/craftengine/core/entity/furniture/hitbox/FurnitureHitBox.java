@@ -2,8 +2,6 @@ package net.momirealms.craftengine.core.entity.furniture.hitbox;
 
 import net.momirealms.craftengine.core.entity.furniture.ColliderConfig;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.entity.seat.Seat;
-import net.momirealms.craftengine.core.entity.seat.SeatOwner;
 import net.momirealms.craftengine.core.world.EntityHitResult;
 import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.collision.AABB;
@@ -13,13 +11,6 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public interface FurnitureHitBox {
-    @SuppressWarnings("unchecked")
-    Seat<SeatOwner>[] EMPTY_SEATS = new Seat[0];
-
-    default Seat<SeatOwner>[] seats() {
-        return EMPTY_SEATS;
-    }
-
     default int colliderConfigCount() {
         return 0;
     }

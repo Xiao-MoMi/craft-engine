@@ -98,6 +98,9 @@ command.pack_preset.no_permission: '<red>No tienes permiso para usar el preajust
 command.pack_preset.success: '<white>Se ha aplicado el preajuste de paquetes de recursos <arg:0></white>'
 command.pack_preset.unchanged: '<red>Tus preferencias ya coinciden con el preajuste <arg:0></red>'
 command.pack_preset.unknown: '<red>Preajuste de paquetes de recursos desconocido: <arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> recibirá los identificadores originales de los modelos de objetos.</white>
+command.item_model_obfuscation.on: <white>La ofuscación de modelos de objetos de <arg:0> vuelve a usar la configuración del servidor.</white>
+command.item_model_obfuscation.target_required: <red>Indica un jugador en línea al ejecutar este comando desde la consola.</red>
 command.loot.input_disabled: '<red>Este contenedor no admite objetos</red>'
 command.loot.inserted: '<white>Se han insertado objetos de <arg:0> pilas de botín</white>'
 command.loot.not_container: '<red>El bloque de destino no es un contenedor</red>'
@@ -311,10 +314,10 @@ resource.unknown_error: "Tipo de error desconocido"
 resource_pack.bad_sprite: 'El bloque ''<arg:0>'' usa el sprite ''<arg:1>'', que debería estar en el atlas ''<arg:2>'' pero solo está definido en el atlas ''<arg:3>'''
 resource_pack.bedrock.block.bounds: "La forma <arg:1> excede los límites de Bedrock (altura máxima <arg:0>)"
 resource_pack.bedrock.block.collision: "Bedrock admite un máximo de 16 cajas de colisión por estado"
-resource_pack.bedrock.block.conflict: "Los estados que comparten <arg:0> difieren en colisión, selección, luz o fricción"
-resource_pack.bedrock.block.sound_conflict: "Los estados que comparten <arg:0> tienen sonidos distintos: <arg:1> <arg:2>, <arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "No se pudo resolver el audio del evento de sonido de Java <arg:0>"
 resource_pack.bedrock.texture.fallback: "No se pudo cargar la textura de Bedrock <arg:0>. Se usará la textura de sustitución: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "La apariencia de <arg:0> no es válida o su URL no pertenece al servicio de texturas de Mojang. Se usará la cabeza predeterminada."
+resource_pack.bedrock.texture.skin_fallback: "No se pudo cargar la apariencia de Mojang <arg:0> (<arg:1>). Se usará la cabeza predeterminada."
 resource_pack.bedrock.texture.no_sprite: "No se encontró ningún sprite utilizable en los atlas de texturas"
 resource_pack.bedrock.block.sound_missing: "No se pudo resolver el sonido <arg:0> para <arg:1>. Las acciones afectadas serán silenciosas"
 resource_pack.bedrock.block.definition: "La definición de estados de <arg:0> no contiene variants ni multipart"
@@ -351,6 +354,7 @@ resource_pack.bedrock.item.binding: "No se pudo vincular el objeto <arg:0> (mate
 resource_pack.bedrock.reason.armor_animation: "No se admiten texturas de armadura animadas: <arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "Relación de aspecto inesperada en la textura de equipamiento: <arg:0>"
 resource_pack.bedrock.reason.render_target: "Objetivo de renderizado no compatible: <arg:0>"
+resource_pack.bedrock.reason.special_model: "Modelo especial no compatible <arg:0> (modelo base <arg:1>)"
 resource_pack.bedrock.reason.composite_child: "Nodo secundario no compatible en el modelo compuesto: <arg:0>"
 resource_pack.bedrock.reason.static_icon: "El modelo no se puede renderizar como un icono estático: <arg:0>"
 resource_pack.bedrock.reason.geometry: "Geometría de modelo no compatible: <arg:0>"
@@ -359,8 +363,13 @@ resource_pack.bedrock.reason.affine_transform: "La transformación del modelo re
 resource_pack.bedrock.reason.nonuniform_transform: "Esta ruta de geometría compacta requiere una escala uniforme positiva"
 resource_pack.bedrock.reason.head_texture: "Textura de cabeza de jugador ausente o no válida: <arg:0>"
 resource_pack.bedrock.item.tint_fallback: "Item <arg:0> uses multiple dynamic tint sources in <arg:1>; using each material's default color."
+resource_pack.bedrock.item.variant_limit: "Se omitió el objeto de Bedrock <arg:0> (modelo <arg:1>): supera el límite de <arg:2> variantes de registro (bedrock.item.max-variants)."
+resource_pack.bedrock.item.missing_model: "Se omitió el objeto de Bedrock <arg:0>. La definición <arg:1> hace referencia al modelo de Java ausente <arg:2>."
+resource_pack.bedrock.flipbook.resized: "Se redujo el lado de cada fotograma de <arg:0> de <arg:1> a <arg:2> píxeles (altura máxima de la tira: <arg:3> píxeles)."
+resource_pack.bedrock.flipbook.skipped: "Se omitió el recurso de Bedrock <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Se omitió la variante de objeto de Bedrock <arg:0> del modelo <arg:1> en <arg:2>: <arg:3>"
 resource_pack.bedrock.item.display_skipped: "Se omitió el modelo de visualización de Bedrock para <arg:0> en el contexto <arg:1>: <arg:2>"
+resource_pack.bedrock.item.head_material: "Se omitió el cambio de apariencia de <arg:0> (variante <arg:1>) porque la cabeza no tiene una ranura de material que se pueda sustituir por separado."
 resource_pack.bedrock.item.armor_skipped: "Se omitió la armadura de Bedrock para <arg:0> con el equipamiento <arg:1>: <arg:2>"
 resource_pack.bedrock.sidebar.match: "Un perfil de sidebar requiere objective-id o title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "ID de elemento de sidebar duplicado: <arg:0>"
@@ -384,6 +393,7 @@ resource_pack.export_finished: 'Paquete de recursos exportado a <arg:0> en <arg:
 resource_pack.generation_finished: Paquete de recursos generado en <arg:0>ms
 resource_pack.generation_started: Generando paquete de recursos...
 resource_pack.invalid_overlay_format: Formato de superposición no válido '<arg:0>'. El formato debe contener el marcador de posición '{version}'
+resource_pack.offset_space_version: 'La versión mínima del paquete de recursos es <arg:0>. El modo modern usa el proveedor de fuentes space, que requiere Minecraft 1.19 o posterior. El paquete de recursos se puede generar igualmente.'
 resource_pack.item_model.conflict: Error al generar el modelo de objeto '<arg:0>' porque el archivo '<arg:1>' ya existe
 resource_pack.json_optimization_started: '> Optimizando archivos json...'
 resource_pack.malformatted_json: El archivo Json '<arg:0>' tiene un formato incorrecto

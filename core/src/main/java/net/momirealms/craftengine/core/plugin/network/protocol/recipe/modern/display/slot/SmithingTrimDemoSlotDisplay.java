@@ -10,6 +10,8 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Function;
+
 public final class SmithingTrimDemoSlotDisplay implements SlotDisplay {
     private final SlotDisplay base;
     private final SlotDisplay material;
@@ -60,6 +62,15 @@ public final class SmithingTrimDemoSlotDisplay implements SlotDisplay {
             });
         } else {
             this.trimPattern.write(buf, writer);
+        }
+    }
+
+    @Override
+    public void applyClientboundData(Function<Item, Item> function) {
+        this.base.applyClientboundData(function);
+        this.material.applyClientboundData(function);
+        if (!VersionHelper.isOrAbove1_21_5) {
+            this.trimPattern.applyClientboundData(function);
         }
     }
 

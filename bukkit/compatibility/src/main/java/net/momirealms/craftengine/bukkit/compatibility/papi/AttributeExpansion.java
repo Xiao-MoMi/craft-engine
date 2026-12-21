@@ -10,12 +10,9 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.StringUtils;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Optional;
 
 public final class AttributeExpansion extends PlaceholderExpansion {
     private final CraftEngine plugin;
@@ -50,25 +47,27 @@ public final class AttributeExpansion extends PlaceholderExpansion {
     // %ceattr_<mode>_<属性id>%，mode ∈ base / value / weapon
     // value 支持 +weapon 后缀：额外合并主手武器的 weapon 作用域贡献
     // 例：%ceattr_value+weapon_example:crit_chance%
+    @Nullable
     @Override
-    public @Nullable String onPlaceholderRequest(Player bukkitPlayer, @NotNull String params) {
-        if (bukkitPlayer == null) return null;
-        String[] split = StringUtils.split(params, '_', 2);
-        if (split.length != 2) return null;
-        String mode = split[0];
-        boolean withWeapon = mode.endsWith("+weapon");
-        if (withWeapon) {
-            mode = mode.substring(0, mode.length() - "+weapon".length());
+    public String onPlaceholderRequest(Player bukkitPlayer, @NotNull String params) {
+        if (bukkitPlayer == null) {
+            return null;
         }
-        Optional<Attribute> optionalAttribute = this.plugin.attributeManager().getAttribute(Key.of(split[1]));
-        if (optionalAttribute.isEmpty()) return null;
-        Attribute attribute = optionalAttribute.get();
-        BukkitServerPlayer player = BukkitAdaptor.adapt(bukkitPlayer);
+        int separator = params.indexOf('_');
+        if (separator <= 0) {
+            return null;
+        }
         AttributeManager manager = this.plugin.attributeManager();
-        return switch (mode) {
-            case "base" -> withWeapon ? null : String.valueOf(attribute.baseValueSource().resolve(player));
-            case "value" -> String.valueOf(effectiveValue(manager, player, attribute, withWeapon));
-            case "weapon" -> withWeapon ? null : String.valueOf(weaponValue(manager, player, attribute));
+        Attribute attribute = manager.getAttribute(Key.ofCached(params.substring(separator + 1))).orElse(null);
+        if (attribute == null) {
+            return null;
+        }
+        BukkitServerPlayer player = BukkitAdaptor.adapt(bukkitPlayer);
+        return switch (params.substring(0, separator)) {
+            case "base" -> String.valueOf(attribute.baseValueSource().resolve(player));
+            case "value" -> String.valueOf(effectiveValue(manager, player, attribute, false));
+            case "value+weapon" -> String.valueOf(effectiveValue(manager, player, attribute, true));
+            case "weapon" -> String.valueOf(weaponValue(manager, player, attribute));
             default -> null;
         };
     }

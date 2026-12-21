@@ -16,6 +16,7 @@ repositories {
     maven("https://repo.codemc.io/repository/maven-public/") // quickshop
     maven("https://repo.opencollab.dev/main/") // geyser
     maven("https://maven.playpro.com/") // coreprotect
+    maven("https://api.modrinth.com/maven") // fakeplayerplus
 }
 
 dependencies {
@@ -33,6 +34,7 @@ dependencies {
 
     // Reflection
     compileOnly(libs.sparrow.reflection)
+    compileOnly(libs.byte.buddy)
     // NMS
     // Placeholder
     compileOnly(libs.placeholder.api)
@@ -42,6 +44,7 @@ dependencies {
     compileOnly(libs.compat.modelengine)
     // BetterModel
     compileOnly(libs.compat.bettermodel)
+    compileOnly(libs.compat.betterhud) { isTransitive = false }
     compileOnly(libs.authlib)
     // LuckPerms
     compileOnly(libs.compat.luckperms)
@@ -68,6 +71,8 @@ dependencies {
     compileOnly(files("${rootProject.rootDir}/libs/worldguard-bukkit-${versionOf("worldguard")}-dist.jar"))
     // QuickShop
     compileOnly(libs.compat.quickshop)
+    // FakePlayer
+    compileOnly(libs.compat.fakeplayerplus)
     // Geyser
     compileOnly(libs.compat.geyser)
     // Floodgate
@@ -86,6 +91,7 @@ dependencies {
     netty(project, JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME)
     testImplementation(project(":core"))
     testImplementation(project(":bukkit"))
+    testImplementation(libs.compat.betterhud) { isTransitive = false }
     testImplementation(libs.compat.bettermodel)
     nbt(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     common(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)

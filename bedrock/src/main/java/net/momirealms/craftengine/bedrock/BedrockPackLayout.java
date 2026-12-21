@@ -8,20 +8,37 @@ public final class BedrockPackLayout {
     public static final String DYED_ICON_PREFIX = NAMESPACE + "_dye:";
 
     public static final String BOSS_BARS = "craftengine/boss_bars.json";
+    public static final String TOOLTIP_STYLES = "craftengine/tooltip_styles.json";
+    public static final String UI_COMMON = "ui/ui_common.json";
     public static final String BOSS_BAR_FONT_BASELINES = "font_baselines";
     public static final String SOUND_MAPPINGS = "craftengine/sounds.json";
     public static final String MODEL_DISPLAYS = "craftengine/model_displays.json";
+    public static final String DISPLAY_HEADS = "craftengine/display_heads.json";
+    public static final String DISPLAY_HEAD_IDENTIFIER = ID_PREFIX + "item_display_head";
     public static final String ELYTRA_VARIANTS = "craftengine/elytra_variants.json";
     public static final String NATIVE_MODELS = "craftengine/native_models.json";
+    public static final String ANIMATION_BITS = "animation_bits";
     public static final String TRANSLATIONS = "craftengine/translations.json";
-    public static final String PLAYER_PACK = "craftengine/player-pack.json";
+    public static final String PLAYER_LIST_REFRESH_TICKS = "player_list_refresh_ticks";
+    public static final String UI_VERSION = "ui_version";
+    public static final int CURRENT_UI_VERSION = 1;
+    public static final String JAVA_PLAYER_LIST = "java_player_list";
+    public static final String PACK_ICON = "pack_icon.png";
+    public static final String SHARED_PACK = "craftengine/shared_pack.json";
+    public static final String SHARED_PACK_ICON = "craftengine/shared_pack.png";
+    public static final String VIEWER_PACK = "craftengine/viewer_pack.json";
+    public static final String VIEWER_PACK_ICON = "craftengine/viewer_pack.png";
     public static final String SCOREBOARD = "craftengine/scoreboard.json";
     public static final String TITLE = "craftengine/title.json";
     public static final String FORCE_JAVA_LAYOUT = "force_java_layout";
+    public static final String CHAT_IMAGES = "chat_images";
     public static final String POCKET_CLASSIC_MENUS = "pocket_classic_menus";
     public static final String TEXT_VERTICAL_OFFSETS = "vertical_offsets";
     public static final String FONTS = "craftengine/fonts.json";
     public static final String CRAFTENGINE_TEXTURES = "textures/" + NAMESPACE;
+    public static final String HEAD_TEXTURES = CRAFTENGINE_TEXTURES + "/heads";
+    public static final String VIEWER_HEAD_TEXTURE = HEAD_TEXTURES + "/viewer";
+    public static final String VIEWER_FACE_TEXTURE = HEAD_TEXTURES + "/face";
     public static final String NATIVE_MODEL_TEXTURES = CRAFTENGINE_TEXTURES + "/native";
     public static final String CRAFTENGINE_PARTICLE_TEXTURES = "textures/particle/" + NAMESPACE;
     public static final String CRAFTENGINE_SOUNDS = "sounds/" + NAMESPACE;
@@ -53,6 +70,13 @@ public final class BedrockPackLayout {
 
     public static final String BEDROCK_IDENTIFIER = "bedrock_identifier";
     public static final String HEAD_IDENTIFIER = "head_identifier";
+    public static final String HEAD_MODEL = "head_model";
+    public static final String HEAD_MATERIAL = "head_material";
+    public static final String HELD_HEAD_MODEL = "held_head_model";
+    public static final String DISPLAY_HEAD_MODEL = "display_head_model";
+    public static final String HELD_HEAD_MATERIAL = "held_head_material";
+    public static final String HELD_ATTACHABLE = "held_attachable";
+    public static final String SKULL_SKIN_HASHES = "skull_skin_hashes";
     public static final String WORLD_VIEW = "world_view";
     public static final String TINT_SOURCES = "tint_sources";
     public static final String ITEM_TYPE = "item_type";
@@ -71,7 +95,6 @@ public final class BedrockPackLayout {
     public static final String MIN_INCLUSIVE = "min_inclusive";
     public static final String MAX_EXCLUSIVE = "max_exclusive";
 
-    public static final String UNSUPPORTED_REASON = "unsupported_reason";
     public static final String GENERATED = "generated";
     public static final String CLIENT_BEHAVIOR = "client_behavior";
     public static final String PLACES_BLOCK = "places_block";

@@ -39,9 +39,7 @@ public interface PlayerProxy extends LivingEntityProxy {
     Object drop(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean dropAround, boolean traceItem, boolean callEvent);
 
     @MethodInvoker(name = "drop", activeIf = "max_version=26.2")
-    default Object drop(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean retainOwnership) {
-        return drop(target, droppedItem, retainOwnership, net.momirealms.craftengine.proxy.minecraft.util.PredictionProxy.SERVER_ONLY);
-    }
+    Object drop(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean retainOwnership);
 
     @MethodInvoker(name = "getCooldowns")
     Object getCooldowns(Object target);

@@ -3,7 +3,6 @@ package net.momirealms.craftengine.core.pack.bedrock.item.visual;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.block.BedrockBlockDefinitions;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
@@ -11,6 +10,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
 import net.momirealms.craftengine.core.pack.bedrock.model.*;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry.EdgeMerging;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel.Texture;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
@@ -20,43 +20,55 @@ import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3d;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 
-import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
 import static net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource.WHITE;
 
-public final class BedrockItemDisplayBlocks {
+public final class BedrockItemDisplayBlocks implements AutoCloseable {
     private final BedrockTerrainAtlas atlas;
     private final BedrockBlockDefinitions blockDefinitions;
     private final Map<BedrockItemGeometry.Material, String> textureTiles = new HashMap<>();
+    private final List<BedrockItemGeometry.Material> pendingTiles = new ArrayList<>();
+    private final List<List<Geometry>> pendingAppearances = new ArrayList<>();
+    private final List<AddedTransform> pendingTransforms = new ArrayList<>();
     private final BedrockAffineFaces affineFaces = new BedrockAffineFaces();
-    private final Map<GeometryKey, List<Geometry>> geometries = new HashMap<>();
+    private final Map<Integer, List<Shape>> shapes = new LinkedHashMap<>();
+    private final LinkedHashMap<GeneratedPart, StoredShape> generatedParts = new LinkedHashMap<>(16, 0.75f, true);
+    private final BedrockCompositeParts composites = new BedrockCompositeParts();
+    private final BedrockItemAssets assets;
+    private BedrockDisplayCubes storedCubes;
 
-    public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) {
+    public BedrockItemDisplayBlocks(BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, BedrockItemAssets assets) {
+        this.assets = assets;
         this.atlas = atlas;
         this.blockDefinitions = blockDefinitions;
     }
 
-    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, Path root) throws IOException {
-        return this.write(item, models, resolver, textures, root, null);
+    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures) throws IOException {
+        return this.write(item, models, resolver, textures, null);
     }
 
-    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, Path root, DisplayPosition view) throws IOException {
+    public DisplayBlock write(Key item, List<ItemBindingRule> models, JavaModelResolver resolver, JavaPackTextureSource textures, @Nullable DisplayPosition view) throws IOException {
         String name = item.namespace() + '/' + item.value();
         Map<TextureKey, BedrockElementGeometry.Material> bindings = new LinkedHashMap<>();
         Map<String, BedrockItemGeometry.Material> images = new LinkedHashMap<>();
         JsonArray cubes = new JsonArray();
+        List<JsonArray> parts = new ArrayList<>(models.size());
+        List<BedrockCompositeParts.Piece> composite = null;
         JavaModel displayModel = null;
+        GeneratedPart generatedPart = null;
+        String headMaterial = null;
+        boolean bakedHead = false;
         for (ItemBindingRule rule : models) {
             ItemRenderTarget.Model target = (ItemRenderTarget.Model) rule.target();
+            boolean dynamicHead = target.headModel() != null;
             JavaModel model = target.resolve(resolver);
             if (displayModel == null) {
                 displayModel = model;
@@ -87,44 +99,156 @@ public final class BedrockItemDisplayBlocks {
                 part = new JsonArray();
                 List<Texture> layers = resolver.resolveLayers(model);
                 // 复合模型最后会整体适配尺寸，变换或缩放前保留原边缘面的坐标。
-                boolean mergeEdges = models.size() == 1 && BedrockModelTransform.isIdentity(transformation);
+                boolean identity = BedrockModelTransform.isIdentity(transformation);
+                boolean mergeEdges = models.size() == 1 && identity;
+                List<GeneratedLayer> inputs = identity && BedrockModelTransform.canBakeCubes(transformation) ? new ArrayList<>(layers.size()) : null;
                 for (int layer = 0; layer < layers.size(); layer++) {
                     int color = layer < target.tints().size() ? textures.resolveTint(target.tints().get(layer)) : WHITE;
-                    BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color), bindings, images, textures);
-                    TextureData data = textures.read(layers.get(layer), TextureUsage.ITEM);
+                    BedrockElementGeometry.Material material = bindTexture(new TextureKey(layers.get(layer), color, false), bindings, images, textures);
+                    TextureData data = images.get(material.name()).data();
                     int size = Math.max(data.image().getWidth(), data.image().getHeight());
-                    BedrockGeneratedGeometry.addLayer(part, textures.outline(data), material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
+                    if (inputs == null) {
+                        textures.addGeneratedLayer(part, data, material.name(), layer, size, size, mergeEdges ? EdgeMerging.SOLID_TEXTURE : EdgeMerging.NONE);
+                    } else {
+                        inputs.add(new GeneratedLayer(textures.outline(data), material.name(), size));
+                    }
+                }
+                if (inputs != null) {
+                    if (models.size() > 1) {
+                        if (composite == null) {
+                            composite = new ArrayList<>(models.size());
+                            for (JsonArray previous : parts) {
+                                composite.add(new BedrockCompositeParts.Piece(previous));
+                            }
+                        }
+                        composite.add(new BedrockCompositeParts.Piece(inputs));
+                        continue;
+                    }
+                    // 置物架的垂直中心取决于姿态，只有相同姿态才能复用已计算的 fixed 变换。
+                    JavaModel.Transform shelf = view == DisplayPosition.ON_SHELF ? displayModel.display().getOrDefault(view, JavaModel.Transform.IDENTITY) : null;
+                    generatedPart = new GeneratedPart(inputs, shelf);
+                    StoredShape stored = this.generatedParts.get(generatedPart);
+                    if (stored != null) {
+                        JsonObject transforms;
+                        if (shelf != null) {
+                            transforms = new JsonObject();
+                            transforms.add("fixed", stored.shelfTransform());
+                        } else {
+                            transforms = this.displayTransforms(displayModel, cubes, null, 1, view);
+                        }
+                        return this.registerAppearance(item, stored.shape(), transforms, this.writeMaterials(name, images), null);
+                    }
+                    for (int layer = 0; layer < inputs.size(); layer++) {
+                        GeneratedLayer input = inputs.get(layer);
+                        textures.addGeneratedLayer(part, images.get(input.material()).data(), input.material(), layer, input.size(), input.size(), EdgeMerging.SOLID_TEXTURE);
+                    }
                 }
             } else if (model.kind() == JavaModel.GeometryKind.ELEMENTS) {
                 Map<JavaModel.Face, BedrockElementGeometry.Material> faces = new LinkedHashMap<>();
                 for (JavaModel.Element element : model.elements()) {
                     for (JavaModel.Face face : element.faces().values()) {
                         int color = face.tintIndex() >= 0 && face.tintIndex() < target.tints().size() ? textures.resolveTint(target.tints().get(face.tintIndex())) : WHITE;
-                        faces.put(face, bindTexture(new TextureKey(face.texture(), color), bindings, images, textures));
+                        // 同一 PROFILE 的脸和帽子共用一槽，固定部件即使使用相同贴图也不能跟着换肤。
+                        BedrockElementGeometry.Material material = bindTexture(new TextureKey(face.texture(), color, dynamicHead), bindings, images, textures);
+                        faces.put(face, material);
+                        if (dynamicHead) {
+                            headMaterial = material.name();
+                        }
                     }
                 }
                 part = BedrockElementGeometry.convert(model, faces);
             } else {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
             }
-            cubes.addAll(this.affineFaces.transform(part, transformation, images));
+            int materialCount = images.size();
+            JsonArray transformed = this.affineFaces.transform(part, transformation, images);
+            // 只有头颅自身的错切面烘焙了新贴图时，替换原槽才无法覆盖全部头颅面。
+            if (dynamicHead && images.size() > materialCount) {
+                bakedHead = true;
+            }
+            if (composite != null) {
+                composite.add(new BedrockCompositeParts.Piece(transformed));
+            } else {
+                parts.add(transformed);
+                cubes.addAll(transformed);
+            }
         }
         // 合并后统一缩小，避免各子模型分别适配尺寸而改变相对位置。
-        float geometryScale = BedrockElementGeometry.fit(cubes).scale();
-        JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, geometryScale, view);
+        float geometryScale = composite == null ? BedrockElementGeometry.fit(cubes) : this.composites.fit(composite, textures, images);
+        JsonObject transforms = displayModel == null ? new JsonObject() : this.displayTransforms(displayModel, cubes, composite, geometryScale, view);
+        Map<String, String> materials = this.writeMaterials(name, images);
+        Shape shape;
+        if (composite == null) {
+            // fit 可能整体缩放几何。只登记缩放、变换及材质槽均已确定的部件，组合保留原来的层顺序。
+            List<BedrockDisplayCubes.Part> stored = this.storage().store(parts);
+            shape = this.findShape(cubes, cubes.hashCode(), stored);
+        } else {
+            List<BedrockDisplayCubes.Part> stored = this.composites.store(composite, this.storage());
+            int hash = 1;
+            for (BedrockDisplayCubes.Part part : stored) {
+                hash = part.appendHash(hash);
+            }
+            shape = this.findShape(null, hash, stored);
+        }
+        DisplayBlock display = this.registerAppearance(item, shape, transforms, materials, bakedHead ? null : headMaterial);
+        if (generatedPart != null && geometryScale == 1) {
+            this.generatedParts.put(generatedPart, new StoredShape(shape, generatedPart.shelf() == null ? null : transforms.getAsJsonObject("fixed")));
+            if (this.generatedParts.size() > 256) {
+                this.generatedParts.pollFirstEntry();
+            }
+        }
+        return display;
+    }
+
+    private Map<String, String> writeMaterials(String name, Map<String, BedrockItemGeometry.Material> images) throws IOException {
         Map<String, String> materials = new LinkedHashMap<>();
+        for (BedrockItemGeometry.Material material : images.values()) {
+            if (material.data().animation() != null && !this.textureTiles.containsKey(material)) {
+                this.atlas.validate(material.data(), name);
+            }
+        }
         int index = 0;
         for (Map.Entry<String, BedrockItemGeometry.Material> entry : images.entrySet()) {
             String tile = this.textureTiles.get(entry.getValue());
             if (tile == null) {
                 tile = name + "/layer_" + index;
-                this.atlas.write(entry.getValue().data(), entry.getValue().color(), tile, root);
+                this.pendingTiles.add(entry.getValue());
                 this.textureTiles.put(entry.getValue(), tile);
             }
             materials.put(entry.getKey(), tile);
             index++;
         }
-        return this.writeGeometry(item, cubes, transforms, materials, root);
+        return materials;
+    }
+
+    public void commitItem() throws IOException {
+        // 所有变体都可用后再写图集，防止跳过的变体占用后续物品的贴图名。
+        for (BedrockItemGeometry.Material material : this.pendingTiles) {
+            this.atlas.write(material.data(), material.color(), this.textureTiles.get(material), this.assets.root());
+        }
+        this.clearPending();
+    }
+
+    public void discardItem() {
+        for (BedrockItemGeometry.Material material : this.pendingTiles) {
+            this.textureTiles.remove(material);
+        }
+        for (List<Geometry> appearances : this.pendingAppearances) {
+            appearances.removeLast();
+        }
+        for (AddedTransform transform : this.pendingTransforms) {
+            transform.transforms().remove(transform.name());
+        }
+        this.clearPending();
+    }
+
+    private void clearPending() {
+        this.pendingTiles.clear();
+        this.pendingAppearances.clear();
+        this.pendingTransforms.clear();
+    }
+
+    private record AddedTransform(JsonObject transforms, String name) {
     }
 
     private static BedrockElementGeometry.Material bindTexture(TextureKey key,
@@ -134,42 +258,58 @@ public final class BedrockItemDisplayBlocks {
         BedrockElementGeometry.Material material = bindings.get(key);
         if (material == null) {
             TextureData data = textures.read(key.texture(), TextureUsage.ITEM);
-            int width = data.image().getWidth();
-            int height = data.image().getHeight();
-            float size = Math.max(width, height);
-            material = new BedrockElementGeometry.Material("layer" + bindings.size(), width / size, height / size);
+            float uScale = (float) data.image().getWidth() / data.terrainWidth();
+            float vScale = (float) data.image().getHeight() / data.terrainHeight();
+            material = new BedrockElementGeometry.Material("layer" + bindings.size(), uScale, vScale);
             bindings.put(key, material);
             images.put(material.name(), new BedrockItemGeometry.Material(data, key.color()));
         }
         return material;
     }
 
-    private DisplayBlock writeGeometry(Key item, JsonArray cubes, JsonObject transforms, Map<String, String> materials, Path root) throws IOException {
-        GeometryKey key = new GeometryKey(cubes, materials);
-        List<Geometry> candidates = this.geometries.computeIfAbsent(key, ignored -> new ArrayList<>());
-        for (Geometry candidate : candidates) {
-            // 相同几何可补充尚未使用的场景姿态；已有场景姿态冲突时必须另建，避免覆盖旧物品的外观。
-            if (compatibleTransforms(candidate.transforms(), transforms)) {
-                boolean changed = false;
+    private BedrockDisplayCubes storage() throws IOException {
+        if (this.storedCubes == null) {
+            this.storedCubes = new BedrockDisplayCubes(this.assets.root());
+        }
+        return this.storedCubes;
+    }
+
+    private Shape findShape(@Nullable JsonArray cubes, int hash, List<BedrockDisplayCubes.Part> parts) throws IOException {
+        List<Shape> candidates = this.shapes.computeIfAbsent(hash, ignored -> new ArrayList<>(1));
+        for (Shape candidate : candidates) {
+            if (candidate.parts().equals(parts)) {
+                return candidate;
+            }
+            if (cubes == null) {
+                cubes = this.storedCubes.read(parts);
+            }
+            if (GsonHelper.equalsSerialized(cubes, this.storedCubes.read(candidate.parts()))) {
+                return candidate;
+            }
+        }
+        Shape shape = new Shape(parts, new LinkedHashMap<>());
+        candidates.add(shape);
+        return shape;
+    }
+
+    private DisplayBlock registerAppearance(Key item, Shape shape, JsonObject transforms, Map<String, String> materials, @Nullable String headMaterial) {
+        List<Geometry> appearances = shape.byMaterials().computeIfAbsent(materials, ignored -> new ArrayList<>(1));
+        for (Geometry candidate : appearances) {
+            if (Objects.equals(candidate.display().headMaterial(), headMaterial) && compatibleTransforms(candidate.transforms(), transforms)) {
                 for (Map.Entry<String, JsonElement> entry : transforms.entrySet()) {
                     if (!candidate.transforms().has(entry.getKey())) {
                         candidate.transforms().add(entry.getKey(), entry.getValue());
-                        changed = true;
+                        this.pendingTransforms.add(new AddedTransform(candidate.transforms(), entry.getKey()));
                     }
-                }
-                if (changed) {
-                    this.writeGeometryFile(candidate.display(), cubes, candidate.transforms(), root);
                 }
                 return candidate.display();
             }
         }
+        String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block";
         String name = item.namespace() + '/' + item.value();
-        String identifier = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(item) + ".block"; // 展示方块几何标识，与手持几何区分
-        DisplayBlock display = new DisplayBlock(name, identifier, materials);
-        this.writeGeometryFile(display, cubes, transforms, root);
-        candidates.add(new Geometry(display, transforms));
-
-        this.blockDefinitions.register(name, "wood");
+        DisplayBlock display = new DisplayBlock(name, identifier, materials, headMaterial);
+        appearances.add(new Geometry(display, transforms, item));
+        this.pendingAppearances.add(appearances);
         return display;
     }
 
@@ -183,10 +323,50 @@ public final class BedrockItemDisplayBlocks {
         return true;
     }
 
-    private void writeGeometryFile(DisplayBlock display, JsonArray cubes, JsonObject transforms, Path root) throws IOException {
+    public Map<String, String> finish() throws IOException {
+        Map<String, String> aliases = new HashMap<>();
+        for (List<Shape> shapes : this.shapes.values()) {
+            for (Shape shape : shapes) {
+                JsonArray cubes = null;
+                // 不同材质的方块仍分别注册。所有场景的姿态定稿后，可共同引用相同的几何定义。
+                Map<JsonObject, String> poses = new HashMap<>();
+                for (List<Geometry> appearances : shape.byMaterials().values()) {
+                    for (Geometry appearance : appearances) {
+                        String name = appearance.display().name();
+                        this.blockDefinitions.register(name, "wood", appearance.item());
+                        String id = appearance.display().geometry();
+                        String shared = poses.get(appearance.transforms());
+                        if (shared == null) {
+                            this.assets.identifiers().claimDefinition(id, appearance.item());
+                            if (cubes == null) {
+                                cubes = this.storedCubes.read(shape.parts());
+                            }
+                            this.assets.writeBlockGeometry(id, geometry(id, cubes, appearance.transforms()));
+                            shared = id;
+                            poses.put(appearance.transforms(), id);
+                        }
+                        if (!shared.equals(id) && !shared.equals(aliases.get(id))) {
+                            this.assets.identifiers().claimDefinition(id, appearance.item());
+                            aliases.put(id, shared);
+                        }
+                    }
+                }
+            }
+        }
+        return aliases;
+    }
+
+    @Override
+    public void close() throws IOException {
+        if (this.storedCubes != null) {
+            this.storedCubes.close();
+        }
+    }
+
+    private static JsonObject geometry(String identifier, JsonArray cubes, JsonObject transforms) {
         // 几何描述
         JsonObject description = new JsonObject();
-        description.addProperty("identifier", display.geometry()); // 供方块引用的几何 ID
+        description.addProperty("identifier", identifier); // 供方块引用的几何 ID
         description.addProperty("texture_width", 16); // U 坐标尺度，不是实际贴图宽度
         description.addProperty("texture_height", 16); // V 坐标尺度，不是实际贴图高度
 
@@ -204,20 +384,10 @@ public final class BedrockItemDisplayBlocks {
         geometry.add("bones", bones); // 写入骨骼和几何元素
         geometry.add("item_display_transforms", transforms); // 背包、手持、掉落等显示变换
 
-        // 文件内的几何定义列表
-        JsonArray geometries = new JsonArray();
-        geometries.add(geometry);
-
-        // 几何文件根对象
-        JsonObject file = new JsonObject();
-        file.addProperty(FORMAT_VERSION, BedrockFormatVersions.GEOMETRY); // 几何格式版本
-        file.add("minecraft:geometry", geometries); // 几何定义入口
-        Path geometryPath = root.resolve("models/blocks/" + display.name() + ".geo.json"); // 几何文件输出路径
-        Files.createDirectories(geometryPath.getParent()); // 创建模型目录
-        GsonHelper.writeJsonFile(file, geometryPath); // 写出几何文件
+        return geometry;
     }
 
-    private JsonObject displayTransforms(JavaModel model, JsonArray cubes, float geometryScale, DisplayPosition view) {
+    private JsonObject displayTransforms(JavaModel model, JsonArray cubes, @Nullable List<BedrockCompositeParts.Piece> composite, float geometryScale, DisplayPosition view) throws IOException {
         JsonObject transforms = new JsonObject();
         for (DisplayPosition position : DisplayPosition.values()) {
             if (view == null ? position == DisplayPosition.ON_SHELF : position != view) {
@@ -234,10 +404,16 @@ public final class BedrockItemDisplayBlocks {
                 Matrix4f displayMatrix = new Matrix4f().translation(translation)
                         .rotateXYZ(radians.x, radians.y, radians.z).scale(scale).translate(-8, -8, -8);
                 float centerY = 0;
-                if (!cubes.isEmpty()) {
-                    Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
-                    Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
+                Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
+                Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
+                if (composite == null) {
                     BedrockElementGeometry.bounds(cubes, minimum, maximum, displayMatrix);
+                } else {
+                    for (BedrockCompositeParts.Piece piece : composite) {
+                        piece.shelfBounds(minimum, maximum, displayMatrix, this.storedCubes);
+                    }
+                }
+                if (minimum.y <= maximum.y) {
                     centerY = (minimum.y + maximum.y) * 0.5f;
                 }
                 // 几何已转换为基岩坐标；补偿置物架朝向时，要连同公共 display 一起变换
@@ -264,15 +440,29 @@ public final class BedrockItemDisplayBlocks {
         return transforms;
     }
 
-    private record TextureKey(Texture texture, int color) {
+    private record TextureKey(Texture texture, int color, boolean dynamicHead) {
     }
 
-    private record GeometryKey(JsonArray cubes, Map<String, String> materials) {
+    record GeneratedLayer(BedrockGeneratedGeometry.Outline outline, String material, int size) {
     }
 
-    private record Geometry(DisplayBlock display, JsonObject transforms) {
+    private record GeneratedPart(List<GeneratedLayer> layers, @Nullable JavaModel.Transform shelf) {
+        private GeneratedPart {
+            if (shelf != null) {
+                shelf = new JavaModel.Transform(new Vector3f(shelf.rotation()), new Vector3f(shelf.translation()), new Vector3f(shelf.scale()));
+            }
+        }
     }
 
-    public record DisplayBlock(String name, String geometry, Map<String, String> materials) {
+    private record StoredShape(Shape shape, @Nullable JsonObject shelfTransform) {
+    }
+
+    private record Shape(List<BedrockDisplayCubes.Part> parts, Map<Map<String, String>, List<Geometry>> byMaterials) {
+    }
+
+    private record Geometry(DisplayBlock display, JsonObject transforms, Key item) {
+    }
+
+    public record DisplayBlock(String name, String geometry, Map<String, String> materials, @Nullable String headMaterial) {
     }
 }

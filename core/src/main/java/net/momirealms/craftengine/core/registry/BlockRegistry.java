@@ -5,6 +5,7 @@ import net.momirealms.craftengine.core.util.ResourceKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
+import java.util.function.Function;
 
 public final class BlockRegistry<T> extends AbstractMappedRegistry<T> {
 
@@ -12,32 +13,65 @@ public final class BlockRegistry<T> extends AbstractMappedRegistry<T> {
         super(key, expectedSize, true);
     }
 
+    @Override
     public synchronized Holder.Reference<T> getOrRegisterForHolder(ResourceKey<T> key) {
-        return this.get(key).orElseGet(() -> registerForHolder(key));
+        Holder.Reference<T> holder = super.byResourceKey.get(key);
+        return holder != null ? holder : this.registerForHolder(key);
+    }
+
+    public Holder.Reference<T> getOrRegister(Key id, Function<Holder.Reference<T>, T> factory) {
+        Holder.Reference<T> holder = super.byIdentifier.get(id);
+        if (holder != null && holder.isBound()) {
+            return holder;
+        }
+        return this.bind(id, factory, false);
+    }
+
+    public Holder.Reference<T> registerOrReplace(Key id, Function<Holder.Reference<T>, T> factory) {
+        return this.bind(id, factory, true);
+    }
+
+    private synchronized Holder.Reference<T> bind(Key id, Function<Holder.Reference<T>, T> factory, boolean replace) {
+        Holder.Reference<T> holder = super.byIdentifier.get(id);
+        if (holder == null) {
+            // 新建的 holder 必须绑定完成后才能被无锁读取。
+            holder = Holder.Reference.create(this, ResourceKey.create(super.key.location(), id));
+            holder.bindValue(Objects.requireNonNull(factory.apply(holder)));
+            this.publish(holder);
+        } else {
+            synchronized (holder) {
+                if (replace || !holder.isBound()) {
+                    holder.bindValue(Objects.requireNonNull(factory.apply(holder)));
+                }
+            }
+        }
+        return holder;
     }
 
     @Override
     public Holder.Reference<T> registerForHolder(ResourceKey<T> key) {
-        Objects.requireNonNull(key);
-        if (!key.registry().equals(this.key.location())) {
-            throw new IllegalStateException(key + " is not allowed to be registered in " + this.key);
-        }
-        if (this.byIdentifier.containsKey(key.location())) {
-            throw new IllegalStateException("Adding duplicate key '" + key + "' to registry");
-        } else {
-            Holder.Reference<T> reference = this.byResourceKey.computeIfAbsent(key, k -> Holder.Reference.create(this, k));
-            this.byResourceKey.put(key, reference);
-            this.byIdentifier.put(key.location(), reference);
-            this.byId.add(reference);
-            return reference;
-        }
+        return this.register(key, null);
     }
 
     @Override
-    public Holder.Reference<T> register(ResourceKey<T> key, T value) {
-        Holder.Reference<T> holder = registerForHolder(key);
-        holder.bindValue(value);
+    public synchronized Holder.Reference<T> register(ResourceKey<T> key, @Nullable T value) {
+        Objects.requireNonNull(key);
+        if (!key.registry().equals(super.key.location())) {
+            throw new IllegalStateException(key + " is not allowed to be registered in " + super.key);
+        }
+        if (super.byIdentifier.containsKey(key.location())) {
+            throw new IllegalStateException("Adding duplicate key '" + key + "' to registry");
+        }
+        Holder.Reference<T> holder = new Holder.Reference<>(this, key, value);
+        this.publish(holder);
         return holder;
+    }
+
+    private void publish(Holder.Reference<T> holder) {
+        ResourceKey<T> key = holder.key();
+        super.byResourceKey.put(key, holder);
+        super.byId.add(holder);
+        super.byIdentifier.put(key.location(), holder);
     }
 
     @Override

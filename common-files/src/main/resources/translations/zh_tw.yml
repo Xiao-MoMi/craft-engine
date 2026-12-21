@@ -98,6 +98,9 @@ command.pack_preset.no_permission: '<red>你沒有使用資源包預設<arg:0>�
 command.pack_preset.success: '<white>已套用資源包預設<arg:0></white>'
 command.pack_preset.unchanged: '<red>資源包偏好已符合預設<arg:0></red>'
 command.pack_preset.unknown: '<red>未知的資源包預設：<arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> 將收到原始物品模型 ID。</white>
+command.item_model_obfuscation.on: <white><arg:0> 的物品模型混淆已恢復使用伺服器設定。</white>
+command.item_model_obfuscation.target_required: <red>從控制台執行此指令時，請指定一名線上玩家。</red>
 command.loot.input_disabled: '<red>此容器禁止放入物品</red>'
 command.loot.inserted: '<white>已放入來自 <arg:0> 組戰利品的物品</white>'
 command.loot.not_container: '<red>目標方塊不是容器</red>'
@@ -311,10 +314,10 @@ resource.unknown_error: 未知錯誤類型
 resource_pack.bad_sprite: '方塊''<arg:0>''使用的精靈''<arg:1>''應位於圖集''<arg:2>''中，但僅在圖集''<arg:3>''中定義'
 resource_pack.bedrock.block.bounds: "形狀 <arg:1> 超出基岩版邊界（高度上限為 <arg:0>）"
 resource_pack.bedrock.block.collision: "基岩版每個狀態最多支援 16 個碰撞箱"
-resource_pack.bedrock.block.conflict: "共用顯示狀態 <arg:0> 的方塊在碰撞、選取範圍、光照或摩擦屬性上存在衝突"
-resource_pack.bedrock.block.sound_conflict: "共用顯示狀態 <arg:0> 的方塊音效不同：<arg:1> <arg:2>，<arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "無法解析 Java 聲音事件 <arg:0> 的音訊"
 resource_pack.bedrock.texture.fallback: "無法載入基岩版材質 <arg:0>，已使用紫黑佔位材質。原因：<arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "物品 <arg:0> 的外觀資料無效或網址不屬於 Mojang 官方材質服務，已使用預設玩家頭顱。"
+resource_pack.bedrock.texture.skin_fallback: "無法載入 Mojang 外觀 <arg:0>（<arg:1>），已使用預設玩家頭顱。"
 resource_pack.bedrock.texture.no_sprite: "材質圖集中沒有可用的精靈圖"
 resource_pack.bedrock.block.sound_missing: "無法解析 <arg:1> 使用的音效 <arg:0>，對應動作將靜音"
 resource_pack.bedrock.block.definition: "<arg:0> 的方塊狀態定義缺少 variants 或 multipart 欄位"
@@ -351,6 +354,7 @@ resource_pack.bedrock.item.binding: "無法為基岩版綁定物品 <arg:0>（�
 resource_pack.bedrock.reason.armor_animation: "不支援動畫盔甲紋理：<arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "裝備紋理長寬比不符合要求：<arg:0>"
 resource_pack.bedrock.reason.render_target: "不支援的算繪目標：<arg:0>"
+resource_pack.bedrock.reason.special_model: "不支援特殊模型 <arg:0>（基礎模型 <arg:1>）"
 resource_pack.bedrock.reason.composite_child: "不支援的複合模型子節點：<arg:0>"
 resource_pack.bedrock.reason.static_icon: "模型無法算繪為靜態圖示：<arg:0>"
 resource_pack.bedrock.reason.geometry: "不支援的模型幾何結構：<arg:0>"
@@ -359,8 +363,13 @@ resource_pack.bedrock.reason.affine_transform: "模型變換需要有限的仿�
 resource_pack.bedrock.reason.nonuniform_transform: "此精簡幾何路徑需要正值等比縮放"
 resource_pack.bedrock.reason.head_texture: "玩家頭顱材質缺失或無效：<arg:0>"
 resource_pack.bedrock.item.tint_fallback: "物品 <arg:0> 在 <arg:1> 中使用多个动态染色源，已按各材质的默认颜色生成。"
+resource_pack.bedrock.item.variant_limit: "已略過基岩版物品 <arg:0>（模型 <arg:1>）：註冊變體數超過上限 <arg:2>（bedrock.item.max-variants）。"
+resource_pack.bedrock.item.missing_model: "已略過基岩版物品 <arg:0>。物品定義 <arg:1> 引用的 Java 模型 <arg:2> 不存在。"
+resource_pack.bedrock.flipbook.resized: "基岩版動畫材質 <arg:0> 的單幀邊長已從 <arg:1> 像素縮至 <arg:2> 像素（整條材質上限 <arg:3> 像素）。"
+resource_pack.bedrock.flipbook.skipped: "已略過基岩版資源 <arg:0>。<arg:1>"
 resource_pack.bedrock.item.variant_skipped: "已略過模型 <arg:1> 在 <arg:2> 處的基岩版物品變體 <arg:0>：<arg:3>"
 resource_pack.bedrock.item.display_skipped: "已略過物品 <arg:0> 在 <arg:1> 情境中的基岩版展示模型：<arg:2>"
+resource_pack.bedrock.item.head_material: "物品 <arg:0> 的變體 <arg:1> 沒有可單獨替換的頭顱材質槽，已略過動態外觀替換。"
 resource_pack.bedrock.item.armor_skipped: "已略過物品 <arg:0> 的基岩版盔甲，裝備設定為 <arg:1>：<arg:2>"
 resource_pack.bedrock.sidebar.match: "Sidebar profile 必須設定 objective-id 或 title-contains。"
 resource_pack.bedrock.sidebar.duplicate_id: "Sidebar 圖片元素 id 重複：<arg:0>"
@@ -384,6 +393,7 @@ resource_pack.export_finished: '已匯出資源包至<arg:0>，耗時<arg:1>毫�
 resource_pack.generation_finished: 資源包生成完成，耗時 <arg:0> 毫秒
 resource_pack.generation_started: 正在生成資源包...
 resource_pack.invalid_overlay_format: 無效的疊加資源包格式 '<arg:0>'。疊加資源包格式必須包含佔位符 '{version}'
+resource_pack.offset_space_version: '資源包最低支援版本為 <arg:0>。modern 偏移模式使用的 space 字型提供器需要 Minecraft 1.19 或更新版本。此設定不影響資源包產生。'
 resource_pack.item_model.conflict: 無法生成物品模型映射 '<arg:0>'，因為檔案 '<arg:1>' 已存在
 resource_pack.json_optimization_started: '> 正在最佳化 json 檔案...'
 resource_pack.malformatted_json: Json 檔案 '<arg:0>' 的格式不正確

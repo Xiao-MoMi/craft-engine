@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bukkit.item;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.ComponentUtils;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemBuildContext;
@@ -84,12 +85,16 @@ public final class ModernCommonGlobalItemProcessor implements NetworkItemProcess
             }
         }
         if (VersionHelper.isOrAbove1_21_2 && Config.obfuscateItemModel()) {
-            changed |= this.processItemModel(item, networkData);
+            changed |= this.processItemModel(context, networkData);
         }
         return changed;
     }
 
-    private boolean processItemModel(Item item, @Nullable NetworkItemData networkData) {
+    private boolean processItemModel(NetworkItemBuildContext context, @Nullable NetworkItemData networkData) {
+        if (context.player() instanceof BukkitServerPlayer viewer && !viewer.itemModelObfuscationEnabled()) {
+            return false;
+        }
+        Item item = context.item();
         Optional<String> itemModel = item.itemModel();
         if (itemModel.isEmpty()) {
             return false;

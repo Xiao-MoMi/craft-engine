@@ -17,6 +17,7 @@ import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.pack.model.generation.display.DisplayPosition;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
@@ -65,11 +66,13 @@ final class BedrockItemVisualWriter {
                                  List<GeneratedItemVariant> output) throws IOException {
         Key id = item.id();
         Key alias = Key.of(id.namespace(), id.value() + "_view_" + view.serializedName());
+        context.assets().identifiers().claimAlias(alias, id);
         try {
             // 沿用主变体的损耗等匹配条件，再用 world_view 限定这个外观的生效场景
             GeneratedItemVariant visual = this.writeVisual(alias, item.conditions(), rule, DisplayPosition.valueOf(view.name()), context);
-            output.add(GeneratedItemVariant.worldAlias(visual, view));
+            output.add(item.worldAlias(visual, view));
         } catch (BedrockResourceException e) {
+            context.assets().identifiers().discardVariant(alias);
             warn(id, view, e);
         }
     }
@@ -79,7 +82,7 @@ final class BedrockItemVisualWriter {
                                      ItemBindingRule model,
                                      @Nullable DisplayPosition view,
                                      BedrockItemGenerationContext context) throws IOException {
-        List<ItemBindingRule> parts = modelParts(model);
+        List<ItemBindingRule> parts = this.modelParts(model);
         if (parts.isEmpty()) {
             // 显式空模型仍是有效分支；透明图标让这个变体可以注册，同时保持该场景不可见。
             return transparent(id, conditions, Map.of(), context);
@@ -94,10 +97,10 @@ final class BedrockItemVisualWriter {
         // 只有所有部件都能画成图标时才合成贴图，否则交给展示方块保留整组模型的变换。
         BedrockTexture icon = this.renderIcon(parts, true);
         if (icon != null) {
-            return GeneratedItemVariant.icon(id, conditions, writeIconTexture(id, icon, context), false);
+            return GeneratedItemVariant.icon(id, conditions, context.assets().textures().write(icon));
         }
-        BedrockItemDisplayBlocks.DisplayBlock block = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root(), view);
-        return GeneratedItemVariant.block(id, conditions, block, false);
+        BedrockItemDisplayBlocks.DisplayBlock block = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), view);
+        return GeneratedItemVariant.block(id, conditions, block);
     }
 
     @Nullable
@@ -119,9 +122,8 @@ final class BedrockItemVisualWriter {
         return BedrockTexture.composite(images);
     }
 
-    static List<ItemBindingRule> modelParts(ItemBindingRule rule) {
-        ItemRenderTarget target = rule.target();
-        return switch (target) {
+    List<ItemBindingRule> modelParts(ItemBindingRule rule) {
+        return switch (rule.target()) {
             case ItemRenderTarget.Builtin.EMPTY -> List.of();
             case ItemRenderTarget.Model ignored -> List.of(rule);
             case ItemRenderTarget.Composite composite -> {
@@ -133,7 +135,12 @@ final class BedrockItemVisualWriter {
                 }
                 yield parts;
             }
-            default -> throw new BedrockResourceException("resource_pack.bedrock.reason.render_target", target.toString());
+            case ItemRenderTarget.Special special -> {
+                MinecraftVersion version = this.resources.pack().version();
+                String type = special.model().toJson(version, version).get("type").getAsString();
+                throw BedrockResourceException.unsupportedSpecialModel(type, special.base());
+            }
+            case ItemRenderTarget.Builtin builtin -> throw new BedrockResourceException("resource_pack.bedrock.reason.render_target", builtin.name());
         };
     }
 
@@ -141,12 +148,19 @@ final class BedrockItemVisualWriter {
                                             Map<ItemDisplayContext, ItemBindingRule> displayModels,
                                             BedrockItemGenerationContext context) throws IOException {
         BedrockTexture image = new BedrockTexture(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
-        String texture = writeIconTexture(id, image, context);
-        return new GeneratedItemVariant(id, conditions, texture, null, false, null, displayModels, null, null, Map.of(), false);
-    }
-
-    static String writeIconTexture(Key id, BedrockTexture image, BedrockItemGenerationContext context) throws IOException {
-        return image.write(context.root(), "textures/" + id.namespace() + '/' + id.value() + "/icon");
+        String texture = context.assets().textures().write(image);
+        return new GeneratedItemVariant(
+                id,
+                conditions,
+                texture,
+                null,
+                null,
+                displayModels,
+                null,
+                null,
+                Map.of(),
+                false
+        );
     }
 
     static void warn(Key id, ItemDisplayContext view, BedrockResourceException e) {

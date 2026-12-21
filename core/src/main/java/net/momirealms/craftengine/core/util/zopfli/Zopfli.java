@@ -32,8 +32,8 @@ public final class Zopfli {
     private int totalLength;
 
     void update(byte[] input, int from, int length) {
-      // TODO(eustas): check overflow.
-      totalLength += length;
+      // GZIP ISIZE stores the input length modulo 2^32, including across streaming writes.
+      this.totalLength += length;
     }
 
     int checksum() {
@@ -102,7 +102,7 @@ public final class Zopfli {
       int s2 = hi;
       int i = 0;
       while (i < length) {
-        int fence = Math.min(length, i + 3854);
+        int fence = i + Math.min(length - i, 3854);
         while (i < fence) {
           s1 += input[from + i++] & 0xFF;
           s2 += s1;
@@ -136,7 +136,7 @@ public final class Zopfli {
       } else {
         int i = 0;
         while (i < input.length) {
-          int j = Math.min(i + cookie.masterBlockSize, input.length);
+          int j = i + Math.min(input.length - i, this.cookie.masterBlockSize);
           boolean isFinal = (j == input.length);
           Deflate.deflatePart(cookie, options, input, i, j, isFinal, bitWriter);
           i = j;
@@ -237,6 +237,6 @@ public final class Zopfli {
   }
 
   public Zopfli(int masterBlockSize) {
-    cookie = new Cookie(masterBlockSize);
+    this.cookie = Cookie.create(masterBlockSize);
   }
 }

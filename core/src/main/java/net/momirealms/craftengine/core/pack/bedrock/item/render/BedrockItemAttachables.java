@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeomet
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry.EdgeMerging;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.pack.model.definition.condition.UsingItemConditionProperty;
 import net.momirealms.craftengine.core.pack.model.definition.rangedisptach.CrossBowPullingRangeDispatchProperty;
@@ -25,11 +26,8 @@ import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
-
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.RENDER_CONTROLLER;
 
 public final class BedrockItemAttachables {
     private static final float RADIANS = (float) (Math.PI / 180);
@@ -46,18 +44,26 @@ public final class BedrockItemAttachables {
     private BedrockItemAttachables() {
     }
 
-    public static void write(Key id, JavaModel model, BufferedImage image, String texture, Path root) throws IOException {
+    static void write(Key id, JavaModel model, BufferedImage image, String texture, BedrockItemAssets assets) throws IOException {
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         String geometryId = "geometry." + attachment.prefix;
         JsonArray cubes = new JsonArray();
         BedrockGeneratedGeometry.addLayer(cubes, new BedrockGeneratedGeometry.Outline(new TextureData(image, null)), null, 0, image.getWidth(), image.getHeight(), EdgeMerging.PER_PIXEL);
-        displayAnimations(model, "animation." + attachment.prefix + '.', -1, attachment.animations, attachment.animationNames, attachment.animate);
+        displayAnimations(
+                model,
+                "animation." + attachment.prefix + '.',
+                -1,
+                attachment.animations,
+                attachment.animationNames,
+                attachment.animate
+        );
         attachment.addGeometry("default", geometryId, texture, displayGeometry(model, cubes, geometryId, MODEL_RADIUS));
         attachment.showInHand("controller.render.item_default");
-        attachment.write(root, null);
+        attachment.write(assets, null);
     }
 
-    public static void writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, Path root) throws IOException {
+    static String writeBow(Key id, List<Stage> stages, int idleStage, int maximumUseTicks, BedrockItemAssets assets) throws IOException {
+        String[] textures = writeStageTextures(stages, Stage::image, assets);
         BedrockItemAttachableBuilder attachment = new BedrockItemAttachableBuilder(id);
         JsonArray geometryFrames = new JsonArray();
         JsonArray textureFrames = new JsonArray();
@@ -75,13 +81,14 @@ public final class BedrockItemAttachables {
                     x = 2.01f;
                 }
             }
-            attachment.addGeometry(alias, geometryId, stage.texture(), bowGeometry(geometryId, alias, x, z, stage.transformation()));
+            attachment.addGeometry(alias, geometryId, textures[i], bowGeometry(geometryId, alias, x, z, stage.transformation()));
             geometryFrames.add("Geometry." + alias);
             textureFrames.add("Texture." + alias);
         }
         bowAnimations(id, attachment.animations, attachment.animationNames, attachment.animate);
-        attachment.writeStageController(root, geometryFrames, textureFrames);
-        attachment.write(root, bowScripts(stageSelection(stages, Stage::condition), maximumUseTicks));
+        attachment.writeStageController(assets, geometryFrames, textureFrames);
+        attachment.write(assets, bowScripts(stageSelection(stages, Stage::condition), maximumUseTicks));
+        return textures[idleStage];
     }
 
     static <T> String stageSelection(List<T> stages, Function<T, String> condition) {
@@ -170,14 +177,12 @@ public final class BedrockItemAttachables {
         return expression.toString();
     }
 
-    static void writeController(String id, JsonArray geometryFrames, JsonArray textureFrames, Path path) throws IOException {
+    static JsonObject stageController(JsonArray geometryFrames, JsonArray textureFrames) {
         JsonObject controller = new JsonObject();
         String geometry = ResourcePackUtils.selectBedrockResource(controller, "geometries", "array.stage_geometries", geometryFrames, "variable.ce_stage");
         String texture = ResourcePackUtils.selectBedrockResource(controller, "textures", "array.stage_textures", textureFrames, "variable.ce_stage");
         addRenderBindings(controller, geometry, texture);
-        JsonObject definitions = new JsonObject();
-        definitions.add(id, controller);
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", definitions, path);
+        return controller;
     }
 
     private static void addRenderBindings(JsonObject controller, String geometry, String texture) {
@@ -193,40 +198,56 @@ public final class BedrockItemAttachables {
         controller.add("textures", textures);
     }
 
-    static void displayAnimations(JavaModel model, String prefix, int stage, JsonObject animations, JsonObject names, JsonArray animate) {
-        displayAnimations(model, prefix, stage, "", animations, names, animate);
-    }
-
-    private static void displayAnimations(JavaModel model, String prefix, int stage, String bonePrefix,
-                                          JsonObject animations, JsonObject names, JsonArray animate) {
+    static void displayAnimations(
+            JavaModel model,
+            String prefix,
+            int stage,
+            JsonObject animations,
+            JsonObject names,
+            JsonArray animate
+    ) {
         for (View view : VIEWS) {
-            JavaModel.Transform source = model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY);
-            String name = bonePrefix + view.animation;
+            String name = view.animation;
             String expression = view.condition;
             if (stage >= 0) {
                 name = "stage_" + stage + '_' + name;
                 expression = "(" + expression + ") && variable.ce_stage == " + stage;
             }
-            animations.add(prefix + name, animation(view, source, bonePrefix));
-            names.addProperty(name, prefix + name);
-            JsonObject condition = new JsonObject();
-            condition.addProperty(name, expression);
-            animate.add(condition);
+            JsonObject bones = beginDisplayAnimation(
+                    prefix,
+                    name,
+                    expression,
+                    animations,
+                    names,
+                    animate
+            );
+            addDisplayBones(bones, view, model, "");
         }
     }
 
-    static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius) {
-        return displayGeometry(model, cubes, geometryId, modelRadius, "");
-    }
-
-    static void contextAnimation(View view, JavaModel model, String animationPrefix, String bonePrefix, String active, JsonObject animations, JsonObject names, JsonArray animate) {
-        String alias = bonePrefix + view.animation;
-        String name = animationPrefix + alias;
-        animations.add(name, animation(view, model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY), bonePrefix));
+    static JsonObject beginDisplayAnimation(
+            String prefix,
+            String alias,
+            String active,
+            JsonObject animations,
+            JsonObject names,
+            JsonArray animate
+    ) {
+        JsonObject bones = new JsonObject();
+        JsonObject animation = new JsonObject();
+        animation.addProperty("loop", true);
+        animation.add("bones", bones);
+        String name = prefix + alias;
+        animations.add(name, animation);
         names.addProperty(alias, name);
         JsonObject condition = new JsonObject();
         condition.addProperty(alias, active);
         animate.add(condition);
+        return bones;
+    }
+
+    static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius) {
+        return displayGeometry(model, cubes, geometryId, modelRadius, "");
     }
 
     static JsonObject displayGeometry(JavaModel model, JsonArray cubes, String geometryId, float modelRadius, String bonePrefix) {
@@ -336,7 +357,8 @@ public final class BedrockItemAttachables {
         return bone;
     }
 
-    private static JsonObject animation(View view, JavaModel.Transform source, String bonePrefix) {
+    static void addDisplayBones(JsonObject bones, View view, JavaModel model, String bonePrefix) {
+        JavaModel.Transform source = model.display().getOrDefault(view.position, JavaModel.Transform.IDENTITY);
         float side = view.leftHand ? -1 : 1;
         JsonObject slot = new JsonObject();
         slot.add("rotation", VectorUtils.toJson(view.pose.rotation));
@@ -351,15 +373,10 @@ public final class BedrockItemAttachables {
         JsonObject z = new JsonObject();
         z.add("rotation", VectorUtils.toJson(0, 0, source.rotation().z * side));
         z.add("scale", VectorUtils.toJson(source.scale()));
-        JsonObject bones = new JsonObject();
         bones.add(bonePrefix + SLOT, slot);
         bones.add(bonePrefix + X, x);
         bones.add(bonePrefix + Y, y);
         bones.add(bonePrefix + Z, z);
-        JsonObject animation = new JsonObject();
-        animation.addProperty("loop", true);
-        animation.add("bones", bones);
-        return animation;
     }
 
     private static JsonObject bowWieldAnimation() {
@@ -395,7 +412,15 @@ public final class BedrockItemAttachables {
         return animation;
     }
 
-    public record Stage(JavaModel model, BufferedImage image, String texture, String condition, Matrix4fc transformation) {
+    static <T> String[] writeStageTextures(List<T> stages, Function<T, BufferedImage> image, BedrockItemAssets assets) throws IOException {
+        String[] textures = new String[stages.size()];
+        for (int i = 0; i < stages.size(); i++) {
+            textures[i] = assets.textures().writePng(image.apply(stages.get(i)));
+        }
+        return textures;
+    }
+
+    record Stage(BufferedImage image, String condition, Matrix4fc transformation) {
     }
 
     private record SlotPose(Vector3f rotation, Vector3f translation, float scale) {
@@ -433,7 +458,7 @@ public final class BedrockItemAttachables {
         private final DisplayPosition position;
         private final boolean leftHand;
         private final SlotPose pose;
-        private final String animation;
+        final String animation;
         final String condition;
 
         View(DisplayPosition position, boolean leftHand, SlotPose pose, String animation, String condition) {

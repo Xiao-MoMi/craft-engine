@@ -3,10 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.plan;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
-public record ItemBehaviorDescription(Use use,
-                                      Swing attack,
-                                      Swing interact,
-                                      boolean placesBlock) {
+public record ItemBehaviorDescription(Use use, SwingAnimation attack, SwingAnimation interact, boolean placesBlock) {
 
     public enum UseAnimation {
         NONE,
@@ -40,10 +37,6 @@ public record ItemBehaviorDescription(Use use,
                       Ticks maximumDuration,
                       @Nullable Ticks chargeDuration,
                       boolean nativeUseOnRelease) {
-    }
-
-    public record Swing(SwingAnimation animation, int baseDurationTicks) {
-        public static final Swing LEGACY = new Swing(SwingAnimation.WHACK, 6);
     }
 
     public record Ticks(int value) {

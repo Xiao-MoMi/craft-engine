@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
@@ -30,8 +31,10 @@ final class GeyserCreativeCatalog {
     private final int[] unnamedGroupIds;
     private final Map<ItemData, ItemStack> javaStacksByEntry;
     private final Map<ItemDefinition, ItemMapping> reverseMappings;
+    private final Map<String, String> tooltipStyles;
 
-    GeyserCreativeCatalog(ItemMappings base, int expectedEntries) {
+    GeyserCreativeCatalog(ItemMappings base, int expectedEntries, Map<String, String> tooltipStyles) {
+        this.tooltipStyles = tooltipStyles;
         this.entries = new ArrayList<>(base.getCreativeItems().size() + expectedEntries);
         this.entries.addAll(base.getCreativeItems());
         this.groups = new ArrayList<>(base.getCreativeItemGroups());
@@ -47,7 +50,12 @@ final class GeyserCreativeCatalog {
         this.reverseMappings = LinkedHashMap.newLinkedHashMap(expectedEntries);
     }
 
-    void append(GeyserSession session, ItemStack stack, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
+    Map<String, String> tooltipStyles() {
+        return this.tooltipStyles;
+    }
+
+    void append(GeyserPlayer player, ItemStack stack, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
+        GeyserSession session = player.session();
         ItemData appearance;
         try {
             appearance = ItemTranslator.translateToBedrock(session, stack);
@@ -57,6 +65,13 @@ final class GeyserCreativeCatalog {
         }
         CreativeItemCategory category = categoriesByVariant.get(appearance.getDefinition().getIdentifier());
         if (category != null) {
+            if (!this.tooltipStyles.isEmpty()) {
+                GeyserItemStack source = GeyserItemStack.from(session, stack);
+                String prefix = GeyserTooltipStyles.prefix(source, this.tooltipStyles);
+                if (prefix != null) {
+                    appearance = GeyserTooltipStyles.apply(appearance, source, prefix, player);
+                }
+            }
             this.add(stack, appearance, category);
         }
     }

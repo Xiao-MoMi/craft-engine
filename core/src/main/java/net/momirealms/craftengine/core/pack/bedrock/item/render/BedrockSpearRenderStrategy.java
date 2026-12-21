@@ -16,7 +16,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemIconR
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture;
 import net.momirealms.craftengine.core.util.GsonHelper;
-import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VectorUtils;
 
@@ -76,10 +75,9 @@ final class BedrockSpearRenderStrategy extends BedrockItemRenderStrategy {
             stages.add(image.image());
             conditions.add("(" + hand.getValue() + ") && (" + this.stageCondition(hand.getKey()) + ")");
         }
-        String path = "textures/" + plan.id().namespace() + '/' + plan.id().value() + "/icon";
-        ImageUtils.writePng(icon.image(), context.root().resolve(path + ".png"));
-        BedrockSpear2DAttachables.write(plan, conditions, stages, context.root());
-        return GeneratedItemVariant.icon(plan.id(), plan.conditions(), path, true);
+        String path = context.assets().textures().writePng(icon.image());
+        BedrockSpear2DAttachables.write(plan, conditions, stages, context.assets());
+        return GeneratedItemVariant.icon(plan.id(), plan.conditions(), path);
     }
 
     @Override
@@ -141,7 +139,7 @@ final class BedrockSpearRenderStrategy extends BedrockItemRenderStrategy {
         }
         scripts.add("variable.ce_spear_forward = " + (kinetic == null || !kinetic.has("forward_movement") ? 0 : kinetic.get("forward_movement").getAsFloat()) + ";");
         scripts.add("variable.ce_spear_use = " + (kinetic != null && behavior.use().animation() == ItemBehaviorDescription.UseAnimation.SPEAR ? "variable.ce_using_item" : "0") + ";");
-        scripts.add("variable.ce_spear_attack = " + (behavior.attack().animation() == ItemBehaviorDescription.SwingAnimation.STAB ? "variable.attack_time > 0" : "0") + ";");
+        scripts.add("variable.ce_spear_attack = " + (behavior.attack() == ItemBehaviorDescription.SwingAnimation.STAB ? "variable.attack_time > 0" : "0") + ";");
         return scripts;
     }
 }

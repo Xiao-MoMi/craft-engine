@@ -15,8 +15,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 public final class EntityEquipments {
-    private final Map<EquipmentSetSlot, EquipmentSlotItem> equipments = new Object2ObjectOpenHashMap<>();
+    private static final Map<EquipmentSetSlot, EquipmentSlotItem> EMPTY_EQUIPMENTS = Collections.emptyMap();
     private final LivingEntityHolder holder;
+    private Map<EquipmentSetSlot, EquipmentSlotItem> equipments = EMPTY_EQUIPMENTS;
     private Map<Key, Integer> activeSets = Map.of();
     private boolean dirty = true;
     private volatile long setMembershipRevision;
@@ -34,6 +35,9 @@ public final class EntityEquipments {
     @Nullable
     public EquipmentSlotItem add(EquipmentSetSlot slot, Item item) {
         EquipmentSlotItem newItem = EquipmentSlotItem.create(slot, item);
+        if (this.equipments == EMPTY_EQUIPMENTS) {
+            this.equipments = new Object2ObjectOpenHashMap<>();
+        }
         EquipmentSlotItem previous = this.equipments.put(slot, newItem);
         this.holder.ifAttributesExist(attr -> {
             if (previous != null) {
@@ -47,6 +51,9 @@ public final class EntityEquipments {
 
     @Nullable
     public EquipmentSlotItem remove(EquipmentSetSlot slot) {
+        if (this.equipments == EMPTY_EQUIPMENTS) {
+            return null;
+        }
         EquipmentSlotItem removed = this.equipments.remove(slot);
         if (removed != null) {
             this.holder.ifAttributesExist(removed::removeModifiers);
@@ -154,16 +161,23 @@ public final class EntityEquipments {
     }
 
     private Map<Key, Integer> computeRawActiveSets(boolean refreshMemberships) {
-        if (this.equipments.isEmpty()) return Map.of();
-        Map<Key, Integer> setPartCount = null;
-        for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> entry : this.equipments.entrySet()) {
-            EquipmentSlotItem item = entry.getValue();
-            if (refreshMemberships) {
-                item.refreshMatchingSets(entry.getKey());
+        if (this.equipments.isEmpty()) {
+            return Map.of();
+        }
+        if (refreshMemberships) {
+            for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> entry : this.equipments.entrySet()) {
+                entry.getValue().refreshMatchingSets(entry.getKey());
             }
+        }
+        Map<Key, Integer> setPartCount = null;
+        for (EquipmentSlotItem item : this.equipments.values()) {
             List<Key> matchingSets = item.matchingSets();
-            if (matchingSets.isEmpty()) continue;
-            if (setPartCount == null) setPartCount = new HashMap<>();
+            if (matchingSets.isEmpty()) {
+                continue;
+            }
+            if (setPartCount == null) {
+                setPartCount = new HashMap<>();
+            }
             for (Key set : matchingSets) {
                 setPartCount.merge(set, 1, Integer::sum);
             }
@@ -172,19 +186,32 @@ public final class EntityEquipments {
     }
 
     private void synchronizePotionEffects() {
-        List<SetPotionEffect> effects = new ArrayList<>();
-        for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> equipped : this.equipments.entrySet()) {
-            effects.addAll(equipped.getValue().potionEffects());
+        List<SetPotionEffect> effects = null;
+        for (EquipmentSlotItem item : this.equipments.values()) {
+            List<SetPotionEffect> itemEffects = item.potionEffects();
+            if (itemEffects.isEmpty()) {
+                continue;
+            }
+            if (effects == null) {
+                effects = new ArrayList<>();
+            }
+            effects.addAll(itemEffects);
         }
         for (Map.Entry<Key, Integer> activeSet : this.activeSets.entrySet()) {
-            CraftEngine.instance().attributeManager().equipmentSet(activeSet.getKey())
-                    .ifPresent(set -> {
-                        int tier = set.effectiveTier(activeSet.getValue());
-                        EquipmentSet.Entry entry = set.entry(tier);
-                        if (entry == null) return;
-                        effects.addAll(entry.potionEffects());
-                    });
+            EquipmentSet set = CraftEngine.instance().attributeManager().equipmentSet(activeSet.getKey()).orElse(null);
+            if (set == null) {
+                continue;
+            }
+            EquipmentSet.Entry entry = set.entry(set.effectiveTier(activeSet.getValue()));
+            List<SetPotionEffect> setEffects = entry == null ? List.of() : entry.potionEffects();
+            if (setEffects.isEmpty()) {
+                continue;
+            }
+            if (effects == null) {
+                effects = new ArrayList<>();
+            }
+            effects.addAll(setEffects);
         }
-        this.holder.potionEffects.update(effects);
+        this.holder.potionEffects.update(effects == null ? List.of() : effects);
     }
 }

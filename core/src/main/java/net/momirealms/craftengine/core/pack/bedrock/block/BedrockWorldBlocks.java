@@ -5,10 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
-import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceIds;
+import net.momirealms.craftengine.core.pack.bedrock.model.*;
 import net.momirealms.craftengine.core.pack.bedrock.sound.BedrockSounds;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTerrainAtlas;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
@@ -22,6 +20,7 @@ import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import net.momirealms.craftengine.core.world.collision.AABB;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,27 +32,24 @@ public final class BedrockWorldBlocks {
     private final JavaPackTextureSource textures;
     private final JavaBlockModelResolver models;
     private final BedrockTerrainAtlas atlas;
+    private final BedrockResourceIds identifiers;
 
-    private BedrockWorldBlocks(JavaModelResources resources, BedrockTerrainAtlas atlas) {
+    private BedrockWorldBlocks(JavaModelResources resources, BedrockTerrainAtlas atlas, BedrockResourceIds identifiers) {
+        this.identifiers = identifiers;
         this.atlas = atlas;
         this.textures = resources.textures();
         this.models = resources.blockModels();
     }
 
-    public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        return write(resources, sources, root, atlas, blockDefinitions, Map.of());
-    }
-
-    public static JsonArray write(JavaModelResources resources, List<WorldBlockSource> sources, Path root, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions, Map<Key, Key> replacements) throws IOException {
-        BedrockSounds sounds = new BedrockSounds(resources.pack(), replacements);
-        JsonArray blocks = new BedrockWorldBlocks(resources, atlas).writeBlocks(sources, root, blockDefinitions, sounds);
-        sounds.write(root, new JsonObject());
-        return blocks;
-    }
-
-    public static Result write(JavaModelResources resources, WorldBlockPlan plan, Path root, BedrockTerrainAtlas atlas,
-                               BedrockBlockDefinitions definitions, BedrockSounds sounds) throws IOException {
-        BedrockWorldBlocks writer = new BedrockWorldBlocks(resources, atlas);
+    public static Result write(
+            JavaModelResources resources,
+            WorldBlockPlan plan,
+            Path root,
+            BedrockTerrainAtlas atlas,
+            BedrockBlockDefinitions definitions,
+            BedrockSounds sounds
+    ) throws IOException {
+        BedrockWorldBlocks writer = new BedrockWorldBlocks(resources, atlas, definitions.identifiers());
         JsonArray customBlocks = writer.writeBlocks(plan.customBlocks(), root, definitions, sounds);
         return new Result(customBlocks, writer.writeVanillaOverrides(plan.vanillaOverrides(), root, definitions, sounds));
     }
@@ -90,7 +86,7 @@ public final class BedrockWorldBlocks {
         for (Map.Entry<String, JsonElement> property : properties.entrySet()) {
             entry.add(property.getKey(), property.getValue());
         }
-        definitions.register(name, sounds.register(sound));
+        definitions.register(name, sounds.register(sound), block);
         return entry;
     }
 
@@ -101,7 +97,6 @@ public final class BedrockWorldBlocks {
             try {
                 entries.add(this.writeGroup(group.getKey(), group.getValue(), blockDefinitions, sounds, root));
             } catch (UnsupportedOperationException exception) {
-                // 同一显示状态只能注册一套方块属性；跳过整组，避免其他状态误用首个状态的碰撞箱。
                 for (WorldBlockSource source : group.getValue()) {
                     TranslationManager.warn("resource_pack.bedrock.block.skipped", source.id().asString(), Integer.toString(source.stateIndex()), exception.getLocalizedMessage());
                 }
@@ -123,17 +118,10 @@ public final class BedrockWorldBlocks {
     }
 
     private JsonObject writeGroup(String visualState, List<WorldBlockSource> sources, BedrockBlockDefinitions blockDefinitions, BedrockSounds sounds, Path root) throws IOException {
-        JsonObject properties = sharedComponents(visualState, sources);
+        // 每个显示状态只注册一次，按方块 ID 和状态序号取首项的客户端属性和音效。
         WorldBlockSource first = sources.getFirst();
-        BedrockSounds.Group group = sounds.resolve(first.sounds(), first.id());
-        for (int i = 1; i < sources.size(); i++) {
-            WorldBlockSource source = sources.get(i);
-            BedrockSounds.Group other = sounds.resolve(source.sounds(), source.id());
-            if (!group.equals(other)) {
-                throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.sound_conflict",
-                        visualState, first.id().asString(), group.toString(), source.id().asString(), other.toString()));
-            }
-        }
+        JsonObject properties = components(first.properties());
+        BedrockSounds.Group sound = sounds.resolve(first.sounds(), first.id());
         String name = PATH_PREFIX + "world/" + first.id().namespace() + '/' + first.id().value() + "/state_" + first.stateIndex();
         List<JavaBlockModelResolver.Part> parts = this.models.resolve(first.visual());
 
@@ -151,19 +139,8 @@ public final class BedrockWorldBlocks {
         }
         entry.add("server_states", serverStatesToJson(sources));
 
-        blockDefinitions.register(name, sounds.register(group));
+        blockDefinitions.register(name, sounds.register(sound), first.id());
         return entry;
-    }
-
-    private static JsonObject sharedComponents(String visualState, List<WorldBlockSource> sources) {
-        WorldBlockSource first = sources.getFirst();
-        JsonObject properties = components(first.properties());
-        for (WorldBlockSource source : sources) {
-            if (source != first && !properties.equals(components(source.properties()))) {
-                throw new UnsupportedOperationException(TranslationManager.message("resource_pack.bedrock.block.conflict", visualState));
-            }
-        }
-        return properties;
     }
 
     private static JsonObject components(WorldBlockProperties source) {
@@ -213,13 +190,31 @@ public final class BedrockWorldBlocks {
         JsonArray cubes = this.buildCubes(parts, visual, bindings);
         // 每个部件先应用自己的变换，再统一缩放整个方块以保留部件之间的相对位置。
         float scale = BedrockElementGeometry.fitWorldBlock(cubes);
-        String id = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(Key.of(NAMESPACE, name.substring(PATH_PREFIX.length()))) + ".world";
-        writeGeometryFile(root.resolve("models/blocks/" + name + ".geo.json"), id, cubes);
+        Key source = Key.of(NAMESPACE, name.substring(PATH_PREFIX.length()));
+        String id = "geometry." + ResourcePackUtils.bedrockResourceIdentifier(source) + ".world";
+        this.identifiers.claimDefinition(id, source);
         JsonObject entry = new JsonObject();
         entry.addProperty(NAME, name);
         entry.addProperty(GEOMETRY, id);
-        this.writeMaterials(entry, name, bindings, root);
+        if (cubes.isEmpty()) {
+            // 屏障等无面的模型也需要同时提供有效几何和材质，碰撞与选区仍由方块属性决定。
+            this.writeInvisibleModel(entry, name, cubes, root);
+        } else {
+            this.writeMaterials(entry, name, bindings, root);
+        }
+        writeGeometryFile(root.resolve("models/blocks/" + name + ".geo.json"), id, cubes);
         return new GeneratedGeometry(entry, scale);
+    }
+
+    private void writeInvisibleModel(JsonObject entry, String name, JsonArray cubes, Path root) throws IOException {
+        String slot = "layer0";
+        String tile = name + '/' + slot;
+        BedrockGeneratedGeometry.addPlaceholderCube(cubes, slot);
+        TextureData transparent = new TextureData(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), null);
+        this.atlas.write(transparent, BlockTint.NONE.color(), tile, root);
+        JsonObject materials = new JsonObject();
+        materials.addProperty(slot, tile);
+        entry.add(MATERIALS, materials);
     }
 
     private static String scalePercent(float scale) {
@@ -246,7 +241,7 @@ public final class BedrockWorldBlocks {
                     BedrockElementGeometry.Material material = bindings.get(key);
                     if (material == null) {
                         TextureData data = this.textures.read(face.texture(), TextureUsage.BLOCK);
-                        BedrockTerrainAtlas.validateAnimation(data, face.texture().sprite().asString());
+                        this.atlas.validate(data, face.texture().sprite().asString());
                         float size = Math.max(data.image().getWidth(), data.image().getHeight());
                         String slot = "layer" + bindings.size();
                         material = new BedrockElementGeometry.Material(slot, data.image().getWidth() / size, data.image().getHeight() / size);

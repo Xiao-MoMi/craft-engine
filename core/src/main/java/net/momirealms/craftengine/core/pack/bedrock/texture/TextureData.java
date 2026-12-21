@@ -1,17 +1,34 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture;
 
+import net.momirealms.craftengine.bedrock.PlayerHeadTexture;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 
-public record TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath) {
+public record TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath, boolean packedHead) {
 
     static final TextureData MISSING = missingTexture();
 
     public TextureData(BufferedImage image, @Nullable TextureAnimation animation) {
         this(image, animation, null);
+    }
+
+    public TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath) {
+        this(image, animation, vanillaPath, false);
+    }
+
+    static TextureData playerHead(BufferedImage skin) {
+        return new TextureData(PlayerHeadTexture.crop(skin), null, null, true);
+    }
+
+    public int terrainWidth() {
+        return this.packedHead ? this.image.getWidth() : Math.max(this.image.getWidth(), this.image.getHeight());
+    }
+
+    public int terrainHeight() {
+        return this.packedHead ? this.image.getHeight() : Math.max(this.image.getWidth(), this.image.getHeight());
     }
 
     private static TextureData missingTexture() {

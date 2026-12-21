@@ -3,11 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.display;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import it.unimi.dsi.fastutil.ints.Int2IntMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectRBTreeMap;
-import it.unimi.dsi.fastutil.ints.IntList;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.*;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
@@ -194,18 +190,21 @@ final class DisplayDyeAtlas {
 
     record Image(BufferedImage base, int[] pixelShades, int[] shades) {
 
-        Int2ObjectMap<JsonArray> writeMasks(String prefix, String directory, JsonObject textures, Path root) throws IOException {
+        Int2ObjectMap<DisplayDyeMasks.Layer> writeMasks(String prefix, String directory, JsonObject textures, Path root) throws IOException {
             int[] pixels = ((DataBufferInt) this.base.getRaster().getDataBuffer()).getData();
             BufferedImage mask = new BufferedImage(this.base.getWidth(), this.base.getHeight(), BufferedImage.TYPE_INT_ARGB);
             int[] output = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
-            Int2ObjectMap<JsonArray> masks = new Int2ObjectRBTreeMap<>();
+            Int2ObjectMap<DisplayDyeMasks.Layer> masks = new Int2ObjectRBTreeMap<>();
             for (int shade : this.shades) {
+                DisplayDyeMasks.Layer layer = new DisplayDyeMasks.Layer(mask.getWidth(), mask.getHeight(), true);
                 for (int i = 0; i < pixels.length; i++) {
                     output[i] = this.pixelShades[i] == shade ? pixels[i] : 0;
+                    if (output[i] >>> 24 != 0) {
+                        layer.include(i);
+                    }
                 }
-                JsonArray frames = new JsonArray(1);
-                DisplayDyeMasks.writeFrame(prefix, directory, textures, root, shade, 0, mask, frames);
-                masks.put(shade, frames);
+                DisplayDyeMasks.writeFrame(prefix, directory, textures, root, shade, 0, mask, layer.frames());
+                masks.put(shade, layer);
             }
             return masks;
         }

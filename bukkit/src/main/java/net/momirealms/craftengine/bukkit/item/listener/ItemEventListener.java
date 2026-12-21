@@ -219,7 +219,7 @@ public final class ItemEventListener implements Listener {
             Direction direction = DirectionUtils.toDirection(event.getBlockFace());
             BlockPos pos = LocationUtils.toBlockPos(block.getLocation());
             Vec3d vec3d = new Vec3d(interactionPoint.getX(), interactionPoint.getY(), interactionPoint.getZ());
-            hitResult = new BlockHitResult(vec3d, direction, pos, false); // todo 需要检测玩家是否在方块内，特指脚手架
+            hitResult = new BlockHitResult(vec3d, direction, pos, false); // Bukkit 交互事件未提供原始命中的 inside 标志，此处按 false 处理
         }
         BukkitWorld world = BukkitAdaptor.adapt(block.getWorld());
 
@@ -396,7 +396,6 @@ public final class ItemEventListener implements Listener {
                 // 检测是否可交互应当只判断原版方块，因为自定义方块早就判断过了，如果可交互不可能到这一步
                 boolean interactable = immutableBlockState == null && InteractUtils.isInteractable(player, blockData, hitResult, itemInHand);
                 // 如果方块可交互但是玩家没shift，那么原版的方块交互优先，取消自定义物品的behavior
-                // todo 如果我的物品行为允许某些交互呢？是否值得进一步处理？
                 if (!serverPlayer.isSecondaryUseActive() && interactable) {
                     return;
                 }

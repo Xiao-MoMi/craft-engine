@@ -7,6 +7,7 @@ import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
 
+import java.util.Collection;
 import java.util.Set;
 
 @ReflectionProxy(name = "net.minecraft.core.Holder")
@@ -42,11 +43,17 @@ public interface HolderProxy {
         ReferenceProxy INSTANCE = ASMProxyFactory.create(ReferenceProxy.class);
         Class<?> CLASS = SparrowClass.find("net.minecraft.core.Holder$Reference");
 
-        @FieldGetter(name = "tags")
+        @FieldGetter(name = "tags", activeIf = "max_version=26.3")
         Set<Object> getTags(Object target);
 
-        @FieldSetter(name = "tags")
+        @MethodInvoker(name = "boundTags", activeIf = "min_version=26.4")
+        Set<Object> boundTags(Object target);
+
+        @FieldSetter(name = "tags", activeIf = "max_version=26.3")
         void setTags(Object target, Set<?> tags);
+
+        @MethodInvoker(name = "bindTags", activeIf = "min_version=26.4")
+        void bindTags(Object target, Collection<?> tags);
 
         @MethodInvoker(name = "bindValue")
         void bindValue(Object target, Object value);

@@ -39,6 +39,13 @@ resource-pack:
       #   input: "./generated/resource_pack.zip"
       #   output: "../Geyser-Spigot/extensions/craftengine/data/craftengine.cedata"
       #   protection: false  # requires premium version
+    # Generate the Bedrock pack once to build the head index. Publishing skips missing indexes.
+    # Publish on startup and shutdown, or run /ce workflow publish_geyser_heads manually.
+    publish_geyser_heads:
+      trigger: [server_start, server_stop]
+      steps:
+        - type: publish_geyser_heads
+          output: "../Geyser-Spigot/extensions/craftengine/data/player_heads.json"
 
   # Keys are pack IDs. Selected packs are sent in configuration order.
   # Player overrides take precedence over default.
@@ -102,6 +109,9 @@ resource-pack:
   # Example: exclude-files: [ 'assets/minecraft/textures/block/.*[.]png' ]
   exclude-files: []
   exclude-file-extensions: [ "md", "psd", "bbmodel", "db", "ini", "DS_Store", "zip", "gz", "tar", "jar" ]
+  # Follow symbolic links in resource pack source folders.
+  # If your assets do not use links, disabling this can speed up resource pack generation.
+  follow-symbolic-links: true
   # Cache the resource files in memory to speed up pack generation.
   cache-resource-files: true
 
@@ -411,9 +421,19 @@ equipment:
     enable: false
 
 block:
-  # This decides the amount of real blocks on serverside. You should only consider increasing this value when your server state is insufficient.
-  # It is recommended to increase it by 1000 each time. A restart is required to apply the changes.
+  # Number of server-side block states reserved for CraftEngine. Increase by 1,000 at a time only when needed.
+  # Restart the server after changing this value.
+  #
+  # WARNING for FastAsyncWorldEdit users
+  # The 16-bit ID limit allows 65,536 block states in total, including unused CraftEngine slots.
+  # To find the maximum for this setting, subtract the states used by vanilla Minecraft.
+  # Exceeding this limit can change the type or appearance of both vanilla and custom blocks when copying and pasting.
+  # If CraftEngine warns at startup, lower this value to the reported limit or below, restart and copy the selection again.
   serverside-blocks: 2000
+
+  # Minimum ticks between mining prediction checks after a player moves or looks around. 0 disables prediction.
+  # Shorter intervals update the client's mining speed sooner and allow more frequent ray traces.
+  mining-prediction-interval: 0
 
   # Enables the sound system, which prevents the client from hearing some non-custom block sounds and improves the client experience.
   sound-system:
@@ -448,6 +468,10 @@ block:
   # Inject new enum constants into Bukkit Material class.
   # A restart is required to apply the changes.
   inject-bukkit-material: false
+
+  # Corrects client prediction when pistons push or pull custom blocks, including movement through slime and honey blocks.
+  # A restart is required to apply the changes.
+  correct-piston-movement-prediction: false
 
   # Required for any block with custom light levels
   light-system:
@@ -496,6 +520,9 @@ entity:
     mode: whitelist
     list:
       - minecraft:player
+  # Under development — enable for testers only
+  custom-entity:
+    enable: false
 
 image:
   # Prevents players from spamming the chat or other systems by sending raw characters.
@@ -512,54 +539,22 @@ image:
     overrides:
       minecraft:default: 57344  # 57344 ~ 63743 (U+E000 ~ U+F8FF)
 
-  # Defines Unicode characters used for <shift:xxx> positioning
-  # - Must match the font defined in resource packs
-  # - Warning: Do not modify these values unless you fully understand the underlying text rendering mechanics.
-  offset-characters:
-    enable: true
-    font: minecraft:default
-    -1: '\uf800'
-    -2: '\uf801'
-    -3: '\uf802'
-    -4: '\uf803'
-    -5: '\uf804'
-    -6: '\uf805'
-    -7: '\uf806'
-    -8: '\uf807'
-    -9: '\uf808'
-    -10: '\uf809'
-    -11: '\uf80a'
-    -12: '\uf80b'
-    -13: '\uf80c'
-    -14: '\uf80d'
-    -15: '\uf80e'
-    -16: '\uf80f'
-    -32: '\uf810'
-    -48: '\uf811'
-    -64: '\uf812'
-    -128: '\uf813'
-    -256: '\uf814'
-    1: '\uf830'
-    2: '\uf831'
-    3: '\uf832'
-    4: '\uf833'
-    5: '\uf834'
-    6: '\uf835'
-    7: '\uf836'
-    8: '\uf837'
-    9: '\uf838'
-    10: '\uf839'
-    11: '\uf83a'
-    12: '\uf83b'
-    13: '\uf83c'
-    14: '\uf83d'
-    15: '\uf83e'
-    16: '\uf83f'
-    32: '\uf840'
-    48: '\uf841'
-    64: '\uf842'
-    128: '\uf843'
-    256: '\uf844'
+  # Determine the working mode of <shift>
+  shift:
+    # disabled (no shift glyphs)
+    # legacy (42 bitmap glyphs, based on binary search)
+    # legacy_precise (512 bitmap glyphs, faster, but requires more character slots)
+    # modern (548 characters, based on 1.19+ space provider, up to two decimal places)
+    mode: modern
+    # If your other plugins do not support custom fonts, you can consider using the 'minecraft:default' font.
+    font: minecraft:shift
+    # First character assigned to the shift font.
+    # With the default starting character, modern uses U+E000 through U+E223.
+    # Keep this range free of other glyphs in the same font.
+    starting-char: "\\ue000"
+    # Texture path in the generated pack for legacy and legacy_precise.
+    # An existing texture at this path takes precedence over the bundled image.
+    legacy-texture: minecraft:font/shift/space.png
 
 network:
   # Disables the chat reporting.
@@ -677,8 +672,12 @@ attribute:
 damage-indicator:
   # Master switch for floating damage numbers
   enable: false
-  # Default visibility for players who have never set their preference: none / self / all
-  # none = indicators are invisible; self = only own damage is visible; all = everyone's damage is visible
+  # Show indicators one tick later to include damage changes made by later event listeners
+  delay-one-tick: false
+  # Default visibility for players who have never set their preference
+  # none: indicators are invisible
+  # self: only own damage is visible
+  # all: everyone's damage is visible
   default-visibility: self
   # Cancel vanilla damage indicator particles (vanilla spawns them scaled by damage; custom damage formulas with big numbers would flood the screen)
   disable-vanilla-particles: false
@@ -723,6 +722,9 @@ chunk-system:
   # After a 'to' migration, switch the storage type in the configuration and restart the server.
   #
   storage-type: linear
+  # Serialize chunk snapshots in the background during world saves and chunk unloads.
+  # Reduces main thread work at the cost of temporary memory.
+  async-snapshot-save: false
   # Worlds whose name matches any of these regex patterns will always use 'none' storage mode (in-memory only)
   # Useful for temporary or frequently reset worlds where persistence is unnecessary
   blacklisted-worlds: []
@@ -736,11 +738,10 @@ chunk-system:
   # Settings for injection
   injection:
     # Requires server restart to take effect
-    # If one of the options is incompatible with your server, switch to another option.
-    # The typical symptom of this issue is the loss of block physics.
-    # This behavior is entirely dependent on how the server implementation in use modifies the default chunk logic
-    # - section: Injects the LevelChunkSection
-    # - palette: Injects the PalettedContainer
+    # If one of the options is incompatible with your server, switch to another option
+    #
+    # section: Injects the LevelChunkSection
+    # palette: Injects the PalettedContainer
     target: section
   # On chunk unload: Convert custom blocks → vanilla blocks
   # Prevents custom blocks from becoming AIR when plugin is removed
@@ -810,15 +811,63 @@ bedrock:
   main-pack:
     name: "CraftEngine Main Pack"
     description: "Generated from the Java resource pack"
-  player-pack:
-    name: "CraftEngine Player Pack"
-    description: "Dynamically generated for your Bedrock client version"
+    icon: ""
+  # Inventory layouts and shared head textures
+  shared-pack:
+    name: "CraftEngine Shared Pack"
+    description: ""
+    icon: ""
+  # head and portrait textures
+  viewer-pack:
+    name: "CraftEngine Skin Pack"
+    description: ""
+    icon: ""
   ui:
     # Convert Java UI textures
     convert-java-textures: false
+    integration:
+      betterhud:
+        # In BetterHud/config.yml set disable-to-bedrock-player to false and reconnect Bedrock players.
+        enable: false
+        refresh-interval-ticks: 2
+        # direct:   Uses the BetterHud API and layouts to draw persistent HUDs and compasses.
+        #           You can tune refresh-interval-ticks. This mode skips event-triggered popups.
+        # rendered: Follows BetterHud's BossBar updates, including event-triggered popups.
+        #           It relies on BetterHud's Java resource pack and may break if that format changes.
+        renderer: direct
+        # Reference Java GUI scale for BetterHud render-scale.static-scale layers only.
+        # 1 keeps the original size. 2 halves the scale around the layer pivot.
+        # After changing this value reload BetterHud and regenerate .cedata.
+        static-gui-scale: 1
+  flipbook:
+    # Maximum height in pixels of one vertical block-animation texture, including all frames.
+    # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.
+    max-size: 2048
+    # resize: reduce frame resolution in half steps, keeping all frames and their timing.
+    # skip: omit the affected item, block or vanilla texture override and continue generating.
+    # Both modes skip the affected resource if even 1px frames cannot fit.
+    on-oversize: resize
   item:
     # Generated icon width and height in pixels (currently for dyeable items).
     icon-size: 64
+    # Maximum item-stack condition combinations per Bedrock item, before world-view aliases
+    # Skip the entire Bedrock item if it exceeds this limit.
+    max-variants: 128
+    # Collect skin hashes from player heads shown to Bedrock players
+    # Restart Geyser to apply changes
+    player-heads:
+      auto-collect: false
+      models:
+        - default:gui_head_size_1
+        - default:gui_head_size_4
+      # Fixed skins do not count toward this limit. Set to 0 to disable collection
+      max-collected: 512
+      # Halve usage counts every N days. Minimum 1
+      decay-days: 3
+    # Skip these exact item IDs during Bedrock generation.
+    exclude-items: []
+    # Java regular expressions matched against the entire item ID.
+    exclude-item-patterns: []
     # Send CraftEngine custom items to the Bedrock creative inventory.
     creative-inventory-packet:
       enable: true
@@ -835,12 +884,13 @@ bedrock:
     #     item_model: myplugin:example
     external: []
   font:
-    # Fonts matching these full-ID regexes use native Bedrock glyphs, including through font references.
-    # Layout keeps Java advances, including positive and negative spacing.
-    exclude: []
+    # Excluded fonts use native Bedrock glyphs, including through font references.
+    exclude-fonts: []
+    # Java regular expressions matched against the entire font ID.
+    exclude-font-patterns: []
     # Bitmap glyphs drawn in their source colors as standalone images in CraftEngine container titles and HUDs.
-    # Select only backgrounds/icons used exclusively in these layouts. Chat, books, text displays
-    # and native UI cannot draw the image. Use the original font for glyphs also needed there.
+    # Chat and tooltips can also show images when their Java layouts are enabled.
+    # Use render_mode: both on icons that also need glyphs in books, text displays or native UI.
     # Each font accepts one value or a list. Inclusive ranges select visible bitmap glyphs present in the font.
     # Example: {"minecraft:gui": ["U+E001..U+E010", "U+E020", "0xE021", '\uE022', 57379, "★"]}
     gui-only-glyphs: {}
@@ -852,12 +902,13 @@ bedrock:
       "nameplates:shift_2": -22
   custom-entity:
     integrations:
-      # Available values:
-      #  - disabled
-      #  - display_entity: full Java Edition movement recreation, with variable-speed playback and pause support
-      #  - native_entity: registered as a native Bedrock Edition entity, it may differ somewhat from the Java Edition behavior, but offers better performance
+      # disabled:       Disables the integration
+      # display_entity: Full Java Edition movement recreation, with variable-speed playback and pause support
+      # native_entity:  Registered as a native Bedrock Edition entity, it may differ somewhat from the Java Edition
+      #                 behavior, but offers better performance
       #
-      # For entities with complex animations, it is recommended to use display_entity, while those of lesser importance can be registered as native_entity.
+      # For entities with complex animations, it is recommended to use display_entity,
+      # while those of lesser importance can be registered as native_entity.
       bettermodel: disabled
       modelengine: disabled
     # Bone visibility check interval in milliseconds for BetterModel and ModelEngine native_entity models.
@@ -881,10 +932,14 @@ bedrock:
   display-entity:
     # Dyeable materials on item displays and furniture. -1 disables dynamic dye.
     dye-max-layers: 6
-    # Match the original Java minecraft:item_model ID
+    # Match one or more original Java minecraft:item_model IDs.
     # overrides:
-    #   - item_model: "myserver:sofa"
+    #   - item_model:
+    #       - "myserver:sofa"
+    #       - "myserver:chair"
     #     dye_max_layers: 4
+    #   - item_model: "myserver:table"
+    #     dye_max_layers: 2
     overrides: []
     # Vanilla item IDs whose Java models are converted for item display entities.
     # These items more closely match their Java Edition appearance than their Bedrock Edition counterparts.
@@ -906,11 +961,25 @@ bedrock:
     # classic: forces the classic container layout
     # native: uses the native pocket two-column layout and removes the images
     pocket-layout: classic
+  tooltip:
+    # Show Java tooltip styles and negative spacing in item names. Name layers and lore images share 99 slots.
+    # Generates ui_common.json for styles, images or negative spacing. Regenerate and sync .cedata after changes.
+    use-java-layout: false
   title:
     # Draw layer of the custom Bedrock title panel in the generated resource pack.
     layer: 1
     # Use Java layout even for titles and subtitles that could use native Bedrock layout.
-    force-java-layout: false
+    use-java-layout: false
+  chat:
+    # Show standalone images in HUD chat and chat history. Locks chat to Bedrock's default font and size.
+    # Up to 99 images per message. Images past the 160 px safe width fall back to glyphs or spacing.
+    # Regenerate the Bedrock pack after changing this.
+    use-java-layout: false
+  player-list:
+    # Show the Java TAB list on Bedrock clients. Regenerate the Bedrock pack after changing this.
+    use-java-layout: false
+    # Coalesce updates for this many ticks (1 tick = 50 ms, minimum 1).
+    refresh-interval-ticks: 1
   bossbar:
     # Let the CraftEngine Geyser extension handle boss bars and generate their Bedrock HUD.
     use-java-layout: true

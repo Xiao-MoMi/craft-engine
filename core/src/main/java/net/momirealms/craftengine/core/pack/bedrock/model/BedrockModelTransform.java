@@ -54,7 +54,7 @@ public final class BedrockModelTransform {
         return relative;
     }
 
-    private static Matrix4f displayMatrix(JavaModel.Transform transform) {
+    public static Matrix4f displayMatrix(JavaModel.Transform transform) {
         return new Matrix4f().translation(new Vector3f(transform.translation()).div(16))
                 .rotateXYZ(transform.rotation().x * RADIANS, transform.rotation().y * RADIANS, transform.rotation().z * RADIANS)
                 .scale(transform.scale());

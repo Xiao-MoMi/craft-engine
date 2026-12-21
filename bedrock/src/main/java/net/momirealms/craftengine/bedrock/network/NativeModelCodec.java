@@ -183,7 +183,7 @@ final class NativeModelCodec implements PacketCodec<NativeModelPayload> {
         out.writeInt(animations.size());
         for (Animation animation : animations) {
             writeString(out, animation.name());
-            out.writeByte(animation.mode());
+            out.writeByte(animation.state());
         }
     }
 

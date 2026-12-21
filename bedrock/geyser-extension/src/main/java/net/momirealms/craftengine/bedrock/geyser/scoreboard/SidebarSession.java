@@ -4,9 +4,15 @@ import com.google.common.collect.MapMaker;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphSerializer;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
-import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.*;
-import net.momirealms.craftengine.bedrock.geyser.proxy.text.*;
-import net.momirealms.craftengine.bedrock.geyser.util.GeyserTextParts;
+import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.FixedNumberProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.ObjectivePacketProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.ScorePacketProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.scoreboard.ScoreReferenceProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureComponentProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureKeyProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.LegacyComponentSerializerProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.MessageTranslatorProxy;
+import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.SidebarCodec;
@@ -21,7 +27,6 @@ import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.scoreboard.display.slot.DisplaySlot;
 import org.geysermc.geyser.scoreboard.display.slot.SidebarDisplaySlot;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.BlankFormat;
 import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.FixedFormat;
@@ -40,7 +45,7 @@ public final class SidebarSession {
     private final SidebarProfiles profiles;
     private final Map<String, Integer> offsets;
     private final Map<String, ObjectiveText> objectives = new HashMap<>();
-    private final Map<String, TeamText> teams = new HashMap<>();
+    private final Map<String, SidebarTeam> teams = new HashMap<>();
     private final Map<Objective, ObjectiveText> activeObjectives = new IdentityHashMap<>();
     private final Map<String, Map<String, String>> titles = new MapMaker().weakKeys().makeMap();
     private String displayed;
@@ -150,7 +155,14 @@ public final class SidebarSession {
             if (text.active) {
                 Objective objective = this.scoreboard.getObjective(packet.getObjective());
                 NumberFormat format = packet.getNumberFormat() == null ? objective.getNumberFormat() : packet.getNumberFormat();
-                String row = this.row(text, packet.getOwner(), display, this.team(packet.getOwner()), format, packet.getValue());
+                String row = this.row(
+                        text,
+                        packet.getOwner(),
+                        display,
+                        this.team(packet.getOwner()),
+                        format,
+                        packet.getValue()
+                );
                 if (row != null) {
                     Object component = AdventureComponentProxy.INSTANCE.font(AdventureComponentProxy.INSTANCE.text(row), AdventureKeyProxy.INSTANCE.key(GeyserGlyphSerializer.RESOLVED_FONT));
                     packet = ScorePacketProxy.INSTANCE.withDisplay(packet, component);
@@ -189,10 +201,14 @@ public final class SidebarSession {
         if ((create && current == null) || (!create && current != null)) {
             switch (packet.getAction()) {
                 case CREATE, UPDATE -> {
-                    TeamText text = this.teamText(packet);
-                    this.teams.put(name, text);
-                    Iterable<String> members = current == null ? Arrays.asList(packet.getPlayers()) : current.entities();
-                    this.refreshMembers(members, text);
+                    SidebarTeam previous = this.teams.get(name);
+                    SidebarTeam team = SidebarTeam.from(packet, previous);
+                    if (team != previous) {
+                        this.teams.put(name, team);
+                    }
+                    if (!this.activeObjectives.isEmpty()) {
+                        this.refreshMembers(create ? Arrays.asList(packet.getPlayers()) : current.entities(), team);
+                    }
                 }
                 case ADD_PLAYER -> this.refreshMembers(Arrays.asList(packet.getPlayers()), this.teams.get(name));
                 case REMOVE_PLAYER -> {
@@ -211,34 +227,18 @@ public final class SidebarSession {
         original.translate(this.session, packet);
     }
 
-    private TeamText teamText(ClientboundSetPlayerTeamPacket packet) {
-        Object prefix = TeamPacketProxy.INSTANCE.prefix(packet);
-        int color = 0xffffff;
-        String legacyColor = "";
-        if (packet.getColor() != null) {
-            legacyColor = ChatColor.chatColorFor(packet.getColor());
-            Object colored = LegacyComponentSerializerProxy.INSTANCE.deserialize(MessageTranslatorProxy.INSTANCE.bedrockSerializer(), legacyColor + "x");
-            Object own = AdventureStyleProxy.INSTANCE.color(AdventureComponentProxy.INSTANCE.style(colored));
-            if (own != null) {
-                color = AdventureTextColorProxy.INSTANCE.value(own);
-            }
-        }
-        int prefixLength = legacyColor.length() * 2 + MessageTranslatorProxy.INSTANCE.convertMessageRaw(prefix, this.session.locale()).length() + ChatColor.RESET.length();
-        return new TeamText(prefix, TeamPacketProxy.INSTANCE.suffix(packet), color, prefixLength);
-    }
-
-    private TeamText team(String owner) {
+    private SidebarTeam team(String owner) {
         Team team = this.scoreboard.getTeamFor(owner);
         return team == null ? null : this.teams.get(team.id());
     }
 
-    private void refreshMembers(Iterable<String> members, TeamText team) {
+    private void refreshMembers(Iterable<String> members, SidebarTeam team) {
         for (String owner : members) {
             this.refreshMember(owner, team);
         }
     }
 
-    private void refreshMember(String owner, TeamText team) {
+    private void refreshMember(String owner, SidebarTeam team) {
         for (Map.Entry<Objective, ObjectiveText> entry : this.activeObjectives.entrySet()) {
             ObjectiveText text = entry.getValue();
             if (text.entries.containsKey(owner)) {
@@ -257,14 +257,21 @@ public final class SidebarSession {
         }
     }
 
-    private void refresh(ObjectiveText text, ScoreReference score, Object original, TeamText team, NumberFormat inherited) {
+    private void refresh(ObjectiveText text, ScoreReference score, Object original, SidebarTeam team, NumberFormat inherited) {
         if (score == null) {
             return;
         }
         String name = null;
         if (text.active) {
             NumberFormat format = score.numberFormat() == null ? inherited : score.numberFormat();
-            name = this.row(text, score.name(), original, team, format, score.score());
+            name = this.row(
+                    text,
+                    score.name(),
+                    original,
+                    team,
+                    format,
+                    score.score()
+            );
         }
         if (name == null && original != null) {
             name = MessageTranslatorProxy.INSTANCE.convertMessageRaw(original, this.session.locale());
@@ -275,11 +282,19 @@ public final class SidebarSession {
         }
     }
 
-    private String row(ObjectiveText objective, String owner, Object display, TeamText team, NumberFormat format, int value) {
+    private String row(
+            ObjectiveText objective,
+            String owner,
+            Object display,
+            SidebarTeam team,
+            NumberFormat format,
+            int value
+    ) {
         String locale = this.session.locale();
+        SidebarTeam.Text text = team == null ? null : team.text(locale);
         RowLayout layout = objective.layouts.get(owner);
-        if (layout == null || !Objects.equals(layout.display, display) || !Objects.equals(layout.team, team) || !Objects.equals(layout.locale, locale)) {
-            layout = this.rowLayout(owner, display, team, locale);
+        if (layout == null || !Objects.equals(layout.display, display) || layout.team != text || !Objects.equals(layout.locale, locale)) {
+            layout = this.rowLayout(owner, display, text, locale);
             objective.layouts.put(owner, layout);
         }
         if (layout.layers == null) {
@@ -288,7 +303,7 @@ public final class SidebarSession {
         if (!layout.encoded || !Objects.equals(layout.format, format) || (layout.number != value && !(format instanceof FixedFormat) && !(format instanceof BlankFormat))) {
             try {
                 String encoded = SidebarCodec.encode(0, null, layout.width, this.number(format, value), layout.layers);
-                layout.snapshot = this.rows.wrap(encoded, team == null ? 0 : team.prefixLength);
+                layout.snapshot = this.rows.wrap(encoded, text == null ? 0 : text.prefixLength());
             } catch (UnsupportedOperationException exception) {
                 layout.snapshot = null;
             }
@@ -299,12 +314,12 @@ public final class SidebarSession {
         return layout.snapshot;
     }
 
-    private RowLayout rowLayout(String owner, Object display, TeamText team, String locale) {
+    private RowLayout rowLayout(String owner, Object display, SidebarTeam.Text team, String locale) {
         RowLayout layout = new RowLayout(display, team, locale);
         Object component = display == null ? LegacyComponentSerializerProxy.INSTANCE.deserialize(MessageTranslatorProxy.INSTANCE.bedrockSerializer(), owner) : display;
         List<GuiTitlePart> parts = new ArrayList<>();
-        int color = team == null ? 0xffffff : team.color;
-        if ((team != null && !this.collect(team.prefix, color, parts)) || !this.collect(component, color, parts) || (team != null && !this.collect(team.suffix, color, parts))) {
+        int color = team == null ? 0xffffff : team.color();
+        if ((team != null && !this.collect(team.prefix(), color, parts)) || !this.collect(component, color, parts) || (team != null && !this.collect(team.suffix(), color, parts))) {
             return layout;
         }
         try {
@@ -480,15 +495,6 @@ public final class SidebarSession {
         return result.toString();
     }
 
-    public synchronized String describe() {
-        this.checkScoreboard();
-        StringBuilder result = new StringBuilder();
-        for (Map.Entry<String, ObjectiveText> entry : this.objectives.entrySet()) {
-            result.append(entry.getKey()).append(" = ").append(MessageTranslatorProxy.INSTANCE.convertMessage(entry.getValue().title, this.session.locale())).append('\n');
-        }
-        return result.isEmpty() ? "No Java objectives received" : result.toString();
-    }
-
     private static final class ObjectiveText {
         private Object title;
         private boolean active;
@@ -506,7 +512,7 @@ public final class SidebarSession {
 
     private static final class RowLayout {
         private final Object display;
-        private final TeamText team;
+        private final SidebarTeam.Text team;
         private final String locale;
         private int width;
         private List<String> layers;
@@ -515,13 +521,10 @@ public final class SidebarSession {
         private int number;
         private String snapshot;
 
-        private RowLayout(Object display, TeamText team, String locale) {
+        private RowLayout(Object display, SidebarTeam.Text team, String locale) {
             this.display = display;
             this.team = team;
             this.locale = locale;
         }
-    }
-
-    private record TeamText(Object prefix, Object suffix, int color, int prefixLength) {
     }
 }

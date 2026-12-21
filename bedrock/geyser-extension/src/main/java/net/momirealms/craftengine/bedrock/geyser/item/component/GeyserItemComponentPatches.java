@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
+import static net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData.requireField;
 
 public final class GeyserItemComponentPatches {
     private static final Map<String, GeyserItemComponentReader> CONVERTERS = new LinkedHashMap<>();
@@ -47,15 +48,16 @@ public final class GeyserItemComponentPatches {
         if (components == null) {
             components = new JsonObject();
         }
-        JsonObject behavior = entry.getAsJsonObject(CLIENT_BEHAVIOR);
+        JsonObject behavior = requireField(entry, CLIENT_BEHAVIOR).getAsJsonObject();
+        JsonObject use = requireField(behavior, USE).getAsJsonObject();
         String itemType = entry.get(ITEM_TYPE).getAsString();
         // 先按 Java 最终行为补齐使用入口，再应用组件覆写，最后决定触屏按钮
-        GeyserItemComponentPatch patch = combine(GeyserItemUse.read(behavior, components, itemType), read(components, sourceVersion, itemType));
-        if (behavior != null && behavior.has(TRIMMABLE_ARMOR) && behavior.get(TRIMMABLE_ARMOR).getAsBoolean()) {
+        GeyserItemComponentPatch patch = combine(GeyserItemUse.read(use, components, itemType), read(components, sourceVersion, itemType));
+        if (behavior.has(TRIMMABLE_ARMOR) && behavior.get(TRIMMABLE_ARMOR).getAsBoolean()) {
             patch = combine(patch, GeyserItemComponents.armorTrim(itemType));
         }
         patch = combine(patch, GeyserConsumableComponents.nativeFood(itemType, !components.has("minecraft:food")));
-        return combine(patch, GeyserItemInteraction.read(behavior, components));
+        return combine(patch, GeyserItemInteraction.read(use, components));
     }
 
     @Nullable
@@ -78,6 +80,10 @@ public final class GeyserItemComponentPatches {
         }
         if (second == null) {
             return first;
+        }
+        if (first instanceof GeyserComponentEdit.Patch before && second instanceof GeyserComponentEdit.Patch after) {
+            // 必须依次执行两个修改，后一步需要读取前一步写入的组件和属性。
+            return (GeyserComponentEdit.Patch) edit -> before.update(edit) | after.update(edit);
         }
         return (data, mappings) -> second.apply(first.apply(data, mappings), mappings);
     }

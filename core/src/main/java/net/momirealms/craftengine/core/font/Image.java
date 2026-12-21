@@ -11,6 +11,8 @@ public interface Image {
 
     Key id();
 
+    Key font();
+
     int codepointAt(int row, int column);
 
     Component componentAt(int row, int column);

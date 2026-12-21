@@ -24,19 +24,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 final class VanillaItemOverrides {
     private VanillaItemOverrides() {
     }
 
-    static List<ResolvedItemBinding> plan(List<Key> vanillaItems, Function<Key, Item> itemFactory,
-                                          ItemBindingResolver resolver, JavaModelResources resources, ItemRegistrationIndex index) {
+    static List<ResolvedItemBinding> plan(List<Key> vanillaItems,
+                                          Function<Key, Item> itemFactory,
+                                          ItemBindingResolver resolver,
+                                          JavaModelResources resources,
+                                          ItemRegistrationIndex index,
+                                          @Nullable Predicate<Key> excluded) {
         if (vanillaItems.isEmpty()) {
             return List.of();
         }
         List<ResolvedItemBinding> overrides = new ArrayList<>();
         Map<Key, Key> mappedModels = ItemModelMappings.getMappings();
         for (Key itemId : vanillaItems) {
+            if (excluded != null && excluded.test(itemId)) {
+                continue;
+            }
             try {
                 Item item = itemFactory.apply(itemId);
                 if (item == null) {
@@ -68,7 +76,11 @@ final class VanillaItemOverrides {
                     continue;
                 }
 
+                definition = index.bindHeadOverrides(clientItem.vanillaId(), definition);
                 ResolvedItemBinding binding = resolver.resolve(item, clientItem, clientModel, definition);
+                if (binding.definition() == null) {
+                    continue;
+                }
                 if (!index.add(binding)) {
                     TranslationManager.warn("resource_pack.bedrock.item.vanilla_occupied", itemId.asString(), clientModel.asString());
                     continue;
@@ -112,14 +124,14 @@ final class VanillaItemOverrides {
                         && range.property() instanceof CustomModelDataRangeDispatchProperty
                         && range.transformation() == null && original.model().equals(range.fallBack())
                         && !hasChangedReference(definition.getAsJsonObject("model").get("fallback"), resources.models())) {
-                    return range.entries().isEmpty() ? null : ItemModelBindingCompiler.compile(clientModel, parsed, true);
+                    return range.entries().isEmpty() ? null : ItemModelBindingCompiler.defer(parsed, true);
                 }
-                return ItemModelBindingCompiler.compile(clientModel, parsed, false);
+                return ItemModelBindingCompiler.defer(parsed, false);
             }
         }
         if (hasChangedReference(definition.get("model"), resources.models())) {
             ModernItemModel model = parsed == null ? ItemModelBindingCompiler.readDefinition(clientModel, definition) : parsed;
-            return ItemModelBindingCompiler.compile(clientModel, model, false);
+            return ItemModelBindingCompiler.defer(model, false);
         }
         return null;
     }

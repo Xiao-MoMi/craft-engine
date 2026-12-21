@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.block.behavior;
 
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
+import net.momirealms.craftengine.bukkit.util.FluidUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
@@ -21,8 +22,6 @@ import java.util.List;
 import java.util.Optional;
 
 public final class NearLiquidBlockBehavior extends AbstractCanSurviveBlockBehavior {
-    private static final List<Object> WATER = List.of(FluidsProxy.WATER, FluidsProxy.FLOWING_WATER);
-    private static final List<Object> LAVA = List.of(FluidsProxy.LAVA, FluidsProxy.FLOWING_LAVA);
     public static final BlockBehaviorFactory<NearLiquidBlockBehavior> FACTORY = new Factory();
     public final boolean onWater;
     public final boolean onLava;
@@ -92,10 +91,10 @@ public final class NearLiquidBlockBehavior extends AbstractCanSurviveBlockBehavi
         if (FluidStateProxy.INSTANCE.getType(fluidStateAbove) != FluidsProxy.EMPTY) {
             return false;
         }
-        if (this.onWater && (WATER.contains(FluidStateProxy.INSTANCE.getType(fluidState)) || BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getBlock(belowState) == BlocksProxy.ICE)) {
+        if (this.onWater && (FluidUtils.isWater(FluidStateProxy.INSTANCE.getType(fluidState)) || BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getBlock(belowState) == BlocksProxy.ICE)) {
             return true;
         }
-        if (this.onLava && LAVA.contains(FluidStateProxy.INSTANCE.getType(fluidState))) {
+        if (this.onLava && FluidUtils.isLava(FluidStateProxy.INSTANCE.getType(fluidState))) {
             return true;
         }
         return false;

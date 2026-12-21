@@ -27,9 +27,12 @@ public final class PickItemFromEntityListener implements ByteBufferPacketListene
     @Override
     public void onPacketReceive(NetWorkUser user, ByteBufPacketEvent event) {
         BukkitServerPlayer player = (BukkitServerPlayer) user;
-        if (player == null) return;
+        if (player == null) {
+            return;
+        }
         FriendlyByteBuf buf = event.getBuffer();
         int entityId = buf.readVarInt();
+        boolean includeData = buf.readBoolean();
         BukkitFurniture furniture = BukkitFurnitureManager.instance().loadedFurnitureByInteractableEntityId(entityId);
         if (furniture == null) {
             return;
@@ -42,29 +45,33 @@ public final class PickItemFromEntityListener implements ByteBufferPacketListene
             return;
         }
         BukkitCraftEngine.instance().scheduler().platform().run(
-                () -> handlePickItemFromEntityOnMainThread((BukkitServerPlayer) user, furniture, furniture.hitboxByEntityId(entityId)),
-               location
+                () -> handlePickItemFromEntityOnMainThread(player, furniture, furniture.hitboxByEntityId(entityId), includeData),
+                location
         );
     }
 
-    private static void handlePickItemFromEntityOnMainThread(BukkitServerPlayer player, BukkitFurniture furniture, FurnitureHitBox hitbox) {
+    private static void handlePickItemFromEntityOnMainThread(BukkitServerPlayer player, BukkitFurniture furniture, FurnitureHitBox hitbox, boolean includeData) {
         Item item = furniture.controller.getItemToPickup(player, hitbox);
         Object itemStack;
         if (item == null) {
             Key itemId = furniture.config().settings().itemId();
-            if (itemId == null) return;
+            if (itemId == null) {
+                return;
+            }
             Item wrappedItem = Item.byId(itemId, player);
-            if (wrappedItem == null) return;
+            if (wrappedItem == null) {
+                return;
+            }
             itemStack = wrappedItem.minecraftItem();
         } else {
             itemStack = item.minecraftItem();
         }
-        tryPickItem(player.platformPlayer(), itemStack, CraftEntityProxy.INSTANCE.getEntity(furniture.bukkitEntity()));
+        tryPickItem(player.platformPlayer(), itemStack, CraftEntityProxy.INSTANCE.getEntity(furniture.bukkitEntity()), includeData);
     }
 
-    private static void tryPickItem(Player player, Object itemStack, Object entity) {
+    private static void tryPickItem(Player player, Object itemStack, Object entity, boolean includeData) {
         if (VersionHelper.isOrAbove1_21_5 && VersionHelper.hasPaperPatch) {
-            ServerGamePacketListenerImplProxy.INSTANCE.tryPickItem(ServerPlayerProxy.INSTANCE.getConnection(CraftEntityProxy.INSTANCE.getEntity(player)), itemStack, null, entity, true);
+            ServerGamePacketListenerImplProxy.INSTANCE.tryPickItem(ServerPlayerProxy.INSTANCE.getConnection(CraftEntityProxy.INSTANCE.getEntity(player)), itemStack, null, entity, includeData);
         } else if (VersionHelper.isOrAbove1_21_4) {
             ServerGamePacketListenerImplProxy.INSTANCE.tryPickItem(ServerPlayerProxy.INSTANCE.getConnection(CraftEntityProxy.INSTANCE.getEntity(player)), itemStack);
         }

@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 final class JavaFontSources {
     final JavaResourcePack pack;
@@ -18,9 +19,9 @@ final class JavaFontSources {
     private final Map<String, JavaUnihexFont> unihexFonts = new HashMap<>();
     final Map<Key, BufferedImage> images = new HashMap<>();
 
-    JavaFontSources(JavaResourcePack pack) throws IOException {
+    JavaFontSources(JavaResourcePack pack, Set<Key> managedFonts) throws IOException {
         this.pack = pack;
-        this.fonts = pack.fonts();
+        this.fonts = pack.fonts(managedFonts);
     }
 
     JavaUnihexFont unihex(String path) throws IOException {

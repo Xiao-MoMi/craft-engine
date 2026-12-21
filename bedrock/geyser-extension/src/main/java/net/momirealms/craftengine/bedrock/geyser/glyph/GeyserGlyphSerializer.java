@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.glyph;
 
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.ClassFileVersion;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -14,26 +15,33 @@ import net.bytebuddy.matcher.ElementMatchers;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureComponentProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureTextComponentProxy;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.LegacyComponentSerializerProxy;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
+import net.momirealms.craftengine.bedrock.text.FontData;
+import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.constructor.SConstructor2;
 import net.momirealms.sparrow.reflection.constructor.matcher.ConstructorMatcher;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class GeyserGlyphSerializer {
     public static final String RESOLVED_FONT = "ce:resolved";
     private static final String DEFAULT_FONT = "minecraft:default";
     private static final SConstructor2 WRAPPER_CONSTRUCTOR = createConstructor();
     private final Object delegate;
-    private final Map<String, Int2IntMap> fonts;
+    private final GeyserGlyphData glyphs;
     private final Int2IntMap defaultGlyphs;
+    @Nullable
+    private final GeyserChat chat;
 
-    public GeyserGlyphSerializer(Object delegate, Map<String, Int2IntMap> fonts) {
+    public GeyserGlyphSerializer(Object delegate, GeyserGlyphData glyphs, @Nullable GeyserChat chat) {
         this.delegate = delegate;
-        this.fonts = fonts;
-        this.defaultGlyphs = fonts.get(DEFAULT_FONT);
+        this.glyphs = glyphs;
+        this.defaultGlyphs = glyphs.replacements().get(DEFAULT_FONT);
+        this.chat = chat;
     }
 
     public Object wrap() {
@@ -67,10 +75,34 @@ public final class GeyserGlyphSerializer {
     }
 
     public String serialize(@Argument(0) Object source) {
-        return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs));
+        String locale = this.chat == null ? null : this.chat.locale();
+        if (locale == null) {
+            Object rewritten = this.glyphs.replacements().isEmpty() ? source : this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, null);
+            return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, rewritten);
+        }
+        // 每个线程复用一个标志位，嵌套序列化结束后恢复外层的匹配结果。
+        boolean[] match = this.chat.imageMatch();
+        boolean previous = match[0];
+        match[0] = false;
+        try {
+            Object rewritten = this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, match, null);
+            String legacy = LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, rewritten);
+            if (!match[0]) {
+                return legacy;
+            }
+            String rendered = GeyserChatImages.render(this.glyphs, source, legacy, locale);
+            if (rendered != null) {
+                return rendered;
+            }
+            // 原生序列化丢失字体信息，回退时从原组件区分同码的文字和图片。
+            Object fallback = this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, new Fallback());
+            return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, fallback);
+        } finally {
+            match[0] = previous;
+        }
     }
 
-    private Object rewrite(Object source, String inheritedFont, Int2IntMap inheritedGlyphs) {
+    private Object rewrite(Object source, String inheritedFont, Int2IntMap inheritedGlyphs, @Nullable boolean[] match, @Nullable Fallback fallback) {
         AdventureComponentProxy component = AdventureComponentProxy.INSTANCE;
         Object ownFont = component.font(source);
         String font = ownFont == null ? inheritedFont : ownFont.toString();
@@ -78,10 +110,18 @@ public final class GeyserGlyphSerializer {
             return source;
         }
         Object result = source;
-        Int2IntMap glyphs = ownFont == null ? inheritedGlyphs : this.fonts.get(font);
-        if (glyphs != null && AdventureTextComponentProxy.CLASS.isInstance(source)) {
+        Int2IntMap glyphs = ownFont == null ? inheritedGlyphs : this.glyphs.replacements().get(font);
+        Int2ObjectMap<String> images = (fallback != null || (match != null && !match[0])) ? this.glyphs.images(font) : null;
+        if ((glyphs != null || images != null) && AdventureTextComponentProxy.CLASS.isInstance(source)) {
             String content = AdventureTextComponentProxy.INSTANCE.content(source);
-            String rewritten = rewriteText(content, glyphs);
+            String rewritten = this.rewriteText(
+                    content,
+                    font,
+                    glyphs,
+                    images,
+                    match,
+                    fallback
+            );
             if (rewritten != null) {
                 result = AdventureTextComponentProxy.INSTANCE.content(source, rewritten);
             }
@@ -91,7 +131,7 @@ public final class GeyserGlyphSerializer {
         List<Object> rewrittenChildren = null;
         for (int i = 0, size = children.size(); i < size; i++) {
             Object child = children.get(i);
-            Object rewritten = this.rewrite(child, font, glyphs);
+            Object rewritten = this.rewrite(child, font, glyphs, match, fallback);
             if (child != rewritten) {
                 if (rewrittenChildren == null) {
                     rewrittenChildren = new ArrayList<>(children);
@@ -105,19 +145,60 @@ public final class GeyserGlyphSerializer {
         return result;
     }
 
-    private static String rewriteText(String content, Int2IntMap glyphs) {
+    @Nullable
+    private String rewriteText(
+            String content,
+            String font,
+            @Nullable Int2IntMap glyphs,
+            @Nullable Int2ObjectMap<String> images,
+            boolean @Nullable [] match,
+            @Nullable Fallback fallback
+    ) {
         StringBuilder rewritten = null;
         for (int offset = 0; offset < content.length();) {
             int codepoint = content.codePointAt(offset);
-            int target = glyphs.getOrDefault(codepoint, codepoint);
-            if (target != codepoint && rewritten == null) {
+            int target = glyphs == null ? codepoint : glyphs.getOrDefault(codepoint, codepoint);
+            int gap = 0;
+            if (images != null && images.containsKey(codepoint)) {
+                if (match != null) {
+                    match[0] = true;
+                    images = null;
+                } else if (fallback != null) {
+                    gap = fallback.spacing(this.glyphs.font(font), codepoint);
+                    if (gap < 0) {
+                        target = -1;
+                    }
+                }
+            }
+            if ((target != codepoint || gap != 0) && rewritten == null) {
                 rewritten = new StringBuilder(content.length()).append(content, 0, offset);
             }
-            if (rewritten != null && target >= 0) {
+            if (gap > 0) {
+                ContainerTitleLayout.appendSpacers(rewritten, gap);
+            } else if (rewritten != null && target >= 0) {
                 rewritten.appendCodePoint(target);
             }
             offset += Character.charCount(codepoint);
         }
         return rewritten == null ? null : rewritten.toString();
+    }
+
+    private static final class Fallback {
+        private int spacersLeft = GeyserInlineImages.MAX_SPACERS;
+
+        private int spacing(FontData.Font face, int codepoint) {
+            FontGlyph glyph = face.glyph(codepoint);
+            if (glyph != null && glyph.usesAtlas(codepoint)) {
+                return 0;
+            }
+            // 各子组件共享整条消息的间距预算，耗尽后只跳过图片，保留后续正文。
+            int gap = Math.clamp(Math.round(face.advance(codepoint, false)), 2, InlineIcon.OFFSET_BIAS);
+            int count = Math.ceilDiv(gap, ContainerTitleLayout.MAX_SPACER);
+            if (count > this.spacersLeft) {
+                return -1;
+            }
+            this.spacersLeft -= count;
+            return gap;
+        }
     }
 }

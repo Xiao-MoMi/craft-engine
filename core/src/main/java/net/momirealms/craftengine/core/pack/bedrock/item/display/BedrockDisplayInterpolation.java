@@ -36,8 +36,8 @@ final class BedrockDisplayInterpolation {
                 "t.ce_style = q.property('" + BedrockDisplayStyle.PROPERTY + "'); "
                         + "t.ce_style != v.ce_style ? {v.ce_style = t.ce_style; "
                         + "v.ce_billboard = math.mod(v.ce_style, " + BedrockDisplayStyle.HIDDEN_FLAG + "); "
-                        + "v.ce_hidden = math.mod(v.ce_style, " + BedrockDisplayStyle.HELD_ITEM_STRIDE + ") >= " + BedrockDisplayStyle.HIDDEN_FLAG + "; "
-                        + "v.ce_held_type = math.floor(v.ce_style / " + BedrockDisplayStyle.HELD_ITEM_STRIDE + "); };",
+                        + "v.ce_hidden = math.mod(v.ce_style, " + BedrockDisplayStyle.VARIANT_STRIDE + ") >= " + BedrockDisplayStyle.HIDDEN_FLAG + "; "
+                        + "v.ce_variant = math.floor(v.ce_style / " + BedrockDisplayStyle.VARIANT_STRIDE + "); };",
                 "v.ce_seen != q.property('ce:interpolation') ? {" + updateInterpolation(sample) + "};",
                 "v.ce_t < 1 ? {" + FRACTION + "v.ce_t != v.ce_fraction ? {" + renderPose(sample) + "}; };"
         );

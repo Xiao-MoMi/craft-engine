@@ -79,7 +79,7 @@ public final class ProjectileSounds {
                     return new TargetBasedSound(defaultSound, Map.of());
                 }
             } else {
-                return new TargetBasedSound(SoundData.of(config.getAsAssetPath()), Map.of());
+                return new TargetBasedSound(SoundData.fromConfig(config, SoundData.SoundValue.FIXED_1, SoundData.SoundValue.FIXED_1), Map.of());
             }
         }
     }

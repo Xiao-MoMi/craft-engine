@@ -131,7 +131,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     private final HashSet<Channel> injectedChannels = new HashSet<>();
     private final boolean hasAntiPopup;
     private final boolean hasCompressionThreshold;
-    private BukkitServerPlayer[] onlineUserArray = new BukkitServerPlayer[0];
+    private volatile BukkitServerPlayer[] onlineUserArray = new BukkitServerPlayer[0];
     private int[] blockStateRemapper;
     private int[] modBlockStateRemapper;
     private Consumer<ChannelPipeline> serverPortHost;
@@ -362,6 +362,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
             return false;
         }
         this.onlineUsers.remove(player.getUniqueId());
+        fakePlayer.retireUiWindow();
         this.resetUserArray();
         this.saveCooldown(player, fakePlayer.cooldown());
         return true;
@@ -447,10 +448,15 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         // 状态切换相关监听器 - 结束
 
         // nms - 需要在服务器处理前处理的请放这里
-        if (NMSContainerClickListener.INSTANCE != null) {
+        if (VersionHelper.isOrAbove1_21_5) {
             HashedStackGenerator.init();
         }
         registerNMSPacketConsumer(NMSContainerClickListener.INSTANCE, ServerboundContainerClickPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSContainerButtonClickListener.INSTANCE, ServerboundContainerButtonClickPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSRenameItemListener.INSTANCE, ServerboundRenameItemPacketProxy.CLASS);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.POS);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.ROT);
+        registerNMSPacketConsumer(NMSMovePlayerListener.INSTANCE, ServerboundMovePlayerPacketProxy.POS_ROT);
         registerNMSPacketConsumer(NMSFinishConfigurationListener.INSTANCE, ClientboundFinishConfigurationPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ServerboundResourcePackPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSResourcePackListener.INSTANCE, ClientboundResourcePackPushPacketProxy.CLASS);
@@ -496,7 +502,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         registerByteBufferPacketListener(UpdateTagsListener.INSTANCE, PACKET_IDS.clientboundUpdateTagsPacket$play(), "ClientboundUpdateTagsPacket", ConnectionState.PLAY, PacketFlow.CLIENTBOUND);
         registerByteBufferPacketListener(UpdateTagsListener.INSTANCE, PACKET_IDS.clientboundupdatetagspacket$configuration(), "ClientboundUpdateTagsPacket", ConnectionState.CONFIGURATION, PacketFlow.CLIENTBOUND);
         registerByteBufferPacketListener(PlayerActionListener.INSTANCE, PACKET_IDS.serverboundPlayerActionPacket(), "ServerboundPlayerActionPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
-        registerByteBufferPacketListener(SwingListener.INSTANCE, PACKET_IDS.serverboundSwingPacket(), "ServerboundSwingPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
+        registerByteBufferPacketListener(SwingListener.INSTANCE, PACKET_IDS.serverboundSwingPacket(), VersionHelper.isOrAbove26_3 ? "ServerboundPunchPacket" : "ServerboundSwingPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(HelloListener.INSTANCE, PACKET_IDS.serverboundHelloPacket(), "ServerboundHelloPacket", ConnectionState.LOGIN, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(UseItemOnListener.INSTANCE, PACKET_IDS.serverboundUseItemOnPacket(), "ServerboundUseItemOnPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
         registerByteBufferPacketListener(PickItemFromBlockListener.INSTANCE, PACKET_IDS.serverboundPickItemFromBlockPacket(), "ServerboundPickItemFromBlockPacket", ConnectionState.PLAY, PacketFlow.SERVERBOUND);
@@ -587,6 +593,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         Player player = event.getPlayer();
         BukkitServerPlayer serverPlayer = this.onlineUsers.remove(player.getUniqueId());
         if (serverPlayer != null) {
+            serverPlayer.retireUiWindow();
             serverPlayer.clearDestroyStageDisplay();
             this.resetUserArray();
             this.saveCooldown(player, serverPlayer.cooldown());

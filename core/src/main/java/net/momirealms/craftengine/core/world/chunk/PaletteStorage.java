@@ -8,6 +8,12 @@ public interface PaletteStorage {
 
     void set(int index, int value);
 
+    default void fill(int value) {
+        for (int i = 0, size = this.size(); i < size; i++) {
+            this.set(i, value);
+        }
+    }
+
     int getAndSet(int index, int value);
 
     int get(int index);

@@ -26,7 +26,7 @@ public final class CustomPayloadListener implements ByteBufferPacketListener {
         FriendlyByteBuf buf = event.getBuffer();
         Key packetId = buf.readKey();
         if (Config.identifyBedrockByGeyserBrand() && user.decoderState() == ConnectionState.CONFIGURATION && BRAND.equals(packetId)) {
-            if ("Geyser".equals(buf.readUtf(256))) {
+            if ("Geyser".equals(buf.readUtf())) {
                 ((BukkitServerPlayer) user).setGameEdition(GameEdition.BEDROCK);
             }
             return;

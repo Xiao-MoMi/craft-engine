@@ -117,6 +117,10 @@ public final class BedrockElementGeometry {
         Vector3f minimum = new Vector3f(Float.POSITIVE_INFINITY);
         Vector3f maximum = new Vector3f(Float.NEGATIVE_INFINITY);
         bounds(cubes, minimum, maximum);
+        return fittingScale(minimum, maximum);
+    }
+
+    public static float fittingScale(Vector3f minimum, Vector3f maximum) {
         return Math.min(horizontalScale(minimum, maximum), centeredScale(minimum.y, maximum.y));
     }
 
@@ -179,10 +183,10 @@ public final class BedrockElementGeometry {
         return scale;
     }
 
-    public static Result fit(JsonArray cubes) {
+    public static float fit(JsonArray cubes) {
         float scale = fittingScale(cubes);
         scaleCubes(cubes, scale, 8);
-        return new Result(cubes, scale);
+        return scale;
     }
 
     public static float fitWorldBlock(JsonArray cubes) {
@@ -216,7 +220,7 @@ public final class BedrockElementGeometry {
                 && min <= 15 && max >= 1;
     }
 
-    private static void scaleCubes(JsonArray cubes, float scale, float pivotY) {
+    public static void scaleCubes(JsonArray cubes, float scale, float pivotY) {
         if (scale == 1) {
             return;
         }
@@ -250,8 +254,5 @@ public final class BedrockElementGeometry {
     }
 
     public record Material(String name, float uScale, float vScale) {
-    }
-
-    public record Result(JsonArray cubes, float scale) {
     }
 }

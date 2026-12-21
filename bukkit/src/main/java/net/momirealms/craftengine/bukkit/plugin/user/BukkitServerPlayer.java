@@ -12,6 +12,7 @@ import io.netty.channel.ChannelHandler;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
 import net.momirealms.craftengine.bukkit.block.entity.renderer.display.BukkitDestroyStageDisplayRecorder;
@@ -26,6 +27,7 @@ import net.momirealms.craftengine.bukkit.plugin.gui.CraftEngineGUIHolder;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.network.EquipmentLodTracker;
 import net.momirealms.craftengine.bukkit.plugin.network.handler.SelfPlayerPacketHandler;
+import net.momirealms.craftengine.bukkit.plugin.ui.BukkitUiWindow;
 import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
@@ -53,8 +55,10 @@ import net.momirealms.craftengine.core.entity.player.GameMode;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudSession;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.compatibility.BetterHudProvider;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CooldownData;
 import net.momirealms.craftengine.core.plugin.context.PlayerContext;
@@ -67,6 +71,8 @@ import net.momirealms.craftengine.core.plugin.network.ProtocolVersion;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacketType;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBedrockHandshakePacket;
+import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundBetterHudPacket;
+import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundCreativeModeTabItemsPacket;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.sound.SoundSource;
@@ -105,16 +111,15 @@ import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributeInstanceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.attributes.AttributesProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.AbilitiesProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.player.InventoryProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.AbstractContainerMenuProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.InventoryMenuProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.inventory.SlotProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemCooldownsProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockAndLightGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.ClipContextProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.block.SoundTypeProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.BlockHitResultProxy;
@@ -122,10 +127,12 @@ import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
 import net.momirealms.craftengine.proxy.paper.chunk.system.entity.RegionizedPlayerChunkLoaderProxy;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -143,14 +150,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
-    public static final Key SELECTED_LOCALE_KEY = Key.ce("locale");
-    public static final Key ENTITY_CULLING_DISTANCE_SCALE = Key.ce("entity_culling_distance_scale");
-    public static final Key DISPLAY_ENTITY_VIEW_DISTANCE_SCALE = Key.ce("display_entity_view_distance_scale");
-    public static final Key ENABLE_ENTITY_CULLING = Key.ce("enable_entity_culling");
-    public static final Key ENABLE_FURNITURE_DEBUG = Key.ce("enable_furniture_debug");
-    public static final Key DAMAGE_VISIBILITY = Key.ce("damage_visibility");
+    public static final NamespacedKey SELECTED_LOCALE_KEY = KeyUtils.toNamespacedKey(Key.ce("locale"));
+    public static final NamespacedKey ENTITY_CULLING_DISTANCE_SCALE = KeyUtils.toNamespacedKey(Key.ce("entity_culling_distance_scale"));
+    public static final NamespacedKey DISPLAY_ENTITY_VIEW_DISTANCE_SCALE = KeyUtils.toNamespacedKey(Key.ce("display_entity_view_distance_scale"));
+    public static final NamespacedKey ENABLE_ENTITY_CULLING = KeyUtils.toNamespacedKey(Key.ce("enable_entity_culling"));
+    public static final NamespacedKey ENABLE_FURNITURE_DEBUG = KeyUtils.toNamespacedKey(Key.ce("enable_furniture_debug"));
+    public static final NamespacedKey DAMAGE_VISIBILITY = KeyUtils.toNamespacedKey(Key.ce("damage_visibility"));
+    public static final NamespacedKey ITEM_MODEL_OBFUSCATION = KeyUtils.toNamespacedKey(Key.ce("item_model_obfuscation"));
     private static final int HIT_BLOCK_INTERVAL = 4;
     private final BukkitCraftEngine plugin;
+    private volatile BukkitUiWindow uiWindow;
 
     // connection state
     private final Channel channel;
@@ -185,6 +194,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private BlockPos destroyPos;
     private Object destroyedState;
     private boolean isDestroyingBlock;
+    private volatile boolean miningTargetPending = true;
+    private long lastMiningTargetCheck = Integer.MIN_VALUE;
     private boolean serverControlledMining;
     private boolean awaitingVanillaMiningStart;
     // client-side ItemDisplay used to visualize custom-block destroy progress when the
@@ -199,7 +210,11 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     // has fabric client mod or not
     private boolean enableClientCustomBlock = false;
     private int clientModProtocol = -1;
-    private volatile int bedrockProtocol = -1;
+    private int bedrockProtocol = -1;
+    private boolean hasBedrockExtension;
+    private BetterHudCapability betterHudCapability = BetterHudCapability.UNAVAILABLE;
+    private int betterHudTicks;
+    private BetterHudSession betterHud;
     private IntIdentityList blockList = new IntIdentityList(BlockStateUtils.vanillaBlockStateCount());
     private IntIdentityList biomeList;
     private boolean needsBlockStateBitWidthConversion = MiscUtils.ceilLog2(this.blockList.size()) != MiscUtils.ceilLog2(RegistryUtils.currentBlockRegistrySize());
@@ -238,6 +253,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private Vec3d thirdPersonCameraVec3;
     // 是否启用实体剔除
     private boolean enableEntityCulling;
+    private boolean itemModelObfuscationEnabled = true;
     private int entityCullingTicks;
     // 玩家眼睛所在位置
     private Vec3d eyeLocation;
@@ -308,6 +324,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     public void setPlayer(org.bukkit.entity.Player player) {
+        this.miningTargetPending = true;
+        this.lastMiningTargetCheck = Integer.MIN_VALUE;
         this.bukkitPlayer = player;
         this.nmsPlayer = CraftEntityProxy.INSTANCE.getEntity(player);
         this.uuid = player.getUniqueId();
@@ -318,12 +336,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         this.initPlayStageFields();
         this.equipmentLod = VersionHelper.isOrAbove1_21_2 && Config.enableEquipmentLod() ? new EquipmentLodTracker(this) : null;
         byte[] bytes = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(CooldownData.COOLDOWN_KEY), PersistentDataType.BYTE_ARRAY);
-        String locale = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY), PersistentDataType.STRING);
-        Double scale = player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENTITY_CULLING_DISTANCE_SCALE), PersistentDataType.DOUBLE);
-        this.displayEntityViewDistance = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE), PersistentDataType.DOUBLE)).orElse(1d);
-        this.enableEntityCulling = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENABLE_ENTITY_CULLING), PersistentDataType.BOOLEAN)).orElse(true);
-        this.enableFurnitureDebug = Optional.ofNullable(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(ENABLE_FURNITURE_DEBUG), PersistentDataType.BOOLEAN)).orElse(false);
-        this.damageVisibility = DamageVisibility.byName(player.getPersistentDataContainer().get(KeyUtils.toNamespacedKey(DAMAGE_VISIBILITY), PersistentDataType.STRING), Config.damageIndicatorDefaultVisibility());
+        String locale = player.getPersistentDataContainer().get(SELECTED_LOCALE_KEY, PersistentDataType.STRING);
+        Double scale = player.getPersistentDataContainer().get(ENTITY_CULLING_DISTANCE_SCALE, PersistentDataType.DOUBLE);
+        this.displayEntityViewDistance = Optional.ofNullable(player.getPersistentDataContainer().get(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE, PersistentDataType.DOUBLE)).orElse(1d);
+        this.enableEntityCulling = Optional.ofNullable(player.getPersistentDataContainer().get(ENABLE_ENTITY_CULLING, PersistentDataType.BOOLEAN)).orElse(true);
+        this.itemModelObfuscationEnabled = !Boolean.FALSE.equals(player.getPersistentDataContainer().get(ITEM_MODEL_OBFUSCATION, PersistentDataType.BOOLEAN));
+        this.enableFurnitureDebug = Optional.ofNullable(player.getPersistentDataContainer().get(ENABLE_FURNITURE_DEBUG, PersistentDataType.BOOLEAN)).orElse(false);
+        this.damageVisibility = DamageVisibility.byName(player.getPersistentDataContainer().get(DAMAGE_VISIBILITY, PersistentDataType.STRING), Config.damageIndicatorDefaultVisibility());
         this.culling.setDistanceScale(Optional.ofNullable(scale).orElse(1.0));
         this.selectedLocale = TranslationManager.parseLocale(locale);
         this.eyeLocation = getEyePos();
@@ -504,7 +523,12 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     @Override
     public void swingHand(InteractionHand hand) {
-        LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), hand == InteractionHand.MAIN_HAND ? InteractionHandProxy.MAIN_HAND : InteractionHandProxy.OFF_HAND, true);
+        Object nmsHand = hand == InteractionHand.MAIN_HAND ? InteractionHandProxy.MAIN_HAND : InteractionHandProxy.OFF_HAND;
+        if (VersionHelper.isOrAbove26_3) {
+            LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), nmsHand, SwingAnimationProxy.DEFAULT, true);
+        } else {
+            LivingEntityProxy.INSTANCE.swing(minecraftPlayer(), nmsHand, true);
+        }
     }
 
     @Override
@@ -618,6 +642,31 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void closeInventory() {
         platformPlayer().closeInventory();
+    }
+
+    @Nullable
+    public BukkitUiWindow uiWindow() {
+        return this.uiWindow;
+    }
+
+    public synchronized void bindUiWindow(@NotNull BukkitUiWindow window) {
+        if (this.uiWindow != null) {
+            throw new IllegalStateException("The viewer already has a bound window");
+        }
+        this.uiWindow = window;
+    }
+
+    public synchronized void unbindUiWindow(@NotNull BukkitUiWindow window) {
+        if (this.uiWindow == window) {
+            this.uiWindow = null;
+        }
+    }
+
+    public void retireUiWindow() {
+        BukkitUiWindow window = this.uiWindow;
+        if (window != null) {
+            window.retire();
+        }
     }
 
     @Override
@@ -771,6 +820,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         this.gameTicks = ServerPlayerGameModeProxy.INSTANCE.getGameTicks(ServerPlayerProxy.INSTANCE.getGameMode(serverPlayer));
 
         // 更新CE UI
+        BukkitUiWindow window = this.uiWindow;
+        if (window != null) {
+            window.tick();
+        }
         if (this.gameTicks % 20 == 0) {
             this.updateGUI(serverPlayer);
         }
@@ -837,6 +890,24 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             }
             this.swingHandAck = false;
         }
+
+        // 射线追踪以预判挖掘属性
+        int miningInterval = Config.miningPredictionInterval();
+        if (miningInterval > 0 && !this.isDestroyingBlock && this.miningTargetPending && this.gameTicks - this.lastMiningTargetCheck >= miningInterval) {
+            this.miningTargetPending = false;
+            this.lastMiningTargetCheck = this.gameTicks;
+            Object hit = this.rayTrace(serverPlayer, this.getCachedInteractionRange());
+            boolean canBreak = true;
+            if (!BlockHitResultProxy.INSTANCE.isMiss(hit)) {
+                Object pos = BlockHitResultProxy.INSTANCE.getBlockPos(hit);
+                Object state = BlockGetterProxy.INSTANCE.getBlockState(EntityProxy.INSTANCE.getLevel(serverPlayer), pos);
+                canBreak = !BlockStateUtils.isCustomBlock(state);
+            }
+            if (this.clientSideCanBreak != canBreak) {
+                this.setClientSideCanBreakBlock(canBreak);
+            }
+        }
+
         // 实体剔除更新相机位置
         if (Config.enableEntityCulling()) {
             this.firstPersonCameraVec3 = this.eyeLocation;
@@ -855,6 +926,19 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             float x = -xz * MiscUtils.sin(yaw);
             float z = xz * MiscUtils.cos(yaw);
             this.thirdPersonCameraVec3 = this.eyeLocation.subtract(x * distance, y * distance, z * distance);
+        }
+    }
+
+    public void asyncTick() {
+        if (this.hasBedrockExtension) {
+            this.tickBetterHud();
+        } else if (this.betterHud != null) {
+            this.clearBetterHud();
+        }
+        EquipmentLodTracker tracker = this.equipmentLod;
+        if (tracker != null && !Config.disableItemOperations()) {
+            Object position = EntityProxy.INSTANCE.getPosition(minecraftEntity());
+            tracker.asyncTick(new PacketPosition(Vec3Proxy.INSTANCE.getX(position), Vec3Proxy.INSTANCE.getY(position), Vec3Proxy.INSTANCE.getZ(position)));
         }
     }
 
@@ -984,6 +1068,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         return progress;
     }
 
+    public void markMiningTargetPending() {
+        this.miningTargetPending = true;
+    }
+
     public void startBedrockVanillaMining(BlockPos pos, Object state) {
         this.startMiningBlock(pos, state, null);
         this.awaitingVanillaMiningStart = this.isDestroyingBlock;
@@ -1106,6 +1194,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     // 因为可以断断续续挖
     @Override
     public void abortMiningBlock() {
+        this.isDestroyingBlock = false;
         if (this.awaitingVanillaMiningStart || (this.serverControlledMining && !BlockStateUtils.isCustomBlock(this.destroyedState))) {
             this.finishMiningBlock();
             return;
@@ -1196,16 +1285,18 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (currentTick - this.lastHitBlockTime >= HIT_BLOCK_INTERVAL) {
             // 手上物品不是debug棒
             if (!BukkitItemUtils.isDebugStick(item) && !canInstabuild()) {
-                Object soundType = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getSoundType(destroyedState);
-                Object soundEvent = SoundTypeProxy.INSTANCE.getHitSound(soundType);
-                Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
-                        HolderProxy.INSTANCE.direct(soundEvent),
-                        SoundSourceProxy.BLOCKS,
-                        hitPos.x(), hitPos.y(), hitPos.z(),
-                        0.5F, 0.5F,
-                        RandomUtils.generateRandomLong()
-                );
-                sendPacket(soundPacket, true);
+                Object soundType = SoundUtils.getSoundType(destroyedState);
+                Object soundEvent = SoundUtils.getHitSound(soundType);
+                if (soundEvent != null) {
+                    Object soundPacket = ClientboundSoundPacketProxy.INSTANCE.newInstance(
+                            HolderProxy.INSTANCE.direct(soundEvent),
+                            SoundSourceProxy.BLOCKS,
+                            hitPos.x(), hitPos.y(), hitPos.z(),
+                            0.5F, 0.5F,
+                            RandomUtils.generateRandomLong()
+                    );
+                    sendPacket(soundPacket, true);
+                }
                 if (this.serverControlledMining && customState != null) {
                     ParticleConfig hitParticle = customState.settings().particles().hitParticle();
                     if (hitParticle != null) {
@@ -1310,8 +1401,59 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         }
     }
 
+    private void tickBetterHud() {
+        BetterHudCapability capability = this.betterHudCapability;
+        if (capability == BetterHudCapability.UNAVAILABLE || this.encoderState != ConnectionState.PLAY || !Config.bedrockBetterHudEnabled()) {
+            this.clearBetterHud();
+            return;
+        }
+        int tick = ++this.betterHudTicks;
+        if ((tick + this.entityId) % Config.bedrockBetterHudRefreshIntervalTicks() != 0) {
+            return;
+        }
+        BetterHudProvider provider = this.plugin.compatibilityManager().betterHud();
+        if (provider == null) {
+            this.clearBetterHud();
+            return;
+        }
+        if (this.betterHud == null) {
+            this.betterHud = new BetterHudSession();
+        }
+        ClientboundBetterHudPacket packet = this.betterHud.update(provider, capability, this, tick, this.plugin.logger());
+        if (packet == null) {
+            return;
+        }
+        if (capability != this.betterHudCapability || provider != this.plugin.compatibilityManager().betterHud() || !Config.bedrockBetterHudEnabled()) {
+            this.betterHud = null;
+            packet = ClientboundBetterHudPacket.CLEAR;
+        }
+        this.sendBetterHud(packet);
+    }
+
+    private void clearBetterHud() {
+        BetterHudSession session = this.betterHud;
+        if (session == null) {
+            return;
+        }
+        this.betterHud = null;
+        ClientboundBetterHudPacket clear = session.clear();
+        if (clear != null) {
+            this.sendBetterHud(clear);
+        }
+    }
+
+    private void sendBetterHud(ClientboundBetterHudPacket packet) {
+        if (this.encoderState != ConnectionState.PLAY || this.plugin.networkManager().getOnlineUser(this.uuid) != this) {
+            this.betterHud = null;
+            return;
+        }
+        this.sendCustomPacket(packet);
+    }
+
     public void offerBedrockHandshake() {
+        this.hasBedrockExtension = false;
         this.bedrockProtocol = -1;
+        this.betterHudCapability = BetterHudCapability.UNAVAILABLE;
         if (!Config.bedrockEnabled()) {
             return;
         }
@@ -1324,6 +1466,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     @Override
+    public void setBetterHudCapability(BetterHudCapability capability) {
+        if (!this.betterHudCapability.equals(capability)) {
+            this.betterHudCapability = capability;
+        }
+    }
+
+    @Override
     public void setBedrockProtocol(int version) {
         if (this.bedrockProtocol == version) {
             return;
@@ -1332,6 +1481,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             this.setGameEdition(GameEdition.BEDROCK);
         }
         this.bedrockProtocol = version;
+        this.hasBedrockExtension = version >= 0;
     }
 
     /**
@@ -1624,6 +1774,11 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     @Override
+    public boolean hasBedrockExtension() {
+        return this.hasBedrockExtension;
+    }
+
+    @Override
     public void setClientBlockList(IntIdentityList blockList) {
         this.blockList = blockList;
         this.needsBlockStateBitWidthConversion = MiscUtils.ceilLog2(blockList.size()) != MiscUtils.ceilLog2(RegistryUtils.currentBlockRegistrySize());
@@ -1686,15 +1841,6 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     public EquipmentLodTracker equipmentLod() {
         return this.equipmentLod;
-    }
-
-    @Override
-    public void asyncTick() {
-        EquipmentLodTracker tracker = this.equipmentLod;
-        if (tracker != null && !Config.disableItemOperations()) {
-            Object position = EntityProxy.INSTANCE.getPosition(minecraftEntity());
-            tracker.asyncTick(new PacketPosition(Vec3Proxy.INSTANCE.getX(position), Vec3Proxy.INSTANCE.getY(position), Vec3Proxy.INSTANCE.getZ(position)));
-        }
     }
 
     @Override
@@ -1848,9 +1994,9 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setSelectedLocale(@Nullable Locale locale) {
         this.selectedLocale = locale;
         if (locale != null) {
-            platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY), PersistentDataType.STRING, TranslationManager.formatLocale(locale));
+            platformPlayer().getPersistentDataContainer().set(SELECTED_LOCALE_KEY, PersistentDataType.STRING, TranslationManager.formatLocale(locale));
         } else {
-            platformPlayer().getPersistentDataContainer().remove(KeyUtils.toNamespacedKey(SELECTED_LOCALE_KEY));
+            platformPlayer().getPersistentDataContainer().remove(SELECTED_LOCALE_KEY);
         }
     }
 
@@ -1858,7 +2004,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setEntityCullingDistanceScale(double value) {
         value = Math.clamp(value, 0.125, 8);
         this.culling.setDistanceScale(value);
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENTITY_CULLING_DISTANCE_SCALE), PersistentDataType.DOUBLE, value);
+        platformPlayer().getPersistentDataContainer().set(ENTITY_CULLING_DISTANCE_SCALE, PersistentDataType.DOUBLE, value);
     }
 
     @Override
@@ -1870,7 +2016,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public void setDisplayEntityViewDistanceScale(double value) {
         value = Math.clamp(value, 0.125, 8);
         this.displayEntityViewDistance = value;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE), PersistentDataType.DOUBLE, value);
+        platformPlayer().getPersistentDataContainer().set(DISPLAY_ENTITY_VIEW_DISTANCE_SCALE, PersistentDataType.DOUBLE, value);
     }
 
     @Override
@@ -1881,12 +2027,34 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void setEnableEntityCulling(boolean enable) {
         this.enableEntityCulling = enable;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENABLE_ENTITY_CULLING), PersistentDataType.BOOLEAN, enable);
+        platformPlayer().getPersistentDataContainer().set(ENABLE_ENTITY_CULLING, PersistentDataType.BOOLEAN, enable);
     }
 
     @Override
     public boolean enableEntityCulling() {
         return this.enableEntityCulling;
+    }
+
+    public boolean itemModelObfuscationEnabled() {
+        return this.itemModelObfuscationEnabled;
+    }
+
+    public void setItemModelObfuscationEnabled(boolean enabled) {
+        if (this.itemModelObfuscationEnabled == enabled) {
+            return;
+        }
+        org.bukkit.entity.Player player = this.platformPlayer();
+        PersistentDataContainer data = player.getPersistentDataContainer();
+        if (enabled) {
+            data.remove(ITEM_MODEL_OBFUSCATION);
+        } else {
+            data.set(ITEM_MODEL_OBFUSCATION, PersistentDataType.BOOLEAN, false);
+        }
+        this.itemModelObfuscationEnabled = enabled;
+        player.updateInventory();
+        if (this.hasClientMod()) {
+            this.sendCustomPackets(ClientboundCreativeModeTabItemsPacket.create(this));
+        }
     }
 
     @Override
@@ -1897,7 +2065,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void setDamageVisibility(DamageVisibility visibility) {
         this.damageVisibility = visibility;
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(DAMAGE_VISIBILITY), PersistentDataType.STRING, visibility.name());
+        platformPlayer().getPersistentDataContainer().set(DAMAGE_VISIBILITY, PersistentDataType.STRING, visibility.name());
     }
 
     @Override
@@ -1907,7 +2075,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             this.lastHitFurniture = null;
             this.sendActionBar(Component.empty());
         }
-        platformPlayer().getPersistentDataContainer().set(KeyUtils.toNamespacedKey(ENABLE_FURNITURE_DEBUG), PersistentDataType.BOOLEAN, enable);
+        platformPlayer().getPersistentDataContainer().set(ENABLE_FURNITURE_DEBUG, PersistentDataType.BOOLEAN, enable);
     }
 
     @Override
@@ -2031,7 +2199,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         Object inventory = PlayerProxy.INSTANCE.getInventory(minecraftPlayer());
         Object inventoryMenu = PlayerProxy.INSTANCE.getInventoryMenu(minecraftPlayer());
         Object craftSlots = InventoryMenuProxy.INSTANCE.getCraftSlots(inventoryMenu);
-        return InventoryProxy.INSTANCE.clearOrCountMatchingItems(inventory, nmsPredicate, count, craftSlots);
+        return InventoryUtils.clearOrCountMatchingItems(inventory, nmsPredicate, count, craftSlots);
     }
 
     public void setGameEdition(GameEdition gameEdition) {

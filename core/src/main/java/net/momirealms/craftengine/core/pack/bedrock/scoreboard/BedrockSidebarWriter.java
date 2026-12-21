@@ -10,7 +10,6 @@ import net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers;
 import net.momirealms.craftengine.core.util.GsonHelper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
@@ -26,8 +25,7 @@ public final class BedrockSidebarWriter {
         this.controls.addProperty("namespace", "scoreboard");
     }
 
-    public void write(Path root) throws IOException {
-        boolean images = BedrockTitleLayers.hasImages(root);
+    void write(Path root, JsonObject hud, boolean images) throws IOException {
         this.controls.add("ce_sidebar_title_layer", this.layer(true, false, images));
         this.controls.add("ce_sidebar_player_layer", this.layer(false, false, images));
         this.controls.add("ce_sidebar_score_layer", this.layer(false, true, images));
@@ -86,7 +84,6 @@ public final class BedrockSidebarWriter {
         if (!sidebar.isEmpty()) {
             this.controls.add("scoreboard_sidebar", sidebar);
         }
-        Files.createDirectories(root.resolve("ui"));
         GsonHelper.writeJsonFile(this.controls, root.resolve("ui/scoreboards.json"));
         if (!offsetX.isEmpty()) {
             JsonObject position = new JsonObject();
@@ -119,10 +116,7 @@ public final class BedrockSidebarWriter {
             modifications.add(modification);
             JsonObject rootPanel = new JsonObject();
             rootPanel.add("modifications", modifications);
-            JsonObject hud = new JsonObject();
-            hud.addProperty("namespace", "hud");
             hud.add("root_panel", rootPanel);
-            GsonHelper.writeJsonFile(hud, root.resolve("ui/hud_screen.json"));
         }
     }
 

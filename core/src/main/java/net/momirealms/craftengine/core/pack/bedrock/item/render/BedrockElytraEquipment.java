@@ -25,6 +25,10 @@ public final class BedrockElytraEquipment {
         this.variants.put(item, variant);
     }
 
+    public void discard(Key id) {
+        this.variants.remove(id);
+    }
+
     public Map<Key, Integer> variants() {
         return Map.copyOf(this.variants);
     }

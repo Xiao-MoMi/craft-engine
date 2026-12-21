@@ -39,6 +39,11 @@ public final class ReferenceImage implements Image {
     }
 
     @Override
+    public Key font() {
+        return this.ref.get().font();
+    }
+
+    @Override
     public Component componentAt(int row, int column) {
         return this.ref.get().componentAt(this.row, this.col);
     }

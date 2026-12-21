@@ -44,7 +44,7 @@ public final class ShulkerFurnitureHitbox extends AbstractFurnitureHitBox {
     private final int[] entityIds;
 
     ShulkerFurnitureHitbox(Furniture furniture, ShulkerFurnitureHitboxConfig config) {
-        super(furniture, config);
+        super(furniture);
         this.config = config;
         this.entityIds = acquireEntityIds(EntityUtils.ENTITY_COUNTER::incrementAndGet);
         WorldPosition position = furniture.position();
@@ -78,9 +78,12 @@ public final class ShulkerFurnitureHitbox extends AbstractFurnitureHitBox {
         if (originalY != processedY) {
             double deltaY = originalY - processedY;
             short ya = (short) (deltaY * 8192);
-            packets.add(ClientboundMoveEntityPacketProxy.PosProxy.INSTANCE.newInstance(
-                    this.entityIds[1], (short) 0, ya, (short) 0, true
-            ));
+            if (VersionHelper.isOrAbove26_3) {
+                Object delta = VecDeltaProxy.LinearProxy.INSTANCE.newInstance((short) 0, ya, (short) 0);
+                packets.add(ClientboundMoveEntityPacketProxy.PosProxy.INSTANCE.newInstance(this.entityIds[1], delta, true));
+            } else {
+                packets.add(ClientboundMoveEntityPacketProxy.PosProxy.INSTANCE.newInstance(this.entityIds[1], (short) 0, ya, (short) 0, true));
+            }
         }
         if (VersionHelper.isOrAbove1_20_5 && config.scale != 1) {
             Object attributeIns = AttributeInstanceProxy.INSTANCE.newInstance$0(AttributesProxy.SCALE, $ -> {});

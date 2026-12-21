@@ -5,16 +5,20 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockEntityDye;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
+import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemResourceGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlan;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntityDye;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockRegistrationPlans;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
 import net.momirealms.craftengine.core.pack.model.definition.Transformation;
 import net.momirealms.craftengine.core.pack.model.definition.tint.Tint;
@@ -32,7 +36,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -57,10 +60,7 @@ public final class BedrockItemDisplayGenerator {
         return positions;
     }
 
-    public static JsonObject write(JavaModelResources resources,
-                                   BedrockItemResourceGenerator.Result generated,
-                                   ItemRegistrationPlan plan,
-                                   Path root) throws IOException {
+    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
             BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());
@@ -69,7 +69,7 @@ public final class BedrockItemDisplayGenerator {
             }
         });
         String name = "item_display";
-        BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, root, name);
+        BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, itemAssets, name);
         Map<BedrockEntityDye, DisplayCache> caches = new HashMap<>();
         JsonArray appearances = new JsonArray();
         appearances.add(new JsonArray());
@@ -81,22 +81,41 @@ public final class BedrockItemDisplayGenerator {
                 if (!variant.generated() || variant.worldView() != null) {
                     continue;
                 }
-                JsonArray contexts = itemContexts(resources, assets, variant, appearances, caches, ordinary);
+                JsonArray contexts = itemContexts(
+                        resources,
+                        assets,
+                        variant,
+                        appearances,
+                        caches.computeIfAbsent(ordinary, ignored -> new DisplayCache()),
+                        ordinary,
+                        plans
+                );
                 if (contexts == null) {
                     continue;
                 }
-                JsonObject byModel = new JsonObject();
+                JsonObject byModel = null;
                 for (Key owner : plan.entityModels().getOrDefault(entry.getKey(), Set.of())) {
                     BedrockEntityDye dye = Config.bedrockEntities().dye(owner);
                     if (!dye.equals(ordinary)) {
-                        JsonArray alternate = itemContexts(resources, assets, variant, appearances, caches, dye);
+                        JsonArray alternate = itemContexts(
+                                resources,
+                                assets,
+                                variant,
+                                appearances,
+                                caches.computeIfAbsent(dye, ignored -> new DisplayCache()),
+                                dye,
+                                plans
+                        );
                         if (alternate != null && !contexts.equals(alternate)) {
+                            if (byModel == null) {
+                                byModel = new JsonObject();
+                            }
                             byModel.add(owner.asString(), alternate);
                         }
                     }
                 }
                 items.add(variant.id().asString(), contexts);
-                if (!byModel.isEmpty()) {
+                if (byModel != null) {
                     entityItems.add(variant.id().asString(), byModel);
                 }
             }
@@ -112,7 +131,7 @@ public final class BedrockItemDisplayGenerator {
             result.add("blocks", blocks);
         }
         result.addProperty("vanilla_identifier", ID_PREFIX + name + "_held");
-        assets.finish();
+        assets.finish(result, appearances);
         result.addProperty("identifier", ID_PREFIX + name);
         if (!items.isEmpty()) {
             result.add("items", items);
@@ -120,9 +139,6 @@ public final class BedrockItemDisplayGenerator {
         result.add("appearances", appearances);
         if (!entityItems.isEmpty()) {
             result.add("entity_items", entityItems);
-        }
-        if (!assets.tintSources().isEmpty()) {
-            result.add("custom_model_data_colors", assets.tintSources());
         }
         return result;
     }
@@ -132,13 +148,19 @@ public final class BedrockItemDisplayGenerator {
         private final Map<List<Part>, Integer> meshes = new HashMap<>();
     }
 
-    private static JsonArray itemContexts(JavaModelResources resources, BedrockDisplayAssets assets,
-                                          GeneratedItemVariant variant, JsonArray appearances,
-                                          Map<BedrockEntityDye, DisplayCache> caches, BedrockEntityDye dye) throws IOException {
-        DisplayCache cache = caches.computeIfAbsent(dye, ignored -> new DisplayCache());
-        JsonArray contexts = new JsonArray();
+    private static JsonArray itemContexts(
+            JavaModelResources resources,
+            BedrockDisplayAssets assets,
+            GeneratedItemVariant variant,
+            JsonArray appearances,
+            DisplayCache cache,
+            BedrockEntityDye dye,
+            BedrockRegistrationPlans plans
+    ) throws IOException {
+        JsonArray contexts = new JsonArray(DISPLAY_CONTEXTS.length);
         boolean mapped = false;
-        Set<String> reported = new HashSet<>();
+        Key headModel = null;
+        Set<String> reported = null;
         for (ItemDisplayContext context : DISPLAY_CONTEXTS) {
             int shape = 0;
             ItemBindingRule rule = variant.displayModels().get(context);
@@ -153,9 +175,21 @@ public final class BedrockItemDisplayGenerator {
                             cache.indices.put(parts, existing);
                         }
                         shape = existing;
+                        // 几何可以跨物品共享，皮肤授权始终取当前分支自己的 CE ID。
+                        if (shape != 0 && headModel == null) {
+                            for (int i = 0; i < parts.size(); i++) {
+                                headModel = parts.get(i).target().headModel();
+                                if (headModel != null) {
+                                    break;
+                                }
+                            }
+                        }
                     }
                 } catch (BedrockResourceException e) {
                     String reason = e.getLocalizedMessage();
+                    if (reported == null) {
+                        reported = new HashSet<>();
+                    }
                     if (reported.add(reason)) {
                         TranslationManager.warn("resource_pack.bedrock.item.display_skipped", variant.id().asString(), context.serializedName(), reason);
                     }
@@ -163,6 +197,9 @@ public final class BedrockItemDisplayGenerator {
             }
             contexts.add(shape);
             mapped |= shape != 0;
+        }
+        if (headModel != null) {
+            plans.registerDisplayHead(variant.id().asString(), headModel.asString());
         }
         return mapped ? contexts : null;
     }
@@ -174,19 +211,22 @@ public final class BedrockItemDisplayGenerator {
         JsonObject items = new JsonObject();
         HeldAppearances held = new HeldAppearances();
         Set<Key> selected = Config.bedrockVanillaDisplayItems();
-        for (Map.Entry<Key, JsonObject> entry : resources.pack().vanillaItemDefinitions().entrySet()) {
+        resources.pack().forEachVanillaItemDefinition((id, definition) -> {
             JsonArray contexts = new JsonArray(DISPLAY_CONTEXTS.length);
-            JsonObject model = entry.getValue().getAsJsonObject("model");
-            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().getOrDefault(entry.getKey(), Config.bedrockDisplayDye());
+            JsonObject model = definition.getAsJsonObject("model");
+            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().getOrDefault(id, Config.bedrockDisplayDye());
             DisplayCache cache = caches.computeIfAbsent(dye, ignored -> new DisplayCache());
             List<List<Part>> converted = List.of();
             try {
-                if (selected.contains(entry.getKey()) || Config.bedrockDisplayDyeOverrides().containsKey(entry.getKey())) {
+                if (selected.contains(id) || Config.bedrockDisplayDyeOverrides().containsKey(id)) {
                     converted = new ArrayList<>(DISPLAY_CONTEXTS.length);
                     for (ItemDisplayContext context : DISPLAY_CONTEXTS) {
                         converted.add(vanillaParts(resources, model, context, List.of()));
                     }
                 }
+            } catch (JavaResourcePack.MissingModel | BedrockInputException exception) {
+                TranslationManager.warn("resource_pack.bedrock.item.display_skipped", id.asString(), "*", exception.getMessage());
+                converted = List.of();
             } catch (BedrockResourceException exception) {
                 converted = List.of();
             }
@@ -203,8 +243,8 @@ public final class BedrockItemDisplayGenerator {
                 }
                 contexts.add(heldAppearance(resources, model, context, held, appearances));
             }
-            items.add(entry.getKey().asString(), contexts);
-        }
+            items.add(id.asString(), contexts);
+        });
         return items;
     }
 
@@ -466,6 +506,29 @@ public final class BedrockItemDisplayGenerator {
     record Part(ItemRenderTarget.Model target, List<Transformation> transforms, JavaModel.Transform display, boolean mirrored, @Nullable JavaModel geometry) {
         Part(ItemRenderTarget.Model target, List<Transformation> transforms, JavaModel.Transform display, boolean mirrored) {
             this(target, transforms, display, mirrored, null);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return this == other || other instanceof Part part
+                    && this.mirrored == part.mirrored
+                    && this.display.equals(part.display)
+                    && this.transforms.equals(part.transforms)
+                    && Objects.equals(this.geometry, part.geometry)
+                    && (this.target.equals(part.target)
+                    || this.target.headModel() != null && part.target.headModel() != null
+                    && this.target.model().equals(part.target.model())
+                    && this.target.tints().equals(part.target.tints())
+                    && Objects.equals(this.target.headSkin(), part.target.headSkin()));
+        }
+
+        @Override
+        public int hashCode() {
+            int hash = this.target.headModel() == null ? this.target.hashCode() : this.target.model().hashCode();
+            hash = 31 * hash + this.transforms.hashCode();
+            hash = 31 * hash + this.display.hashCode();
+            hash = 31 * hash + Boolean.hashCode(this.mirrored);
+            return 31 * hash + Objects.hashCode(this.geometry);
         }
     }
 }

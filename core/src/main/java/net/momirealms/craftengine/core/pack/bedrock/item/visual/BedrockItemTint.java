@@ -38,8 +38,13 @@ public final class BedrockItemTint {
         for (ItemBindingRule rule : rules) {
             if (rule.target() instanceof ItemRenderTarget.Composite composite) {
                 this.collect(composite.parts(), resources);
+            } else if (rule.target() instanceof ItemRenderTarget.Special special) {
+                resources.models().resolve(special.base());
             } else if (rule.target() instanceof ItemRenderTarget.Model target) {
-                JavaModel model = target.resolve(resources.models());
+                JavaModel model = resources.models().resolve(target.model());
+                if (target.headSkin() != null) {
+                    continue;
+                }
                 if (model.kind() == JavaModel.GeometryKind.GENERATED) {
                     int layers = resources.models().resolveLayers(model).size();
                     for (int index = 0; index < layers; index++) {

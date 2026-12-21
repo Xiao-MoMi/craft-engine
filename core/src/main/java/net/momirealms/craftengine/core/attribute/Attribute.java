@@ -19,6 +19,7 @@ public final class Attribute {
     // 派生属性解析栈，检测循环引用（A 派生自 B、B 派生自 A），对所有 DerivedValue 实现生效
     private static final ThreadLocal<Deque<Key>> DERIVATION_STACK = ThreadLocal.withInitial(ArrayDeque::new);
     public final Key id;
+    private final String snapshotKey;
     private final Key syncModifierId;
     public final BaseValueSource baseValueSource;
     public final ValueConstraint constraint;
@@ -31,6 +32,7 @@ public final class Attribute {
 
     public Attribute(Key id, BaseValueSource baseValueSource, ValueConstraint constraint, List<AttributeOperation> operations, @Nullable Set<Key> applicableEntityTypes, List<SyncTarget> syncTargets, @Nullable DerivedValue derived) {
         this.id = id;
+        this.snapshotKey = id.asString();
         this.syncModifierId = Key.of(id.namespace(), SYNC_MODIFIER_PREFIX + id.value());
         this.baseValueSource = baseValueSource;
         this.constraint = constraint;
@@ -42,6 +44,10 @@ public final class Attribute {
 
     public Key id() {
         return this.id;
+    }
+
+    String snapshotKey() {
+        return this.snapshotKey;
     }
 
     Key syncModifierId() {
@@ -96,9 +102,6 @@ public final class Attribute {
             return this.limit(this.derived.evaluate(resolver));
         } finally {
             stack.pop();
-            if (stack.isEmpty()) {
-                DERIVATION_STACK.remove();
-            }
         }
     }
 }

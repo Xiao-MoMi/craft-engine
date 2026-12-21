@@ -8,7 +8,7 @@ CraftEngine is a Minecraft server plugin for creating custom items, blocks, furn
 
 ## Requirements
 
-- Paper, Folia, or a compatible fork running a supported Minecraft version from 1.20 through 26.3.
+- Paper, Folia, or a compatible fork running a supported Minecraft version from 1.20 through 26.4.1.
 - JDK 21 or later. Use the Java version required by your Minecraft server.
 
 ## Installation

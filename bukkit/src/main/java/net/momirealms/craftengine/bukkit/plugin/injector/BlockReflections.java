@@ -101,7 +101,9 @@ final class BlockReflections {
     static final Method ON_PROJECTILE_HIT = method(BlockBehaviourProxy.CLASS, "onProjectileHit", void.class,
             takeArguments(LevelProxy.CLASS, BlockStateProxy.CLASS, BlockHitResultProxy.CLASS, ProjectileProxy.CLASS));
     static final Method SPAWN_AFTER_BREAK = method(BlockBehaviourProxy.CLASS, "spawnAfterBreak", void.class,
-            takeArguments(BlockStateProxy.CLASS, ServerLevelProxy.CLASS, BlockPosProxy.CLASS, ItemStackProxy.CLASS, boolean.class));
+            VersionHelper.isOrAbove26_4
+                    ? takeArguments(BlockStateProxy.CLASS, ServerLevelProxy.CLASS, BlockPosProxy.CLASS, ItemStackProxy.CLASS, boolean.class, EntityProxy.CLASS)
+                    : takeArguments(BlockStateProxy.CLASS, ServerLevelProxy.CLASS, BlockPosProxy.CLASS, ItemStackProxy.CLASS, boolean.class));
     @Nullable
     static final Method ON_EXPLOSION_HIT = lookup(BlockBehaviourProxy.CLASS, void.class,
             takeArguments(BlockStateProxy.CLASS, VersionHelper.isOrAbove1_21_2 ? ServerLevelProxy.CLASS : LevelProxy.CLASS,
@@ -161,11 +163,17 @@ final class BlockReflections {
             takeArguments(PropertyProxy.CLASS, Comparable.class));
     static final Method GET_DROPS = method(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, "getDrops", List.class,
             takeArguments(LootParamsProxy.BuilderProxy.CLASS));
-    static final Method IS_BLOCK = VersionHelper.isOrAbove26_1
-            ? method(TypedInstanceProxy.CLASS, "is", boolean.class, takeArguments(Object.class))
-            : method(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, "is", boolean.class, takeArguments(BlockProxy.CLASS));
+    static final Method IS_BLOCK = resolveIsBlock();
 
     private BlockReflections() {
+    }
+
+    private static Method resolveIsBlock() {
+        Method isBlock = lookup(BlockBehaviourProxy.BlockStateBaseProxy.CLASS, boolean.class, takeArguments(BlockProxy.CLASS), !VersionHelper.isOrAbove26_1, "is");
+        if (isBlock != null) {
+            return isBlock;
+        }
+        return method(TypedInstanceProxy.CLASS, "is", boolean.class, takeArguments(Object.class));
     }
 
     private static MethodMatcher bonemealTargetArguments() {
@@ -193,7 +201,7 @@ final class BlockReflections {
     private static MethodMatcher canPlaceLiquidArguments() {
         if (VersionHelper.isOrAbove1_20_2) {
             Class<?> actor = VersionHelper.isOrAbove1_21_5 ? LivingEntityProxy.CLASS : PlayerProxy.CLASS;
-            return takeArguments(actor, BlockGetterProxy.CLASS, BlockPosProxy.CLASS, BlockStateProxy.CLASS, FluidProxy.CLASS);
+            return takeArguments(actor, BlockGetterProxy.CLASS, BlockPosProxy.CLASS, BlockStateProxy.CLASS, VersionHelper.isOrAbove26_4 ? FluidStateProxy.CLASS : FluidProxy.CLASS);
         }
         return takeArguments(BlockGetterProxy.CLASS, BlockPosProxy.CLASS, BlockStateProxy.CLASS, FluidProxy.CLASS);
     }

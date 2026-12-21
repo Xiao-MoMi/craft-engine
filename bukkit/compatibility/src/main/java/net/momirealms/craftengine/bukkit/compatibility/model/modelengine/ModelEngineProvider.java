@@ -3,7 +3,7 @@ package net.momirealms.craftengine.bukkit.compatibility.model.modelengine;
 import com.ticxo.modelengine.api.ModelEngineAPI;
 import com.ticxo.modelengine.api.generator.blueprint.ModelBlueprint;
 import net.momirealms.craftengine.core.entity.furniture.ExternalModel;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockModelIntegration;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
 import net.momirealms.craftengine.core.pack.bedrock.model.NativeModelSource;
 import net.momirealms.craftengine.core.pack.bedrock.model.NativeModelSources;
 import net.momirealms.craftengine.core.plugin.compatibility.ModelProvider;

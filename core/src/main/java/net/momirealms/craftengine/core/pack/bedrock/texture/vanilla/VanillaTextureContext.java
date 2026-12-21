@@ -32,22 +32,19 @@ record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWri
             if (input == null) {
                 throw new IOException("Missing texture " + path);
             }
-            return JavaTextureAnimation.read(
-                    ClientPngReader.read(input),
-                    this.pack.readResourceMetadata(path),
-                    this.pack.version().isAtOrAbove(MinecraftVersion.V1_21_11)
-            );
+            BufferedImage image = ClientPngReader.read(input);
+            if (image == null) {
+                throw new IOException("Invalid PNG " + path);
+            }
+            return JavaTextureAnimation.read(image, this.pack.readResourceMetadata(path), this.pack.version().isAtOrAbove(MinecraftVersion.V1_21_11));
         }
     }
 
-    void transform(String output, List<String> sources,
-                   Function<List<BufferedImage>, BufferedImage> transform) {
+    void transform(String output, List<String> sources, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
         this.transform(output, sources, false, transform);
     }
 
-    void transform(String output, List<String> sources,
-                   boolean changed,
-                   Function<List<BufferedImage>, BufferedImage> transform) {
+    void transform(String output, List<String> sources, boolean changed, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
         if (!changed) {
             for (String source : sources) {
                 if (this.changedTexture(source)) {
@@ -65,6 +62,8 @@ record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWri
                 inputs.add(this.load(source));
             }
             this.output.writeFrames(String.join(", ", sources), VanillaTextureMappings.INSTANCE.target(output), inputs, transform);
+        } catch (VanillaTextureWriter.OutputException exception) {
+            throw exception;
         } catch (IOException | RuntimeException exception) {
             CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + output + ": " + exception.getMessage());
         }

@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.font;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Maps;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.pack.Identifier;
@@ -14,8 +15,8 @@ import net.momirealms.craftengine.core.plugin.context.ContextHolder;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.plugin.context.parameter.DirectContextParameters;
 import net.momirealms.craftengine.core.util.*;
-import org.ahocorasick.trie.Token;
-import org.ahocorasick.trie.Trie;
+import org.ahocorasick.trie.PayloadEmit;
+import org.ahocorasick.trie.PayloadTrie;
 import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -45,14 +46,13 @@ public abstract class AbstractFontManager implements FontManager {
     private final Map<Key, BitmapImage> bitmapImages = new ConcurrentHashMap<>();
     private final Map<Key, Image> images = new ConcurrentHashMap<>();
     private final Map<String, Image> imagesByValue = new ConcurrentHashMap<>();
-    private final Map<Key, Image> bedrockUiImages = new ConcurrentHashMap<>();
-    private final Set<Integer> illegalChars = new HashSet<>();
+    private final Map<Key, BedrockImageRenderMode> bedrockImageModes = new ConcurrentHashMap<>();
+    private volatile Set<Integer> illegalChars = Set.of();
     private final ConfigParser imageParser;
     private final ConfigParser emojiParser;
-    private OffsetFont offsetFont;
+    private OffsetFont offsetFont = new OffsetFont(OffsetFont.Mode.DISABLED, DEFAULT_FONT, 0);
 
-    protected Trie emojiKeywordTrie;
-    protected Map<String, Emoji> emojiMapper;
+    private volatile PayloadTrie<Emoji> emojiKeywordTrie;
     protected List<Emoji> emojiList;
     protected List<String> allEmojiSuggestions;
     // Cached command suggestions
@@ -66,38 +66,36 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public void load() {
-        this.offsetFont = Optional.ofNullable(YamlUtils.reader(plugin.config().settings()).getSection("image.offset-characters"))
-                .map(YamlUtils::reader)
-                .filter(section -> section.getBoolean("enable", true))
-                .map(section -> {
-                    Key font = Key.of(section.getString("font", "minecraft:default"));
-                    String NEG_16 = CharacterUtils.convertIfUnicode(section.getString("-16", ""));
-                    String NEG_32 = CharacterUtils.convertIfUnicode(section.getString("-32", ""));
-                    String NEG_48 = CharacterUtils.convertIfUnicode(section.getString("-48", ""));
-                    String NEG_64 = CharacterUtils.convertIfUnicode(section.getString("-64", ""));
-                    String NEG_128 = CharacterUtils.convertIfUnicode(section.getString("-128", ""));
-                    String NEG_256 = CharacterUtils.convertIfUnicode(section.getString("-256", ""));
-                    String POS_16 = CharacterUtils.convertIfUnicode(section.getString("16", ""));
-                    String POS_32 = CharacterUtils.convertIfUnicode(section.getString("32", ""));
-                    String POS_48 = CharacterUtils.convertIfUnicode(section.getString("48", ""));
-                    String POS_64 = CharacterUtils.convertIfUnicode(section.getString("64", ""));
-                    String POS_128 = CharacterUtils.convertIfUnicode(section.getString("128", ""));
-                    String POS_256 = CharacterUtils.convertIfUnicode(section.getString("256", ""));
-
-                    String[] negativeOffsets = new String[16];
-                    String[] positiveOffsets = new String[16];
-                    for (int i = 1; i <= 15; i++) {
-                        negativeOffsets[i] = CharacterUtils.convertIfUnicode(section.getString("-" + i, ""));
-                        positiveOffsets[i] = CharacterUtils.convertIfUnicode(section.getString(String.valueOf(i), ""));
-                    }
-                    return new OffsetFont(
-                            font,
-                            NEG_16, NEG_32, NEG_48, NEG_64, NEG_128, NEG_256,
-                            POS_16, POS_32, POS_48, POS_64, POS_128, POS_256,
-                            negativeOffsets, positiveOffsets
-                    );
-                })
-                .orElse(null);
+        this.offsetFont = Config.offsetFont();
+        if (this.offsetFont.mode() == OffsetFont.Mode.DISABLED) {
+            return;
+        }
+        Font font = this.getOrCreateFont(this.offsetFont.font());
+        Key texture = this.offsetFont.legacyTexture();
+        String file = texture == null ? null : texture.asString();
+        this.offsetFont.forEachGlyph((character, hundredths) -> {
+            int codepoint = character.codePointAt(0);
+            if (file == null) {
+                font.addSpace(codepoint, hundredths / 100f);
+                return;
+            }
+            int width = hundredths / 100;
+            Key id = Key.of("internal", (width < 0 ? "neg_" : "pos_") + Math.abs(width));
+            // The bitmap provider truncates scaled width + 0.5 before adding one pixel.
+            int height = width > 1 ? width - 1 : width - 2;
+            BitmapImage image = new BitmapImage(
+                    id,
+                    font.key(),
+                    height,
+                    -5000,
+                    file,
+                    new int[][]{{codepoint}},
+                    BedrockImageRenderMode.GLYPH
+            );
+            font.addBitmapImage(codepoint, image);
+            this.bitmapImages.put(id, image);
+            this.registerImage(id, image);
+        });
     }
 
     @Override
@@ -117,15 +115,21 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public Map<Key, Image> bedrockUiImages() {
-        return Collections.unmodifiableMap(this.bedrockUiImages);
+        return Maps.filterKeys(this.loadedImages(), id -> this.bedrockImageModes.getOrDefault(id, BedrockImageRenderMode.GLYPH) != BedrockImageRenderMode.GLYPH);
     }
 
-    private void registerImage(Key id, Image image, boolean bedrockUiImage) {
+    @Override
+    public Map<Key, BedrockImageRenderMode> bedrockImageModes() {
+        return Collections.unmodifiableMap(this.bedrockImageModes);
+    }
+
+    private void registerImage(Key id, Image image) {
         this.images.put(id, image);
         this.imagesByValue.put(id.value(), image);
         this.cachedImagesSuggestions.add(Suggestion.suggestion(id.asString()));
-        if (bedrockUiImage) {
-            this.bedrockUiImages.put(id, image);
+        // 只记录显式用途，未配置的引用不能把原图的 image 模式升级为 both。
+        if (image instanceof BitmapImage bitmapImage && bitmapImage.renderMode() != null) {
+            this.bedrockImageModes.put(id, bitmapImage.renderMode());
         }
     }
 
@@ -140,14 +144,11 @@ public abstract class AbstractFontManager implements FontManager {
         this.bitmapImages.clear();
         this.images.clear();
         this.imagesByValue.clear();
-        this.bedrockUiImages.clear();
+        this.bedrockImageModes.clear();
         this.cachedImagesSuggestions.clear();
-        this.illegalChars.clear();
+        this.illegalChars = Set.of();
         this.emojis.clear();
         this.emojiKeywordTrie = null;
-        if (this.emojiMapper != null) {
-            this.emojiMapper.clear();
-        }
     }
 
     @Override
@@ -166,7 +167,8 @@ public abstract class AbstractFontManager implements FontManager {
         for (Player player : players) {
             this.removeEmojiSuggestions(player);
         }
-        Optional.ofNullable(this.fonts.get(DEFAULT_FONT)).ifPresent(font -> this.illegalChars.addAll(font.codepointsInUse()));
+        Font defaultFont = this.fonts.get(DEFAULT_FONT);
+        this.illegalChars = defaultFont == null ? Set.of() : Set.copyOf(defaultFont.codepointsInUse());
         // global shift l10n image
         this.buildEmojiKeywordsTrie();
         this.emojiList = new ArrayList<>(this.emojis.values());
@@ -180,27 +182,21 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public EmojiTextProcessResult replaceMiniMessageEmoji(@NotNull String miniMessage, Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
-        if (this.emojiKeywordTrie == null || maxTimes <= 0) {
+        PayloadTrie<Emoji> trie = this.emojiKeywordTrie;
+        if (trie == null || maxTimes <= 0) {
             return EmojiTextProcessResult.notReplaced(miniMessage);
         }
         Map<String, String> replacements = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(miniMessage)) {
-            if (!token.isMatch())
+        for (PayloadEmit<Emoji> match : trie.parseText(miniMessage)) {
+            String fragment = match.getKeyword();
+            if (replacements.containsKey(fragment)) {
                 continue;
-            String fragment = token.getFragment();
-            if (replacements.containsKey(fragment))
+            }
+            Emoji emoji = match.getPayload();
+            if (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())) {
                 continue;
-            Emoji emoji = this.emojiMapper.get(fragment);
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())))
-                continue;
-            Component content = AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().get(0))
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()
-                    )
-            );
+            }
+            Component content = this.renderEmoji(emoji, player, useCase);
             replacements.put(fragment, AdventureHelper.componentToMiniMessage(content));
         }
         if (replacements.isEmpty()) return EmojiTextProcessResult.notReplaced(miniMessage);
@@ -228,81 +224,62 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public EmojiTextProcessResult replaceJsonEmoji(@NotNull String jsonText, Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
-        if (this.emojiKeywordTrie == null) {
+        if (this.emojiKeywordTrie == null || maxTimes <= 0) {
             return EmojiTextProcessResult.notReplaced(jsonText);
         }
-        Map<String, Component> emojis = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(jsonText)) {
-            if (!token.isMatch())
-                continue;
-            String fragment = token.getFragment();
-            if (emojis.containsKey(fragment)) continue;
-            Emoji emoji = this.emojiMapper.get(fragment);
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(emoji.permission())))
-                continue;
-            emojis.put(fragment, AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()))
-            );
-            if (emojis.size() >= maxTimes) break;
-        }
-        if (emojis.isEmpty()) return EmojiTextProcessResult.notReplaced(jsonText);
-        Component component = AdventureHelper.jsonToComponent(jsonText);
-        String patternString = emojis.keySet().stream()
-                .map(Pattern::quote)
-                .collect(Collectors.joining("|"));
-        component = component.replaceText(builder -> builder.times(maxTimes)
-                .match(Pattern.compile(patternString))
-                .replacement((result, b) -> emojis.get(result.group())));
-        return EmojiTextProcessResult.replaced(AdventureHelper.componentToJson(component));
+        Component original = AdventureHelper.jsonToComponent(jsonText);
+        EmojiComponentProcessResult result = this.replaceComponentEmoji(original, player, maxTimes, useCase);
+        return result.changed() ? EmojiTextProcessResult.replaced(AdventureHelper.componentToJson(result.newText())) : EmojiTextProcessResult.notReplaced(jsonText);
     }
 
     @Override
-    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, Player player, @NotNull String raw, int maxTimes, @Nullable EmojiUseCase useCase) {
-        Map<String, Component> emojis = new HashMap<>();
-        for (Token token : this.emojiKeywordTrie.tokenize(raw)) {
-            if (!token.isMatch())
-                continue;
-            String fragment = token.getFragment();
-            if (emojis.containsKey(fragment))
-                continue;
-            Emoji emoji = this.emojiMapper.get(token.getFragment());
-            if (emoji == null || (player != null && emoji.permission() != null && !player.hasPermission(Objects.requireNonNull(emoji.permission()))))
-                continue;
-            emojis.put(fragment, AdventureHelper.deserialize(
-                    emoji.content(useCase),
-                    PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
-                            .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
-                            .withOptionalParameter(DirectContextParameters.PLAYER, player)
-                            .build()
-                    )
-            ));
-            if (emojis.size() >= maxTimes) break;
+    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, @Nullable Player player, @NotNull String raw, int maxTimes, @Nullable EmojiUseCase useCase) {
+        return this.replaceComponentEmoji(text, player, maxTimes, useCase);
+    }
+
+    @Override
+    public EmojiComponentProcessResult replaceComponentEmoji(@NotNull Component text, @Nullable Player player, int maxTimes, @Nullable EmojiUseCase useCase) {
+        Component rendered = this.processText(text, player, maxTimes, useCase, false, true);
+        return rendered == text ? EmojiComponentProcessResult.failed() : EmojiComponentProcessResult.success(rendered);
+    }
+
+    public Component processPlayerText(Component text, @Nullable Player player, int maxTimes, EmojiUseCase useCase, boolean filter) {
+        return this.processText(text, player, maxTimes, useCase, filter, false);
+    }
+
+    private Component processText(Component text, @Nullable Player player, int maxTimes, @Nullable EmojiUseCase useCase, boolean filter, boolean trustedCaller) {
+        PayloadTrie<Emoji> trie = this.emojiKeywordTrie;
+        if (!filter && (trie == null || maxTimes <= 0)) {
+            return text;
         }
-        if (emojis.isEmpty()) return EmojiComponentProcessResult.failed();
-        String patternString = emojis.keySet().stream()
-                .map(Pattern::quote)
-                .collect(Collectors.joining("|"));
-        text = text.replaceText(builder -> builder.times(maxTimes)
-                .match(Pattern.compile(patternString))
-                .replacement((result, b) -> emojis.get(result.group())));
-        return EmojiComponentProcessResult.success(text);
+        EmojiTextRenderer renderer = new EmojiTextRenderer(trie, maxTimes, emoji -> {
+            String permission = emoji.permission();
+            if (permission != null && (player == null ? !trustedCaller : !player.hasPermission(permission))) {
+                return null;
+            }
+            return this.renderEmoji(emoji, player, useCase);
+        }, filter ? this.plugin.networkManager() : null);
+        return renderer.render(text, true);
+    }
+
+    private Component renderEmoji(Emoji emoji, @Nullable Player player, @Nullable EmojiUseCase useCase) {
+        return AdventureHelper.deserialize(emoji.content(useCase),
+                PlayerOptionalContext.of(player, ContextHolder.builder(EmojiParameters.KEYWORD, emoji.keywords().getFirst())
+                        .withOptionalParameter(EmojiParameters.EMOJI, emoji.emojiImage())
+                        .withOptionalParameter(DirectContextParameters.PLAYER, player)
+                        .build()));
     }
 
     private void buildEmojiKeywordsTrie() {
-        this.emojiMapper = new HashMap<>();
+        Map<String, Emoji> keywords = new HashMap<>();
         for (Emoji emoji : this.emojis.values()) {
             for (String keyword : emoji.keywords()) {
-                this.emojiMapper.put(keyword, emoji);
+                keywords.put(keyword, emoji);
             }
         }
-        this.emojiKeywordTrie = Trie.builder()
-                .ignoreOverlaps()
-                .addKeywords(this.emojiMapper.keySet())
-                .build();
+        PayloadTrie.PayloadTrieBuilder<Emoji> builder = PayloadTrie.<Emoji>builder().ignoreOverlaps();
+        keywords.forEach(builder::addKeyword);
+        this.emojiKeywordTrie = keywords.isEmpty() ? null : builder.build();
     }
 
     @Override
@@ -348,7 +325,7 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public String createOffsets(int offset, FontTagFormatter tagFormatter) {
-        return Optional.ofNullable(this.offsetFont).map(it -> it.createOffset(offset, tagFormatter)).orElse("");
+        return this.offsetFont.createOffset(offset, tagFormatter);
     }
 
     @Override
@@ -538,6 +515,10 @@ public abstract class AbstractFontManager implements FontManager {
                 } catch (IOException e) {
                     AbstractFontManager.this.plugin.logger().warn("Error while loading chars data from cache for font " + k.asString(), e);
                 }
+                OffsetFont offsets = AbstractFontManager.this.offsetFont;
+                if (k.equals(offsets.font())) {
+                    offsets.forEachGlyph((character, hundredths) -> newAllocator.assignFixedId("image.shift:" + hundredths, character.codePointAt(0)));
+                }
                 return newAllocator;
             });
         }
@@ -546,12 +527,10 @@ public abstract class AbstractFontManager implements FontManager {
         private static final String[] HEIGHT = ConfigKeys.of("height|scale|scale_ratio");
         private static final String[] ASCENT = ConfigKeys.of("ascent|y_position");
         private static final String[] GRID_SIZE = ConfigKeys.of("grid_size");
-        private static final String[] UI_IMAGE = ConfigKeys.of("ui_image");
 
         @Override
         public void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            ConfigSection bedrock = section.getSection("bedrock");
-            boolean uiImage = bedrock != null && bedrock.getBoolean(UI_IMAGE);
+            BedrockImageRenderMode mode = BedrockImageRenderMode.read(section.getSection("bedrock"));
             // 引用类型的
             boolean special = false; // 只填了个id没填命名空间的傻缺
             String ref = section.getString("ref");
@@ -603,7 +582,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }), refId, row, col);
                 }
 
-                AbstractFontManager.this.registerImage(id, referenceImage, uiImage);
+                AbstractFontManager.this.registerImage(id, referenceImage);
                 return;
             }
 
@@ -767,7 +746,7 @@ public abstract class AbstractFontManager implements FontManager {
                         throw new KnownResourceException("resource.image.height_ascent_conflict", section.path(), String.valueOf(height), String.valueOf(ascent));
                     }
 
-                    BitmapImage bitmapImage = new BitmapImage(id, fontId, height, ascent, identifier, codepointGrid);
+                    BitmapImage bitmapImage = new BitmapImage(id, fontId, height, ascent, identifier, codepointGrid, mode);
                     Font font = getOrCreateFont(fontId);
                     for (int[] y : codepointGrid) {
                         for (int x : y) {
@@ -776,7 +755,7 @@ public abstract class AbstractFontManager implements FontManager {
                     }
 
                     AbstractFontManager.this.bitmapImages.put(id, bitmapImage);
-                    AbstractFontManager.this.registerImage(id, bitmapImage, uiImage);
+                    AbstractFontManager.this.registerImage(id, bitmapImage);
 
                 }, super.errorHandler);
             }, AbstractFontManager.this.plugin.scheduler().async()));

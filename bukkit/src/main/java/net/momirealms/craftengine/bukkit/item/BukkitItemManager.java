@@ -80,6 +80,8 @@ public final class BukkitItemManager extends AbstractItemManager {
     private final PaperSlotChangeListener slotChangeListener;
     private final PaperItemEventListener paperItemEventListener;
     private final NetworkItemHandler networkItemHandler;
+    private final PlayerHeadProfiles playerHeadProfiles;
+    private final Object playerHeadItem;
     private final Object bedrockItemHolder;
     private final BukkitItem emptyItem;
     private final Cache<ByteArrayKey, BukkitItem> deserializedItemCache;
@@ -102,6 +104,8 @@ public final class BukkitItemManager extends AbstractItemManager {
         this.networkItemHandler = VersionHelper.isOrAbove1_20_5 ? new ModernNetworkItemHandler(this) : new LegacyNetworkItemHandler();
         this.registerGlobalNetworkItemProcessor(Key.ce("common"), 0, VersionHelper.isOrAbove1_20_5 ? new ModernCommonGlobalItemProcessor() : new LegacyCommonGlobalItemProcessor());
         this.registerAllVanillaItems();
+        this.playerHeadProfiles = new PlayerHeadProfiles(plugin.packManager().playerHeadUsage(), new PlayerHeadResolver(plugin.networkManager()));
+        this.playerHeadItem = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ITEM, KeyUtils.toIdentifier("minecraft:player_head"));
         this.bedrockItemHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, KeyUtils.toIdentifier(Key.of("minecraft:bedrock")))));
         this.registerCustomTrimMaterial();
         this.loadLastRegisteredPatterns();
@@ -204,6 +208,26 @@ public final class BukkitItemManager extends AbstractItemManager {
         return this.networkItemHandler.s2c(item, player, source);
     }
 
+    public Optional<Item> s2cSlot(Item item, Player player, int slot) {
+        return slot < 0 ? this.s2c(item, player, ItemPacketSource.CONTAINER) : this.s2cSlot(item, player);
+    }
+
+    public Optional<Item> s2cSlot(Item item, Player player) {
+        if (item.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Item> converted = this.networkItemHandler.s2c(item, player, ItemPacketSource.CONTAINER);
+        if (!Config.bedrockPlayerHeadAutoCollect() || !player.isBedrockPlayer()) {
+            return converted;
+        }
+        Item displayed = converted.orElse(item);
+        if (ItemStackProxy.INSTANCE.getItem(displayed.minecraftItem()) != this.playerHeadItem) {
+            return converted;
+        }
+        this.playerHeadProfiles.record(displayed, player.uuid(), player.name());
+        return converted;
+    }
+
     @Override
     public Optional<Item> c2s(Item item) {
         if (item.isEmpty()) return Optional.empty();
@@ -266,6 +290,7 @@ public final class BukkitItemManager extends AbstractItemManager {
 
     @Override
     public void disable() {
+        this.playerHeadProfiles.close();
         this.restoreVanillaItemComponents();
         this.unload();
         HandlerList.unregisterAll(this.itemEventListener);
@@ -375,7 +400,7 @@ public final class BukkitItemManager extends AbstractItemManager {
                 Object trimPattern = createTrimPattern(assetId);
                 Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, trimPattern);
                 HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, trimPattern);
-                HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+                RegistryUtils.setHolderTags(holder, Set.of());
             }
         }
         MappedRegistryProxy.INSTANCE.setFrozen(registry, true);
@@ -476,7 +501,7 @@ public final class BukkitItemManager extends AbstractItemManager {
             Object trimMaterial = createTrimMaterial();
             Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, trimMaterial);
             HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, trimMaterial);
-            HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+            RegistryUtils.setHolderTags(holder, Set.of());
             MappedRegistryProxy.INSTANCE.setFrozen(registry, true);
         }
     }
@@ -626,7 +651,7 @@ public final class BukkitItemManager extends AbstractItemManager {
 
             UniqueKey uniqueKey = UniqueKey.create(itemKey);
             Object mcHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, identifier)));
-            Set<Object> tags = HolderProxy.ReferenceProxy.INSTANCE.getTags(mcHolder);
+            Set<Object> tags = RegistryUtils.getHolderTags(mcHolder);
             Set<Key> tagKeys = new HashSet<>();
             for (Object tag : tags) {
                 Key tagId = KeyUtils.identifierToKey(TagKeyProxy.INSTANCE.getLocation(tag));

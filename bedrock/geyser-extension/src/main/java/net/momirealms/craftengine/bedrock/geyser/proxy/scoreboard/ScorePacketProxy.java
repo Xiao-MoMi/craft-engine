@@ -13,6 +13,7 @@ public interface ScorePacketProxy {
 
     @MethodInvoker(name = "getDisplay")
     Object display(Object packet);
+
     @MethodInvoker(name = "withDisplay")
     ClientboundSetScorePacket withDisplay(Object packet, @Type(clazz = AdventureComponentProxy.class) Object display);
 }

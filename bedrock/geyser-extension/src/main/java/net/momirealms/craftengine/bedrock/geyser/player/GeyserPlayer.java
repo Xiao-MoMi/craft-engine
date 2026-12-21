@@ -1,21 +1,28 @@
 package net.momirealms.craftengine.bedrock.geyser.player;
 
-import io.netty.channel.Channel;
+import io.netty.channel.ChannelPipeline;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockPlacementHandler;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
-import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserDisplayModelOwners;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserDisplayModelOwners;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
+import net.momirealms.craftengine.bedrock.geyser.gui.GeyserContainerCloseHandler;
 import net.momirealms.craftengine.bedrock.geyser.item.*;
 import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPacketHandler;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketHandler;
-import net.momirealms.craftengine.bedrock.geyser.network.ServerCustomPacket;
+import net.momirealms.craftengine.bedrock.geyser.network.protocol.ServerCustomPacket;
+import net.momirealms.craftengine.bedrock.geyser.network.protocol.ServerboundBedrockHandshakePacket;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
+import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
+import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.geyser.title.TitleSession;
+import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bedrock.network.HardHitboxPayload;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -24,38 +31,52 @@ import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugShape;
 import org.cloudburstmc.protocol.bedrock.packet.DebugDrawerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
+import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.floodgate.util.UiProfile;
+import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.Objects;
 
 public final class GeyserPlayer {
     private final CraftEngineGeyserExtension extension;
     private final GeyserSession session;
+    private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
+    private final GeyserContainerCloseHandler containerClose;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
     private GeyserBlockPlacementHandler placement;
     private GeyserItemComponentPatcher componentPatcher;
     private final GeyserJavaPacketHandler javaConnection;
+    private ChannelPipeline packetPipeline;
     private GeyserPacketHandler packetHandler;
     private Int2ObjectMap<HardHitboxPayload> pendingHitboxes;
     private Long2ObjectLinkedOpenHashMap<DebugShape> pendingShapes;
     private Vector3f cameraDirection;
     private Vector3f sampledCameraDirection;
     private Vector2f cameraAngles;
+    private JavaPlayerList playerList;
     private SidebarSession sidebar;
     private GeyserItemRuntime items;
+    private GeyserItemRuntime tooltipItems;
     private GeyserCreativeInventory creativeInventory;
     private GeyserHeldDye heldDye;
     private GeyserElytraEquipment elytra;
     private BlockBreakHandler originalBlockBreakHandler;
     private BlockBreakHandler blockBreakHandler;
-    private boolean clientPackOffered;
-    private volatile boolean clientPackLoaded;
+    private String clientPackId;
+    private String headPackId;
+    private String viewerPackId;
+    private String skullPackId;
+    private PackStack offeredPacks = PackStack.EMPTY;
+    private volatile PackStack loadedPacks = PackStack.EMPTY;
     private final TitleSession titleSession;
+    private BetterHudSession betterHud;
+    private ServerboundBedrockHandshakePacket handshake;
     private volatile boolean closed;
 
     GeyserPlayer(CraftEngineGeyserExtension extension, GeyserSession session) {
@@ -63,9 +84,11 @@ public final class GeyserPlayer {
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
-        this.titleSession = new TitleSession(session.getTickEventLoop());
+        this.tooltipStyles = extension.extensionData().tooltipStyles();
+        this.titleSession = new TitleSession(session.getTickEventLoop(), extension.javaPackets().betterHud() != null);
         this.javaConnection = new GeyserJavaPacketHandler(this, extension.javaPackets());
         this.activeUse = new GeyserActiveItemUse(session, extension.itemManager()::isRegisteredItem);
+        this.containerClose = GeyserConfig.containerCloseHandlerEnabled() ? new GeyserContainerCloseHandler(session) : null;
     }
 
     synchronized void initialize() {
@@ -76,8 +99,15 @@ public final class GeyserPlayer {
         this.placement = this.extension.blockManager().initPlayer(this, this.extension.itemManager());
         this.elytra = this.extension.itemManager().initPlayerElytra(this);
 
-        this.packetHandler = new GeyserPacketHandler(this, this.extension.bedrockPackets(), GeyserConfig.containerCloseHandlerEnabled());
-        this.session.getUpstream().getSession().getPeer().getChannel().pipeline().addBefore(BedrockPeer.NAME, "craftengine-packets", this.packetHandler);
+        ChannelPipeline pipeline = this.session.getUpstream().getSession().getPeer().getChannel().pipeline();
+        GeyserPacketHandler handler = new GeyserPacketHandler(this, this.extension.bedrockPackets());
+        pipeline.addBefore(BedrockPeer.NAME, "craftengine-packets", handler);
+        this.packetPipeline = pipeline;
+        this.packetHandler = handler;
+        BetterHudSession.Layout layout = this.extension.javaPackets().betterHud();
+        if (layout != null) {
+            this.betterHud = new BetterHudSession(layout, this.titleSession, handler.deferredWriter(pipeline.context(handler)), this.locale());
+        }
     }
 
     public GeyserJavaPacketHandler javaConnection() {
@@ -86,6 +116,11 @@ public final class GeyserPlayer {
 
     public GeyserActiveItemUse activeUse() {
         return this.activeUse;
+    }
+
+    @Nullable
+    public GeyserContainerCloseHandler containerClose() {
+        return this.containerClose;
     }
 
     public GeyserSession session() {
@@ -118,24 +153,145 @@ public final class GeyserPlayer {
         return this.session.getClientData().getUiProfile();
     }
 
-    public void trackClientPack(ResourcePackStackPacket packet) {
-        String packId = this.extension.clientPackId();
-        this.clientPackOffered = packId != null && packet.getResourcePacks().stream().anyMatch(entry -> packId.equals(entry.getPackId()));
+    public void expectPacks(@Nullable ResourcePack main, @Nullable ResourcePack heads, @Nullable ResourcePack viewer, @Nullable ResourcePack skulls) {
+        this.clientPackId = main == null ? null : main.uuid().toString();
+        this.headPackId = heads == null ? null : heads.uuid().toString();
+        this.viewerPackId = viewer == null ? null : viewer.uuid().toString();
+        this.skullPackId = skulls == null ? null : skulls.uuid().toString();
     }
 
-    public void confirmClientPack(ResourcePackClientResponsePacket packet) {
-        if (packet.getStatus() == ResourcePackClientResponsePacket.Status.COMPLETED) {
-            this.clientPackLoaded = this.clientPackOffered;
+    public void trackClientPack(ResourcePackStackPacket packet) {
+        boolean main = false;
+        boolean heads = false;
+        boolean viewer = false;
+        boolean skulls = false;
+        for (ResourcePackStackPacket.Entry entry : packet.getResourcePacks()) {
+            String id = entry.getPackId();
+            if (id.equals(this.clientPackId)) {
+                main = true;
+            } else if (id.equals(this.headPackId)) {
+                heads = true;
+            } else if (id.equals(this.viewerPackId)) {
+                viewer = true;
+            } else if (id.equals(this.skullPackId)) {
+                skulls = true;
+            }
         }
+        this.offeredPacks = new PackStack(main, main && heads, main && viewer, skulls);
+        this.setLoadedPacks(PackStack.EMPTY);
+    }
+
+    public void confirmClientPack(ResourcePackClientResponsePacket.Status status) {
+        if (this.isClosed()) {
+            return;
+        }
+        if (status == ResourcePackClientResponsePacket.Status.COMPLETED) {
+            if (this.offeredPacks.main() && this.playerList == null && this.extension.extensionData().javaPlayerList()) {
+                DeviceOs os = this.session.getClientData().getDeviceOs();
+                if (os == DeviceOs.UWP || os == DeviceOs.WIN32 || os == DeviceOs.OSX || os == DeviceOs.LINUX) {
+                    GeyserExtensionData data = this.extension.extensionData();
+                    this.playerList = new JavaPlayerList(this, data.glyphs(), data.playerListRefreshTicks());
+                }
+            }
+            this.setLoadedPacks(this.offeredPacks);
+        } else if (status == ResourcePackClientResponsePacket.Status.REFUSED) {
+            this.offeredPacks = PackStack.EMPTY;
+            this.setLoadedPacks(PackStack.EMPTY);
+        }
+    }
+
+    private void setLoadedPacks(PackStack packs) {
+        boolean loaded = packs.main();
+        boolean wasLoaded = this.loadedPacks.main();
+        this.loadedPacks = packs;
+        if (wasLoaded == loaded) {
+            return;
+        }
+        if (this.items == null && !this.tooltipStyles.isEmpty()) {
+            if (loaded) {
+                this.tooltipItems = this.extension.itemManager().initTooltipPlayer(this);
+            } else if (this.tooltipItems != null) {
+                this.tooltipItems.close();
+                this.tooltipItems = null;
+            }
+        }
+        if (this.betterHud == null) {
+            return;
+        }
+        if (!loaded) {
+            this.betterHud.suspend();
+        }
+        if (this.handshake != null) {
+            this.send(this.handshake.withBetterHud(this.betterHudCapability()));
+        }
+    }
+
+    public void respondBedrockHandshake() {
+        if (this.isClosed()) {
+            return;
+        }
+        this.handshake = this.creativeInventory == null ? ServerboundBedrockHandshakePacket.WITHOUT_CREATIVE_ITEMS : ServerboundBedrockHandshakePacket.WITH_CREATIVE_ITEMS;
+        this.send(this.handshake.withBetterHud(this.betterHudCapability()));
+    }
+
+    private BetterHudCapability betterHudCapability() {
+        BetterHudSession.Layout layout = this.extension.javaPackets().betterHud();
+        if (this.betterHud() == null || layout == null) {
+            return BetterHudCapability.UNAVAILABLE;
+        }
+        return BetterHudCapability.of(layout.prefix(), layout.mapping() != null);
+    }
+
+    public void resetBetterHud() {
+        this.session.ensureInEventLoop(() -> {
+            this.handshake = null;
+            if (this.betterHud != null) {
+                this.betterHud.reset();
+            }
+        });
     }
 
     @Nullable
     public TitleSession titleSession() {
-        return this.clientPackLoaded ? this.titleSession : null;
+        return this.clientPackLoaded() ? this.titleSession : null;
+    }
+
+    @Nullable
+    public BetterHudSession betterHud() {
+        return this.clientPackLoaded() && !this.closed ? this.betterHud : null;
+    }
+
+    @Nullable
+    public BetterHudSession bossBarFilter() {
+        return this.closed ? null : this.betterHud;
     }
 
     public boolean clientPackLoaded() {
-        return this.clientPackLoaded;
+        return this.loadedPacks.main();
+    }
+
+    public boolean headModelsLoaded() {
+        return this.loadedPacks.headModels();
+    }
+
+    public boolean viewerPackLoaded() {
+        return this.loadedPacks.viewer();
+    }
+
+    public boolean skullPackLoaded() {
+        return this.loadedPacks.skulls();
+    }
+
+    private record PackStack(boolean main, boolean headModels, boolean viewer, boolean skulls) {
+        private static final PackStack EMPTY = new PackStack(false, false, false, false);
+    }
+
+    public GeyserGlyphData glyphs() {
+        return this.extension.extensionData().glyphs();
+    }
+
+    public Map<String, String> tooltipStyles() {
+        return this.clientPackLoaded() && !this.closed ? this.tooltipStyles : Map.of();
     }
 
     public boolean isClosed() {
@@ -153,8 +309,13 @@ public final class GeyserPlayer {
     }
 
     @Nullable
+    public JavaPlayerList playerList() {
+        return this.clientPackLoaded() && !this.closed ? this.playerList : null;
+    }
+
+    @Nullable
     public synchronized SidebarSession sidebar() {
-        if (this.closed || !this.clientPackLoaded || this.extension.sidebarManager() == null) {
+        if (this.closed || !this.clientPackLoaded() || this.extension.sidebarManager() == null) {
             return null;
         }
         if (this.sidebar == null) {
@@ -217,6 +378,11 @@ public final class GeyserPlayer {
     }
 
     @Nullable
+    public GeyserSelectedItemHandler inventoryItems() {
+        return this.tooltipItems == null ? this.selectedItems() : this.tooltipItems.selectedHandler();
+    }
+
+    @Nullable
     public GeyserHeldDye heldDye() {
         return this.heldDye;
     }
@@ -261,9 +427,25 @@ public final class GeyserPlayer {
             connection.close();
         }
         this.session.executeInEventLoop(() -> {
+            if (!this.session.isClosed()) {
+                try {
+                    this.setLoadedPacks(PackStack.EMPTY);
+                } catch (RuntimeException | LinkageError e) {
+                    this.extension.logger().error("Failed to clear BetterHud on disconnect", e);
+                }
+            }
+            this.handshake = null;
             this.titleSession.close();
+            this.betterHud = null;
+            if (this.playerList != null) {
+                this.playerList.close();
+                this.playerList = null;
+            }
             if (this.elytra != null) {
                 this.elytra.close();
+            }
+            if (this.blockBreakHandler != null && this.session.getBlockBreakHandler() == this.blockBreakHandler) {
+                this.session.setBlockBreakHandler(this.originalBlockBreakHandler);
             }
             if (this.creativeInventory != null) {
                 this.creativeInventory.close();
@@ -271,14 +453,17 @@ public final class GeyserPlayer {
             if (this.items != null) {
                 this.items.close();
             }
-            if (this.blockBreakHandler != null && this.session.getBlockBreakHandler() == this.blockBreakHandler) {
-                this.session.setBlockBreakHandler(this.originalBlockBreakHandler);
+            if (this.tooltipItems != null) {
+                this.tooltipItems.close();
             }
-            Channel channel = this.session.getUpstream().getSession().getPeer().getChannel();
-            if (this.packetHandler != null && channel.isOpen()) {
-                channel.eventLoop().execute(() -> {
-                    if (channel.pipeline().context(this.packetHandler) != null) {
-                        channel.pipeline().remove(this.packetHandler);
+            ChannelPipeline pipeline = this.packetPipeline;
+            GeyserPacketHandler handler = this.packetHandler;
+            this.packetPipeline = null;
+            this.packetHandler = null;
+            if (pipeline != null && pipeline.channel().isOpen()) {
+                pipeline.channel().eventLoop().execute(() -> {
+                    if (pipeline.context(handler) != null) {
+                        pipeline.remove(handler);
                     }
                 });
             }

@@ -2,7 +2,6 @@ package net.momirealms.craftengine.bedrock.geyser.network;
 
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.geysermc.mcprotocollib.network.Session;
-import org.geysermc.mcprotocollib.network.event.session.PacketSendingEvent;
 import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.jetbrains.annotations.NotNull;
@@ -48,11 +47,6 @@ public final class GeyserJavaPacketHandler extends SessionAdapter {
     @Override
     public void packetReceived(@NotNull Session session, @NotNull Packet packet) {
         this.packets.receive(this.player, packet);
-    }
-
-    @Override
-    public void packetSending(@NotNull PacketSendingEvent event) {
-        this.packets.sending(this.player, event);
     }
 
     @Override

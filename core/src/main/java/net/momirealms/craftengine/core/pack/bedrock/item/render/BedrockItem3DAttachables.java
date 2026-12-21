@@ -4,12 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemTextures;
+import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemAttachables.View;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry.Material;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureAnimation;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
@@ -24,12 +25,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 
 public final class BedrockItem3DAttachables {
     private final Key id;
+    private final BedrockItemAssets assets;
     private final Path root;
-    private final String resource;
     private final String prefix;
     private final List<Stage> stages;
     private final List<Map<String, JsonArray>> materialFaces;
@@ -45,13 +45,14 @@ public final class BedrockItem3DAttachables {
     private final JsonArray animate = new JsonArray();
     private final JsonObject localChannels = new JsonObject();
     private int[] contextGeometryIndices;
+    private String heldHeadMaterial;
     private BedrockAttachablePose contextPose;
     private BedrockEquipmentResources.Appearance equipmentAppearance = BedrockEquipmentResources.Appearance.EMPTY;
 
-    private BedrockItem3DAttachables(Key id, Path root, List<Stage> stages, List<Material> materials, JsonArray poseBones) {
+    private BedrockItem3DAttachables(Key id, BedrockItemAssets assets, List<Stage> stages, List<Material> materials, JsonArray poseBones) {
         this.id = id;
-        this.root = root;
-        this.resource = id.namespace() + '/' + id.value();
+        this.assets = assets;
+        this.root = assets.root();
         this.prefix = ResourcePackUtils.bedrockResourceIdentifier(id);
         this.stages = stages;
         this.materialFaces = new ArrayList<>(Collections.nCopies(stages.size(), null));
@@ -59,41 +60,53 @@ public final class BedrockItem3DAttachables {
         this.poseBones = poseBones;
     }
 
-    public static void write(Key id,
-                      List<Stage> stages,
-                      List<Material> materials,
-                      JsonArray preAnimation,
-                      JsonArray poseBones,
-                      JsonObject poseAnimations,
-                      JsonArray poseAnimate,
-                      Path root) throws IOException {
-        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, root, stages, materials, poseBones);
+    static void write(
+            Key id,
+            List<Stage> stages,
+            List<Material> materials,
+            JsonArray preAnimation,
+            JsonArray poseBones,
+            JsonObject poseAnimations,
+            JsonArray poseAnimate,
+            BedrockItemAssets assets
+    ) throws IOException {
+        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, poseBones);
         writer.writeMaterialLayers();
         writer.writeAnimations(poseAnimations, poseAnimate);
         writer.writeAttachable(preAnimation);
     }
 
-    static void writeDisplayContexts(Key id, Key headId, List<Stage> stages, List<Material> materials, BedrockAttachablePose pose, BedrockEquipmentResources.Appearance equipmentAppearance, Path root) throws IOException {
-        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, root, stages, materials, new JsonArray());
+    static void writeDisplayContexts(
+            Key id,
+            @Nullable Key headId,
+            List<Stage> stages,
+            List<Material> materials,
+            BedrockAttachablePose pose,
+            BedrockEquipmentResources.Appearance equipmentAppearance,
+            BedrockItemAssets assets,
+            @Nullable String heldHeadMaterial
+    ) throws IOException {
+        BedrockItem3DAttachables writer = new BedrockItem3DAttachables(id, assets, stages, materials, new JsonArray());
+        writer.heldHeadMaterial = heldHeadMaterial;
         writer.contextPose = pose;
         writer.equipmentAppearance = equipmentAppearance;
         writer.groupContextGeometries();
         writer.writeMaterialLayers();
         JsonObject animations = writer.contextAnimations(pose);
         writer.writeAnimations(animations, animations.isEmpty() ? new JsonArray() : pose.animate());
-        JsonObject attachable = writer.writeAttachable(pose.scripts());
+        JsonObject description = writer.writeAttachable(pose.scripts());
         if (headId != null) {
             // 头槽和手持使用不同物品 ID，但引用同一套几何、动画和贴图。
-            attachable.getAsJsonObject("description").addProperty("identifier", headId.asString());
-            ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", attachable, root.resolve("attachables/" + headId.namespace() + '/' + headId.value() + ".attachable.json"));
+            assets.writeAttachable(headId, description);
         }
     }
 
     // 逐层写出贴图，再将各层的几何和渲染控制器分别汇总到该物品的 .geo.json 和 .render_controllers.json 文件中
     private void writeMaterialLayers() throws IOException {
         this.textureNames.addProperty("enchanted", "textures/misc/enchanted_item_glint");
+        boolean sharedHands = this.heldHeadMaterial != null && this.sameHandLayers();
         for (int layer = 0; layer < this.materials.size(); layer++) {
-            this.writeMaterialLayer(layer, this.materials.get(layer));
+            this.writeMaterialLayer(layer, this.materials.get(layer), sharedHands);
         }
         if (this.contextPose != null && this.activeControllers.isEmpty()) {
             // 物品可以有背包图标，但所有装备位置都显式为空；仍需生成空几何供 attachable 引用。
@@ -112,8 +125,8 @@ public final class BedrockItem3DAttachables {
             this.activeControllers.add(name);
         }
         this.equipmentAppearance.addResources(this.prefix, this.textureNames, this.geometryNames, this.renderControllers, this.activeControllers);
-        ResourcePackUtils.writeBedrockJson(GEOMETRY, "minecraft:geometry", this.geometries, this.root.resolve("models/entity/" + this.resource + ".geo.json"));
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", this.renderControllers, this.root.resolve("render_controllers/" + this.resource + ".render_controllers.json"));
+        this.assets.entityGeometries(this.id, this.geometries, this.geometryNames);
+        this.assets.controllers(this.id, this.renderControllers, this.activeControllers);
     }
 
     private void groupContextGeometries() {
@@ -122,7 +135,7 @@ public final class BedrockItem3DAttachables {
         Map<ContextGeometry, List<ContextGroup>> groups = new HashMap<>();
         for (int index = 0; index < this.stages.size(); index++) {
             Stage stage = this.stages.get(index);
-            BedrockItemAttachables.View view = stage.view();
+            View view = stage.view();
             // posed 也参与分组：插入了使用动作骨骼的几何不能与未插入的版本共用。
             ContextGeometry key = new ContextGeometry(stage.geometry(), this.contextPose.views().contains(view));
             List<ContextGroup> candidates = groups.computeIfAbsent(key, ignored -> new ArrayList<>());
@@ -135,7 +148,7 @@ public final class BedrockItem3DAttachables {
             }
             // 不同场景互斥，可共用骨骼；同一场景的部件可能同时出现，必须保持独立。
             if (selected == null) {
-                selected = new ContextGroup(index, EnumSet.noneOf(BedrockItemAttachables.View.class));
+                selected = new ContextGroup(index, EnumSet.noneOf(View.class));
                 candidates.add(selected);
             }
             selected.views().add(view);
@@ -143,25 +156,45 @@ public final class BedrockItem3DAttachables {
         }
     }
 
-    private void writeMaterialLayer(int layer, Material material) throws IOException {
+    private boolean sameHandLayers() {
+        // 只有四种手持视角的部件、层序和显示条件一致时才能共用控制器，动画仍按各自视角播放。
+        Map<View, List<Integer>> layers = new EnumMap<>(View.class);
+        for (int i = 0; i < this.stages.size(); i++) {
+            Stage stage = this.stages.get(i);
+            if (stage.view() == View.HEAD) {
+                continue;
+            }
+            if (!stage.condition().equals(stage.view().condition)) {
+                return false;
+            }
+            layers.computeIfAbsent(stage.view(), ignored -> new ArrayList<>()).add(this.contextGeometryIndices[i]);
+        }
+        List<Integer> first = layers.get(View.FIRST_RIGHT);
+        return first != null && first.equals(layers.get(View.FIRST_LEFT)) && first.equals(layers.get(View.THIRD_RIGHT)) && first.equals(layers.get(View.THIRD_LEFT));
+    }
+
+    private void writeMaterialLayer(int layer, Material material, boolean sharedHands) throws IOException {
         String layerName = "layer" + layer;
-        String texturePath = "textures/" + this.resource + "/hand/layer_" + layer;
-        JsonArray frames = BedrockItemTextures.writeFrames(material.data(), material.color(), layerName, texturePath, this.textureNames, this.root);
-        JsonArray defaultFrames = material.dyeColor() == null ? null : BedrockItemTextures.writeFrames(
+        JsonArray frames = this.assets.textures().writeFrames(material.data(), material.color(), layerName, this.textureNames);
+        JsonArray defaultFrames = material.dyeColor() == null ? null : this.assets.textures().writeFrames(
                 material.data(),
                 material.dyeColor(),
                 layerName + "_default",
-                texturePath + "_default",
-                this.textureNames,
-                this.root
+                this.textureNames
         );
 
         // 各阶段共用这一层的贴图。每个有可见面的阶段各自注册控制器，由 ce_stage 选中当前阶段。
         Map<LocalGeometry, JsonObject> layerGeometries = this.contextPose == null ? new HashMap<>() : null;
         String[] contextGeometryIds = this.contextPose == null ? null : new String[this.stages.size()];
+        JsonArray wornFrames = null;
         for (int index = 0; index < this.stages.size(); index++) {
             Stage stage = this.stages.get(index);
-            String alias = "stage_" + index + '_' + layerName;
+            boolean shared = sharedHands && stage.view() != View.HEAD;
+            if (shared && stage.view() != View.FIRST_RIGHT) {
+                continue;
+            }
+            int geometryIndex = this.heldHeadMaterial == null ? index : this.contextGeometryIndices[index];
+            String alias = "stage_" + geometryIndex + '_' + layerName;
             if (contextGeometryIds != null) {
                 if (!this.registerContextGeometry(index, layerName, alias, contextGeometryIds)) {
                     continue;
@@ -173,10 +206,16 @@ public final class BedrockItem3DAttachables {
                 }
                 this.registerGeometry(alias, cubes, stage.geometry(), layerGeometries);
             }
-            String controllerId = "controller.render." + this.prefix + '.' + alias;
-            this.renderControllers.add(controllerId, this.renderController(alias, material.data().animation(), frames, defaultFrames, stage.view()));
+            String controllerId = "controller.render." + this.prefix + ".stage_" + index + '_' + layerName;
+            // 手持和佩戴可以共用几何，佩戴控制器必须始终引用原始贴图。
+            boolean worn = stage.view() == View.HEAD && layerName.equals(this.heldHeadMaterial);
+            if (worn && wornFrames == null) {
+                wornFrames = this.assets.textures().writeFrames(material.data(), material.color(), "worn_head", this.textureNames);
+            }
+            this.renderControllers.add(controllerId, this.renderController(alias, material.data().animation(), worn ? wornFrames : frames, defaultFrames, stage.view()));
             JsonObject active = new JsonObject();
-            active.addProperty(controllerId, this.contextPose != null ? stage.condition() : "(context.item_slot == 'main_hand' || context.item_slot == 'off_hand') && variable.ce_stage == " + index);
+            String condition = this.contextPose != null ? stage.condition() : "(context.item_slot == 'main_hand' || context.item_slot == 'off_hand') && variable.ce_stage == " + index;
+            active.addProperty(controllerId, shared ? "context.item_slot == 'main_hand' || context.item_slot == 'off_hand'" : condition);
             this.activeControllers.add(active);
         }
     }
@@ -239,7 +278,7 @@ public final class BedrockItem3DAttachables {
         this.geometryNames.addProperty(alias, geometry.getAsJsonObject("description").get("identifier").getAsString());
     }
 
-    private JsonObject renderController(String alias, TextureAnimation animation, JsonArray frames, JsonArray defaultFrames, @Nullable BedrockItemAttachables.View view) {
+    private JsonObject renderController(String alias, TextureAnimation animation, JsonArray frames, JsonArray defaultFrames, @Nullable View view) {
         JsonObject controller = new JsonObject();
         controller.addProperty("geometry", "Geometry." + alias);
 
@@ -260,7 +299,7 @@ public final class BedrockItem3DAttachables {
         if (defaultFrames == null) {
             material.addProperty("*", "variable.is_enchanted ? Material.enchanted : Material.default");
         } else {
-            boolean hand = view != BedrockItemAttachables.View.HEAD;
+            boolean hand = view != View.HEAD;
             String dyed = hand ? "hand_dyed" : "dyed";
             String glint = dyed + "_enchanted";
             this.renderMaterials.addProperty(dyed, hand ? "ce_hand_dyed" : "entity_alphatest_change_color");
@@ -297,16 +336,44 @@ public final class BedrockItem3DAttachables {
         return result;
     }
 
+    private void writeContextAnimations(String prefix, JsonObject animations) {
+        // 条件包含视角和阶段。同一视角的部件有独立的骨骼前缀，可以共用一次播放判断。
+        Map<String, JsonObject> bonesByCondition = new HashMap<>();
+        for (int index = 0; index < this.stages.size(); index++) {
+            Stage stage = this.stages.get(index);
+            String bonePrefix = "p" + this.contextGeometryIndices[index] + "_";
+            JsonObject bones = bonesByCondition.get(stage.condition());
+            if (bones == null) {
+                bones = BedrockItemAttachables.beginDisplayAnimation(
+                        prefix,
+                        bonePrefix + stage.view().animation,
+                        stage.condition(),
+                        animations,
+                        this.animationNames,
+                        this.animate
+                );
+                bonesByCondition.put(stage.condition(), bones);
+            }
+            BedrockItemAttachables.addDisplayBones(bones, stage.view(), stage.geometry().model(), bonePrefix);
+        }
+    }
+
     private void writeAnimations(JsonObject poseAnimations, JsonArray poseAnimate) throws IOException {
         JsonObject animations = new JsonObject();
         String animationPrefix = "animation." + this.prefix + '.';
         // 先登记各阶段的 Java display 变换，再把拉弓、格挡等物品专属动作追加到播放列表。
-        for (int index = 0; index < this.stages.size(); index++) {
-            Stage stage = this.stages.get(index);
-            if (this.contextPose != null) {
-                BedrockItemAttachables.contextAnimation(stage.view(), stage.geometry().model(), animationPrefix, "p" + this.contextGeometryIndices[index] + "_", stage.condition(), animations, this.animationNames, this.animate);
-            } else {
-                BedrockItemAttachables.displayAnimations(stage.geometry().model(), animationPrefix, index, animations, this.animationNames, this.animate);
+        if (this.contextPose != null) {
+            this.writeContextAnimations(animationPrefix, animations);
+        } else {
+            for (int index = 0; index < this.stages.size(); index++) {
+                BedrockItemAttachables.displayAnimations(
+                        this.stages.get(index).geometry().model(),
+                        animationPrefix,
+                        index,
+                        animations,
+                        this.animationNames,
+                        this.animate
+                );
             }
         }
         for (Map.Entry<String, JsonElement> pose : poseAnimations.entrySet()) {
@@ -323,7 +390,7 @@ public final class BedrockItem3DAttachables {
             this.animate.add("local");
         }
         this.animate.addAll(poseAnimate);
-        ResourcePackUtils.writeBedrockJson(ANIMATION, "animations", animations, this.root.resolve("animations/" + this.resource + ".animation.json"));
+        this.assets.animations(this.id, animations, this.animationNames);
     }
 
     private JsonObject writeAttachable(JsonArray preAnimation) throws IOException {
@@ -347,9 +414,8 @@ public final class BedrockItem3DAttachables {
         this.equipmentAppearance.addMaterialsAndScripts(this.renderMaterials, scripts, this.animationNames);
         description.add("scripts", scripts);
         description.add("render_controllers", this.activeControllers);
-        JsonObject attachable = GsonHelper.createObject("description", description);
-        ResourcePackUtils.writeBedrockJson(ATTACHABLE, "minecraft:attachable", attachable, this.root.resolve("attachables/" + this.resource + ".attachable.json"));
-        return attachable;
+        this.assets.writeAttachable(this.id, description);
+        return description;
     }
 
     private static JsonObject handColor() {
@@ -422,7 +488,7 @@ public final class BedrockItem3DAttachables {
         geometry.add("bones", bones);
     }
 
-    public record Stage(BedrockItemGeometry geometry, String condition, @Nullable BedrockItemAttachables.View view) {
+    public record Stage(BedrockItemGeometry geometry, String condition, @Nullable View view) {
         // 普通阶段靠 ce_stage 选择，view 为 null；场景阶段直接绑定具体的手持或头部位置。
         public Stage(BedrockItemGeometry geometry, String condition) {
             this(geometry, condition, null);
@@ -435,6 +501,6 @@ public final class BedrockItem3DAttachables {
     private record ContextGeometry(BedrockItemGeometry geometry, boolean posed) {
     }
 
-    private record ContextGroup(int index, EnumSet<BedrockItemAttachables.View> views) {
+    private record ContextGroup(int index, EnumSet<View> views) {
     }
 }

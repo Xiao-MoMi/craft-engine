@@ -15,10 +15,13 @@ public interface LevelReaderProxy extends BlockAndLightGetterProxy, CollisionGet
     @MethodInvoker(name = "dimensionType")
     Object dimensionType(Object target);
 
-    @MethodInvoker(name = "getNoiseBiome")
+    @MethodInvoker(name = "getBiome", activeIf = "min_version=26.4")
+    Object getBiome(Object target, int x, int y, int z);
+
+    @MethodInvoker(name = "getNoiseBiome", activeIf = "max_version=26.3")
     Object getNoiseBiome(Object target, int x, int y, int z);
 
-    @MethodInvoker(name = "getBiome")
+    @MethodInvoker(name = "getBiome", activeIf = "max_version=26.3")
     Object getBiome(Object target, @Type(clazz = BlockPosProxy.class) Object pos);
 
     @MethodInvoker(name = "isEmptyBlock")

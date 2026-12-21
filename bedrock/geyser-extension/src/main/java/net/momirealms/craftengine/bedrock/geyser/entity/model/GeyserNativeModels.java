@@ -7,6 +7,9 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMaps;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
@@ -25,6 +28,7 @@ import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,16 +41,34 @@ public final class GeyserNativeModels {
     public GeyserNativeModels(JsonObject manifest) {
         if (manifest != null) {
             for (Map.Entry<String, JsonElement> entry : manifest.entrySet()) {
-                this.models.put(entry.getKey(), new Model(entry.getValue().getAsJsonObject()));
+                this.models.put(entry.getKey(), new Model(entry.getKey(), entry.getValue().getAsJsonObject()));
             }
         }
     }
 
     @SuppressWarnings("UnstableApiUsage")
     public void register(GeyserDefineEntitiesEvent event) {
+        if (this.models.isEmpty()) {
+            return;
+        }
+        Set<Identifier> ids = HashSet.newHashSet(this.models.size());
         for (Model model : this.models.values()) {
+            if (!ids.add(model.id)) {
+                throw new IllegalArgumentException("Duplicate native model " + model.id);
+            }
             model.definition = CustomEntityDefinition.of(model.id);
-            event.register(model.definition);
+            if (model.definition.registered()) {
+                throw new IllegalStateException("Native model already registered " + model.id);
+            }
+        }
+        int registered = 0;
+        for (Model model : this.models.values()) {
+            try {
+                event.register(model.definition);
+                registered++;
+            } catch (RuntimeException failure) {
+                throw new IllegalStateException("Failed to register native model " + model.id + " after registering " + registered + " of " + this.models.size() + " native models", failure);
+            }
         }
     }
 
@@ -96,18 +118,19 @@ public final class GeyserNativeModels {
             this.anchors.forget(event.packet().getUniqueEntityId());
         }
 
-        public void onTransaction(GeyserPacketEvent<InventoryTransactionPacket> event) {
-            Integer target = this.targets.get(event.packet().getRuntimeEntityId());
-            if (target != null) {
-                Entity entity = target == 0 ? null : this.session.getEntityCache().getEntityByJavaId(target);
-                if (entity != null) {
-                    InventoryTransactionPacket packet = event.packet().clone();
-                    packet.setRuntimeEntityId(entity.geyserId());
-                    event.setPacket(packet);
-                } else {
-                    event.setCancelled(true);
-                }
+        @Nullable
+        public InventoryTransactionPacket onTransaction(InventoryTransactionPacket packet) {
+            Integer target = this.targets.get(packet.getRuntimeEntityId());
+            if (target == null) {
+                return packet;
             }
+            Entity entity = target == 0 ? null : this.session.getEntityCache().getEntityByJavaId(target);
+            if (entity == null) {
+                return null;
+            }
+            InventoryTransactionPacket redirected = packet.clone();
+            redirected.setRuntimeEntityId(entity.geyserId());
+            return redirected;
         }
 
         public void clear() {
@@ -159,8 +182,7 @@ public final class GeyserNativeModels {
             NativeModelPayload.Pose pose = state.pose();
             boolean startedHurt = state.hurt() && (instance == null || !instance.state.hurt());
             if (instance == null) {
-                EntitySpawnContext context = new EntitySpawnContext(this.session, VanillaEntities.ARMOR_STAND,
-                        GeyserNativeModels.this.nextId.decrementAndGet(), state.instance())
+                EntitySpawnContext context = new EntitySpawnContext(this.session, VanillaEntities.ARMOR_STAND, GeyserNativeModels.this.nextId.decrementAndGet(), state.instance())
                         .bedrockEntityDefinition((BedrockEntityDefinition) model.definition)
                         .position(Vector3f.from(pose.x(), pose.y(), pose.z()))
                         .yaw(pose.yaw())
@@ -252,9 +274,11 @@ public final class GeyserNativeModels {
         }
     }
 
+    @SuppressWarnings("UnstableApiUsage")
     private static final class Model {
         private final Identifier id;
         private final boolean supportsDye;
+        private final NativeAnimationLayout layout;
         private final Object2IntOpenHashMap<String> animationIndices = new Object2IntOpenHashMap<>();
         private final int animationCount;
         private final Map<String, Integer> boneIndices = new HashMap<>();
@@ -266,7 +290,11 @@ public final class GeyserNativeModels {
         private GeyserFloatEntityProperty sy;
         private GeyserFloatEntityProperty sz;
 
-        private Model(JsonObject data) {
+        private Model(String name, JsonObject data) {
+            this.layout = NativeAnimationLayout.forModel(name);
+            if (this.layout == NativeAnimationLayout.REPLAYABLE && (!data.has(BedrockPackLayout.ANIMATION_BITS) || data.get(BedrockPackLayout.ANIMATION_BITS).getAsInt() != this.layout.bits())) {
+                throw new IllegalArgumentException("Unsupported animation layout for " + name + ". Regenerate the Bedrock pack and .cedata.");
+            }
             this.id = Identifier.of(data.get("identifier").getAsString());
             this.supportsDye = data.get("dye").getAsBoolean();
             JsonArray animations = data.getAsJsonArray("animations");
@@ -289,17 +317,18 @@ public final class GeyserNativeModels {
         private void register(GeyserDefineEntityPropertiesEvent event) {
             this.animationProperties.clear();
             this.boneProperties.clear();
+            GeyserPropertyRegistration properties = new GeyserPropertyRegistration(event, this.id);
             if (this.supportsDye) {
-                this.dye = GeyserDyeProperties.register(event, this.id, "ce:model_dye");
+                this.dye = GeyserDyeProperties.register(properties, "ce:model_dye");
             }
-            this.sx = event.registerFloatProperty(this.id, Identifier.of("ce:model_sx"), -1000, 1000, 1f);
-            this.sy = event.registerFloatProperty(this.id, Identifier.of("ce:model_sy"), -1000, 1000, 1f);
-            this.sz = event.registerFloatProperty(this.id, Identifier.of("ce:model_sz"), -1000, 1000, 1f);
-            for (int i = 0; i < (this.animationCount + 8) / 9; i++) {
-                this.animationProperties.add(event.registerIntegerProperty(this.id, Identifier.of("ce:model_anim" + i), 0, 262143, 0));
+            this.sx = properties.registerFloat("ce:model_sx", -1000, 1000, 1f);
+            this.sy = properties.registerFloat("ce:model_sy", -1000, 1000, 1f);
+            this.sz = properties.registerFloat("ce:model_sz", -1000, 1000, 1f);
+            for (int i = 0; i < this.layout.propertyCount(this.animationCount); i++) {
+                this.animationProperties.add(properties.registerInteger("ce:model_anim" + i, 0, NativeAnimationLayout.PROPERTY_MAX, 0));
             }
             for (int i = 0; i < (this.boneIndices.size() + 18) / 19; i++) {
-                this.boneProperties.add(event.registerIntegerProperty(this.id, Identifier.of("ce:model_bone" + i), 0, 524287, 0));
+                this.boneProperties.add(properties.registerInteger("ce:model_bone" + i, 0, 524287, 0));
             }
         }
 
@@ -325,7 +354,8 @@ public final class GeyserNativeModels {
             for (NativeModelPayload.Animation animation : animations) {
                 int index = this.animationIndices.getInt(animation.name());
                 if (index >= 0) {
-                    modes[index / 9] |= animation.mode() << (index % 9 * 2);
+                    int state = this.layout == NativeAnimationLayout.REPLAYABLE ? animation.state() : animation.mode();
+                    modes[this.layout.propertyIndex(index)] |= state << this.layout.shift(index);
                 }
             }
             for (int i = 0; i < modes.length; i++) {

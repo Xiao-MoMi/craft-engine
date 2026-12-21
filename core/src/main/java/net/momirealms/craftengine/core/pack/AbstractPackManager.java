@@ -18,7 +18,9 @@ import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
 import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
-import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadIndex;
+import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
@@ -48,10 +50,12 @@ import net.momirealms.craftengine.core.pack.revision.Revisions;
 import net.momirealms.craftengine.core.pack.validation.PackValidator;
 import net.momirealms.craftengine.core.pack.validation.ValidationModelResolver;
 import net.momirealms.craftengine.core.pack.validation.ValidationResources;
+import net.momirealms.craftengine.core.pack.workflow.PackWorkflow;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowContext;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.pack.workflow.PackWorkflowValidation;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.ResourceOperationCoordinator;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingPyramid;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
@@ -131,7 +135,7 @@ public abstract class AbstractPackManager implements PackManager {
     private static final byte[] EMPTY_EQUIPMENT_IMAGE;
     private static final byte[] EMPTY_16X16_IMAGE;
     private static final Configuration GENERATED_PACK_FILE_SYSTEM = Configuration.forCurrentPlatform().toBuilder()
-            .setBlockSize(4096)
+            .setBlockSize(1024)
             .build();
     static {
         try (ByteArrayOutputStream stream1 = new ByteArrayOutputStream();
@@ -149,6 +153,7 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private final CraftEngine plugin;
+    private final PlayerHeadUsage playerHeadUsage;
     private final Map<String, Pack> loadedPacks = new LinkedHashMap<>();
     private final Map<String, ConfigParser> sectionParsers = new HashMap<>();
     public final JsonObject vanillaBlockAtlas;
@@ -171,7 +176,8 @@ public abstract class AbstractPackManager implements PackManager {
 
     public AbstractPackManager(CraftEngine plugin) {
         this.plugin = plugin;
-        this.zipGenerator = request -> ZipUtils.compress(request.source(), request.output(), request.storePng());
+        this.playerHeadUsage = new PlayerHeadUsage(plugin);
+        this.zipGenerator = PackZipRequest::writeStandardZip;
         Path resourcesFolder = this.plugin.dataFolderPath().resolve("resources");
         try {
             if (Files.notExists(resourcesFolder)) {
@@ -311,7 +317,20 @@ public abstract class AbstractPackManager implements PackManager {
     public synchronized void load() {
         this.loadHosts();
         this.loadWorkflows();
+        this.loadPlayerHeadUsage();
         this.loadPackPresets();
+    }
+
+    public PlayerHeadUsage playerHeadUsage() {
+        return this.playerHeadUsage;
+    }
+
+    private void loadPlayerHeadUsage() {
+        if (!Config.bedrockPlayerHeadAutoCollect()) {
+            this.playerHeadUsage.close();
+            return;
+        }
+        this.playerHeadUsage.configure(Config.bedrockPlayerHeadMaxCollected(), Config.bedrockPlayerHeadDecayDays(), Config.bedrockPlayerHeadModels());
     }
 
     @Override
@@ -421,6 +440,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void disable() {
+        this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
         this.selectedPacks.clear();
@@ -960,7 +980,7 @@ public abstract class AbstractPackManager implements PackManager {
         this.validateResourcePack(pack.path(), pack.overlays(), obfuscation);
         if (pack.options() != null) {
             this.validatePackMetadata(pack.metadata(), pack.overlays(), pack.options().description());
-            this.writeJsonSafely(pack.metadata(), pack.path().resolve("pack.mcmeta"));
+            ResourcePackJsonUtils.writeJsonSafely(pack.metadata(), pack.path().resolve("pack.mcmeta"));
         }
         TranslationManager.info("resource_pack.validation_finished", String.valueOf(timestamp.deltaMillis()));
     }
@@ -969,7 +989,7 @@ public abstract class AbstractPackManager implements PackManager {
         return this.plugin.dataFolderPath().resolve(path).toAbsolutePath().normalize();
     }
 
-    private void writePack(GeneratedPack pack, Path output, ZipGenerator writer, boolean protection, boolean storePng) throws IOException {
+    private void writePack(GeneratedPack pack, Path output, ZipGenerator writer, boolean protection, boolean storePng, boolean storeOgg) throws IOException {
         TranslationManager.info("resource_pack.compression_started");
         // 包含混淆、ZIP 写入和最终文件替换的耗时，仅在成功后输出完成提示。
         Timestamp timestamp = new Timestamp();
@@ -977,7 +997,7 @@ public abstract class AbstractPackManager implements PackManager {
         // Upload only a complete result, keeping a previous successful file intact if writing fails.
         Path temporary = Files.createTempFile(output.toAbsolutePath().getParent(), ".pack-", ".zip");
         try {
-            writer.generate(new PackZipRequest(pack.path(), temporary, protection, storePng));
+            writer.generate(new PackZipRequest(pack.path(), temporary, protection, storePng, storeOgg));
             if (Files.size(temporary) == 0) throw new IOException("No resource pack was written: " + output);
             Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
         } finally {
@@ -1094,27 +1114,26 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void triggerWorkflows(String event) throws Exception {
-        try (var operation = this.plugin.resourceOperations().acquire()) {
-            for (PackWorkflowSequence workflow : this.workflows.values()) {
-                if (workflow.triggers().contains(event)) {
-                    executeWorkflow(workflow);
-                }
-            }
-        }
+        this.executeWorkflows(this.workflows.values().stream().filter(sequence -> sequence.triggers().contains(event)).toList());
     }
 
     @Override
     public void runWorkflow(String name) throws Exception {
-        try (var operation = this.plugin.resourceOperations().acquire()) {
-            PackWorkflowSequence sequence = this.workflows.get(name);
-            if (sequence == null) throw new IllegalArgumentException("Unknown resource pack workflow: " + name);
-            executeWorkflow(sequence);
+        PackWorkflowSequence sequence = this.workflows.get(name);
+        if (sequence == null) {
+            throw new IllegalArgumentException("Unknown resource pack workflow: " + name);
         }
+        this.executeWorkflows(List.of(sequence));
     }
 
-    private void executeWorkflow(PackWorkflowSequence sequence) throws Exception {
-        try (WorkflowRun run = new WorkflowRun(this.zipGenerator, sequence.protection())) {
-            sequence.execute(run);
+    private void executeWorkflows(List<PackWorkflowSequence> sequences) throws Exception {
+        boolean requiresLock = sequences.stream().flatMap(sequence -> sequence.workflows().stream()).anyMatch(PackWorkflow::requiresPackLock);
+        try (ResourceOperationCoordinator.Lease __ = requiresLock ? this.plugin.resourceOperations().acquire() : null) {
+            for (PackWorkflowSequence sequence : sequences) {
+                try (WorkflowRun run = new WorkflowRun(this.zipGenerator, sequence.protection())) {
+                    sequence.execute(run);
+                }
+            }
         }
     }
 
@@ -1173,6 +1192,11 @@ public abstract class AbstractPackManager implements PackManager {
         }
 
         @Override
+        public void publishGeyserHeads(String output) throws IOException {
+            AbstractPackManager.this.playerHeadUsage.publish(this.resolvePath(output));
+        }
+
+        @Override
         public void generateBedrockPack(String input, String output, boolean protection) throws IOException {
             if (VersionHelper.MINECRAFT_VERSION.isBelow(MinecraftVersion.V1_21_4)) {
                 throw new IOException(TranslationManager.message("resource_pack.bedrock.workflow.unsupported_version", MinecraftVersion.V1_21_4.version(), VersionHelper.MINECRAFT_VERSION.version()));
@@ -1185,11 +1209,20 @@ public abstract class AbstractPackManager implements PackManager {
             Timestamp timestamp = new Timestamp();
             Path vanilla = new VanillaResourcePackDownloader(this.resolvePath("cache/vanilla_resource_pack")).download(VersionHelper.MINECRAFT_VERSION);
             Path dataPath = this.resolvePath(output);
-            try (JavaResourcePack resources = JavaResourcePack.openZip(sourcePath, vanilla, VersionHelper.MINECRAFT_VERSION)) {
-                JavaModelResources models = new JavaModelResources(resources);
-                BedrockPackPlan plan = AbstractPackManager.this.prepareBedrockPack(models);
-                BedrockPackGenerator.generate(models, plan, dataPath, protection);
+            BetterHudPack.Assets betterHud = Config.bedrockBetterHudEnabled() ? AbstractPackManager.this.plugin.compatibilityManager().betterHudAssets() : BetterHudPack.Assets.EMPTY;
+            if (Config.bedrockBetterHudEnabled() && betterHud.pack() == null) {
+                AbstractPackManager.this.plugin.logger().warn("No BetterHud layout is ready. Generating the Bedrock pack without BetterHud");
             }
+            PlayerHeadIndex heads = BedrockPackGenerator.generate(
+                    sourcePath,
+                    vanilla,
+                    VersionHelper.MINECRAFT_VERSION,
+                    AbstractPackManager.this::prepareBedrockPack,
+                    dataPath,
+                    protection,
+                    betterHud
+            );
+            AbstractPackManager.this.playerHeadUsage.packGenerated(heads);
             TranslationManager.info("resource_pack.bedrock.workflow.bundle_finished", dataPath.toString(), String.valueOf(timestamp.deltaMillis()));
         }
 
@@ -1200,8 +1233,13 @@ public abstract class AbstractPackManager implements PackManager {
 
         @Override
         public void zip(String path, boolean protection, boolean storePng) throws IOException {
+            this.zip(path, protection, storePng, false);
+        }
+
+        @Override
+        public void zip(String path, boolean protection, boolean storePng, boolean storeOgg) throws IOException {
             Path output = resolveWorkflowPath(path);
-            writePack(this.pack, output, this.generator, protection && VersionHelper.PREMIUM, storePng);
+            writePack(this.pack, output, this.generator, protection && VersionHelper.PREMIUM, storePng, storeOgg);
             dispatchGenerationEvent(this.pack.path(), output);
         }
 
@@ -1720,7 +1758,7 @@ public abstract class AbstractPackManager implements PackManager {
             return;
         }
         try {
-            GsonHelper.writeJsonFile(particleJson, jsonPath);
+            GsonHelper.writeGeneratedJsonFile(particleJson, jsonPath);
             Files.write(pngPath, EMPTY_1X1_IMAGE);
         } catch (IOException e) {
             this.plugin.logger().error("Error writing particles file", e);
@@ -1987,7 +2025,7 @@ public abstract class AbstractPackManager implements PackManager {
                 return;
             }
             try {
-                GsonHelper.writeJsonFile(equipmentJson, equipmentPath);
+                GsonHelper.writeGeneratedJsonFile(equipmentJson, equipmentPath);
             } catch (IOException e) {
                 this.plugin.logger().error("Error writing equipment file", e);
             }
@@ -2021,7 +2059,7 @@ public abstract class AbstractPackManager implements PackManager {
                 return;
             }
             try {
-                GsonHelper.writeJsonFile(equipmentJson, equipmentPath);
+                GsonHelper.writeGeneratedJsonFile(equipmentJson, equipmentPath);
             } catch (IOException e) {
                 this.plugin.logger().error("Error writing equipment file", e);
             }
@@ -2278,12 +2316,11 @@ public abstract class AbstractPackManager implements PackManager {
 
     // 生成 json 模型文件
     private void generateModels(Path generatedPackPath, ModelGenerator generator) {
+        Path assets = generatedPackPath.resolve("assets");
+        AssetDirectories models = new AssetDirectories(assets, "models");
+        AssetDirectories textures = new AssetDirectories(assets, "textures");
         for (Map.Entry<Key, ModelGeneration> entry : generator.modelsToGenerate().entrySet()) {
-            Path modelPath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(entry.getKey().namespace())
-                    .resolve("models")
-                    .resolve(entry.getKey().value() + ".json");
+            Path modelPath = models.resolve(entry.getKey(), ".json");
             if (Files.exists(modelPath)) {
                 TranslationManager.warn("resource_pack.model_generation.conflict", modelPath.toAbsolutePath().toString());
                 continue;
@@ -2291,11 +2328,7 @@ public abstract class AbstractPackManager implements PackManager {
             writeJsonSafely(entry.getValue().get(), modelPath);
         }
         for (Map.Entry<Key, byte[]> entry : generator.texturesToGenerate().entrySet()) {
-            Path texturePath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(entry.getKey().namespace())
-                    .resolve("textures")
-                    .resolve(entry.getKey().value() + ".png");
+            Path texturePath = textures.resolve(entry.getKey(), ".png");
             if (Files.exists(texturePath)) {
                 TranslationManager.warn("resource_pack.texture_generation.conflict", texturePath.toAbsolutePath().toString());
                 continue;
@@ -2495,32 +2528,35 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void generateModernItemModels1_21_4(Path generatedPackPath, Consumer<Revision> callback) {
-        if (Config.packMaxVersion().isBelow(MinecraftVersion.V1_21_4)) return;
+        if (Config.packMaxVersion().isBelow(MinecraftVersion.V1_21_4)) {
+            return;
+        }
+        AssetDirectories items = new AssetDirectories(generatedPackPath.resolve("assets"), "items");
+        Map<String, AssetDirectories> overlayItems = new HashMap<>();
         for (Map.Entry<Key, ModernItemModel> entry : this.plugin.itemManager().modernItemModels1_21_4().entrySet()) {
             Key key = entry.getKey();
-            Path itemPath = generatedPackPath
-                    .resolve("assets")
-                    .resolve(key.namespace())
-                    .resolve("items")
-                    .resolve(key.value() + ".json");
+            Path itemPath = items.resolve(key, ".json");
             if (Files.exists(itemPath)) {
                 TranslationManager.warn("resource_pack.item_model.conflict", key.asString(), itemPath.toAbsolutePath().toString());
                 continue;
             }
 
             ModernItemModel modernItemModel = entry.getValue();
+            String simpleJson = modernItemModel.simpleModelJson();
+            if (simpleJson != null) {
+                // A plain model reference has no version-specific overlays.
+                ResourcePackJsonUtils.writeGeneratedJsonTextSafely(simpleJson, itemPath);
+                continue;
+            }
             writeJsonSafely(modernItemModel.toJson(Config.packMinVersion()), itemPath);
 
             List<Revision> revisions = modernItemModel.revisions();
             if (!revisions.isEmpty()) {
                 for (Revision revision : revisions) {
                     if (revision.matches(Config.packMinVersion(), Config.packMaxVersion())) {
-                        Path overlayItemPath = generatedPackPath
-                                .resolve(Config.createOverlayFolderName(revision.versionString()))
-                                .resolve("assets")
-                                .resolve(key.namespace())
-                                .resolve("items")
-                                .resolve(key.value() + ".json");
+                        AssetDirectories directories = overlayItems.computeIfAbsent(revision.versionString(), version ->
+                                new AssetDirectories(generatedPackPath.resolve(Config.createOverlayFolderName(version)).resolve("assets"), "items"));
+                        Path overlayItemPath = directories.resolve(key, ".json");
                         writeJsonSafely(modernItemModel.toJson(revision.minVersion(), revision.maxVersion()), overlayItemPath);
                         callback.accept(revision);
                     }
@@ -2685,7 +2721,7 @@ public abstract class AbstractPackManager implements PackManager {
             } else {
                 originalItemModel = PRESET_LEGACY_MODELS_ITEM.get(vanillaLegacyModel);
                 if (originalItemModel == null) {
-                    this.plugin.logger().warn("Failed to load item model for " + vanillaLegacyModel + " (legacy)");
+                    // 说明太新了，老版本根本没有这玩意
                     continue;
                 }
                 originalItemModel = originalItemModel.deepCopy();
@@ -2709,7 +2745,20 @@ public abstract class AbstractPackManager implements PackManager {
         }
     }
 
-    private void generateFonts(Path generatedPackPath) {
+    private void generateFonts(Path generatedPackPath) throws IOException {
+        Key texture = this.plugin.fontManager().offsetFont().legacyTexture();
+        if (texture != null) {
+            Path target = generatedPackPath.resolve("assets").resolve(texture.namespace()).resolve("textures").resolve(texture.value());
+            if (Files.notExists(target)) {
+                try (InputStream input = this.plugin.resourceStream("internal/textures/space.png")) {
+                    if (input == null) {
+                        throw new IOException("Missing bundled texture internal/textures/space.png");
+                    }
+                    Files.createDirectories(target.getParent());
+                    Files.copy(input, target);
+                }
+            }
+        }
         // generate image font json
         for (Font font : this.plugin.fontManager().fonts()) {
             Key namespacedKey = font.key();
@@ -2744,6 +2793,9 @@ public abstract class AbstractPackManager implements PackManager {
                 fontJson.add("providers", providers);
             }
 
+            if (font.hasSpaces()) {
+                providers.add(font.spaceProvider());
+            }
             List<BitmapImage> sortedImages = new ArrayList<>(font.bitmapImages());
             sortedImages.sort(Comparator.comparing((BitmapImage image) -> image.id().namespace).thenComparing(image -> image.id().value));
             for (BitmapImage image : sortedImages) {
@@ -2788,15 +2840,10 @@ public abstract class AbstractPackManager implements PackManager {
                 .flatMap(Arrays::stream)
                 .toList());
         folders.addAll(cacheData.externalFolders());
+        boolean followLinks = Config.followResourcePackLinks();
         for (Path sourceFolder : folders) {
-            if (Files.exists(sourceFolder)) {
-                Files.walkFileTree(sourceFolder, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
-                    @Override
-                    public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
-                        processRegularFile(file, attrs, sourceFolder, fs, conflictChecker, previousFiles, createdDirectories);
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
+            if (followLinks ? Files.exists(sourceFolder) : Files.exists(sourceFolder, LinkOption.NOFOLLOW_LINKS)) {
+                FileUtils.visitFiles(sourceFolder, followLinks, (file, attrs) -> this.processRegularFile(file, attrs, sourceFolder, fs, conflictChecker, previousFiles, createdDirectories));
             }
         }
         for (Path zip : cacheData.externalZips()) {
@@ -2818,27 +2865,23 @@ public abstract class AbstractPackManager implements PackManager {
         if (Config.excludeFileExtensions().contains(FileUtils.getExtension(file))) {
             return;
         }
-        if (Config.isFileExcluded(sourceFolder, file)) {
+        boolean cache = Config.cacheResourceFiles();
+        CachedAssetFile cachedAsset = cache ? previousFiles.get(file) : null;
+        String cachedPath = cachedAsset == null ? null : cachedAsset.relativePath(sourceFolder, file);
+        String relativePath = cachedPath != null ? cachedPath : CharacterUtils.replaceBackslashWithSlash(sourceFolder.relativize(file).toString());
+        if (Config.isFileExcluded(relativePath)) {
             return;
         }
         long lastModified = attrs.lastModifiedTime().toMillis();
         long size = attrs.size();
-        byte[] data;
-        if (Config.cacheResourceFiles()) {
-            CachedAssetFile cachedAsset = previousFiles.get(file);
-            if (cachedAsset != null && cachedAsset.lastModified() == lastModified && cachedAsset.size() == size) {
-                this.cachedAssetFiles.put(file, cachedAsset);
-                data = cachedAsset.data();
-            } else {
-                data = Files.readAllBytes(file);
-                this.cachedAssetFiles.put(file, new CachedAssetFile(data, lastModified, size));
-            }
-        } else {
-            data = Files.readAllBytes(file);
+        boolean contentHit = cachedAsset != null && cachedAsset.lastModified() == lastModified && cachedAsset.size() == size;
+        byte[] data = contentHit ? cachedAsset.data() : Files.readAllBytes(file);
+        if (cache) {
+            this.cachedAssetFiles.put(file, contentHit && cachedPath != null ? cachedAsset : new CachedAssetFile(data, lastModified, size, sourceFolder, file.toString(), relativePath));
         }
-        if (fs == null) return;
-        Path relative = sourceFolder.relativize(file);
-        updateConflictChecker(fs, conflictChecker, file, file, relative, data, createdDirectories);
+        if (fs != null) {
+            this.updateConflictChecker(fs, conflictChecker, file, file, sourceFolder, relativePath, data, createdDirectories);
+        }
     }
 
     private void processZipFile(Path zipFile,
@@ -2859,10 +2902,11 @@ public abstract class AbstractPackManager implements PackManager {
                     if (Config.excludeFileExtensions().contains(FileUtils.getExtension(entry))) {
                         return FileVisitResult.CONTINUE;
                     }
-                    if (Config.isFileExcluded(zipRoot, entry)) {
+                    Path entryPathInZip = zipRoot.relativize(entry);
+                    String relativePath = CharacterUtils.replaceBackslashWithSlash(entryPathInZip.toString());
+                    if (Config.isFileExcluded(relativePath)) {
                         return FileVisitResult.CONTINUE;
                     }
-                    Path entryPathInZip = zipRoot.relativize(entry);
                     Path sourcePath = Path.of(zipFile + "!" + entryPathInZip);
                     byte[] data;
                     if (Config.cacheResourceFiles()) {
@@ -2879,7 +2923,7 @@ public abstract class AbstractPackManager implements PackManager {
                     }
                     if (fs != null) {
                         try {
-                            updateConflictChecker(fs, conflictChecker, entry, sourcePath, entryPathInZip, data, createdDirectories);
+                            updateConflictChecker(fs, conflictChecker, entry, sourcePath, zipRoot, relativePath, data, createdDirectories);
                         } catch (Exception e) {
                             AbstractPackManager.this.plugin.logger().warn("Failed to update conflict checker", e);
                         }
@@ -2893,8 +2937,7 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void updateConflictChecker(FileSystem fs, Map<String, List<Path>> conflictChecker, Path sourcePath,
-                                       Path namedSourcePath, Path relative, byte[] data, Set<Path> createdDirectories) throws IOException {
-        String relativePath = CharacterUtils.replaceBackslashWithSlash(relative.toString());
+                                       Path namedSourcePath, Path sourceRoot, String relativePath, byte[] data, Set<Path> createdDirectories) throws IOException {
         Path targetPath = fs.getPath("resource_pack/" + relativePath);
         List<Path> conflicts = conflictChecker.get(relativePath);
         if (conflicts == null) {
@@ -2906,7 +2949,7 @@ public abstract class AbstractPackManager implements PackManager {
             Files.write(targetPath, data);
             conflictChecker.put(relativePath, List.of(namedSourcePath));
         } else {
-            PathContext relativeCTX = PathContext.of(relative);
+            PathContext relativeCTX = PathContext.of(sourceRoot.relativize(sourcePath));
             PathContext targetCTX = PathContext.of(targetPath);
             PathContext sourceCTX = PathContext.of(sourcePath);
             for (ConditionalResolution resolution : Config.resolutions()) {
@@ -2929,7 +2972,27 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     private void writeJsonSafely(JsonElement json, Path path) {
-        ResourcePackJsonUtils.writeJsonSafely(json, path);
+        ResourcePackJsonUtils.writeGeneratedJsonSafely(json, path);
+    }
+
+    private static final class AssetDirectories {
+        private final Path assets;
+        private final String type;
+        private final Map<String, Path> byNamespace = new HashMap<>();
+
+        private AssetDirectories(Path assets, String type) {
+            this.assets = assets;
+            this.type = type;
+        }
+
+        private Path resolve(Key key, String extension) {
+            Path directory = this.byNamespace.get(key.namespace());
+            if (directory == null) {
+                directory = this.assets.resolve(key.namespace()).resolve(this.type);
+                this.byNamespace.put(key.namespace(), directory);
+            }
+            return directory.resolve(key.value() + extension);
+        }
     }
 
     @Override

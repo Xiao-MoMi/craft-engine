@@ -98,16 +98,26 @@ public abstract class CEWorld {
     }
 
     public void saveChunks() {
+        for (CEChunk chunk : this.loadedChunkMap.values()) {
+            this.saveChunkIfDirty(chunk);
+        }
+    }
+
+    public void saveChunkIfDirty(CEChunk chunk) {
+        if (!chunk.isUnsaved()) {
+            return;
+        }
+        // 提交前清除标记，避免覆盖写入失败或后续修改重新设置的脏标记。
+        chunk.setUnsaved(false);
         try {
-            for (ConcurrentChainedLong2ReferenceHashTable.TableEntry<CEChunk> entry : this.loadedChunkMap.entrySet()) {
-                CEChunk chunk = entry.getValue();
-                if (chunk.isUnsaved()) {
-                    this.worldDataStorage.writeChunkAt(new ChunkPos(entry.getKey()), chunk);
-                    chunk.setUnsaved(false);
-                }
+            if (Config.asyncSnapshotSave()) {
+                this.worldDataStorage.writeChunkSnapshot(chunk);
+            } else {
+                this.worldDataStorage.writeChunkAt(chunk.chunkPos(), chunk);
             }
-        } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Failed to save world chunks", e);
+        } catch (IOException | RuntimeException e) {
+            chunk.setUnsaved(true);
+            CraftEngine.instance().logger().warn("Failed to save chunk " + chunk.chunkPos() + " in " + this.name(), e);
         }
     }
 

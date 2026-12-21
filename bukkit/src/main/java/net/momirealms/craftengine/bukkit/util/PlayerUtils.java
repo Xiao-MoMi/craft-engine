@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bukkit.util;
 
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.bukkit.entity.data.item.ItemEntityData;
 import net.momirealms.craftengine.bukkit.item.DataComponentTypes;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
@@ -90,10 +91,9 @@ public final class PlayerUtils {
                         0
                 );
 
-                Object itemMetaPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(
-                        entityId,
-                        List.of(ItemEntityData.Item.createEntityData(original.copyWithCount(1).minecraftItem()))
-                );
+                List<Object> itemMetadata = new ObjectArrayList<>(1);
+                itemMetadata.add(ItemEntityData.Item.createEntityData(original.copyWithCount(1).minecraftItem()));
+                Object itemMetaPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(entityId, itemMetadata);
 
                 player.sendPackets(List.of(addEntityPacket, itemMetaPacket), false);
                 player.world().playSound(player.position(), Sounds.ENTITY_ITEM_PICKUP, 0.2F, ((RandomUtils.generateRandomFloat() - RandomUtils.generateRandomFloat()) * 0.7F + 1.0F) * 2.0F, SoundSource.PLAYER);
@@ -104,7 +104,9 @@ public final class PlayerUtils {
             AbstractContainerMenuProxy.INSTANCE.broadcastChanges(PlayerProxy.INSTANCE.getContainerMenu(serverPlayer));
         } else {
             Object droppedItem;
-            if (VersionHelper.isOrAbove1_21_4 && VersionHelper.hasPaperPatch) {
+            if (VersionHelper.isOrAbove26_3 && VersionHelper.hasPaperPatch) {
+                droppedItem = ServerPlayerProxy.INSTANCE.drop(serverPlayer, item.minecraftItem(), false, PredictionProxy.SERVER_ONLY, false, false, null);
+            } else if (VersionHelper.isOrAbove1_21_4 && VersionHelper.hasPaperPatch) {
                 droppedItem = ServerPlayerProxy.INSTANCE.drop(serverPlayer, item.minecraftItem(), false, false, !VersionHelper.isOrAbove1_21_5, null);
             } else if (VersionHelper.isOrAbove26_3) {
                 droppedItem = ServerPlayerProxy.INSTANCE.drop$2(serverPlayer, item.minecraftItem(), false, PredictionProxy.SERVER_ONLY, true);
@@ -117,6 +119,14 @@ public final class PlayerUtils {
                 ItemEntityProxy.INSTANCE.setNoPickUpDelay(droppedItem);
                 ItemEntityProxy.INSTANCE.setTarget$1(droppedItem, player.uuid());
             }
+        }
+    }
+
+    public static void dropItem(Object player, Object stack, boolean retainOwnership) {
+        if (VersionHelper.isOrAbove26_3) {
+            PlayerProxy.INSTANCE.drop(player, stack, retainOwnership, PredictionProxy.SERVER_ONLY);
+        } else {
+            PlayerProxy.INSTANCE.drop(player, stack, retainOwnership);
         }
     }
 

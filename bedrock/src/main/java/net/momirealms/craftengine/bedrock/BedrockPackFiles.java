@@ -10,7 +10,6 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -18,20 +17,7 @@ public final class BedrockPackFiles {
     public static final String DATA_EXTENSION = ".cedata";
     public static final String CLIENT_PACK = "client.mcpack";
     public static final String CLIENT_SHA256 = "craftengine/client.sha256";
-    public static final String CONTENT_SHA256 = "craftengine/client-content.sha256";
-    public static final List<String> SERVER_FILES = List.of(
-            RegistrationPlanKind.ITEM.file(),
-            RegistrationPlanKind.BLOCK.file(),
-            BedrockPackLayout.MODEL_DISPLAYS,
-            BedrockPackLayout.ELYTRA_VARIANTS,
-            BedrockPackLayout.NATIVE_MODELS,
-            BedrockPackLayout.TRANSLATIONS,
-            BedrockPackLayout.PLAYER_PACK,
-            BedrockPackLayout.SCOREBOARD,
-            BedrockPackLayout.TITLE,
-            BedrockPackLayout.BOSS_BARS,
-            BedrockPackLayout.FONTS
-    );
+    public static final String CONTENT_SHA256 = "craftengine/client_content.sha256";
 
     private BedrockPackFiles() {
     }

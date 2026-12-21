@@ -14,7 +14,4 @@ public interface SwingAnimationProxy {
 
     @MethodInvoker(name = "type")
     Object type(Object target);
-
-    @MethodInvoker(name = "duration")
-    int duration(Object target);
 }

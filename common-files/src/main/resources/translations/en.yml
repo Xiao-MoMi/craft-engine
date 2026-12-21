@@ -67,6 +67,9 @@ command.enchant.failure.no_target: <red>No enchantments could be applied</red>
 command.enchant.failure.not_exist: <red>Unknown enchantment '<arg:0>'</red>
 command.enchant.success.multiple: <white>Applied <arg:0> to <arg:1> entities</white>
 command.enchant.success.single: <white>Applied <arg:0> to <arg:1></white>
+command.entity.spawn.failed: "<red>Could not spawn '<arg:0>'</red>"
+command.entity.spawn.success: "<white>Spawned '<arg:0>'</white>"
+command.entity.spawn.unknown: "<red>Unknown spawnable entity '<arg:0>'</red>"
 command.entity_culling.toggle.success: <white>Entity culling status updated to <arg:0> for <arg:1></white>
 command.entity_culling_distance_scale.set.success: <white>Entity culling distance scale updated to <arg:0> for <arg:1></white>
 command.item.browser.missing_element: <red>Cannot open item browser due to missing gui element '<arg:0>'</red><gray><i><newline>If you don't know what you did that caused this error, please click <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Release plugin internal assets'>HERE</hover></click></u></b></red> to release the plugin's internal assets</i></gray>
@@ -98,6 +101,9 @@ command.pack_preset.no_permission: '<red>You do not have permission to use resou
 command.pack_preset.success: '<white>Applied resource pack preset <arg:0></white>'
 command.pack_preset.unchanged: '<red>Your resource pack preferences already match preset <arg:0></red>'
 command.pack_preset.unknown: '<red>Unknown resource pack preset: <arg:0></red>'
+command.item_model_obfuscation.off: <white><arg:0> will receive original item model IDs.</white>
+command.item_model_obfuscation.on: <white>Item model obfuscation for <arg:0> now follows the server setting.</white>
+command.item_model_obfuscation.target_required: <red>Specify an online player when running this command from the console.</red>
 command.loot.input_disabled: '<red>This container does not accept items</red>'
 command.loot.inserted: '<white>Inserted items from <arg:0> loot stacks</white>'
 command.loot.not_container: '<red>The target block is not a container</red>'
@@ -244,6 +250,14 @@ resource.configured_feature.invalid_feature: 'Invalid configured feature. Input:
 resource.duplicated_id: Another file ('<arg:0>') contains a section with the same ID
 resource.emoji.invalid_image_format: Invalid image format '<arg:0>'
 resource.emoji.unknown_image: Unknown image '<arg:0>'
+resource.entity.behavior.unsupported_base: "Behavior '<arg:0>' does not support entity base '<arg:1>'"
+resource.entity.selector.requires_mob: "Goal selectors require a mob, but the base is '<arg:0>'"
+resource.entity.unsupported_base: "Unsupported custom entity base '<arg:0>'"
+resource.entity.vanilla_id: "Custom entity ID '<arg:0>' is already a vanilla entity type"
+resource.entity.behavior.unknown_type: "Unknown entity behavior type '<arg:0>'"
+resource.entity.goal.unknown_type: "Unknown goal type '<arg:0>'"
+resource.entity.goal.unsupported_selector: "Goal '<arg:0>' does not support selector '<arg:1>'"
+resource.entity.goal.unsupported_base: "Goal '<arg:0>' does not support entity base '<arg:1>'"
 resource.equipment.invalid_sacrificed_armor: Invalid vanilla armor type '<arg:0>'
 resource.equipment.unknown_type: Unknown equipment type '<arg:0>'
 resource.equipment_set.invalid_slot_name: Invalid equipment set slot name '<arg:0>'
@@ -311,10 +325,10 @@ resource.unknown_error: "Unknown error type"
 resource_pack.bad_sprite: 'Block ''<arg:0>'' uses sprite ''<arg:1>'', which should be in atlas ''<arg:2>'' but is only defined in atlas ''<arg:3>'''
 resource_pack.bedrock.block.bounds: "Shape <arg:1> exceeds Bedrock bounds (height limit <arg:0>)"
 resource_pack.bedrock.block.collision: "Bedrock supports at most 16 collision boxes per state"
-resource_pack.bedrock.block.conflict: "States sharing <arg:0> have conflicting collision, selection, light or friction properties"
-resource_pack.bedrock.block.sound_conflict: "States sharing <arg:0> have conflicting sounds: <arg:1> <arg:2>, <arg:3> <arg:4>"
 resource_pack.bedrock.sound.unresolved: "Could not resolve audio for Java sound event <arg:0>"
 resource_pack.bedrock.texture.fallback: "Could not load Bedrock texture <arg:0>. Using the missing texture: <arg:1>"
+resource_pack.bedrock.texture.invalid_skin: "The skin for <arg:0> is invalid or uses a URL outside Mojang’s texture service. Using the default player head."
+resource_pack.bedrock.texture.skin_fallback: "Could not load Mojang skin <arg:0> (<arg:1>). Using the default player head."
 resource_pack.bedrock.texture.no_sprite: "No usable sprite was found in the texture atlases"
 resource_pack.bedrock.block.sound_missing: "Cannot resolve sound <arg:0> used by <arg:1>; the affected actions will be silent"
 resource_pack.bedrock.block.definition: "Blockstates definition for <arg:0> contains neither variants nor multipart"
@@ -352,6 +366,7 @@ resource_pack.bedrock.item.vanilla_occupied: "Skipped Bedrock override for vanil
 resource_pack.bedrock.reason.armor_animation: "Animated armor textures are unsupported: <arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "Unexpected equipment texture aspect ratio: <arg:0>"
 resource_pack.bedrock.reason.render_target: "Unsupported render target: <arg:0>"
+resource_pack.bedrock.reason.special_model: "Unsupported special model <arg:0> (base model <arg:1>)"
 resource_pack.bedrock.reason.composite_child: "Unsupported composite child: <arg:0>"
 resource_pack.bedrock.reason.static_icon: "Model cannot be rendered as a static icon: <arg:0>"
 resource_pack.bedrock.reason.geometry: "Unsupported model geometry: <arg:0>"
@@ -360,10 +375,15 @@ resource_pack.bedrock.reason.affine_transform: "Model transformation requires a 
 resource_pack.bedrock.reason.nonuniform_transform: "This compact geometry path requires positive uniform scale"
 resource_pack.bedrock.reason.head_texture: "Missing or invalid player head texture: <arg:0>"
 resource_pack.bedrock.item.tint_fallback: "Item <arg:0> uses multiple dynamic tint sources in <arg:1>; using each material's default color."
+resource_pack.bedrock.item.variant_limit: "Skipped Bedrock item <arg:0> (model <arg:1>): more than <arg:2> registration variants (bedrock.item.max-variants)."
+resource_pack.bedrock.item.missing_model: "Skipped Bedrock item <arg:0>. Definition <arg:1> references missing Java model <arg:2>."
+resource_pack.bedrock.flipbook.resized: "Resized Bedrock flipbook <arg:0> from <arg:1> to <arg:2> px per frame (strip limit <arg:3> px)."
+resource_pack.bedrock.flipbook.skipped: "Skipped Bedrock resource <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Skipped Bedrock item variant <arg:0> for model <arg:1> at <arg:2>: <arg:3>"
 resource_pack.bedrock.item.condition_fallback: "Bedrock item <arg:0> in <arg:1> cannot evaluate <arg:2>; using its default state (false, select fallback, or numeric 0)."
 resource_pack.bedrock.reason.tint_source: "Dynamic tint source <arg:0> is not supported yet"
 resource_pack.bedrock.item.display_skipped: "Skipped the Bedrock display model for <arg:0> in context <arg:1>: <arg:2>"
+resource_pack.bedrock.item.head_material: "Skipped dynamic skins for <arg:0> (variant <arg:1>) because the head has no independently replaceable material slot."
 resource_pack.bedrock.item.armor_skipped: "Skipped the Bedrock armor for <arg:0> with equipment <arg:1>: <arg:2>"
 resource_pack.bedrock.sidebar.match: "A sidebar profile requires objective-id or title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "Duplicate sidebar element id: <arg:0>"
@@ -387,6 +407,7 @@ resource_pack.export_finished: 'Exported resource pack to <arg:0> in <arg:1>ms'
 resource_pack.generation_finished: Generated resource pack in <arg:0>ms
 resource_pack.generation_started: Generating resource pack...
 resource_pack.invalid_overlay_format: Invalid overlay format '<arg:0>'. Overlay format must contain the placeholder '{version}'
+resource_pack.offset_space_version: 'The minimum resource pack version is <arg:0>. Modern offsets use the space font provider, which requires Minecraft 1.19 or later. This does not prevent resource pack generation.'
 resource_pack.item_model.conflict: Failed to generate item model '<arg:0>' because the file '<arg:1>' already exists
 resource_pack.json_optimization_started: '> Optimizing json files...'
 resource_pack.malformatted_json: Json file '<arg:0>' is malformatted

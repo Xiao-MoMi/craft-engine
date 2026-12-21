@@ -15,6 +15,7 @@ import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurnitureManager
 import net.momirealms.craftengine.bukkit.entity.furniture.behavior.BukkitFurnitureBehaviors;
 import net.momirealms.craftengine.bukkit.entity.furniture.element.BukkitFurnitureElementConfigs;
 import net.momirealms.craftengine.bukkit.entity.furniture.hitbox.BukkitFurnitureHitboxTypes;
+import net.momirealms.craftengine.bukkit.entity.goal.BukkitGoals;
 import net.momirealms.craftengine.bukkit.entity.projectile.BukkitProjectileManager;
 import net.momirealms.craftengine.bukkit.entity.seat.BukkitSeatManager;
 import net.momirealms.craftengine.bukkit.font.BukkitFontManager;
@@ -36,6 +37,7 @@ import net.momirealms.craftengine.bukkit.plugin.proxy.BukkitProxyMessageManager;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.BukkitSchedulerAdapter;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptEventManager;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptPlaceholderManager;
+import net.momirealms.craftengine.bukkit.plugin.ui.BukkitUiManager;
 import net.momirealms.craftengine.bukkit.sound.BukkitSoundManager;
 import net.momirealms.craftengine.bukkit.util.EventUtils;
 import net.momirealms.craftengine.bukkit.util.ServerUtils;
@@ -183,6 +185,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         NBTComponentSerializer.setClickEventFactory(RelocatedClickEventProxy.INSTANCE::newInstance);
         BukkitBlockBehaviors.init();
         BukkitItemBehaviors.init();
+        BukkitGoals.init();
         BukkitFurnitureBehaviors.init();
         BukkitFurnitureHitboxTypes.init();
         BukkitDamageIndicators.init();
@@ -190,6 +193,8 @@ public final class BukkitCraftEngine extends CraftEngine {
         BukkitFurnitureElementConfigs.init();
         BukkitDataComponentPredicates.init();
         CommonConditions.register(Key.ce("test_flag"), TestFlagCondition.factory());
+        // 创建 UI 管理器
+        super.uiManager = new BukkitUiManager(this);
         // 创建网络管理器
         super.networkManager = new BukkitNetworkManager(this);
         // 初始化方块管理器，获取镜像注册表，初始化网络映射
@@ -222,12 +227,8 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.attributeManager = new BukkitAttributeManager(this);
         // 初始化实体管理器
         super.entityManager = new BukkitEntityManager(this);
-        // 阻止无物品谓词的原版商人交易接受 CE 物品
-        RuntimePatcher.installMerchantItemMatchHook(this);
-        // 重定义 LivingEntity
-        RuntimePatcher.installEquipmentChangeHook(this);
-        // 为 Spigot 补上世界实体加入/移除回调；Paper 使用原生事件。
-        RuntimePatcher.installEntityWorldHook(this);
+        // 安装运行时 agent
+        RuntimePatcher.installRuntimeHooks(this);
         // 注册默认的parser
         this.registerDefaultParsers();
         // 脚本事件订阅挂到 Bukkit 事件总线
@@ -298,6 +299,8 @@ public final class BukkitCraftEngine extends CraftEngine {
     public void onPluginDisable() {
         if (super.isDisabled) return;
         RuntimePatcher.clearEntityWorldCallbacks(this);
+        RuntimePatcher.clearItemUseHook(this);
+        RuntimePatcher.clearCustomEntityHook();
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();
@@ -451,6 +454,11 @@ public final class BukkitCraftEngine extends CraftEngine {
     @Override
     public BukkitNetworkManager networkManager() {
         return (BukkitNetworkManager) this.networkManager;
+    }
+
+    @Override
+    public BukkitUiManager uiManager() {
+        return (BukkitUiManager) super.uiManager;
     }
 
     @Override

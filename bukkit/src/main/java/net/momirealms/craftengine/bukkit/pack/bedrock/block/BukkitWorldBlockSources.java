@@ -17,6 +17,7 @@ import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.collision.AABB;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.EmptyBlockGetterProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlocksProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidsProxy;
@@ -54,21 +55,25 @@ public final class BukkitWorldBlockSources {
     private static WorldBlockPlan.VanillaProperties vanillaProperties(BlockStateWrapper state, Object collisionContext, Map<Object, BlockSounds> sounds) {
         Object minecraftState = state.minecraftState();
         BlockBehaviourProxy.BlockStateBaseProxy proxy = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE;
-        if (proxy.hasBlockEntity(minecraftState)) {
+        Object block = proxy.getBlock(minecraftState);
+        boolean furnace = block == BlocksProxy.FURNACE || block == BlocksProxy.BLAST_FURNACE || block == BlocksProxy.SMOKER;
+        if (proxy.hasBlockEntity(minecraftState) && !furnace) {
             throw new UnsupportedOperationException("the Bedrock replacement cannot preserve the vanilla block entity");
         }
-        if (FluidStateProxy.INSTANCE.getType(proxy.getFluidState(minecraftState)) != FluidsProxy.EMPTY) {
+        Object fluid = FluidStateProxy.INSTANCE.getType(proxy.getFluidState(minecraftState));
+        boolean waterlogged = fluid == FluidsProxy.WATER && Boolean.TRUE.equals(state.getProperty("waterlogged"));
+        if (fluid != FluidsProxy.EMPTY && !waterlogged) {
             throw new UnsupportedOperationException("the Bedrock replacement cannot preserve the vanilla fluid state");
         }
         WorldBlockProperties properties = new WorldBlockProperties(
                 proxy.getDestroySpeed(minecraftState),
                 proxy.getLightEmission(minecraftState),
                 lightDampening(minecraftState),
-                BlockBehaviourProxy.INSTANCE.getFriction(proxy.getBlock(minecraftState)),
+                BlockBehaviourProxy.INSTANCE.getFriction(block),
                 collisionBoxes(minecraftState, collisionContext),
                 selectionBox(minecraftState, collisionContext)
         );
-        BlockSounds blockSounds = sounds.computeIfAbsent(proxy.getSoundType(minecraftState), SoundUtils::fromNMSSoundType);
+        BlockSounds blockSounds = sounds.computeIfAbsent(SoundUtils.getSoundType(minecraftState), SoundUtils::fromNMSSoundType);
         return new WorldBlockPlan.VanillaProperties(properties, blockSounds);
     }
 

@@ -5,7 +5,7 @@ import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.IntIdentityList;
 import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.util.VersionHelper;
-import net.momirealms.craftengine.core.world.chunk.PalettedContainer;
+import net.momirealms.craftengine.core.world.chunk.PalettedContainer.PaletteProvider;
 
 /**
  * A section view valid while its source packet buffer remains readable.
@@ -20,7 +20,7 @@ public abstract sealed class PacketSection permits SingleValueSection, LocalPale
     protected int[] blockStateMapper;
     private int biomeStart;
     private int biomeLength;
-    private PalettedContainer<Integer> biomeContainer;
+    private BiomeContainer biomeContainer;
     private boolean biomesChanged;
 
     protected PacketSection(FriendlyByteBuf source, IntIdentityList biomeList, int headerLength, boolean hasArrayLength) {
@@ -32,12 +32,11 @@ public abstract sealed class PacketSection permits SingleValueSection, LocalPale
         source.skipBytes(headerLength);
     }
 
-    public static PacketSection readPacket(FriendlyByteBuf source, IntIdentityList serverBlockList, IntIdentityList clientBlockList, IntIdentityList biomeList) {
-        return readPacket(source, serverBlockList, clientBlockList, biomeList, VersionHelper.isOrAbove26_1, !VersionHelper.isOrAbove1_21_5);
+    public static PacketSection readPacket(FriendlyByteBuf source, IntIdentityList serverBlockList, IntIdentityList clientBlockList, IntIdentityList biomeList, boolean decodeBiomes) {
+        return readPacket(source, serverBlockList, clientBlockList, biomeList, VersionHelper.isOrAbove26_1, !VersionHelper.isOrAbove1_21_5, decodeBiomes);
     }
 
-    static PacketSection readPacket(FriendlyByteBuf source, IntIdentityList serverBlockList, IntIdentityList clientBlockList, IntIdentityList biomeList,
-                                    boolean hasFluidCount, boolean hasArrayLength) {
+    static PacketSection readPacket(FriendlyByteBuf source, IntIdentityList serverBlockList, IntIdentityList clientBlockList, IntIdentityList biomeList, boolean hasFluidCount, boolean hasArrayLength, boolean decodeBiomes) {
         int headerLength = hasFluidCount ? 4 : 2;
         int bits = source.getUnsignedByte(source.readerIndex() + headerLength);
         PacketSection section;
@@ -46,10 +45,9 @@ public abstract sealed class PacketSection permits SingleValueSection, LocalPale
         } else if (bits <= 8) {
             section = new LocalPaletteSection(source, biomeList, headerLength, hasArrayLength);
         } else {
-            section = new GlobalPaletteSection(source, biomeList, headerLength, hasArrayLength,
-                    MiscUtils.ceilLog2(serverBlockList.size()), MiscUtils.ceilLog2(clientBlockList.size()));
+            section = new GlobalPaletteSection(source, biomeList, headerLength, hasArrayLength, MiscUtils.ceilLog2(serverBlockList.size()), MiscUtils.ceilLog2(clientBlockList.size()));
         }
-        section.readBiomes();
+        section.readBiomes(decodeBiomes);
         return section;
     }
 
@@ -61,28 +59,47 @@ public abstract sealed class PacketSection permits SingleValueSection, LocalPale
         return longs * Long.BYTES;
     }
 
-    private void readBiomes() {
+    private void readBiomes(boolean decode) {
         this.biomeStart = this.source.readerIndex();
         int bits = this.source.readUnsignedByte();
-        if (bits == 0) {
-            this.source.readVarInt();
-        } else if (bits <= 3) {
-            int size = this.source.readVarInt();
-            for (int i = 0; i < size; i++) {
-                this.source.readVarInt();
+        int[] palette = null;
+        int paletteSize = 0;
+        if (bits <= PaletteProvider.MAX_LOCAL_BIOME_BITS) {
+            paletteSize = bits == 0 ? 1 : this.source.readVarInt();
+            if (paletteSize < 1 || paletteSize > 1 << bits) {
+                throw new DecoderException("Invalid biome palette size: " + paletteSize);
+            }
+            if (decode) {
+                palette = new int[1 << bits];
+                for (int i = 0; i < paletteSize; i++) {
+                    palette[i] = this.source.readVarInt();
+                }
+            } else {
+                for (int i = 0; i < paletteSize; i++) {
+                    this.source.readVarInt();
+                }
             }
         } else {
             bits = MiscUtils.ceilLog2(this.biomeList.size());
         }
-        this.source.skipBytes(this.readStorageLength(bits, 64));
+        int packedLength = this.readStorageLength(bits, PaletteProvider.BIOME.getContainerSize());
+        if (decode) {
+            this.biomeContainer = new BiomeContainer(this.source, packedLength, this.biomeList.size(), bits, palette, paletteSize);
+        }
+        this.source.skipBytes(packedLength);
         this.biomeLength = this.source.readerIndex() - this.biomeStart;
     }
 
     // Call markBiomesChanged() after modifying the returned container.
-    public final PalettedContainer<Integer> biomeContainer() {
+    public final BiomeContainer biomeContainer() {
         if (this.biomeContainer == null) {
-            this.biomeContainer = new PalettedContainer<>(this.biomeList, 0, PalettedContainer.PaletteProvider.BIOME);
-            this.biomeContainer.readPacket(new FriendlyByteBuf(this.source.slice(this.biomeStart, this.biomeLength)));
+            int readerIndex = this.source.readerIndex();
+            try {
+                this.source.readerIndex(this.biomeStart);
+                this.readBiomes(true);
+            } finally {
+                this.source.readerIndex(readerIndex);
+            }
         }
         return this.biomeContainer;
     }
@@ -119,7 +136,7 @@ public abstract sealed class PacketSection permits SingleValueSection, LocalPale
         if (!this.biomesChanged) {
             output.writeBytes(this.source, this.biomeStart, this.biomeLength);
         } else {
-            this.biomeContainer.writePacket(output);
+            this.biomeContainer.writePacket(output, this.hasArrayLength);
         }
     }
 

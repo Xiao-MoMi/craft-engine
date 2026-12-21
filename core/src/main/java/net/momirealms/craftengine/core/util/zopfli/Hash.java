@@ -22,10 +22,10 @@ final class Hash {
   private static final int WINDOW_SIZE = Deflate.WINDOW_SIZE;
   private static final int WINDOW_MASK = Deflate.WINDOW_MASK;
 
-  /* TODO(eustas): could/should it be different than WINDOW_SIZE? */
-  private static final int HASH_SIZE = 0x8000;
-  private static final int HASH_MASK = 0x7FFF;
   private static final int HASH_SHIFT = 5;
+  // Three shifts discard the previous three-byte hash; window offsets use WINDOW_MASK instead.
+  private static final int HASH_SIZE = 1 << (3 * HASH_SHIFT);
+  private static final int HASH_MASK = HASH_SIZE - 1;
 
   private static final char[] seq = new char[WINDOW_SIZE];
 
@@ -113,7 +113,7 @@ final class Hash {
     int hPos = pos & WINDOW_MASK;
     int val = this.val;
 
-    val = ((val << HASH_SHIFT) ^ (pos + 2 < end ? input[pos + 2] & 0xFF : 0)) & HASH_MASK;
+    val = ((val << HASH_SHIFT) ^ (end - pos > 2 ? input[pos + 2] & 0xFF : 0)) & HASH_MASK;
 
     hashVal[hPos] = val;
     int tmp = head[val];

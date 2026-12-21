@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.entity.furniture.ExternalModel;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ClientboundItemRewriter;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.world.WorldPosition;
@@ -24,6 +25,15 @@ public interface CompatibilityManager {
     default void onInitialResourcesLoaded() {}
 
     void runDelayedSyncTasks();
+
+    @Nullable
+    default BetterHudProvider betterHud() {
+        return null;
+    }
+
+    default BetterHudPack.Assets betterHudAssets() {
+        return BetterHudPack.Assets.EMPTY;
+    }
 
     void registerTagResolverProvider(TagResolverProvider provider);
 

@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.FormatUtils;
 import net.momirealms.craftengine.core.util.Key;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.function.Supplier;
 
@@ -16,14 +17,16 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
     private final int ascent;
     private final String file;
     private final int[][] codepointGrid;
+    private final BedrockImageRenderMode renderMode;
 
-    public BitmapImage(Key id, Key font, int height, int ascent, String file, int[][] codepointGrid) {
+    public BitmapImage(Key id, Key font, int height, int ascent, String file, int[][] codepointGrid, BedrockImageRenderMode renderMode) {
         this.id = id;
         this.font = font;
         this.height = height;
         this.ascent = ascent;
         this.file = file;
         this.codepointGrid = codepointGrid;
+        this.renderMode = renderMode == null ? BedrockImageRenderMode.GLYPH : renderMode;
     }
 
     @Override
@@ -46,10 +49,13 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
         return ascent;
     }
 
+    @NotNull
     public String file() {
         return file;
     }
 
+    @NotNull
+    @Override
     public Key font() {
         return font;
     }
@@ -69,6 +75,11 @@ public final class BitmapImage implements Supplier<JsonObject>, Image {
 
     public int columns() {
         return this.codepointGrid[0].length;
+    }
+
+    @NotNull
+    public BedrockImageRenderMode renderMode() {
+        return this.renderMode;
     }
 
     @Override

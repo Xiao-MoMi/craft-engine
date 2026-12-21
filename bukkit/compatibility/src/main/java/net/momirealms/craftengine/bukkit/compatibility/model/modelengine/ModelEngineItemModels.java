@@ -6,7 +6,7 @@ import com.ticxo.modelengine.api.generator.blueprint.ModelBlueprint;
 import net.momirealms.craftengine.bukkit.api.event.AsyncExternalItemModelsCollectEvent;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockModelIntegration;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.event.EventHandler;

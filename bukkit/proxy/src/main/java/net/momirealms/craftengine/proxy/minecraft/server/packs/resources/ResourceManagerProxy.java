@@ -12,10 +12,7 @@ public interface ResourceManagerProxy {
     ResourceManagerProxy INSTANCE = ASMProxyFactory.create(ResourceManagerProxy.class);
 
     @MethodInvoker(name = "listResources", activeIf = "max_version=26.2")
-    default Map<Object, Object> listResources(Object target, String path, Predicate<Object> filter) {
-        Object selector = java.lang.reflect.Proxy.newProxyInstance(SelectorProxy.CLASS.getClassLoader(), new Class<?>[]{SelectorProxy.CLASS}, (proxy, method, args) -> filter.test(args[0]));
-        return listResources26_3(target, path, selector);
-    }
+    Map<Object, Object> listResources(Object target, String path, Predicate<Object> filter);
 
     @MethodInvoker(name = "listResources", activeIf = "min_version=26.3")
     Map<Object, Object> listResources26_3(Object target, String path, @net.momirealms.sparrow.reflection.proxy.annotation.Type(clazz = SelectorProxy.class) Object selector);

@@ -13,6 +13,30 @@ public interface ServerboundContainerClickPacketProxy extends PacketProxy {
     ServerboundContainerClickPacketProxy INSTANCE = ASMProxyFactory.create(ServerboundContainerClickPacketProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.network.protocol.game.ServerboundContainerClickPacket");
 
+    @FieldGetter(name = "containerId")
+    int getContainerId(Object packet);
+
+    @FieldGetter(name = "stateId")
+    int getStateId(Object packet);
+
+    @FieldGetter(name = "slotNum", activeIf = "max_version=1.21.4")
+    int getLegacySlot(Object packet);
+
+    @FieldGetter(name = "slotNum", activeIf = "min_version=1.21.5")
+    short getSlot(Object packet);
+
+    @FieldGetter(name = "buttonNum", activeIf = "max_version=1.21.4")
+    int getLegacyButton(Object packet);
+
+    @FieldGetter(name = "buttonNum", activeIf = "min_version=1.21.5")
+    byte getButton(Object packet);
+
+    @FieldGetter(name = "clickType", activeIf = "max_version=1.21.11")
+    Enum<?> getClickType(Object packet);
+
+    @FieldGetter(name = "containerInput", activeIf = "min_version=26.1")
+    Enum<?> getContainerInput(Object packet);
+
     @FieldGetter(name = "carriedItem")
     Object getCarriedItem(Object target);
 

@@ -32,4 +32,9 @@ public final class DummyImage implements Image {
     public Key id() {
         return INVALID_ID;
     }
+
+    @Override
+    public Key font() {
+        return INVALID_ID;
+    }
 }

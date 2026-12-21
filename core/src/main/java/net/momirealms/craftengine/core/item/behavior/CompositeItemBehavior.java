@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.entity.item.ItemEntity;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
 import net.momirealms.craftengine.core.entity.player.Player;
+import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.context.InteractEntityContext;
@@ -71,6 +72,20 @@ public final class CompositeItemBehavior extends ItemBehavior {
             }
         }
         return super.use(world, player, hand);
+    }
+
+    @Override
+    public void onUseStart(Player player, InteractionHand hand, Item item) {
+        for (ItemBehavior behavior : this.behaviors) {
+            behavior.onUseStart(player, hand, item);
+        }
+    }
+
+    @Override
+    public void onUseEnd(Player player, InteractionHand hand, Item item, int usedTicks, ItemUseEndReason reason) {
+        for (ItemBehavior behavior : this.behaviors) {
+            behavior.onUseEnd(player, hand, item, usedTicks, reason);
+        }
     }
 
     @Override

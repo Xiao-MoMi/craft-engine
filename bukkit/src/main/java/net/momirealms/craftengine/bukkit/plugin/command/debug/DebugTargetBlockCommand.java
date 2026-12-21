@@ -132,7 +132,7 @@ public final class DebugTargetBlockCommand extends BukkitCommandFeature<CommandS
                         }
                     }
                     if (HolderProxy.ReferenceProxy.CLASS.isInstance(holder)) {
-                        Set<Object> tags = HolderProxy.ReferenceProxy.INSTANCE.getTags(holder);
+                        Set<Object> tags = RegistryUtils.getHolderTags(holder);
                         sender.sendMessage(DebugCommandOutput.section("Tags (" + tags.size() + ")"));
                         if (tags.isEmpty()) {
                             sender.sendMessage(DebugCommandOutput.empty(2));

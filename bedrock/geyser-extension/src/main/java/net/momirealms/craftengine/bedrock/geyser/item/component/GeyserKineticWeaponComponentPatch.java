@@ -5,10 +5,9 @@ import com.google.gson.JsonObject;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
-import org.geysermc.geyser.registry.type.ItemMappings;
 import org.jetbrains.annotations.Nullable;
 
-public record GeyserKineticWeaponComponentPatch(@Nullable NbtMap kinetic) implements GeyserItemComponentPatch {
+public record GeyserKineticWeaponComponentPatch(@Nullable NbtMap kinetic) implements GeyserComponentEdit.Patch {
     private static final String COMPONENT = "minecraft:kinetic_weapon";
 
     public static GeyserKineticWeaponComponentPatch read(JsonElement value) {
@@ -25,21 +24,19 @@ public record GeyserKineticWeaponComponentPatch(@Nullable NbtMap kinetic) implem
     }
 
     @Override
-    public NbtMap apply(NbtMap data, ItemMappings mappings) {
-        NbtMap original = data.getCompound("components");
-        NbtMapBuilder components = original.toBuilder();
+    public boolean update(GeyserComponentEdit edit) {
         if (this.kinetic == null) {
-            components.remove(COMPONENT);
+            edit.components.remove(COMPONENT);
         } else {
             // 任意基础物品都可以带 kinetic_weapon，使用原版长矛确定当前协议的封装。
-            ItemDefinition vanilla = mappings.getDefinition("minecraft:iron_spear");
+            ItemDefinition vanilla = edit.palette.mappings.getDefinition("minecraft:iron_spear");
             if (vanilla == null) {
-                return data;
+                return false;
             }
             NbtMap template = vanilla.getComponentData().getCompound("components").getCompound(COMPONENT);
-            components.putCompound(COMPONENT, merge(original.getCompound(COMPONENT), template, this.kinetic));
+            edit.components.putCompound(COMPONENT, merge(edit.compound(COMPONENT), template, this.kinetic));
         }
-        return data.toBuilder().putCompound("components", components.build()).build();
+        return true;
     }
 
     static NbtMap merge(NbtMap existing, NbtMap template, NbtMap kinetic) {

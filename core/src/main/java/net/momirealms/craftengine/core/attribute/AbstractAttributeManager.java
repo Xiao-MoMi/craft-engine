@@ -134,17 +134,54 @@ public abstract class AbstractAttributeManager implements AttributeManager {
 
     @Override
     public List<SlotAttributeModifierConfig> getItemAttributeModifiers(Item item) {
+        SlotAttributeModifierConfig first = null;
+        SlotAttributeModifierConfig second = null;
+        Map<ModifierMergeKey, SlotAttributeModifierConfig> merged = null;
         List<ItemAttributeModifiersProvider> providers = this.sortedItemModifiersProviders;
-        if (providers.isEmpty()) return List.of();
-        Map<ModifierMergeKey, SlotAttributeModifierConfig> merged = new LinkedHashMap<>();
-        for (ItemAttributeModifiersProvider provider : providers) {
-            for (SlotAttributeModifierConfig modifier : provider.getModifiers(item)) {
+        for (int index = 0, count = providers.size(); index < count; index++) {
+            List<SlotAttributeModifierConfig> modifiers = providers.get(index).getModifiers(item);
+            int size = modifiers.size();
+            if (size == 0) {
+                continue;
+            }
+            if (merged == null && second == null && size <= (first == null ? 2 : 1)) {
+                SlotAttributeModifierConfig last = modifiers.getFirst();
+                if (size == 2) {
+                    first = last;
+                    last = modifiers.get(1);
+                }
+                if (last == null) {
+                    continue;
+                }
+                if (first == null || (Objects.equals(first.id, last.id) && Objects.equals(first.attribute, last.attribute))) {
+                    first = last;
+                } else {
+                    second = last;
+                }
+                continue;
+            }
+            if (merged == null) {
+                merged = new LinkedHashMap<>();
+                if (first != null) {
+                    merged.put(new ModifierMergeKey(first.attribute, first.id), first);
+                }
+                if (second != null) {
+                    merged.put(new ModifierMergeKey(second.attribute, second.id), second);
+                }
+            }
+            for (SlotAttributeModifierConfig modifier : modifiers) {
                 if (modifier != null) {
                     merged.put(new ModifierMergeKey(modifier.attribute, modifier.id), modifier);
                 }
             }
         }
-        return merged.isEmpty() ? List.of() : List.copyOf(merged.values());
+        if (merged != null) {
+            return List.copyOf(merged.values());
+        }
+        if (second != null) {
+            return List.of(first, second);
+        }
+        return first == null ? List.of() : List.of(first);
     }
 
     @Override
@@ -188,6 +225,10 @@ public abstract class AbstractAttributeManager implements AttributeManager {
         return new ConfigParser[]{this.attributeParser, this.operationParser, this.damageRuleParser, this.equipmentSetParser};
     }
 
+    public boolean hasDamageRules() {
+        return this.damageRules != null;
+    }
+
     @Override
     public DamageRule findDamageRule(DamageEvent event) {
         if (this.damageRules == null) return null;
@@ -215,7 +256,7 @@ public abstract class AbstractAttributeManager implements AttributeManager {
 
     @Override
     public double vanillaAttributeDefaultBaseValue(Entity living, Key attribute, double fallback) {
-        EntityDefinition definition = this.plugin.entityManager().entityDefinition(living.id());
+        EntityDefinition definition = this.plugin.entityManager().getDefinitionOrNull(living);
         if (definition != null) {
             Double value = definition.settings().attributeValue(attribute);
             if (value != null) return value;
@@ -240,17 +281,21 @@ public abstract class AbstractAttributeManager implements AttributeManager {
     @Nullable
     private Set<Key> parseApplicableEntityTypes(ConfigSection section) {
         List<String> entities = section.getStringList("entities");
-        if (entities.isEmpty()) return null;
+        if (entities.isEmpty()) {
+            return null;
+        }
         Set<Key> types = new HashSet<>();
         for (String entry : entities) {
-            if (entry.isEmpty()) continue;
+            if (entry.isEmpty()) {
+                continue;
+            }
             if (entry.charAt(0) == '#') {
-                types.addAll(AbstractAttributeManager.this.plugin.entityManager().entityIdsByTag(Key.of(entry.substring(1))));
+                types.addAll(this.plugin.entityManager().entityIdsByTag(Key.of(entry.substring(1))));
             } else {
                 types.add(Key.of(entry));
             }
         }
-        return types.isEmpty() ? null : Set.copyOf(types);
+        return Set.copyOf(types);
     }
 
     protected record RegisteredProvider(int priority, ItemAttributeModifiersProvider provider) {
@@ -338,7 +383,8 @@ public abstract class AbstractAttributeManager implements AttributeManager {
                 rulesByVictim.forEach((victim, rule) -> resolvedRulesByVictim.put(victim, rule.build(resolvedDefaultRule)));
                 rulesByCause.put(source, new DamageRuleTable.RulesByVictim(resolvedDefaultRule, resolvedRulesByVictim));
             }
-            AbstractAttributeManager.this.damageRules = new DamageRuleTable(rulesByCause);
+            rulesByCause.values().removeIf(rules -> rules.defaultRule() == null && rules.rules().isEmpty());
+            AbstractAttributeManager.this.damageRules = rulesByCause.isEmpty() ? null : new DamageRuleTable(rulesByCause);
         }
 
         @Override
@@ -427,12 +473,16 @@ public abstract class AbstractAttributeManager implements AttributeManager {
         protected void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
             BaseValueSource baseValueSource = section.<BaseValueSource>getValue("base", BaseValueSources::fromConfig, () -> new ConstantBaseValueSource(0d));
             ConfigSection constraintSection = section.getSection("constraint");
-            ValueConstraint constraint = ValueConstraint.noLimit();
-            if (constraintSection != null) {
-                constraint = ValueConstraint.clamp(
-                        constraintSection.getDouble("min", Double.MIN_VALUE),
-                        constraintSection.getDouble("max", Double.MAX_VALUE)
-                );
+            ValueConstraint constraint;
+            if (constraintSection == null) {
+                constraint = ValueConstraint.noLimit();
+            } else {
+                double min = constraintSection.getDouble("min", -Double.MAX_VALUE);
+                double max = constraintSection.getDouble("max", Double.MAX_VALUE);
+                if (Double.compare(min, max) > 0) {
+                    throw new KnownResourceException("number.no_greater_than", constraintSection.assemblePath("min"), String.valueOf(min), String.valueOf(max));
+                }
+                constraint = ValueConstraint.clamp(min, max);
             }
             List<SyncTarget> sync = section.getSectionList("sync", v -> new SyncTarget(
                     v.getNonNullKey("target"),

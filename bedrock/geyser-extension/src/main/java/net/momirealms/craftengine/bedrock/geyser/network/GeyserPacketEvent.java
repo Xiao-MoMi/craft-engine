@@ -1,22 +1,83 @@
 package net.momirealms.craftengine.bedrock.geyser.network;
 
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.PendingWriteQueue;
 import io.netty.util.ReferenceCountUtil;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public final class GeyserPacketEvent<T extends BedrockPacket> {
     private final BedrockPacketWrapper wrapper;
-    private final ChannelHandlerContext context;
+    private final BiConsumer<GeyserPlayer, GeyserPacketEvent<T>> dispatch;
+    private final Consumer<BedrockPacket> writer;
     private T packet;
+    private List<BedrockPacketWrapper> before;
     private boolean cancelled;
+    private Throwable failure;
+    int index;
+    GeyserPacketEvent<?> next;
 
-    GeyserPacketEvent(BedrockPacketWrapper wrapper, Class<T> type, ChannelHandlerContext context) {
-        this.context = context;
+    GeyserPacketEvent(BedrockPacketWrapper wrapper, Class<T> type, BiConsumer<GeyserPlayer, GeyserPacketEvent<T>> dispatch, Consumer<BedrockPacket> writer) {
         this.wrapper = wrapper;
         this.packet = type.cast(wrapper.getPacket());
+        this.dispatch = dispatch;
+        this.writer = writer;
+        // 通道关闭时 Netty 可以先清空写队列，会话线程仍持有正在处理的包。
+        wrapper.retain();
+    }
+
+    void process(GeyserPlayer player) {
+        try {
+            if (!player.isClosed()) {
+                this.dispatch.accept(player, this);
+            }
+        } catch (Throwable error) {
+            this.failure = error;
+        } finally {
+            this.wrapper.release();
+        }
+    }
+
+    void reject(Throwable cause) {
+        this.failure = cause;
+        this.wrapper.release();
+    }
+
+    void write(ChannelHandlerContext context, PendingWriteQueue writes) {
+        if (this.before != null) {
+            for (BedrockPacketWrapper extra : this.before) {
+                if (writes.isEmpty()) {
+                    extra.release();
+                } else {
+                    context.write(extra);
+                }
+            }
+        }
+        // 前一个 promise 的回调可能已经移除了处理器并清空队列。
+        if (writes.isEmpty()) {
+            return;
+        }
+        if (this.failure != null) {
+            writes.remove().tryFailure(this.failure);
+        } else if (this.cancelled) {
+            writes.remove().trySuccess();
+        } else {
+            writes.removeAndWrite();
+        }
+    }
+
+    void discard() {
+        if (this.before != null) {
+            for (BedrockPacketWrapper extra : this.before) {
+                extra.release();
+            }
+        }
     }
 
     public T packet() {
@@ -28,7 +89,7 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
         if (previous == packet) {
             return;
         }
-        // The wrapper takes ownership of the replacement; cached bytes belong to the old packet.
+        // 替换后原包的编码缓存和包头已失效。
         this.packet = packet;
         this.wrapper.setPacket(packet);
         ReferenceCountUtil.release(previous);
@@ -38,14 +99,14 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
     }
 
     public void writeBefore(BedrockPacket packet) {
-        this.context.write(BedrockPacketWrapper.create(0, this.wrapper.getSenderSubClientId(), this.wrapper.getTargetSubClientId(), packet, null));
+        if (this.before == null) {
+            this.before = new ArrayList<>(2);
+        }
+        this.before.add(BedrockPacketWrapper.create(0, 0, 0, packet, null));
     }
 
     public Consumer<BedrockPacket> deferredWriter() {
-        ChannelHandlerContext channel = this.context;
-        int sender = this.wrapper.getSenderSubClientId();
-        int target = this.wrapper.getTargetSubClientId();
-        return packet -> channel.writeAndFlush(BedrockPacketWrapper.create(0, sender, target, packet, null));
+        return this.writer;
     }
 
     public boolean isCancelled() {

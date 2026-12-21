@@ -6,6 +6,7 @@ import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.implementation.bytecode.assign.Assigner;
 import net.bytebuddy.utility.JavaModule;
+import org.jetbrains.annotations.NotNull;
 
 import java.lang.instrument.Instrumentation;
 import java.util.HashSet;
@@ -36,7 +37,7 @@ public final class ChunkLifecycleAgent {
                 .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
                 .with(new AgentBuilder.Listener.Adapter() {
                     @Override
-                    public void onTransformation(TypeDescription type, ClassLoader classLoader, JavaModule module, boolean loaded, DynamicType dynamicType) {
+                    public void onTransformation(@NotNull TypeDescription type, ClassLoader classLoader, JavaModule module, boolean loaded, @NotNull DynamicType dynamicType) {
                         transformed.add(type.getName());
                     }
                 })

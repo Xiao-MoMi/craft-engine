@@ -19,7 +19,7 @@ public interface ProjectileItemProxy {
     ProjectileItemProxy INSTANCE = ASMProxyFactory.create(ProjectileItemProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.item.ProjectileItem");
 
-    @MethodInvoker(name = "createDispenseConfig")
+    @MethodInvoker(name = "createDispenseConfig", activeIf = "max_version=26.3")
     Object createDispenseConfig(Object target);
 
     @MethodInvoker(name = "asProjectile")
@@ -32,7 +32,7 @@ public interface ProjectileItemProxy {
     @MethodInvoker(name = "shoot", activeIf = "max_version=1.21.1")
     void shoot(Object target, @Type(clazz = ProjectileProxy.class) Object projectile, double x, double y, double z, float power, float uncertainty);
 
-    @ReflectionProxy(name = "net.minecraft.world.item.ProjectileItem$DispenseConfig", activeIf = "min_version=1.20.5")
+    @ReflectionProxy(name = "net.minecraft.world.item.ProjectileItem$DispenseConfig", activeIf = "min_version=1.20.5 && max_version=26.3")
     interface DispenseConfigProxy {
         DispenseConfigProxy INSTANCE = ASMProxyFactory.create(DispenseConfigProxy.class);
 
@@ -52,7 +52,7 @@ public interface ProjectileItemProxy {
         Optional<Integer> overrideDispenseEvent(Object target);
     }
 
-    @ReflectionProxy(name = "net.minecraft.world.item.ProjectileItem$PositionFunction", activeIf = "min_version=1.20.5")
+    @ReflectionProxy(name = "net.minecraft.world.item.ProjectileItem$PositionFunction", activeIf = "min_version=1.20.5 && max_version=26.3")
     interface PositionFunctionProxy {
         PositionFunctionProxy INSTANCE = ASMProxyFactory.create(PositionFunctionProxy.class);
 

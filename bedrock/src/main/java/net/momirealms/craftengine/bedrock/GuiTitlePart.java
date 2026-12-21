@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bedrock;
 
 import java.util.List;
-import java.util.Map;
 
 public record GuiTitlePart(String font, String text, int color, int decorations, Shadow shadow) {
 
@@ -26,6 +25,23 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
             this.parts = parts;
         }
 
+        public static char nearestLegacyColor(int rgb) {
+            int best = Integer.MAX_VALUE;
+            int index = 0;
+            for (int i = 0; i < LEGACY_COLORS.length; i++) {
+                int color = LEGACY_COLORS[i];
+                int r = (rgb >> 16 & 255) - (color >> 16);
+                int g = (rgb >> 8 & 255) - (color >> 8 & 255);
+                int b = (rgb & 255) - (color & 255);
+                int distance = r * r + g * g + b * b;
+                if (distance < best) {
+                    index = i;
+                    best = distance;
+                }
+            }
+            return LEGACY_FORMATS.charAt(index);
+        }
+
         public void append(String font, String text, int color, int decorations) {
             this.append(font, text, color, decorations, Shadow.DEFAULT);
         }
@@ -45,10 +61,6 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
                 }
             }
             this.addComponent(new GuiTitlePart(font, text, color, decorations, shadow));
-        }
-
-        public void appendFormatted(String font, String text, int color, int decorations) {
-            this.appendFormatted(font, text, color, decorations, Shadow.DEFAULT);
         }
 
         public void appendFormatted(String font, String text, int color, int decorations, Shadow shadow) {
@@ -90,45 +102,11 @@ public record GuiTitlePart(String font, String text, int color, int decorations,
         }
     }
 
-    public static void append(List<GuiTitlePart> parts, String font, String text, int color, int decorations) {
-        if (text.isEmpty()) {
-            return;
-        }
-        if (!parts.isEmpty()) {
-            GuiTitlePart previous = parts.getLast();
-            if (previous.sameStyle(font, color, decorations, Shadow.DEFAULT)) {
-                parts.set(parts.size() - 1, previous.withText(previous.text + text));
-                return;
-            }
-        }
-        parts.add(new GuiTitlePart(font, text, color, decorations));
-    }
-
     private GuiTitlePart withText(String text) {
         return new GuiTitlePart(this.font, text, this.color, this.decorations, this.shadow);
     }
 
     private boolean sameStyle(String font, int color, int decorations, Shadow shadow) {
         return this.font.equals(font) && this.color == color && this.decorations == decorations && this.shadow == shadow;
-    }
-
-    public static int decorations(int inherited, Map<?, ?> states) {
-        int result = inherited;
-        for (Map.Entry<?, ?> entry : states.entrySet()) {
-            int flag = switch (((Enum<?>) entry.getKey()).name()) {
-                case "OBFUSCATED" -> 1;
-                case "BOLD" -> 2;
-                case "STRIKETHROUGH" -> 4;
-                case "UNDERLINED" -> 8;
-                case "ITALIC" -> 16;
-                default -> 0;
-            };
-            switch (((Enum<?>) entry.getValue()).name()) {
-                case "TRUE" -> result |= flag;
-                case "FALSE" -> result &= ~flag;
-                default -> { }
-            }
-        }
-        return result;
     }
 }

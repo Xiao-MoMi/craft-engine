@@ -11,6 +11,7 @@ import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MarkedHashMap;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.proxy.minecraft.network.codec.StreamCodecProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundUpdateTagsPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.resources.FileToIdConverterProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.MinecraftServerProxy;
@@ -193,7 +194,13 @@ public final class TagUtils {
                 continue;
             }
             FriendlyByteBuf deserializeBuf = new FriendlyByteBuf(Unpooled.buffer());
-            TagNetworkSerializationProxy.NetworkPayloadProxy.INSTANCE.write(payload.getValue(), PacketUtils.ensureNMSFriendlyByteBuf(deserializeBuf));
+            TagNetworkSerializationProxy.NetworkPayloadProxy networkPayload = TagNetworkSerializationProxy.NetworkPayloadProxy.INSTANCE;
+            Object input = PacketUtils.ensureNMSFriendlyByteBuf(deserializeBuf);
+            if (VersionHelper.isOrAbove26_3) {
+                StreamCodecProxy.INSTANCE.encode(networkPayload.getStreamCodec(), input, payload.getValue());
+            } else {
+                networkPayload.write(payload.getValue(), input);
+            }
             Map<Key, IntList> originalTags = deserializeBuf.readMap(
                     FriendlyByteBuf::readKey,
                     FriendlyByteBuf::readIntIdList
@@ -204,7 +211,10 @@ public final class TagUtils {
                     FriendlyByteBuf::writeKey,
                     FriendlyByteBuf::writeIntIdList
             );
-            Object mergedPayload = TagNetworkSerializationProxy.NetworkPayloadProxy.INSTANCE.read(PacketUtils.ensureNMSFriendlyByteBuf(serializeBuf));
+            Object output = PacketUtils.ensureNMSFriendlyByteBuf(serializeBuf);
+            Object mergedPayload = VersionHelper.isOrAbove26_3
+                    ? StreamCodecProxy.INSTANCE.decode(networkPayload.getStreamCodec(), output)
+                    : networkPayload.read(output);
             modified.put(payload.getKey(), mergedPayload);
         }
         return ClientboundUpdateTagsPacketProxy.INSTANCE.newInstance(modified);

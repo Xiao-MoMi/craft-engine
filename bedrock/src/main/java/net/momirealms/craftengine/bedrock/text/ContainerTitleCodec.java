@@ -24,30 +24,19 @@ public final class ContainerTitleCodec {
     private ContainerTitleCodec() {
     }
 
-    public static String positioned(String marker, ContainerTitleLayout.MeasuredLayout layout,
-                                    boolean centered,
-                                    Function<List<ContainerTitleLayout.Run>, String> serialize) {
+    public static String positioned(String marker, ContainerTitleLayout.MeasuredLayout layout, boolean centered, Function<List<ContainerTitleLayout.Run>, String> serialize) {
         return positioned(marker, layout, centered, 1, serialize);
     }
 
-    public static String positioned(String marker,
-                                    ContainerTitleLayout.MeasuredLayout layout,
-                                    boolean centered,
-                                    int imageScale,
-                                    Function<List<ContainerTitleLayout.Run>, String> serialize) {
+    public static String positioned(String marker, ContainerTitleLayout.MeasuredLayout layout, boolean centered, int imageScale, Function<List<ContainerTitleLayout.Run>, String> serialize) {
         return encode(marker, positionedLayers(layout, centered, imageScale, serialize));
     }
 
-    public static List<String> positionedLayers(ContainerTitleLayout.MeasuredLayout layout,
-                                                boolean centered,
-                                                Function<List<ContainerTitleLayout.Run>, String> serialize) {
+    public static List<String> positionedLayers(ContainerTitleLayout.MeasuredLayout layout, boolean centered, Function<List<ContainerTitleLayout.Run>, String> serialize) {
         return positionedLayers(layout, centered, 1, serialize);
     }
 
-    private static List<String> positionedLayers(ContainerTitleLayout.MeasuredLayout layout,
-                                                 boolean centered,
-                                                 int imageScale,
-                                                 Function<List<ContainerTitleLayout.Run>, String> serialize) {
+    private static List<String> positionedLayers(ContainerTitleLayout.MeasuredLayout layout, boolean centered, int imageScale, Function<List<ContainerTitleLayout.Run>, String> serialize) {
         List<String> result = new ArrayList<>(layout.layers().size());
         for (int i = 0; i < layout.layers().size(); i++) {
             List<ContainerTitleLayout.Run> runs = layout.layers().get(i);
@@ -60,18 +49,9 @@ public final class ContainerTitleCodec {
                 throw new UnsupportedOperationException("Layer exceeds horizontal coordinate range");
             }
             int y = layout.baselines() == null ? 0 : layout.baselines()[i];
-            String magnitude = Long.toString(Math.abs((long) y));
-            String marker = layout.unicode(i) ? UNICODE_MARKER : POSITION_MARKER;
-            if (layout.shadowOverride(i)) {
-                marker = layout.unicode(i) ? UNICODE_SHADOW_OVERRIDE_MARKER : SHADOW_OVERRIDE_MARKER;
-            }
             boolean image = runs.getFirst().image();
-            if (image) {
-                marker = IMAGE_MARKER;
-            }
-            StringBuilder line = new StringBuilder(marker);
-            appendNumber(line, (int) x, 100000);
-            line.append(y < 0 ? '-' : '+').append("0".repeat(Y_BYTES - 1 - magnitude.length())).append(magnitude);
+            StringBuilder line = new StringBuilder(48);
+            appendPosition(line, layerMarker(layout, i), (int) x, y);
             if (image) {
                 GuiGlyphImage.append(line, runs.getFirst().text(), imageScale);
             } else {
@@ -80,6 +60,26 @@ public final class ContainerTitleCodec {
             result.add(line.toString());
         }
         return result;
+    }
+
+    static String layerMarker(ContainerTitleLayout.MeasuredLayout layout, int index) {
+        if (layout.layers().get(index).getFirst().image()) {
+            return IMAGE_MARKER;
+        }
+        if (layout.shadowOverride(index)) {
+            return layout.unicode(index) ? UNICODE_SHADOW_OVERRIDE_MARKER : SHADOW_OVERRIDE_MARKER;
+        }
+        return layout.unicode(index) ? UNICODE_MARKER : POSITION_MARKER;
+    }
+
+    static void appendPosition(StringBuilder out, String marker, int biasedX, long baseline) {
+        out.append(marker);
+        appendNumber(out, biasedX, 100000);
+        out.append(baseline < 0 ? '-' : '+');
+        long magnitude = Math.abs(baseline);
+        for (int divisor = 1000000000; divisor > 0; divisor /= 10) {
+            out.append((char) ('0' + magnitude / divisor % 10));
+        }
     }
 
     public static String encode(String marker, List<String> layers) {
@@ -126,7 +126,7 @@ public final class ContainerTitleCodec {
         return encoded;
     }
 
-    static int utf8Length(CharSequence layer, int start) {
+    public static int utf8Length(CharSequence layer, int start) {
         // 只统计长度，不创建 UTF-8 字节数组；孤立代理字符按 Java 编码器的 '?' 替换计一字节。
         int bytes = 0;
         for (int i = start, length = layer.length(); i < length; i++) {

@@ -91,6 +91,53 @@ public final class ContainerTitleLayout {
         return this.layoutWithWidth(parts, Target.BOSS_BAR, fontBaselines, Shadow.OFF);
     }
 
+    public MeasuredLayout layoutTooltipName(List<GuiTitlePart> parts, Map<String, Integer> fontBaselines) {
+        return this.layoutWithWidth(parts, Target.TOOLTIP_NAME, fontBaselines, Shadow.OFF);
+    }
+
+    public MeasuredLayout layoutMenu(List<GuiTitlePart> parts, Map<String, Integer> fontBaselines) {
+        FontData.Font defaultFont = this.fonts.font("minecraft:default");
+        for (GuiTitlePart part : parts) {
+            if (!part.text().isEmpty() && this.requiresMenuLayout(part, fontBaselines.get(part.font()), defaultFont)) {
+                return this.layoutWithWidth(parts, Target.POSITIONED, fontBaselines, Shadow.ON);
+            }
+        }
+        return NO_LAYOUT;
+    }
+
+    private boolean requiresMenuLayout(GuiTitlePart part, Integer baseline, FontData.Font defaultFont) {
+        FontData.Font font = this.fonts.font(part.font());
+        if (part.shadow() == Shadow.ON || (baseline != null && (baseline != 0 || font != defaultFont))) {
+            return true;
+        }
+        Int2ObjectMap<String> images = this.fonts.guiImages().get(part.font());
+        boolean bold = (part.decorations() & 2) != 0;
+        for (int offset = 0; offset < part.text().length();) {
+            int codepoint = part.text().codePointAt(offset);
+            offset += Character.charCount(codepoint);
+            FontGlyph glyph = font.glyph(codepoint);
+            if (images != null && images.containsKey(codepoint)) {
+                return true;
+            }
+            if (glyph != null) {
+                if (glyph.usesAtlas(codepoint)) {
+                    return true;
+                }
+                if (!glyph.visible() && (Character.getType(codepoint) != Character.FORMAT || font.advance(codepoint, bold) != 0)) {
+                    return true;
+                }
+            }
+            // 原版面板直接显示 Unicode 和回退字符，自定义字体的字形或字宽不同时才需要定位。
+            if (font == defaultFont || (glyph == null && !font.hudUnicode(codepoint) && !font.nativeFallback)) {
+                continue;
+            }
+            if (font.hudUnicode(codepoint) != defaultFont.hudUnicode(codepoint) || font.advance(codepoint, bold) != defaultFont.advance(codepoint, bold)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private MeasuredLayout layoutWithWidth(List<GuiTitlePart> parts, Target target, Map<String, Integer> fontBaselines, Shadow opposite) {
         List<Layer> layers = new ArrayList<>();
         FontData.Font defaultFont = this.fonts.font("minecraft:default");
@@ -159,7 +206,16 @@ public final class ContainerTitleLayout {
                 double inkStart = position + glyph.bearing();
                 // 实际原生字宽未知时，以当前字符结束本层。之后的字符仍按各自的 Java 光标定位。
                 double inkEnd = unknownWidth ? Double.POSITIVE_INFINITY : inkStart + advance - 1;
-                Layer selected = unknownWidth ? null : findLayer(layers, inkStart, inkEnd, position, baseline, face, shadowOverride);
+                Layer selected = unknownWidth ? null : findLayer(
+                        layers,
+                        inkStart,
+                        inkEnd,
+                        position,
+                        baseline,
+                        face,
+                        shadowOverride,
+                        target
+                );
                 if (selected == null) {
                     selected = new Layer(baseline, position, face, shadowOverride, inkStart, inkEnd);
                     layers.add(selected);
@@ -217,12 +273,24 @@ public final class ContainerTitleLayout {
         return new MeasuredLayout(result, pixelWidth, baselines, halfLeft, unicodeLayers, shadowOverrides);
     }
 
-    private static Layer findLayer(List<Layer> layers, double inkStart, double inkEnd, double position, int baseline, Face face, boolean shadowOverride) {
+    private static Layer findLayer(
+            List<Layer> layers,
+            double inkStart,
+            double inkEnd,
+            double position,
+            int baseline,
+            Face face,
+            boolean shadowOverride,
+            Target target
+    ) {
         // 从顶层向下找到最低的可用层。遇到相交字形就停止，保持负间距回退时的遮盖顺序。
         Layer candidate = null;
         // 原生文字标签混入私用区间距字符可能切换整层字体。
-        boolean canPad = face == Face.LEGACY || face == Face.ATLAS;
-        for (int i = layers.size() - 1; i >= 0; i--) {
+        // 手持提示和铁砧直接读取名称。只合并相邻文字，避免改变字序或把布局间距写进改名结果。
+        boolean ordered = target == Target.TOOLTIP_NAME;
+        boolean canPad = !ordered && (face == Face.LEGACY || face == Face.ATLAS);
+        int first = ordered ? Math.max(0, layers.size() - 1) : 0;
+        for (int i = layers.size() - 1; i >= first; i--) {
             Layer layer = layers.get(i);
             if (layer.intersects(inkStart, inkEnd)) {
                 break;
@@ -282,7 +350,7 @@ public final class ContainerTitleLayout {
                     continue;
                 }
                 boolean required = switch (target) {
-                    case POSITIONED -> glyph.character(codepoint) != codepoint || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
+                    case POSITIONED, TOOLTIP_NAME -> glyph.character(codepoint) != codepoint || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
                     case BOSS_BAR -> {
                         float advance = font.advance(codepoint, false);
                         yield (this.hudFonts && glyph.character(codepoint) != codepoint) || advance < 0 || (!glyph.visible() && advance > 0) || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
@@ -318,7 +386,7 @@ public final class ContainerTitleLayout {
     }
 
     private enum Target {
-        POSITIONED, BOSS_BAR
+        POSITIONED, BOSS_BAR, TOOLTIP_NAME
     }
 
     private enum Face {

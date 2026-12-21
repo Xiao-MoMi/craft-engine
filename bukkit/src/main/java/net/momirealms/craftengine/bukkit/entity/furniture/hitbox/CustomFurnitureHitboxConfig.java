@@ -7,7 +7,6 @@ import net.momirealms.craftengine.core.entity.furniture.ColliderProperties;
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.AbstractFurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfigFactory;
-import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.WorldPosition;
@@ -30,17 +29,18 @@ public final class CustomFurnitureHitboxConfig extends AbstractFurnitureHitBoxCo
     public final float width;
     public final float height;
 
-    private CustomFurnitureHitboxConfig(SeatConfig[] seats,
-                                       Vector3f position,
-                                       boolean canUseItemOn,
-                                       boolean blocksBuilding,
-                                       boolean canBeHitByProjectile,
-                                       float width,
-                                       float height,
-                                       boolean fixed,
-                                       float scale,
-                                       Object type) {
-        super(seats, position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
+    private CustomFurnitureHitboxConfig(
+            Vector3f position,
+            boolean canUseItemOn,
+            boolean blocksBuilding,
+            boolean canBeHitByProjectile,
+            float width,
+            float height,
+            boolean fixed,
+            float scale,
+            Object type
+    ) {
+        super(position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
         this.colliderProperties = ColliderProperties.of(false, blocksBuilding, canBeHitByProjectile);
         this.scale = scale;
         this.entityType = type;
@@ -107,7 +107,6 @@ public final class CustomFurnitureHitboxConfig extends AbstractFurnitureHitBoxCo
             float height = EntityDimensionsProxy.INSTANCE.getHeight(dimensions);
             boolean fixed = EntityDimensionsProxy.INSTANCE.isFixed(dimensions);
             return new CustomFurnitureHitboxConfig(
-                    section.getList("seats", SeatConfig::fromConfig).toArray(new SeatConfig[0]),
                     section.getVector3f("position", ConfigConstants.ZERO_VECTOR3),
                     section.getBoolean(CAN_USE_ITEM_ON, true),
                     section.getBoolean(BLOCKS_BUILDING, true),

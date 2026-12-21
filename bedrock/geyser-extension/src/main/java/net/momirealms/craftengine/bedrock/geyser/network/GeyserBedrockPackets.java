@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.bedrock.geyser.network;
 
-import io.netty.channel.ChannelHandlerContext;
-import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockPlacementHandler;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserCreativeInventory;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserHeldDye;
@@ -12,101 +10,76 @@ import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
 import net.momirealms.craftengine.bedrock.geyser.title.TitleSession;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.bedrock.packet.*;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
-@SuppressWarnings("all")
 public final class GeyserBedrockPackets {
-    private static final Table INCOMING = new Table();
-    private final Table outgoing = new Table();
-
-    static {
-        INCOMING.on(ResourcePackClientResponsePacket.class,
-                bind(Function.identity(), (player, event) -> player.confirmClientPack(event.packet())));
-        INCOMING.on(MobEquipmentPacket.class,
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::restoreEquipment));
-        INCOMING.on(InventoryTransactionPacket.class,
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::restoreTransaction),
-                bind(GeyserPlayer::activeUse, (use, event) -> {
-                    if (use.suppress(event.packet())) {
-                        event.setCancelled(true);
-                    }
-                }),
-                bind(GeyserPlayer::placement, GeyserBlockPlacementHandler::onTransaction),
-                bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onTransaction));
-        INCOMING.on(PlayerAuthInputPacket.class,
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::restorePlayerInput),
-                bind(Function.identity(), (player, event) -> player.cameraDirection(event.packet().getCameraOrientation())));
-    }
+    private final Map<Class<?>, Handler> handlers = new IdentityHashMap<>();
 
     public GeyserBedrockPackets(boolean useJavaSidebar) {
-        this.outgoing.on(ResourcePackStackPacket.class,
-                bind(Function.identity(), (player, event) -> player.trackClientPack(event.packet())));
-        this.outgoing.on(CreativeContentPacket.class, bind(GeyserPlayer::creativeInventory, GeyserCreativeInventory::onCreativeContent));
-        this.outgoing.on(SetTitlePacket.class, bind(GeyserPlayer::titleSession, TitleSession::onTitle));
+        this.on(ResourcePackStackPacket.class, bind(Function.identity(), (player, event) -> player.trackClientPack(event.packet())));
+        this.on(CreativeContentPacket.class, bind(GeyserPlayer::creativeInventory, GeyserCreativeInventory::onCreativeContent));
+        this.on(SetTitlePacket.class, bind(GeyserPlayer::titleSession, TitleSession::onTitle));
         if (useJavaSidebar) {
-            this.outgoing.on(SetDisplayObjectivePacket.class,
-                    bind(GeyserPlayer::sidebar, SidebarSession::onDisplay));
-            this.outgoing.on(SetScorePacket.class,
-                    bind(GeyserPlayer::sidebar, SidebarSession::onScores));
-            this.outgoing.on(RemoveObjectivePacket.class,
-                    bind(GeyserPlayer::sidebar, SidebarSession::onRemove));
+            this.on(SetDisplayObjectivePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onDisplay));
+            this.on(SetScorePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onScores));
+            this.on(RemoveObjectivePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onRemove));
         }
-        this.outgoing.on(InventoryContentPacket.class,
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventoryContent(event.packet())),
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onInventoryContent),
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventoryContent(event.packet())));
-        this.outgoing.on(InventorySlotPacket.class,
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventorySlot(event.packet())),
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onInventorySlot),
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventorySlot(event.packet())));
-        this.outgoing.on(MobArmorEquipmentPacket.class,
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), false)),
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onArmorEquipment),
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHead(event.packet().getRuntimeEntityId())));
-        this.outgoing.on(MobEquipmentPacket.class,
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onEquipment),
-                bind(GeyserPlayer::heldDye, GeyserHeldDye::onEquipment));
-        this.outgoing.on(AddPlayerPacket.class,
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), true)),
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onAddPlayer),
-                bind(GeyserPlayer::heldDye, GeyserHeldDye::onAddPlayer));
-        this.outgoing.on(ItemStackResponsePacket.class,
-                bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onStackResponse),
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHands()));
-        this.outgoing.on(PlayerHotbarPacket.class,
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.onHotbar(event.packet())));
-        this.outgoing.on(RespawnPacket.class,
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onRespawn(event.packet())),
-                bind(GeyserPlayer::activeUse, (use, event) -> use.reset()),
-                bind(GeyserPlayer::heldDye, (dye, event) -> dye.onRespawn(event.packet())));
-        this.outgoing.on(SetEntityDataPacket.class,
-                bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onEntityData));
-        this.outgoing.on(RemoveEntityPacket.class,
-                bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onRemoveEntity),
-                bind(GeyserPlayer::elytra, (elytra, event) -> elytra.remove(event.packet().getUniqueEntityId())));
-        this.outgoing.on(ItemComponentPacket.class,
-                bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patch));
-        this.outgoing.on(CraftingDataPacket.class,
-                bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patchRecipes));
-        this.outgoing.on(AddEntityPacket.class,
-                bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onAddEntity));
-        this.outgoing.on(ChangeDimensionPacket.class,
+        Binding<?, InventoryContentPacket> elytraContents = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventoryContent(event.packet()));
+        Binding<?, InventoryContentPacket> dyeContents = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventoryContent(event.packet()));
+        this.on(InventoryContentPacket.class, elytraContents, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventoryContent), dyeContents);
+        Binding<?, InventorySlotPacket> elytraSlot = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventorySlot(event.packet()));
+        Binding<?, InventorySlotPacket> dyeSlot = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventorySlot(event.packet()));
+        this.on(InventorySlotPacket.class, elytraSlot, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventorySlot), dyeSlot);
+        Binding<?, MobArmorEquipmentPacket> elytraArmor = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), false));
+        Binding<?, MobArmorEquipmentPacket> dyeArmor = bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHead(event.packet().getRuntimeEntityId()));
+        this.on(MobArmorEquipmentPacket.class, elytraArmor, bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onArmorEquipment), dyeArmor);
+        this.on(MobEquipmentPacket.class, bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onEquipment), bind(GeyserPlayer::heldDye, GeyserHeldDye::onEquipment));
+        Binding<?, AddPlayerPacket> elytraPlayer = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), true));
+        this.on(AddPlayerPacket.class, elytraPlayer, bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onAddPlayer), bind(GeyserPlayer::heldDye, GeyserHeldDye::onAddPlayer));
+        Binding<?, ItemStackResponsePacket> refresh = bind(GeyserBedrockPackets::withReplacements, GeyserSelectedItemHandler::onStackResponse);
+        this.on(ItemStackResponsePacket.class, refresh, bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHands()));
+        this.on(PlayerHotbarPacket.class, bind(GeyserPlayer::heldDye, (dye, event) -> dye.onHotbar(event.packet())));
+        Binding<?, RespawnPacket> elytraRespawn = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onRespawn(event.packet()));
+        Binding<?, RespawnPacket> dyeRespawn = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onRespawn(event.packet()));
+        this.on(RespawnPacket.class, elytraRespawn, bind(GeyserPlayer::activeUse, (use, event) -> use.reset()), dyeRespawn);
+        this.on(SetEntityDataPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onEntityData));
+        Binding<?, RemoveEntityPacket> removeDye = bind(GeyserPlayer::heldDye, (dye, event) -> dye.remove(event.packet().getUniqueEntityId()));
+        Binding<?, RemoveEntityPacket> removeElytra = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.remove(event.packet().getUniqueEntityId()));
+        this.on(RemoveEntityPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onRemoveEntity), removeDye, removeElytra);
+        this.on(ItemComponentPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patch));
+        this.on(CraftingDataPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patchRecipes));
+        this.on(AddEntityPacket.class, bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onAddEntity));
+        this.on(
+                ChangeDimensionPacket.class,
                 bind(GeyserPlayer::nativeModels, (models, event) -> models.clear()),
+                bind(GeyserPlayer::heldDye, (dye, event) -> dye.clear()),
                 bind(GeyserPlayer::displayOwners, (owners, event) -> owners.clear()),
                 bind(GeyserPlayer::activeUse, (use, event) -> use.reset()),
-                bind(GeyserPlayer::titleSession, TitleSession::onDimensionChange));
+                bind(GeyserPlayer::titleSession, TitleSession::onDimensionChange)
+        );
     }
 
-    public static boolean receive(GeyserPlayer player, BedrockPacketWrapper wrapper) {
-        return INCOMING.dispatch(player, wrapper, null);
+    @Nullable
+    GeyserPacketEvent<?> event(Object message, Consumer<BedrockPacket> writer) {
+        if (message instanceof BedrockPacketWrapper wrapper) {
+            Handler handler = this.handlers.get(wrapper.getPacket().getClass());
+            if (handler != null) {
+                return handler.create(wrapper, writer);
+            }
+        }
+        return null;
     }
 
-    public boolean send(GeyserPlayer player, BedrockPacketWrapper wrapper, ChannelHandlerContext context) {
-        return this.outgoing.dispatch(player, wrapper, context);
+    @Nullable
+    static GeyserSelectedItemHandler withReplacements(GeyserPlayer player) {
+        GeyserSelectedItemHandler items = player.inventoryItems();
+        return items != null && (player.items() != null || items.hasReplacements()) ? items : null;
     }
 
     private static GeyserNativeModels.Connection withModelAnchors(GeyserPlayer player) {
@@ -118,45 +91,30 @@ public final class GeyserBedrockPackets {
         return new Binding<>(state, handler);
     }
 
-    private record Binding<S, T extends BedrockPacket>(Function<GeyserPlayer, S> state, BiConsumer<S, GeyserPacketEvent<T>> handler) {
-        GeyserPacketEvent<T> dispatch(GeyserPlayer player, Class<T> type, BedrockPacketWrapper wrapper, ChannelHandlerContext context, GeyserPacketEvent<T> event) {
-            S target = this.state.apply(player);
-            if (target != null) {
-                if (event == null) {
-                    event = new GeyserPacketEvent<>(wrapper, type, context);
+    @SafeVarargs
+    private <T extends BedrockPacket> void on(Class<T> type, Binding<?, T>... bindings) {
+        BiConsumer<GeyserPlayer, GeyserPacketEvent<T>> dispatch = (player, event) -> {
+            for (Binding<?, T> binding : bindings) {
+                binding.dispatch(player, event);
+                if (event.isCancelled()) {
+                    break;
                 }
-                this.handler.accept(target, event);
             }
-            return event;
-        }
+        };
+        this.handlers.put(type, (wrapper, writer) -> new GeyserPacketEvent<>(wrapper, type, dispatch, writer));
     }
 
-    private static final class Table {
-        private final Map<Class<?>, Handler> handlers = new IdentityHashMap<>();
-
-        @SafeVarargs
-        private <T extends BedrockPacket> void on(Class<T> type, Binding<?, T>... bindings) {
-            this.handlers.put(type, (player, wrapper, context) -> {
-                // 同一包只创建一个事件，前序替换对后续处理可见，取消后立即停止分发。
-                GeyserPacketEvent<T> event = null;
-                for (Binding<?, T> binding : bindings) {
-                    event = binding.dispatch(player, type, wrapper, context, event);
-                    if (event != null && event.isCancelled()) {
-                        return true;
-                    }
-                }
-                return false;
-            });
-        }
-
-        private boolean dispatch(GeyserPlayer player, BedrockPacketWrapper wrapper, ChannelHandlerContext context) {
-            Handler handler = this.handlers.get(wrapper.getPacket().getClass());
-            return handler != null && handler.dispatch(player, wrapper, context);
+    private record Binding<S, T extends BedrockPacket>(Function<GeyserPlayer, S> state, BiConsumer<S, GeyserPacketEvent<T>> handler) {
+        void dispatch(GeyserPlayer player, GeyserPacketEvent<T> event) {
+            S target = this.state.apply(player);
+            if (target != null) {
+                this.handler.accept(target, event);
+            }
         }
     }
 
     @FunctionalInterface
     private interface Handler {
-        boolean dispatch(GeyserPlayer player, BedrockPacketWrapper wrapper, ChannelHandlerContext context);
+        GeyserPacketEvent<?> create(BedrockPacketWrapper wrapper, Consumer<BedrockPacket> writer);
     }
 }

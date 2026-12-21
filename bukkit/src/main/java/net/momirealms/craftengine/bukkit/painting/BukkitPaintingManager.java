@@ -51,10 +51,10 @@ public final class BukkitPaintingManager extends AbstractPaintingManager {
                     Object holder = RegistryProxy.INSTANCE.registerForHolder$1(registry, identifier, paintingVariant);
                     HolderProxy.ReferenceProxy.INSTANCE.bindValue(holder, paintingVariant);
                     if (showInOpTab) {
-                        HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+                        RegistryUtils.setHolderTags(holder, Set.of());
                         contents.remove(holder);
                     } else {
-                        HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of(PaintingVariantTagsProxy.PLACEABLE));
+                        RegistryUtils.setHolderTags(holder, Set.of(PaintingVariantTagsProxy.PLACEABLE));
                         contents.add(holder);
                     }
                 } else {
@@ -65,10 +65,10 @@ public final class BukkitPaintingManager extends AbstractPaintingManager {
                     PaintingVariantProxy.INSTANCE.setAuthor(paintingVariant, painting.author().map(ComponentUtils::adventureToMinecraft));
                     Object holder = RegistryUtils.getHolderById(registry, identifier);
                     if (showInOpTab) {
-                        HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of());
+                        RegistryUtils.setHolderTags(holder, Set.of());
                         contents.remove(holder);
                     } else {
-                        HolderProxy.ReferenceProxy.INSTANCE.setTags(holder, Set.of(PaintingVariantTagsProxy.PLACEABLE));
+                        RegistryUtils.setHolderTags(holder, Set.of(PaintingVariantTagsProxy.PLACEABLE));
                         contents.add(holder);
                     }
                 }

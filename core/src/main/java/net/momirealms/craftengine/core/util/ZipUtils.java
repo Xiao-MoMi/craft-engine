@@ -30,21 +30,29 @@ public final class ZipUtils {
     }
 
     public static void compress(Path in, Path out, boolean storePng, boolean includeDirectories) throws IOException {
+        compress(in, out, storePng, false, includeDirectories);
+    }
+
+    public static void compress(Path in, Path out, boolean storePng, boolean storeOgg, boolean includeDirectories) throws IOException {
         try (OutputStream output = Files.newOutputStream(out)) {
-            compress(in, output, storePng, includeDirectories);
+            compress(in, output, storePng, storeOgg, includeDirectories);
         }
     }
 
     public static void compress(Path in, OutputStream output, boolean storePng, boolean includeDirectories) throws IOException {
+        compress(in, output, storePng, false, includeDirectories);
+    }
+
+    private static void compress(Path in, OutputStream output, boolean storePng, boolean storeOgg, boolean includeDirectories) throws IOException {
         try (ZipOutputStream archive = new ZipOutputStream(new BufferedOutputStream(output, ZIP_OUTPUT_BUFFER_SIZE))) {
-            writeDirectory(in, archive, storePng, includeDirectories);
+            writeDirectory(in, archive, storePng, storeOgg, includeDirectories);
         }
     }
 
     public static void compressWithStoredEntry(Path in, Path out, String entryName, InputStream input, long size, long crc) throws IOException {
         try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(out), ZIP_OUTPUT_BUFFER_SIZE);
              ZipOutputStream zos = new ZipOutputStream(os)) {
-            writeDirectory(in, zos, false, false);
+            writeDirectory(in, zos, false, false, false);
             ZipEntry entry = new ZipEntry(entryName);
             entry.setTime(0L);
             entry.setMethod(ZipEntry.STORED);
@@ -56,9 +64,9 @@ public final class ZipUtils {
         }
     }
 
-    private static void writeDirectory(Path in, ZipOutputStream zos, boolean storePng, boolean includeDirectories) throws IOException {
+    private static void writeDirectory(Path in, ZipOutputStream zos, boolean storePng, boolean storeOgg, boolean includeDirectories) throws IOException {
         byte[] buffer = new byte[16 * 1024];
-        CRC32 crc = storePng ? new CRC32() : null;
+        CRC32 crc = storePng || storeOgg ? new CRC32() : null;
         Files.walkFileTree(in, new SimpleFileVisitor<>() {
             @Override
             public @NotNull FileVisitResult preVisitDirectory(@NotNull Path dir, @NotNull BasicFileAttributes attrs) throws IOException {
@@ -77,7 +85,7 @@ public final class ZipUtils {
                 String relativePath = in.relativize(file).toString().replace("\\", "/");
                 ZipEntry entry = new ZipEntry(relativePath);
                 entry.setTime(0L);
-                if (storePng && FileUtils.isPngFile(file)) {
+                if ((storePng && FileUtils.isPngFile(file)) || (storeOgg && FileUtils.isOggFile(file))) {
                     prepareStoredEntry(entry, file, attrs.size(), crc, buffer);
                 }
                 zos.putNextEntry(entry);

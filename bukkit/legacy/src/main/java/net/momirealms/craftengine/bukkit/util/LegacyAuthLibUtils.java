@@ -17,4 +17,8 @@ public final class LegacyAuthLibUtils {
     public static PropertyMap constructor$PropertyMap() {
         return new PropertyMap();
     }
+
+    public static PropertyMap getProperties(GameProfile profile) {
+        return profile.getProperties();
+    }
 }

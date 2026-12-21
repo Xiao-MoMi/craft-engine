@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 @ReflectionProxy(name = "net.minecraft.server.level.ServerPlayer")
 public interface ServerPlayerProxy extends PlayerProxy {
@@ -39,9 +40,7 @@ public interface ServerPlayerProxy extends PlayerProxy {
     void closeContainer(Object target);
 
     @MethodInvoker(name = "drop", activeIf = "min_version=1.21.4 && max_version=26.2 && has_patch=paper")
-    default Object drop(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean dropAround, boolean traceItem, boolean callEvent, @Nullable Consumer<Item> entityOperation) {
-        return drop(target, droppedItem, traceItem, net.momirealms.craftengine.proxy.minecraft.util.PredictionProxy.SERVER_ONLY, dropAround, callEvent, entityOperation);
-    }
+    Object drop(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean dropAround, boolean traceItem, boolean callEvent, @Nullable Consumer<Item> entityOperation);
 
     @MethodInvoker(name = "drop", activeIf = "(min_version=1.20.3 && max_version=1.21.3) || (max_version=26.2 && !has_patch=paper)")
     Object drop$1(Object target, @Type(clazz = ItemStackProxy.class) Object droppedItem, boolean dropAround, boolean traceItem, boolean callEvent);
@@ -66,4 +65,20 @@ public interface ServerPlayerProxy extends PlayerProxy {
 
     @FieldGetter(name = "startingToFallPosition")
     Object getStartingToFallPosition(Object target);
+
+    @MethodInvoker(name = "setMasked", optional = true)
+    void setMasked(Object target, boolean masked);
+
+    @MethodInvoker(name = "setMasked", optional = true)
+    void setMasked(Object target, boolean masked, Predicate<? super Player> viewerPredicate);
+
+    @MethodInvoker(name = "isMasked", optional = true)
+    boolean isMasked(Object target);
+
+    @MethodInvoker(name = "isMaskedFor", optional = true)
+    boolean isMaskedFor(Object target, @Type(clazz = ServerPlayerProxy.class) Object viewer);
+
+    @Nullable
+    @MethodInvoker(name = "getMaskAlias", optional = true)
+    String getMaskAlias(Object target);
 }

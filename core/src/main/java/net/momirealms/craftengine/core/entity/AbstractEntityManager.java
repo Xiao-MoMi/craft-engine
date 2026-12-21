@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.entity;
 
-import net.momirealms.craftengine.core.entity.setting.EntitySettings;
+import net.momirealms.craftengine.core.attribute.EntityAttributes;
+import net.momirealms.craftengine.core.attribute.PlayerHealthSnapshot;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.entity.tick.EntityTickScheduler;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -18,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 public abstract class AbstractEntityManager implements EntityManager {
     protected final CraftEngine plugin;
@@ -45,7 +48,7 @@ public abstract class AbstractEntityManager implements EntityManager {
 
     @Override
     @Nullable
-    public EntityDefinition entityDefinition(Key entityType) {
+    public EntityDefinition getDefinitionOrNull(Key entityType) {
         return this.entityDefinitions.get(entityType);
     }
 
@@ -90,10 +93,25 @@ public abstract class AbstractEntityManager implements EntityManager {
     public LivingEntityHolder trackLivingEntity(LivingEntity entity) {
         UUID uuid = entity.uuid();
         LivingEntityHolder previous = this.livingEntities.remove(uuid);
+        boolean joining = false;
+        PlayerHealthSnapshot transferHealth = null;
         if (previous != null) {
+            if (previous.entity == entity && entity instanceof Player && previous.attributes instanceof EntityAttributes attributes) {
+                joining = attributes.isJoining();
+                if (VersionHelper.hasFoliaPatch && !joining) {
+                    transferHealth = attributes.capturePlayerHealth();
+                }
+            }
             previous.close(false);
         }
-        LivingEntityHolder holder = createLivingEntityHolder(entity);
+        LivingEntityHolder holder = this.createLivingEntityHolder(entity);
+        if (holder.attributes instanceof EntityAttributes attributes) {
+            if (joining) {
+                attributes.onPlayerJoin();
+            } else if (transferHealth != null) {
+                attributes.onPlayerTransfer(transferHealth);
+            }
+        }
         LivingEntityHolder displaced = this.livingEntities.put(uuid, holder);
         if (displaced != null && displaced != holder) {
             displaced.close(false);
@@ -119,7 +137,23 @@ public abstract class AbstractEntityManager implements EntityManager {
     public void untrackLivingEntity(UUID uuid, boolean death) {
         LivingEntityHolder removed = this.livingEntities.remove(uuid);
         if (removed != null) {
-            removed.close(death);
+            try {
+                this.savePlayerHealth(removed, death);
+            } finally {
+                removed.close(death);
+            }
+        }
+    }
+
+    protected void saveOnlinePlayerHealth() {
+        for (LivingEntityHolder holder : this.livingEntities.values()) {
+            this.savePlayerHealth(holder, false);
+        }
+    }
+
+    private void savePlayerHealth(LivingEntityHolder holder, boolean death) {
+        if (holder.entity instanceof Player && holder.attributes instanceof EntityAttributes attributes) {
+            attributes.onPlayerUntrack(death);
         }
     }
 
@@ -151,6 +185,8 @@ public abstract class AbstractEntityManager implements EntityManager {
         return this.livingEntities.get(uuid);
     }
 
+    protected abstract EntityDefinition parseEntityDefinition(Key id, ConfigSection section, Path path, Consumer<ResourceException> errors);
+
     private final class EntityParser extends IdSectionConfigParser {
         public static final String[] CONFIG_SECTION_NAME = ConfigKeys.of("entit(y|ies)");
 
@@ -181,7 +217,7 @@ public abstract class AbstractEntityManager implements EntityManager {
 
         @Override
         protected void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            AbstractEntityManager.this.entityDefinitions.put(id, new EntityDefinition(id, EntitySettings.fromConfig(section.getSection("settings"))));
+            AbstractEntityManager.this.entityDefinitions.put(id, parseEntityDefinition(id, section, path, this::error));
         }
 
         @Override

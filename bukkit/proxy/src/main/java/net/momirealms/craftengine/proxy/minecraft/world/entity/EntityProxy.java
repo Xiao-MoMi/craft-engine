@@ -17,6 +17,9 @@ public interface EntityProxy {
     EntityProxy INSTANCE = ASMProxyFactory.create(EntityProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.entity.Entity");
 
+    @FieldGetter(name = "tickCount")
+    int tickCount(Object target);
+
     @FieldGetter(name = "ENTITY_COUNTER", isStatic = true, activeIf = "max_version=26.1.2")
     AtomicInteger getEntityCounter();
 
@@ -80,10 +83,13 @@ public interface EntityProxy {
     @FieldSetter(name = {"trackedEntity", "tracker"}, activeIf = "has_patch=paper")
     void setTrackedEntity(Object target, Object trackedEntity);
 
-    @FieldGetter(name = "wasTouchingWater")
+    @MethodInvoker(name = "isInWater", activeIf = "min_version=26.4")
+    boolean isInWater(Object target);
+
+    @FieldGetter(name = "wasTouchingWater", activeIf = "max_version=26.3")
     boolean isWasTouchingWater(Object target);
 
-    @FieldSetter(name = "wasTouchingWater")
+    @FieldSetter(name = "wasTouchingWater", activeIf = "max_version=26.3")
     void setWasTouchingWater(Object target, boolean wasTouchingWater);
 
     @MethodInvoker(name = "getOnPos")
@@ -149,6 +155,21 @@ public interface EntityProxy {
     @MethodInvoker(name = "getDeltaMovement")
     Object getDeltaMovement(Object target);
 
+    @MethodInvoker(name = "move")
+    void move(Object target, @Type(clazz = MoverTypeProxy.class) Object type, @Type(clazz = Vec3Proxy.class) Object displacement);
+
+    @MethodInvoker(name = "onGround")
+    boolean onGround(Object target);
+
+    @FieldGetter(name = "horizontalCollision")
+    boolean horizontalCollision(Object target);
+
+    @FieldGetter(name = "verticalCollision")
+    boolean verticalCollision(Object target);
+
+    @FieldGetter(name = "stuckSpeedMultiplier")
+    Object getStuckSpeedMultiplier(Object target);
+
     @MethodInvoker(name = "getBbWidth")
     float getBbWidth(Object target);
 
@@ -178,6 +199,9 @@ public interface EntityProxy {
 
     @MethodInvoker(name = "isRemoved")
     boolean isRemoved(Object target);
+
+    @FieldGetter(name = "inWorld", activeIf = "min_version=1.20.3")
+    boolean isInWorld(Object target);
 
     @FieldGetter(name = "blocksBuilding")
     boolean getBlocksBuilding(Object target);

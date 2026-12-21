@@ -186,6 +186,7 @@ templates#sounds:
   default:sound/wood:
     template: default:sound/block_template
     arguments::block_type: wood
+    merges::sounds::tags: [minecraft:sounds_wooden]
   default:sound/stone:
     template: default:sound/block_template
     arguments::block_type: stone

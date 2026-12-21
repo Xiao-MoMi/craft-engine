@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bedrock.text;
 
-import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -46,14 +45,6 @@ public final class FontData {
 
     public static FontData read(JsonReader reader) throws IOException {
         return FontDataJson.INSTANCE.read(reader);
-    }
-
-    public JsonObject toJson() {
-        return FontDataJson.INSTANCE.toJsonTree(this).getAsJsonObject();
-    }
-
-    public static FontData fromJson(JsonObject root) {
-        return FontDataJson.INSTANCE.fromJsonTree(root);
     }
 
     public static final class Font {

@@ -33,7 +33,7 @@ public final class HappyGhastFurnitureHitbox extends AbstractFurnitureHitBox {
     private final float yaw;
 
     HappyGhastFurnitureHitbox(Furniture furniture, HappyGhastFurnitureHitboxConfig config) {
-        super(furniture, config);
+        super(furniture);
         this.config = config;
         WorldPosition position = furniture.position();
         this.pos = furniture.getRelativePosition(config.position);

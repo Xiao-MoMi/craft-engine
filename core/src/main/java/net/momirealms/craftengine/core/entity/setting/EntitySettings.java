@@ -16,6 +16,7 @@ import java.util.Set;
 public final class EntitySettings {
     Map<Key, Double> attributeValues = Map.of();
     Set<Key> tags = Set.of();
+    boolean preventTransformation = true;
 
     private EntitySettings() {}
 
@@ -36,11 +37,8 @@ public final class EntitySettings {
             ConfigValue value = section.getValue(type);
             if (value == null) continue;
             String key = StringUtils.normalizeSettingsType(type);
-            collector.runCatching(() -> {
-                Optional.ofNullable(BuiltInRegistries.ENTITY_SETTINGS_TYPE.getValue(Key.ce(key)))
-                        .ifPresent(modifierType ->
-                                modifierType.factory().create(value).apply(settings));
-            });
+            collector.runCatching(() -> Optional.ofNullable(BuiltInRegistries.ENTITY_SETTINGS_TYPE.getValue(Key.ce(key)))
+                    .ifPresent(modifierType -> modifierType.factory().create(value).apply(settings)));
         }
         collector.throwIfPresent();
     }
@@ -59,13 +57,22 @@ public final class EntitySettings {
         return this;
     }
 
-    // 实体归属的自定义 tag（供属性 entities 限制、伤害公式 target 等按 #tag 匹配）
-    public Set<Key> tags() {
-        return this.tags;
+    public EntitySettings preventTransformation(boolean preventTransformation) {
+        this.preventTransformation = preventTransformation;
+        return this;
     }
 
     public EntitySettings tags(Set<Key> tags) {
         this.tags = tags;
         return this;
+    }
+
+    // 实体归属的自定义 tag（供属性 entities 限制、伤害公式 target 等按 #tag 匹配）
+    public Set<Key> tags() {
+        return this.tags;
+    }
+
+    public boolean preventTransformation() {
+        return this.preventTransformation;
     }
 }

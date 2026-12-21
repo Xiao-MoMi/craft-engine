@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.workflow;
 
 import net.momirealms.craftengine.bedrock.BedrockPackFiles;
+import net.momirealms.craftengine.bedrock.PlayerHeadList;
 import net.momirealms.craftengine.core.pack.host.ResourcePackHost;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.VersionHelper;
@@ -64,6 +65,13 @@ public final class PackWorkflowValidation {
         }
         if (dataPath.getParent() == null || !dataPath.equals(BedrockPackFiles.data(dataPath, dataPath.getParent()))) {
             throw new IllegalArgumentException(TranslationManager.message("resource_pack.bedrock.workflow.data_filename", dataPath.toString()));
+        }
+    }
+
+    public void publishGeyserHeads(String output) {
+        Path path = this.resolvePath(output);
+        if (path.getParent() == null || !PlayerHeadList.FILE_NAME.equals(path.getFileName().toString())) {
+            throw new IllegalArgumentException("The output file must be named " + PlayerHeadList.FILE_NAME + ", got " + path);
         }
     }
 

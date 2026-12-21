@@ -2,6 +2,7 @@ package net.momirealms.craftengine.proxy.minecraft.world.entity;
 
 import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
+import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
@@ -9,6 +10,7 @@ import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 @ReflectionProxy(name = {"net.minecraft.world.entity.EntityTypes"/*26.2+*/, "net.minecraft.world.entity.EntityType"})
 public interface EntityTypesProxy {
     EntityTypesProxy INSTANCE = ASMProxyFactory.create(EntityTypesProxy.class);
+    Class<?> CLASS = SparrowClass.find("net.minecraft.world.entity.EntityTypes", "net.minecraft.world.entity.EntityType");
     Object TEXT_DISPLAY = INSTANCE.getTextDisplay();
     Object ITEM_DISPLAY = INSTANCE.getItemDisplay();
     Object BLOCK_DISPLAY = INSTANCE.getBlockDisplay();

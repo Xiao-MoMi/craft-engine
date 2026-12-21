@@ -21,7 +21,6 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.loot.Loot;
 import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.pack.Pack;
-import net.momirealms.craftengine.core.pack.allocator.BlockStateCandidate;
 import net.momirealms.craftengine.core.pack.allocator.IdAllocator;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.pack.model.bbmodel.BBModelConverter;
@@ -41,9 +40,9 @@ import net.momirealms.craftengine.core.plugin.context.EventTriggerResolver;
 import net.momirealms.craftengine.core.plugin.context.function.Function;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.protocol.ClientboundVisualBlockStatesPacket;
+import net.momirealms.craftengine.core.registry.BlockRegistry;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.registry.Holder;
-import net.momirealms.craftengine.core.registry.WritableRegistry;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.collision.AABB;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -59,6 +58,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BiConsumer;
 
 public abstract class AbstractBlockManager extends AbstractModelGenerator implements BlockManager {
     private static final EventTriggerResolver EVENT_TRIGGER_RESOLVER = EventTriggerResolver.withAlias("break", EventTrigger.BLOCK_BREAK);
@@ -91,8 +91,6 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
     protected final Object[] customBlockHolders;
     // 自定义状态列表，会随着重载变化
     protected final ImmutableBlockState[] immutableBlockStates;
-    // 倒推缓存
-    protected final BlockStateCandidate[] autoVisualBlockStateCandidates;
     // 用于检测单个外观方块状态是否被绑定了不同模型，同时也帮助生成mod资源包
     protected final JsonElement[] tempVanillaBlockStateModels;
     // 临时存储哪些视觉方块被使用了
@@ -126,12 +124,11 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
         this.customBlockStates = new DelegatingBlockState[customBlockCount];
         this.immutableBlockStates = new ImmutableBlockState[customBlockCount];
         this.blockStateMappings = new int[customBlockCount + vanillaBlockStateCount];
-        this.autoVisualBlockStateCandidates = new BlockStateCandidate[vanillaBlockStateCount];
         this.tempVanillaBlockStateModels = new JsonElement[vanillaBlockStateCount];
         this.blockStateMappingParser = new BlockStateMappingParser();
         this.viewBlockingBlocks = new boolean[vanillaBlockStateCount + customBlockCount];
         this.internalIdAllocator = new IdAllocator(AbstractBlockManager.this.plugin.dataFolderPath().resolve("cache").resolve("custom_block_states.json"));
-        this.visualBlockStateAllocator = new VisualBlockStateAllocator(AbstractBlockManager.this.plugin.dataFolderPath().resolve("cache").resolve("visual_block_states.json"), this.autoVisualBlockStateCandidates, AbstractBlockManager.this::createVanillaBlockState);
+        this.visualBlockStateAllocator = new VisualBlockStateAllocator(this.plugin.dataFolderPath().resolve("cache").resolve("visual_block_states.json"), vanillaBlockStateCount, this::createVanillaBlockState);
         Arrays.fill(this.blockStateMappings, -1);
     }
 
@@ -165,10 +162,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
         this.isTransparentModelInUse = false;
         Arrays.fill(this.blockStateMappings, -1);
         Arrays.fill(this.immutableBlockStates, EmptyBlockDefinition.STATE);
-        Arrays.fill(this.autoVisualBlockStateCandidates, null);
-        for (AutoStateGroup autoStateGroup : AutoStateGroup.values()) {
-            autoStateGroup.reset();
-        }
+        this.visualBlockStateAllocator.clear();
     }
 
     @Override
@@ -323,6 +317,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
         @Override
         public void preProcess() {
             this.count = 0;
+            AbstractBlockManager.this.visualBlockStateAllocator.reset();
         }
 
         @Override
@@ -332,6 +327,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
 
         @Override
         public void parseSection(Pack pack, Path path, ConfigSection section) {
+            BiConsumer<BlockStateWrapper, RuntimeException> onError = (state, error) -> this.error(new UnknownResourceException(path, section.assemblePath(state.getAsString()), error));
             for (String before : section.keySet()) {
                 String after = section.getNonEmptyString(before);
                 BlockStateWrapper beforeState = createVanillaBlockState(before);
@@ -353,22 +349,9 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
                 Key blockOwnerId = getBlockOwnerId(beforeState);
                 List<BlockStateWrapper> blockStateWrappers = AbstractBlockManager.this.blockStateArranger.computeIfAbsent(blockOwnerId, k -> new ArrayList<>());
                 blockStateWrappers.add(beforeState);
-                AbstractBlockManager.this.autoVisualBlockStateCandidates[beforeState.registryId()] = createVisualBlockCandidate(beforeState);
+                AbstractBlockManager.this.visualBlockStateAllocator.addCandidate(blockOwnerId, beforeState, onError);
                 this.count++;
             }
-        }
-
-        @Nullable
-        public BlockStateCandidate createVisualBlockCandidate(BlockStateWrapper blockState) {
-            List<AutoStateGroup> groups = AutoStateGroup.findGroups(blockState);
-            if (!groups.isEmpty()) {
-                BlockStateCandidate candidate = new BlockStateCandidate(blockState);
-                for (AutoStateGroup group : groups) {
-                    group.addCandidate(candidate);
-                }
-                return candidate;
-            }
-            return null;
         }
     }
 
@@ -437,7 +420,6 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
             CustomBlockSettingType.freeze();
             EmptyBlockDefinition.STATE.settings().initializeCustomData();
             AbstractBlockManager.this.internalIdAllocator.reset(0, Config.serverSideBlocks() - 1);
-            AbstractBlockManager.this.visualBlockStateAllocator.reset();
             try {
                 AbstractBlockManager.this.visualBlockStateAllocator.loadFromCache();
             } catch (IOException e) {
@@ -482,6 +464,20 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
             }
         }
 
+        private AutoStateGroup parseAutoStateGroup(ConfigValue value) {
+            String id = value.getAsString();
+            VisualBlockStateAllocator allocator = AbstractBlockManager.this.visualBlockStateAllocator;
+            AutoStateGroup group = allocator.groupById(id);
+            if (group == null) {
+                StringJoiner names = new StringJoiner(", ");
+                for (AutoStateGroup registered : allocator.groups()) {
+                    registered.ids().forEach(names::add);
+                }
+                throw new KnownResourceException(ConfigConstants.PARSE_ENUM_FAILED, value.path(), id, names.toString());
+            }
+            return group;
+        }
+
         private static final String[] STATE = ConfigKeys.of("state(s)");
         private static final String[] EVENTS = ConfigKeys.of("event(s)");
         private static final String[] AUTO_STATE = ConfigKeys.of("auto_state");
@@ -509,10 +505,9 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
             ConfigSection stateSection = section.getNonNullSection(STATE);
             // 读取方块属性
             Map<String, Property<?>> properties = stateSection.getValue("properties", v -> parseBlockProperties(v.getAsSection()), Map.of());
-            // 注册方块容器
-            Holder.Reference<BlockDefinition> holder = ((WritableRegistry<BlockDefinition>) BuiltInRegistries.BLOCK).getOrRegisterForHolder(ResourceKey.create(BuiltInRegistries.BLOCK.key().location(), id));
             // 先绑定无效方块，防止因为后续报错导致未绑定
-            holder.bindValue(new InactiveBlockDefinition(holder));
+            BlockRegistry<BlockDefinition> registry = (BlockRegistry<BlockDefinition>) BuiltInRegistries.BLOCK;
+            Holder.Reference<BlockDefinition> holder = registry.registerOrReplace(id, InactiveBlockDefinition::new);
             // 根据properties生成variant provider
             BlockStateVariantProvider variantProvider = new BlockStateVariantProvider(holder, (owner, provider, propertyMap) -> {
                 ImmutableBlockState blockState = new ImmutableBlockState(owner, provider, propertyMap);
@@ -647,14 +642,14 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
                         String cacheId;
                         if (autoStateValue.is(Map.class)) {
                             ConfigSection advancedAutoState = autoStateValue.getAsSection();
-                            group = advancedAutoState.getValue("type", v -> v.getAsEnum(AutoStateGroup.class, AutoStateGroup::byId), AutoStateGroup.SOLID);
+                            group = advancedAutoState.getValue("type", this::parseAutoStateGroup, AutoStateGroups.SOLID);
                             if (advancedAutoState.containsKey("id")) {
                                 cacheId = group.id() + "[id=" + advancedAutoState.getString("id") + "]";
                             } else {
                                 cacheId = appearanceName.isEmpty() ? id.asString() : id.asString() + "[appearance=" + appearanceName + "]";
                             }
                         } else {
-                            group = autoStateValue.getAsEnum(AutoStateGroup.class, AutoStateGroup::byId);
+                            group = this.parseAutoStateGroup(autoStateValue);
                             cacheId = appearanceName.isEmpty() ? id.asString() : id.asString() + "[appearance=" + appearanceName + "]";
                         }
                         futureVisualStates.put(
@@ -678,11 +673,12 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
                         if (t2 instanceof CompletionException e) {
                             Throwable cause = e.getCause();
                             if (cause instanceof VisualBlockStateAllocator.StateExhaustedException exhausted) {
-                                error(new KnownResourceException(path,
+                                error(new KnownResourceException(
+                                        path,
                                         "resource.block.state.visual_state_exhausted",
                                         stateSection.path(),
                                         exhausted.group().id(),
-                                        String.valueOf(exhausted.group().candidateCount()),
+                                        String.valueOf(AbstractBlockManager.this.visualBlockStateAllocator.candidates(exhausted.group()).size()),
                                         exhausted.appearance()
                                 ));
                                 return;

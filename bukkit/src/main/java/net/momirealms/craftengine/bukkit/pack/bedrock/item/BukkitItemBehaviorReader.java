@@ -5,7 +5,10 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.behavior.BlockItem;
 import net.momirealms.craftengine.core.item.behavior.ItemBehavior;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription;
-import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription.*;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription.SwingAnimation;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription.Ticks;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription.Use;
+import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorDescription.UseAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBehaviorReader;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
@@ -26,8 +29,8 @@ public final class BukkitItemBehaviorReader implements ItemBehaviorReader {
                 this.chargeDuration(itemType),
                 ItemStackProxy.INSTANCE.useOnRelease(stack)
         );
-        Swing attack;
-        Swing interact;
+        SwingAnimation attack;
+        SwingAnimation interact;
         if (VersionHelper.isOrAbove26_3) {
             attack = readSwing(ItemStackProxy.INSTANCE.getAttackAnimation(stack));
             interact = readSwing(ItemStackProxy.INSTANCE.getInteractAnimation(stack));
@@ -35,16 +38,11 @@ public final class BukkitItemBehaviorReader implements ItemBehaviorReader {
             attack = readSwing(ItemStackProxy.INSTANCE.getSwingAnimation(stack));
             interact = attack;
         } else {
-            attack = Swing.LEGACY;
+            attack = SwingAnimation.WHACK;
             interact = attack;
         }
         ItemBehavior itemBehavior = serverItem.getBehavior().orElse(null);
-        return new ItemBehaviorDescription(
-                use,
-                attack,
-                interact,
-                itemBehavior != null && itemBehavior.getFirst(BlockItem.class) != null
-        );
+        return new ItemBehaviorDescription(use, attack, interact, itemBehavior != null && itemBehavior.getFirst(BlockItem.class) != null);
     }
 
     private int maximumDuration(Object stack, Object itemType) {
@@ -78,8 +76,7 @@ public final class BukkitItemBehaviorReader implements ItemBehaviorReader {
         return null;
     }
 
-    private Swing readSwing(Object animation) {
-        SwingAnimation type = SwingAnimation.valueOf(((Enum<?>) SwingAnimationProxy.INSTANCE.type(animation)).name());
-        return new Swing(type, SwingAnimationProxy.INSTANCE.duration(animation));
+    private SwingAnimation readSwing(Object animation) {
+        return SwingAnimation.valueOf(((Enum<?>) SwingAnimationProxy.INSTANCE.type(animation)).name());
     }
 }

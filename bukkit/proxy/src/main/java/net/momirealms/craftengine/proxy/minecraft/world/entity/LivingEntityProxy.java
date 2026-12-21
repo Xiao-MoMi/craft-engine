@@ -57,13 +57,17 @@ public interface LivingEntityProxy extends EntityProxy {
     @MethodInvoker(name = "startUsingItem")
     void startUsingItem(Object target, @Type(clazz = InteractionHandProxy.class) Object hand);
 
+    @MethodInvoker(name = "getUseItem")
+    Object getUseItem(Object target);
+
+    @MethodInvoker(name = "getUsedItemHand")
+    Object getUsedItemHand(Object target);
+
     @MethodInvoker(name = "getLastHurtByPlayer", activeIf = "min_version=1.21.5")
     Object getLastHurtByPlayer(Object target);
 
     @MethodInvoker(name = "swing", activeIf = "max_version=26.2")
-    default void swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, boolean updateSelf) {
-        swing(target, hand, net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy.DEFAULT, updateSelf);
-    }
+    void swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, boolean updateSelf);
 
     @MethodInvoker(name = "swing", activeIf = "min_version=26.3")
     boolean swing(Object target, @Type(clazz = InteractionHandProxy.class) Object hand, @Type(clazz = net.momirealms.craftengine.proxy.minecraft.world.item.component.SwingAnimationProxy.class) Object animation, boolean updateSelf);

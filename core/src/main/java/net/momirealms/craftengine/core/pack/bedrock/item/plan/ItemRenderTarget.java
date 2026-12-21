@@ -26,10 +26,14 @@ public sealed interface ItemRenderTarget {
         return false;
     }
 
-    record Model(Key model, List<Tint> tints, @Nullable Key headSkin) implements ItemRenderTarget {
+    record Model(Key model, List<Tint> tints, @Nullable Key headSkin, boolean dynamicHead, @Nullable Key headModel) implements ItemRenderTarget {
 
         public Model(Key model, List<Tint> tints) {
-            this(model, tints, null);
+            this(model, tints, null, false, null);
+        }
+
+        public Model(Key model, List<Tint> tints, Key headSkin) {
+            this(model, tints, headSkin, false, null);
         }
 
         public Model {

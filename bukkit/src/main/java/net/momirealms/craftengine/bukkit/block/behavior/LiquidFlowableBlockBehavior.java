@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.block.behavior;
 
+import net.momirealms.craftengine.bukkit.util.FluidUtils;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.UpdateFlags;
 import net.momirealms.craftengine.core.block.behavior.BlockBehaviorFactory;
@@ -12,7 +13,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.LevelWriterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.WorldGenRegionProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidsProxy;
 
 public final class LiquidFlowableBlockBehavior extends BukkitBlockBehavior implements LiquidBlockContainer {
     public static final BlockBehaviorFactory<LiquidFlowableBlockBehavior> FACTORY = new Factory();
@@ -35,7 +35,7 @@ public final class LiquidFlowableBlockBehavior extends BukkitBlockBehavior imple
         Object blockState = args[2];
         Object fluidState = args[3];
         Object fluidType = FluidStateProxy.INSTANCE.getType(fluidState);
-        if (fluidType == FluidsProxy.LAVA || fluidType == FluidsProxy.FLOWING_LAVA) {
+        if (FluidUtils.isLava(fluidType)) {
             LevelAccessorProxy.INSTANCE.levelEvent(level, WorldEvents.LAVA_CONVERTS_BLOCK, pos, 0);
         } else {
             if (this.dropItem && !WorldGenRegionProxy.CLASS.isInstance(level)) {

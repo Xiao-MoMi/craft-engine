@@ -9,7 +9,6 @@ import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.AbstractFurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfigFactory;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitboxPart;
-import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
@@ -45,18 +44,19 @@ public final class ShulkerFurnitureHitboxConfig extends AbstractFurnitureHitBoxC
     final List<Object> closedShulkerValues;
     public final AABBCreator aabbCreator;
 
-    private ShulkerFurnitureHitboxConfig(SeatConfig[] seats,
-                                        Vector3f position,
-                                        boolean canUseItemOn,
-                                        boolean blocksBuilding,
-                                        boolean canBeHitByProjectile,
-                                        float scale,
-                                        byte peek,
-                                        boolean interactive,
-                                        boolean interactionEntity,
-                                        boolean invisible,
-                                        Direction direction) {
-        super(seats, position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
+    private ShulkerFurnitureHitboxConfig(
+            Vector3f position,
+            boolean canUseItemOn,
+            boolean blocksBuilding,
+            boolean canBeHitByProjectile,
+            float scale,
+            byte peek,
+            boolean interactive,
+            boolean interactionEntity,
+            boolean invisible,
+            Direction direction
+    ) {
+        super(position, canUseItemOn, blocksBuilding, canBeHitByProjectile);
         this.colliderProperties = ColliderProperties.of(true, blocksBuilding, canBeHitByProjectile);
         this.scale = scale;
         this.peek = peek;
@@ -321,7 +321,6 @@ public final class ShulkerFurnitureHitboxConfig extends AbstractFurnitureHitBoxC
         @Override
         public ShulkerFurnitureHitboxConfig create(ConfigSection section) {
             return new ShulkerFurnitureHitboxConfig(
-                    section.getList("seats", SeatConfig::fromConfig).toArray(new SeatConfig[0]),
                     section.getVector3f("position", ConfigConstants.ZERO_VECTOR3),
                     section.getBoolean(CAN_USE_ITEM_ON, true),
                     section.getBoolean(BLOCKS_BUILDING, true),

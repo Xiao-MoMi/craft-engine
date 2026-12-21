@@ -28,10 +28,7 @@ import net.momirealms.sparrow.nbt.ListTag;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class CEChunk {
@@ -181,6 +178,38 @@ public class CEChunk {
 
     public ConstantBlockEntityRenderer addConstantBlockEntityRenderer(BlockPos pos, ImmutableBlockState state) {
         return this.addConstantBlockEntityRenderer(pos, state, null);
+    }
+
+    public void replaceConstantBlockEntityRenderers(@NotNull Collection<BlockPos> positions) {
+        int minX = this.chunkPos.x << 4;
+        int minZ = this.chunkPos.z << 4;
+        Object2ObjectOpenHashMap<BlockPos, ImmutableBlockState> pending = new Object2ObjectOpenHashMap<>(positions.size());
+        for (BlockPos source : positions) {
+            BlockPos target = new BlockPos(minX + (source.x & 15), source.y, minZ + (source.z & 15));
+            ImmutableBlockState state = this.getBlockState(target);
+            if (state.hasConstantBlockEntityRenderer() && state.constantRenderers().length > 0) {
+                pending.put(target, state);
+            }
+        }
+
+        List<BlockPos> existing = this.constantBlockEntityRendererPositions();
+        if (existing.isEmpty() && pending.isEmpty()) {
+            return;
+        }
+        try {
+            // Reuse elements already tracked at the destination. Only new positions remain in pending.
+            for (BlockPos pos : existing) {
+                ImmutableBlockState state = pending.remove(pos);
+                if (state == null) {
+                    this.removeConstantBlockEntityRenderer(pos);
+                } else {
+                    this.addConstantBlockEntityRenderer(pos, state, this.getConstantBlockEntityRenderer(pos));
+                }
+            }
+            pending.forEach(this::addConstantBlockEntityRenderer);
+        } finally {
+            this.setUnsaved(true);
+        }
     }
 
     private static void updateBlockEntityVisibility(Player player, ConstantBlockEntityElement before, ConstantBlockEntityElement after) {
@@ -719,18 +748,25 @@ public class CEChunk {
 
     @Nullable
     public BlockEntity getBlockEntity(BlockPos pos, boolean create) {
-        BlockEntity blockEntity = this.blockEntities.get(pos.asLong());
-        if (blockEntity == null) {
-            if (create) {
-                blockEntity = createBlockEntity(pos);
-                if (blockEntity != null) {
-                    this.addBlockEntity(blockEntity);
-                }
-            }
-        } else {
-            if (!blockEntity.isValid()) {
-                this.blockEntities.remove(pos.asLong());
-                return null;
+        return this.getBlockEntity(pos.asLong(), create ? pos : null);
+    }
+
+    @Nullable
+    public BlockEntity getBlockEntity(long packedPos) {
+        return this.getBlockEntity(packedPos, null);
+    }
+
+    @Nullable
+    private BlockEntity getBlockEntity(long packedPos, @Nullable BlockPos createAt) {
+        BlockEntity blockEntity = this.blockEntities.get(packedPos);
+        if (blockEntity != null && !blockEntity.isValid()) {
+            this.blockEntities.remove(packedPos);
+            return null;
+        }
+        if (blockEntity == null && createAt != null) {
+            blockEntity = this.createBlockEntity(createAt);
+            if (blockEntity != null) {
+                this.addBlockEntity(blockEntity);
             }
         }
         return blockEntity;
@@ -814,6 +850,28 @@ public class CEChunk {
     @NotNull
     public CESection sectionById(int sectionId) {
         return this.sections[sectionIndex(sectionId)];
+    }
+
+    public void setSection(@NotNull CESection section) {
+        this.sections[this.sectionIndex(section.sectionY)] = section;
+        this.setUnsaved(true);
+    }
+
+    public void setSections(@NotNull CESection[] sections) {
+        if (sections.length == 0) {
+            return;
+        }
+        for (CESection section : sections) {
+            Objects.checkIndex(this.sectionIndex(section.sectionY), this.sections.length);
+        }
+        this.replaceSections(sections);
+    }
+
+    protected void replaceSections(CESection[] sections) {
+        for (CESection section : sections) {
+            this.sections[this.sectionIndex(section.sectionY)] = section;
+        }
+        this.setUnsaved(true);
     }
 
     public int sectionIndex(int sectionId) {

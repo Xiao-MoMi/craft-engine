@@ -9,6 +9,7 @@ final class ItemRegistrationIndex {
     private final Map<ClientModel, Key> models;
     // 记录所有已占用的基岩物品 ID，包括共用同一模型组合的不同物品 ID，用于检查注册冲突。
     private final Set<Key> identifiers;
+    private final Map<Key, Map<Float, ResolvedItemBinding>> headOverrides = new HashMap<>();
 
     ItemRegistrationIndex(List<ResolvedItemBinding> explicitItems) {
         this.models = HashMap.newHashMap(explicitItems.size());
@@ -16,6 +17,10 @@ final class ItemRegistrationIndex {
         for (ResolvedItemBinding item : explicitItems) {
             this.models.putIfAbsent(new ClientModel(item.clientItemType(), item.itemModel()), item.bedrockId());
             this.identifiers.add(item.bedrockId());
+            Integer modelData = item.clientProperties().headModelData();
+            if (modelData != null) {
+                this.headOverrides.computeIfAbsent(item.clientItemType(), ignored -> new HashMap<>()).put(modelData.floatValue(), item);
+            }
         }
     }
 
@@ -25,6 +30,11 @@ final class ItemRegistrationIndex {
 
     boolean containsModel(Key itemType, Key itemModel) {
         return this.models.containsKey(new ClientModel(itemType, itemModel));
+    }
+
+    ItemModelDefinitionBinding bindHeadOverrides(Key itemType, ItemModelDefinitionBinding definition) {
+        Map<Float, ResolvedItemBinding> overrides = this.headOverrides.get(itemType);
+        return overrides == null ? definition : definition.withHeadOverrides(overrides);
     }
 
     boolean add(ResolvedItemBinding item) {

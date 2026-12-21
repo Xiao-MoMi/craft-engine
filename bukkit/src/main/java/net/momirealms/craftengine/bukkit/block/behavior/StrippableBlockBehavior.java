@@ -18,6 +18,7 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
+import net.momirealms.craftengine.core.plugin.config.ConfigValue;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.ItemUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -135,7 +136,9 @@ public final class StrippableBlockBehavior extends BukkitBlockBehavior {
         }
 
         BlockPos pos = context.getClickedPos();
-        context.getLevel().playBlockSound(Vec3d.atCenterOf(pos), this.stripSound);
+        if (this.stripSound != null) {
+            context.getLevel().playBlockSound(Vec3d.atCenterOf(pos), this.stripSound);
+        }
         LevelWriterProxy.INSTANCE.setBlock(context.getLevel().minecraftWorld(), LocationUtils.toBlockPos(pos), newState.minecraftState(), UpdateFlags.UPDATE_ALL_IMMEDIATE);
         LevelUtils.sendGameEvent(clicked.block().getWorld(), bukkitPlayer, GameEvent.BLOCK_CHANGE, new Vector(pos.x(), pos.y(), pos.z()));
         Material material = MaterialUtils.getMaterial(item.vanillaId());
@@ -170,7 +173,8 @@ public final class StrippableBlockBehavior extends BukkitBlockBehavior {
                     tools.add(Key.of(entry));
                 }
             }
-            SoundData stripSound = section.getValue("sound", v -> SoundData.fromConfig(v, SoundData.SoundValue.FIXED_1, SoundData.SoundValue.FIXED_1), DEFAULT_STRIP_SOUND);
+            ConfigValue sound = section.getValue("sound");
+            SoundData stripSound = sound == null ? DEFAULT_STRIP_SOUND : SoundData.fromConfig(sound, SoundData.SoundValue.FIXED_1, SoundData.SoundValue.FIXED_1);
             return new StrippableBlockBehavior(
                     block,
                     section.getNonNullString("stripped"),

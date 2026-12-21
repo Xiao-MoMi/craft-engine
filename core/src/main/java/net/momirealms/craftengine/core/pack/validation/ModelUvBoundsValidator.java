@@ -20,19 +20,20 @@ public final class ModelUvBoundsValidator {
     }
 
     public static List<Problem> validate(JsonObject model, Map<String, Key> textures) {
-        if (!(model.get(ModelJsonKeys.ELEMENTS) instanceof JsonArray elements)) {
+        if (!(model.get(ModelJsonKeys.ELEMENTS) instanceof JsonArray elements) || elements.isEmpty()) {
             return List.of();
         }
 
-        List<Problem> problems = new ArrayList<>();
+        List<Problem> problems = null;
+        float[] from = new float[3];
+        float[] to = new float[3];
+        float[] explicitUv = new float[4];
         for (int elementIndex = 0; elementIndex < elements.size(); elementIndex++) {
             if (!(elements.get(elementIndex) instanceof JsonObject element)) {
                 continue;
             }
 
-            float[] from = readVector(element, ModelJsonKeys.FROM);
-            float[] to = readVector(element, ModelJsonKeys.TO);
-            if (from == null || to == null || !(element.get(ModelJsonKeys.FACES) instanceof JsonObject faces)) {
+            if (!(element.get(ModelJsonKeys.FACES) instanceof JsonObject faces) || !readFiniteFloats(element.get(ModelJsonKeys.FROM), from) || !readFiniteFloats(element.get(ModelJsonKeys.TO), to)) {
                 continue;
             }
 
@@ -41,13 +42,23 @@ public final class ModelUvBoundsValidator {
                     continue;
                 }
 
-                float[] uv = face.has(ModelJsonKeys.UV)
-                        ? readUv(face)
-                        : ModelUtils.defaultUv(entry.getKey(), from, to);
+                JsonElement coordinates = face.get(ModelJsonKeys.UV);
+                float[] uv;
+                if (coordinates == null) {
+                    uv = ModelUtils.defaultUv(entry.getKey(), from, to);
+                } else {
+                    if (!readFiniteFloats(coordinates, explicitUv)) {
+                        continue;
+                    }
+                    uv = explicitUv;
+                }
                 if (uv == null || !isOutOfBounds(uv)) {
                     continue;
                 }
 
+                if (problems == null) {
+                    problems = new ArrayList<>();
+                }
                 problems.add(new Problem(
                         elementIndex,
                         entry.getKey(),
@@ -56,7 +67,7 @@ public final class ModelUvBoundsValidator {
                 ));
             }
         }
-        return problems;
+        return problems == null ? List.of() : problems;
     }
 
     public static int fix(JsonObject model, List<Problem> problems) {
@@ -84,37 +95,22 @@ public final class ModelUvBoundsValidator {
         return fixed;
     }
 
-    private static float[] readVector(JsonObject object, String key) {
-        if (!(object.get(key) instanceof JsonArray array) || array.size() != 3) {
-            return null;
+    private static boolean readFiniteFloats(JsonElement coordinates, float[] values) {
+        if (!(coordinates instanceof JsonArray array) || array.size() != values.length) {
+            return false;
         }
-        return readFiniteFloats(array, 3);
-    }
-
-    private static float[] readUv(JsonObject face) {
-        if (!(face.get(ModelJsonKeys.UV) instanceof JsonArray array)) {
-            return null;
-        }
-        if (array.size() != 4) {
-            return null;
-        }
-        return readFiniteFloats(array, 4);
-    }
-
-    private static float[] readFiniteFloats(JsonArray array, int size) {
-        float[] values = new float[size];
         try {
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < values.length; i++) {
                 float value = array.get(i).getAsFloat();
                 if (!Float.isFinite(value)) {
-                    return null;
+                    return false;
                 }
                 values[i] = value;
             }
         } catch (RuntimeException ignored) {
-            return null;
+            return false;
         }
-        return values;
+        return true;
     }
 
     private static boolean isRenderable(String face, float[] from, float[] to) {

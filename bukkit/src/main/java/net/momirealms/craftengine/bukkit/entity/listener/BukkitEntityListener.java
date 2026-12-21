@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
 import net.momirealms.craftengine.bukkit.plugin.listener.AbstractListener;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
+import net.momirealms.craftengine.core.attribute.EntityAttributes;
 import net.momirealms.craftengine.core.entity.EntityTypeKeys;
 import net.momirealms.craftengine.core.entity.LivingEntityHolder;
 import net.momirealms.craftengine.core.entity.effect.PotionEffectSnapshot;
@@ -31,7 +32,10 @@ public final class BukkitEntityListener extends AbstractListener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         BukkitServerPlayer player = BukkitAdaptor.adapt(event.getPlayer());
         if (player != null && player.isAlive() && Config.shouldTrackEntity(EntityTypeKeys.PLAYER)) {
-            this.manager.trackLivingEntity(player);
+            LivingEntityHolder holder = this.manager.trackLivingEntity(player);
+            if (holder != null) {
+                holder.ifAttributesExist(EntityAttributes::onPlayerJoin);
+            }
         }
     }
 

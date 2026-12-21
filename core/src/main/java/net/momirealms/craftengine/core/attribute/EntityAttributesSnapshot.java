@@ -30,6 +30,6 @@ public final class EntityAttributesSnapshot implements AttributeGetter {
 
     @Override
     public double getAttributeValue(Attribute attribute) {
-        return this.data.getDouble(attribute.id().asString(), 0.0);
+        return this.data.getDouble(attribute.snapshotKey(), 0.0);
     }
 }

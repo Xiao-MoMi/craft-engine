@@ -50,6 +50,14 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+relocation.applyRules(mapOf(
+    "net.momirealms.sparrow.yaml" to "net.momirealms.craftengine.bedrock.geyser.libs.yaml",
+    "com.google.gson" to "net.momirealms.craftengine.bedrock.geyser.libs.gson",
+    "net.momirealms.craftengine.bedrock.text" to "net.momirealms.craftengine.bedrock.geyser.libs.bedrock.text", // 为了解决gson重定位问题
+    "net.momirealms.sparrow.reflection" to "net.momirealms.craftengine.bedrock.geyser.libs.reflection",
+    "net.bytebuddy" to "net.momirealms.craftengine.bedrock.geyser.libs.bytebuddy"
+))
+
 tasks {
     processResources {
         filteringCharset = "UTF-8"
@@ -78,11 +86,6 @@ tasks {
         dependencies {
             exclude(dependency("com.google.errorprone:error_prone_annotations:.*"))
         }
-        relocate("net.momirealms.sparrow.yaml", "net.momirealms.craftengine.bedrock.geyser.libs.yaml")
-        relocate("com.google.gson", "net.momirealms.craftengine.bedrock.geyser.libs.gson")
-        relocate("net.momirealms.craftengine.bedrock.text", "net.momirealms.craftengine.bedrock.geyser.libs.bedrock.text") // 为了解决gson重定位问题
-        relocate("net.momirealms.sparrow.reflection", "net.momirealms.craftengine.bedrock.geyser.libs.reflection")
-        relocate("net.bytebuddy", "net.momirealms.craftengine.bedrock.geyser.libs.bytebuddy")
         archiveFileName = "craft-engine-geyser-extension-${project.version}.jar"
         destinationDirectory.set(file("$rootDir/target"))
     }

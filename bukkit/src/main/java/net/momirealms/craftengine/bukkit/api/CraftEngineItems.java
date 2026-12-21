@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.api;
 
+import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.item.BukkitItemDefinition;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
@@ -86,5 +87,15 @@ public final class CraftEngineItems {
     public static Key getCustomItemId(@NotNull ItemStack itemStack) {
         if (ItemStackUtils.isEmpty(itemStack)) return null;
         return BukkitItemManager.instance().customId(itemStack);
+    }
+
+    /**
+     * Wraps the Bukkit ItemStack
+     *
+     * @param itemStack itemStack
+     * @return the wrapped item
+     */
+    public static BukkitItem wrap(@NotNull final ItemStack itemStack) {
+        return BukkitItemManager.instance().wrap(itemStack);
     }
 }

@@ -7,7 +7,6 @@ import net.momirealms.craftengine.core.block.UpdateFlags;
 import net.momirealms.craftengine.core.entity.furniture.Furniture;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureDefinition;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureSnapshotState;
-import net.momirealms.craftengine.core.entity.furniture.FurnitureVariant;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorFactory;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorTemplate;
 import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureController;
@@ -73,8 +72,7 @@ public final class GlowingFurnitureBehaviorTemplate extends FurnitureBehaviorTem
     public static final class GlowingFurnitureController extends FurnitureController {
         private static final CustomDataType<List<LightData>> LIGHT_DATA_KEY = new CustomDataType<>();
         private final GlowingFurnitureBehaviorTemplate behavior;
-        private boolean unloaded = false;
-        private List<LightData> placedLights;
+        private List<LightData> placedLights = List.of();
 
         public GlowingFurnitureController(Furniture furniture, GlowingFurnitureBehaviorTemplate behavior) {
             super(furniture);
@@ -82,15 +80,8 @@ public final class GlowingFurnitureBehaviorTemplate extends FurnitureBehaviorTem
         }
 
         @Override
-        public void onVariantChange(FurnitureVariant previousVariant) {
-            List<LightConfig> oldLightData = this.behavior.getLightDataByVariant(previousVariant.name());
-            List<LightConfig> lightData = this.behavior.getLightDataByVariant(furniture.getCurrentVariant().name());
-            if (!oldLightData.isEmpty() || !lightData.isEmpty()) {
-                this.removeLightBlocks(true);
-                this.setLightBlocks();
-            } else {
-                this.updateLightData();
-            }
+        public void onVariantUnload() {
+            this.removeLightBlocks(true);
         }
 
         @Override
@@ -123,24 +114,15 @@ public final class GlowingFurnitureBehaviorTemplate extends FurnitureBehaviorTem
         @Override
         public void preRemove(@Nullable Player player) {
             this.removeLightBlocks(true);
-            this.unloaded = true;
-        }
-
-        @Override
-        public void onLoad() {
-            this.unloaded = false;
-            this.setLightBlocks();
         }
 
         @Override
         public void onUnload() {
-            if (!this.unloaded) {
-                this.removeLightBlocks(false);
-                this.unloaded = true;
-            }
+            this.removeLightBlocks(false);
         }
 
-        private void setLightBlocks() {
+        @Override
+        public void onVariantLoad() {
             this.updateLightData();
             if (!this.placedLights.isEmpty()) {
                 FurnitureLightData realLightData = this.getOrCreateLightData();
@@ -156,10 +138,12 @@ public final class GlowingFurnitureBehaviorTemplate extends FurnitureBehaviorTem
         }
 
         private void removeLightBlocks(boolean remove) {
-            if (this.placedLights != null && !this.placedLights.isEmpty()) {
+            if (!this.placedLights.isEmpty()) {
+                List<LightData> lights = this.placedLights;
+                this.placedLights = List.of();
                 FurnitureLightData realLightData = this.getOrCreateLightData();
-                for (int i = 0; i < this.placedLights.size(); i++) {
-                    LightData removeData = this.placedLights.get(i);
+                for (int i = 0; i < lights.size(); i++) {
+                    LightData removeData = lights.get(i);
                     BlockPos blockPos = removeData.blockPos;
                     int changed = realLightData.removeLightData(blockPos, removeData.light());
                     if (changed != -1 && remove) {

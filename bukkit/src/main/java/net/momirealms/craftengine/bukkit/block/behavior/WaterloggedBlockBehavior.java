@@ -63,7 +63,8 @@ public class WaterloggedBlockBehavior extends BukkitBlockBehavior implements Buk
 
     @Override
     public boolean canPlaceLiquid(Object thisBlock, Object[] args) {
-        return args[canPlaceLiquid$liquid] == FluidsProxy.WATER;
+        Object liquid = args[canPlaceLiquid$liquid];
+        return VersionHelper.isOrAbove26_4 ? FluidStateProxy.INSTANCE.isSourceOfType(liquid, FluidsProxy.WATER) : liquid == FluidsProxy.WATER;
     }
 
     @Override

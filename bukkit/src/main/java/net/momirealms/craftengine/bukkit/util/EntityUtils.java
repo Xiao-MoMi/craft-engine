@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.entity.BukkitItemEntity;
 import net.momirealms.craftengine.bukkit.entity.BukkitLivingEntity;
+import net.momirealms.craftengine.bukkit.entity.BukkitMob;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.core.entity.data.EntityData;
 import net.momirealms.craftengine.core.util.Key;
@@ -26,10 +27,7 @@ import net.momirealms.craftengine.proxy.minecraft.server.level.ServerChunkCacheP
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.network.ServerPlayerConnectionProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.PoseProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.PositionMoveRotationProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.*;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.item.ItemEntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.vehicle.DismountHelperProxy;
@@ -59,6 +57,7 @@ public final class EntityUtils {
         m.put(ServerPlayerProxy.CLASS, e -> BukkitNetworkManager.instance().getOnlineUser(EntityProxy.INSTANCE.getUUID(e)));
         m.put(PlayerProxy.CLASS, e -> BukkitNetworkManager.instance().getOnlineUser(EntityProxy.INSTANCE.getUUID(e)));
         m.put(LivingEntityProxy.CLASS, BukkitLivingEntity::new);
+        m.put(MobProxy.CLASS, BukkitMob::new);
         m.put(ItemEntityProxy.CLASS, BukkitItemEntity::new);
         m.put(EntityProxy.CLASS, BukkitEntity::new);
     });
@@ -66,9 +65,20 @@ public final class EntityUtils {
 
     private EntityUtils() {}
 
+    public static boolean isInWater(Object entity) {
+        return VersionHelper.isOrAbove26_4 ? EntityProxy.INSTANCE.isInWater(entity) : EntityProxy.INSTANCE.isWasTouchingWater(entity);
+    }
+
     public static Object createUpdatePosPacket(int entityId, double x, double y, double z, float yRot, float xRot, boolean onGround) {
         if (VersionHelper.isOrAbove1_21_2) {
             Object position = Vec3Proxy.INSTANCE.newInstance(x, y, z);
+            if (VersionHelper.isOrAbove26_3) {
+                Object path = PositionPathProxy.INSTANCE.of(position);
+                if (VersionHelper.isOrAbove26_4) {
+                    return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, path, yRot, xRot, yRot, onGround);
+                }
+                return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, path, yRot, xRot, onGround);
+            }
             Object values = PositionMoveRotationProxy.INSTANCE.newInstance(position, Vec3Proxy.ZERO, yRot, xRot);
             return ClientboundEntityPositionSyncPacketProxy.INSTANCE.newInstance(entityId, values, onGround);
         } else {
@@ -135,7 +145,10 @@ public final class EntityUtils {
     }
 
     public static Key getEntityType(Entity entity) {
-        Object nmsEntity = CraftEntityProxy.INSTANCE.getEntity(entity);
+        return getEntityType(CraftEntityProxy.INSTANCE.getEntity(entity));
+    }
+
+    public static Key getEntityType(Object nmsEntity) {
         Object entityType = EntityProxy.INSTANCE.getType(nmsEntity);
         Object id = RegistryProxy.INSTANCE.getKey(BuiltInRegistriesProxy.ENTITY_TYPE, entityType);
         return KeyUtils.identifierToKey(id);

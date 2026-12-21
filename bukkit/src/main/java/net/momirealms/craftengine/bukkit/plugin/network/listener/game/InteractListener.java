@@ -14,8 +14,6 @@ import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitboxPart;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
-import net.momirealms.craftengine.core.entity.seat.Seat;
-import net.momirealms.craftengine.core.entity.seat.SeatOwner;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemDefinition;
 import net.momirealms.craftengine.core.item.behavior.FurnitureItem;
@@ -171,8 +169,7 @@ public final class InteractListener {
                                                 InteractionHand hand,
                                                 boolean usingSecondaryAction) {
         Location location = furniture.location();
-
-        Runnable mainThreadTask = () -> {
+        BukkitCraftEngine.instance().scheduler().platform().run(() -> {
             if (!furniture.isValid()) {
                 return;
             }
@@ -212,10 +209,13 @@ public final class InteractListener {
             }
 
             // 执行家具行为
-            InteractEntityContext interactEntityContext = new InteractEntityContext(serverPlayer, hand, hitResult);
+            InteractEntityContext interactEntityContext = new InteractEntityContext(serverPlayer, hand, hitResult, usingSecondaryAction);
             InteractionResult result = furniture.controller.useOnFurniture(hitBox, interactEntityContext);
             if (result.success()) {
                 serverPlayer.updateLastSuccessfulInteractionTick(serverPlayer.gameTicks());
+                if (result == InteractionResult.SUCCESS && !part.interactive()) {
+                    serverPlayer.swingHand(InteractionHand.MAIN_HAND);
+                }
                 return;
             }
             if (result == InteractionResult.TRY_EMPTY_HAND && hand == InteractionHand.MAIN_HAND) {
@@ -256,7 +256,7 @@ public final class InteractListener {
                 return;
             }
             // 已经有过交互了
-            if (serverPlayer.lastSuccessfulInteractionTick() == serverPlayer.gameTicks()) {
+            if (serverPlayer.hasInteractionInThisTick()) {
                 return;
             }
             // 必须从网络包层面处理，否则无法获取交互的具体实体
@@ -300,21 +300,7 @@ public final class InteractListener {
                 if (!part.interactive()) {
                     serverPlayer.swingHand(InteractionHand.MAIN_HAND);
                 }
-            } else {
-                if (!usingSecondaryAction) {
-                    for (Seat<SeatOwner> seat : hitBox.seats()) {
-                        if (!seat.isOccupied()) {
-                            if (seat.spawnSeat(serverPlayer, furniture.position())) {
-                                if (!part.interactive()) {
-                                    serverPlayer.swingHand(InteractionHand.MAIN_HAND);
-                                }
-                                break;
-                            }
-                        }
-                    }
-                }
             }
-        };
-        BukkitCraftEngine.instance().scheduler().platform().run(mainThreadTask, location);
+        }, location);
     }
 }

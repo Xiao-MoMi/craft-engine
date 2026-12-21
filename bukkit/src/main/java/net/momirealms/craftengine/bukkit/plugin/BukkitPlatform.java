@@ -3,10 +3,9 @@ package net.momirealms.craftengine.bukkit.plugin;
 import com.google.gson.JsonElement;
 import io.netty.buffer.ByteBuf;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.injector.ContainerGenerator;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.util.*;
-import net.momirealms.craftengine.bukkit.world.BukkitContainer;
+import net.momirealms.craftengine.bukkit.world.inventory.VanillaContainer;
 import net.momirealms.craftengine.bukkit.world.particle.BukkitParticleType;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
@@ -86,7 +85,12 @@ public final class BukkitPlatform implements Platform {
 
     @Override
     public Object createContainer(Container container) {
-        return ContainerGenerator.create((BukkitContainer) container);
+        return VanillaContainer.unwrap(container);
+    }
+
+    @Override
+    public Container wrapContainer(Object minecraftContainer) {
+        return VanillaContainer.wrap(minecraftContainer);
     }
 
     public Item readItem(ByteBuf buf) {

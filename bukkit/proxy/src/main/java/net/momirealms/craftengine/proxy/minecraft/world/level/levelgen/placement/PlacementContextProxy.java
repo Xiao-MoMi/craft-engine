@@ -10,6 +10,9 @@ public interface PlacementContextProxy {
     PlacementContextProxy INSTANCE = ASMProxyFactory.create(PlacementContextProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.level.levelgen.placement.PlacementContext");
 
-    @MethodInvoker(name = "getLevel")
+    @MethodInvoker(name = "level", activeIf = "min_version=26.4")
+    Object level(Object target);
+
+    @MethodInvoker(name = "getLevel", activeIf = "max_version=26.3")
     Object getLevel(Object target);
 }

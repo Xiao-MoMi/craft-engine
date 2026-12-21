@@ -8,7 +8,7 @@ CraftEngine 是一款 Minecraft 服务端插件。你可以用 YAML 定义物品
 
 ## 运行要求
 
-- Paper、Folia 或其兼容分支，Minecraft 版本在 1.20 至 26.3 的支持范围内。
+- Paper、Folia 或其兼容分支，Minecraft 版本在 1.20 至 26.4.1 的支持范围内。
 - JDK 21 或更高版本。具体请使用对应 Minecraft 服务端要求的 Java 版本。
 
 ## 安装

@@ -9,7 +9,6 @@ import com.google.gson.stream.JsonToken;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 
-import java.io.BufferedWriter;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +35,7 @@ public final class ResourcePackJsonUtils {
     @SuppressWarnings("deprecation")
     public static <T> T readJsonObjectOrWarn(Path path, ObjectReader<T> objectReader) {
         boolean empty = true;
-        try (JsonReader reader = new JsonReader(Files.newBufferedReader(path))) {
+        try (JsonReader reader = new JsonReader(GsonHelper.openJsonFile(path))) {
             // Match JsonParser: lenient document parsing, followed by a strict trailing-content check.
             reader.setLenient(true);
             JsonToken token = reader.peek();
@@ -71,14 +70,46 @@ public final class ResourcePackJsonUtils {
     }
 
     public static void writeJsonSafely(JsonElement json, Path path) {
+        writeJsonSafely(json, path, false);
+    }
+
+    public static void writeGeneratedJsonSafely(JsonElement json, Path path) {
+        writeJsonSafely(json, path, true);
+    }
+
+    public static void writeGeneratedJsonTextSafely(String json, Path path) {
+        if (prepareParent(path, true)) {
+            try {
+                Files.writeString(path, json);
+            } catch (IOException e) {
+                CraftEngine.instance().logger().warn("Failed to write json file " + json + " to " + path, e);
+            }
+        }
+    }
+
+    private static boolean prepareParent(Path path, boolean generated) {
         try {
-            Files.createDirectories(path.getParent());
+            Path parent = path.getParent();
+            if (!generated || !Files.isDirectory(parent)) {
+                Files.createDirectories(parent);
+            }
+            return true;
         } catch (IOException e) {
             CraftEngine.instance().logger().error("Error creating " + path.toAbsolutePath(), e);
+            return false;
+        }
+    }
+
+    private static void writeJsonSafely(JsonElement json, Path path, boolean generated) {
+        if (!prepareParent(path, generated)) {
             return;
         }
-        try (BufferedWriter writer = Files.newBufferedWriter(path)) {
-            GsonHelper.get().toJson(json, writer);
+        try {
+            if (generated) {
+                GsonHelper.writeGeneratedJsonFile(json, path);
+            } else {
+                GsonHelper.writeJsonFile(json, path);
+            }
         } catch (IOException e) {
             CraftEngine.instance().logger().warn("Failed to write json file " + json.toString() + " to " + path, e);
         }

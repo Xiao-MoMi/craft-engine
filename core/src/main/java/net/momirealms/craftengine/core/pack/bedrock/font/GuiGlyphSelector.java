@@ -2,19 +2,14 @@ package net.momirealms.craftengine.core.pack.bedrock.font;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import net.momirealms.craftengine.core.font.BedrockImageRenderMode;
 import net.momirealms.craftengine.core.plugin.config.ConfigValue;
 import net.momirealms.craftengine.core.util.CharacterUtils;
 import net.momirealms.craftengine.core.util.CollectingConfigReader;
 import net.momirealms.craftengine.core.util.Key;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.BitSet;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 import java.util.regex.Pattern;
 
 public record GuiGlyphSelector(int first, int last, boolean range) {
@@ -88,14 +83,13 @@ public record GuiGlyphSelector(int first, int last, boolean range) {
         return code;
     }
 
-    static Set<Integer> resolve(JavaFontResolver fonts, Key font, List<GuiGlyphSelector> selectors) throws IOException {
-        Set<Integer> selected = new TreeSet<>();
+    static void select(JavaFontResolver fonts, Key font, List<GuiGlyphSelector> selectors, Int2ObjectMap<BedrockImageRenderMode> selected) throws IOException {
         BitSet ranges = new BitSet(0);
         for (GuiGlyphSelector selector : selectors) {
             if (selector.range) {
                 ranges.set(selector.first, selector.last + 1);
             } else {
-                selected.add(selector.first);
+                selected.put(selector.first, BedrockImageRenderMode.IMAGE);
             }
         }
         if (!ranges.isEmpty()) {
@@ -104,10 +98,9 @@ public record GuiGlyphSelector(int first, int last, boolean range) {
             for (Int2ObjectMap.Entry<Glyph> entry : Int2ObjectMaps.fastIterable(fonts.resolve(font))) {
                 int code = entry.getIntKey();
                 if (ranges.get(code) && entry.getValue().isGuiBitmap()) {
-                    selected.add(code);
+                    selected.put(code, BedrockImageRenderMode.IMAGE);
                 }
             }
         }
-        return selected;
     }
 }

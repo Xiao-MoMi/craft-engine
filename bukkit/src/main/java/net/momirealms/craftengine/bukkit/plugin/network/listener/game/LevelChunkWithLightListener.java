@@ -17,7 +17,6 @@ import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.SectionPos;
 import net.momirealms.craftengine.core.world.WorldHeight;
 import net.momirealms.craftengine.core.world.chunk.CEChunk;
-import net.momirealms.craftengine.core.world.chunk.PalettedContainer;
 import net.momirealms.craftengine.core.world.chunk.client.ClientChunk;
 import net.momirealms.craftengine.core.world.chunk.client.light.LightSection;
 import net.momirealms.craftengine.core.world.chunk.client.light.PackedLightStorage;
@@ -25,10 +24,7 @@ import net.momirealms.craftengine.core.world.chunk.client.light.UniformLightStor
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.OccludingSection;
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.PackedOcclusionStorage;
 import net.momirealms.craftengine.core.world.chunk.client.occlusion.UniformOcclusionStorage;
-import net.momirealms.craftengine.core.world.chunk.packet.GlobalPaletteSection;
-import net.momirealms.craftengine.core.world.chunk.packet.LocalPaletteSection;
-import net.momirealms.craftengine.core.world.chunk.packet.PacketSection;
-import net.momirealms.craftengine.core.world.chunk.packet.SingleValueSection;
+import net.momirealms.craftengine.core.world.chunk.packet.*;
 import net.momirealms.sparrow.nbt.CompoundTag;
 
 import java.util.Arrays;
@@ -94,9 +90,10 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
         LightSection[] lightSections = Config.enableFurnitureLightSystem() ? new LightSection[count] : null;
 
         BiomeRemapper currentBiomeRemapper = biomeRemapper;
+        boolean remapBiomes = currentBiomeRemapper != BiomeRemapper.DUMMY;
         SectionTracker tracker = null;
         for (int i = 0; i < count; i++) {
-            PacketSection section = PacketSection.readPacket(chunkDataByteBuf, this.blockList, clientBlockList, clientBiomeList);
+            PacketSection section = PacketSection.readPacket(chunkDataByteBuf, this.blockList, clientBlockList, clientBiomeList, remapBiomes);
             sections[i] = section;
             boolean scanGlobal = section instanceof GlobalPaletteSection && (occludingSections != null || lightSections != null);
             if (!scanGlobal && section.remap(remapper)) {
@@ -104,10 +101,9 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
             }
 
             // 重定向生物群系
-            if (currentBiomeRemapper != BiomeRemapper.DUMMY) {
-                PalettedContainer<Integer> biomes = section.biomeContainer();
+            if (remapBiomes) {
                 SectionPos sectionPos = new SectionPos(chunkX, worldHeight.getSectionYFromSectionIndex(i), chunkZ);
-                if (currentBiomeRemapper.remap(player, sectionPos, biomes)) {
+                if (currentBiomeRemapper.remap(player, sectionPos, section.biomeContainer())) {
                     section.markBiomesChanged();
                     hasChanges = true;
                 }
@@ -181,7 +177,7 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
                 short y = buf.readShort();
                 int typeId = buf.readVarInt();
                 CompoundTag tag = (CompoundTag) buf.readNbt(named);
-                if (BlockEntityDataListener.processItemsTag(player, tag)) {
+                if (BlockEntityDataListener.processItemsTag(player, typeId, tag)) {
                     blockEntityChanged = true;
                 }
                 blockEntities.add(new ParsedBlockEntity(packedXZ, y, typeId, tag));
@@ -348,13 +344,13 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
     public interface BiomeRemapper {
         BiomeRemapper DUMMY = (player, pos, biomes) -> false;
 
-        boolean remap(Player player, SectionPos pos, PalettedContainer<Integer> biomes);
+        boolean remap(Player player, SectionPos pos, BiomeContainer biomes);
     }
 
     private record DualBiomeRemapper(BiomeRemapper first, BiomeRemapper second) implements BiomeRemapper {
 
         @Override
-        public boolean remap(Player player, SectionPos pos, PalettedContainer<Integer> biomes) {
+        public boolean remap(Player player, SectionPos pos, BiomeContainer biomes) {
             return this.first.remap(player, pos, biomes) | this.second.remap(player, pos, biomes);
         }
     }
@@ -362,7 +358,7 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
     private record CompositeBiomeRemapper(BiomeRemapper[] remappers) implements BiomeRemapper {
 
         @Override
-        public boolean remap(Player player, SectionPos pos, PalettedContainer<Integer> biomes) {
+        public boolean remap(Player player, SectionPos pos, BiomeContainer biomes) {
             boolean anyChanged = false;
             for (BiomeRemapper remapper : this.remappers) {
                 if (remapper.remap(player, pos, biomes)) {

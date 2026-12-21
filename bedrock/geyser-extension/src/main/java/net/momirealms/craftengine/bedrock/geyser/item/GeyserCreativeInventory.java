@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
+import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.session.GeyserSessionProxy;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemCategory;
@@ -22,6 +23,7 @@ import java.util.function.Consumer;
 
 public final class GeyserCreativeInventory {
     private static final int ITEMS_PER_BATCH = 128;
+    private final GeyserPlayer player;
     private final GeyserSession session;
     private final Map<String, CreativeItemCategory> categoriesByVariant;
     private final ExtensionLogger logger;
@@ -39,8 +41,9 @@ public final class GeyserCreativeInventory {
     private ItemMappings originalMappings;
     private ItemMappings creativeMappings;
 
-    GeyserCreativeInventory(GeyserSession session, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
-        this.session = session;
+    GeyserCreativeInventory(GeyserPlayer player, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
+        this.player = player;
+        this.session = player.session();
         this.categoriesByVariant = categoriesByVariant;
         this.logger = logger;
     }
@@ -83,9 +86,14 @@ public final class GeyserCreativeInventory {
         ItemMappings base = this.session.getItemMappings();
         Object world = GeyserSessionProxy.INSTANCE.worldName(this.session);
         String locale = this.session.locale();
-        if (base != this.catalogBase || !Objects.equals(world, this.catalogWorld) || !Objects.equals(locale, this.catalogLocale)) {
+        Map<String, String> styles = this.player.tooltipStyles();
+        if (this.catalog == null
+                || base != this.catalogBase
+                || styles != this.catalog.tooltipStyles()
+                || !Objects.equals(world, this.catalogWorld)
+                || !Objects.equals(locale, this.catalogLocale)) {
             // Rebuild against one mapping, world and locale if a transfer overlaps the handshake.
-            this.catalog = new GeyserCreativeCatalog(base, this.categoriesByVariant.size());
+            this.catalog = new GeyserCreativeCatalog(base, this.categoriesByVariant.size(), styles);
             this.catalogBase = base;
             this.catalogWorld = world;
             this.catalogLocale = locale;
@@ -127,13 +135,22 @@ public final class GeyserCreativeInventory {
             ItemMappings extended = this.catalog.finish(base);
             this.discard();
             if (extended != null) {
-                this.originalMappings = base;
-                this.creativeMappings = extended;
-                this.session.setItemMappings(extended);
                 CreativeContentPacket content = new CreativeContentPacket();
                 content.getContents().addAll(extended.getCreativeItems());
                 content.getGroups().addAll(extended.getCreativeItemGroups());
-                writer.accept(content);
+                this.originalMappings = base;
+                this.creativeMappings = extended;
+                try {
+                    this.session.setItemMappings(extended);
+                    writer.accept(content);
+                } catch (RuntimeException | Error failure) {
+                    try {
+                        this.close();
+                    } catch (RuntimeException | Error cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                    throw failure;
+                }
             }
         }
     }
@@ -147,7 +164,7 @@ public final class GeyserCreativeInventory {
         try {
             ItemStack item = MinecraftTypes.readOptionalItemStack(encoded);
             if (item != null && !encoded.isReadable()) {
-                this.catalog.append(this.session, item, this.categoriesByVariant, this.logger);
+                this.catalog.append(this.player, item, this.categoriesByVariant, this.logger);
             }
         } catch (RuntimeException exception) {
             this.logger.error("Could not decode a CraftEngine creative item stack", exception);
@@ -169,5 +186,7 @@ public final class GeyserCreativeInventory {
         if (this.creativeMappings != null && this.session.getItemMappings() == this.creativeMappings) {
             this.session.setItemMappings(this.originalMappings);
         }
+        this.creativeMappings = null;
+        this.originalMappings = null;
     }
 }

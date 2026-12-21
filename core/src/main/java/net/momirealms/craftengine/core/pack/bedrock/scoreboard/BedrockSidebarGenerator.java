@@ -2,9 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.scoreboard;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
-import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -19,15 +17,7 @@ public final class BedrockSidebarGenerator {
     private BedrockSidebarGenerator() {
     }
 
-    public static void write(JavaResourcePack resources, Path root) throws IOException {
-        write(resources, root, Config.bedrockScoreboard());
-    }
-
-    public static void write(JavaResourcePack resources, Path root, BedrockSidebarConfig config) throws IOException {
-        write(resources, root, root.resolve(BedrockPackLayout.SCOREBOARD), config);
-    }
-
-    public static void write(JavaResourcePack resources, Path root, Path scoreboardData, BedrockSidebarConfig config) throws IOException {
+    public static void write(JavaResourcePack resources, Path root, Path scoreboardData, BedrockSidebarConfig config, JsonObject hud, boolean images) throws IOException {
         if (!config.enable()) {
             return;
         }
@@ -77,6 +67,6 @@ public final class BedrockSidebarGenerator {
         }
         Files.createDirectories(scoreboardData.getParent());
         GsonHelper.writeJsonFile(GsonHelper.createObject("profiles", matches), scoreboardData);
-        new BedrockSidebarWriter(layouts).write(root);
+        new BedrockSidebarWriter(layouts).write(root, hud, images);
     }
 }

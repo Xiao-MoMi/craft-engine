@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.datafixers.util.Either;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
@@ -7,12 +8,15 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.core.pack.atlas.Atlas;
 import net.momirealms.craftengine.core.pack.atlas.UnstitchSource;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedGeometry;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockGeneratedLayerCache;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel.Texture;
 import net.momirealms.craftengine.core.pack.mcmeta.PackVersion;
 import net.momirealms.craftengine.core.pack.model.definition.tint.*;
+import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.Key;
@@ -33,6 +37,7 @@ public final class JavaPackTextureSource {
     private static final Key BLOCKS = Key.minecraft("blocks");
     private final JavaResourcePack pack;
     private final Map<TextureData, BedrockGeneratedGeometry.Outline> outlines = new IdentityHashMap<>();
+    private final BedrockGeneratedLayerCache generatedLayers = new BedrockGeneratedLayerCache();
     private final Map<Key, Atlas> atlases = new HashMap<>();
     private final Map<Key, Map<Texture, TextureData>> textures = new HashMap<>();
     private final Map<Key, Map<Texture, String>> textureFailures = new HashMap<>();
@@ -40,6 +45,7 @@ public final class JavaPackTextureSource {
     private final Map<Key, BufferedImage> spriteSheets = new HashMap<>();
     private final Map<Key, BufferedImage> paletteImages = new HashMap<>();
     private final Map<Key, TextureData> headSkins = new HashMap<>();
+    private final PlayerHeadSkins playerHeadSkins = new PlayerHeadSkins();
     private final Map<Key, TextureData> standaloneTextures = new HashMap<>();
     private final Map<Key, Map<Key, Int2IntMap>> palettes = new HashMap<>();
     private BufferedImage grassColormap;
@@ -48,8 +54,16 @@ public final class JavaPackTextureSource {
         this.pack = pack;
     }
 
+    public PlayerHeadSkins playerHeadSkins() {
+        return this.playerHeadSkins;
+    }
+
     public BedrockGeneratedGeometry.Outline outline(TextureData data) {
         return this.outlines.computeIfAbsent(data, BedrockGeneratedGeometry.Outline::new);
+    }
+
+    public void addGeneratedLayer(JsonArray cubes, TextureData data, @Nullable String material, int layer, int textureWidth, int textureHeight, BedrockGeneratedGeometry.EdgeMerging merging) {
+        this.generatedLayers.addLayer(cubes, this.outline(data), material, layer, textureWidth, textureHeight, merging);
     }
 
     public Integer resolveTint(Tint tint) throws IOException {
@@ -66,7 +80,7 @@ public final class JavaPackTextureSource {
             double temperature = grass.temperature();
             double downfall = grass.downfall();
             if (!(temperature >= 0 && temperature <= 1 && downfall >= 0 && downfall <= 1)) {
-                throw new IOException("Grass tint temperature and downfall must be between 0 and 1");
+                throw new BedrockInputException("Grass tint temperature and downfall must be between 0 and 1");
             }
             if (this.grassColormap == null) {
                 String path = "assets/minecraft/textures/colormap/grass.png";
@@ -76,13 +90,15 @@ public final class JavaPackTextureSource {
                         throw new IOException("Expected a 256x256 grass colormap at " + path);
                     }
                     this.grassColormap = image;
+                } catch (IOException exception) {
+                    throw new BedrockInputException(exception);
                 }
             }
             int x = (int) ((1 - temperature) * 255);
             int y = (int) ((1 - downfall * temperature) * 255);
             return this.grassColormap.getRGB(x, y) & 0xffffff;
         }
-        throw new BedrockResourceException("resource_pack.bedrock.reason.tint_source", tint.get().get("type").getAsString());
+        throw new BedrockResourceException.UnsupportedTint(tint.get().get("type").getAsString());
     }
 
     public static int tintSource(@Nullable Tint tint) {
@@ -185,20 +201,28 @@ public final class JavaPackTextureSource {
         }
         String path = ResourcePackUtils.texturePath(skin);
         TextureData data;
-        try (InputStream input = this.pack.openResource(path)) {
-            BufferedImage image = input == null ? null : ClientPngReader.read(input);
+        String hash = this.playerHeadSkins.hash(skin);
+        try {
+            BufferedImage image;
+            if (hash != null) {
+                image = PlayerHeadSkins.read(CraftEngine.instance().dataFolderPath().resolve("cache").resolve("player_skins"), hash);
+            } else {
+                try (InputStream input = this.pack.openResource(path)) {
+                    image = input == null ? null : ClientPngReader.read(input);
+                }
+            }
             if (image == null || (image.getWidth() != image.getHeight() && image.getWidth() != 2 * image.getHeight())) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.head_texture", skin.toString());
             }
-            if (image.getWidth() != image.getHeight()) {
-                BufferedImage square = new BufferedImage(image.getWidth(), image.getWidth(), BufferedImage.TYPE_INT_ARGB);
-                square.setRGB(0, 0, image.getWidth(), image.getHeight(), image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth()), 0, image.getWidth());
-                image = square;
-            }
-            data = new TextureData(image, null);
+            data = TextureData.playerHead(image);
         } catch (IOException | RuntimeException e) {
-            TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());
-            data = TextureData.MISSING;
+            if (hash == null) {
+                TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());
+                data = TextureData.MISSING;
+            } else {
+                TranslationManager.warn("resource_pack.bedrock.texture.skin_fallback", hash, e.getLocalizedMessage());
+                data = this.readHeadSkin(PlayerHeadSkins.DEFAULT);
+            }
         }
         this.headSkins.put(skin, data);
         return data;

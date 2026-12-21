@@ -14,7 +14,7 @@ import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 public interface StructureStartProxy {
     StructureStartProxy INSTANCE = ASMProxyFactory.create(StructureStartProxy.class);
 
-    @MethodInvoker(name = "isValid")
+    @MethodInvoker(name = "isValid", activeIf = "max_version=26.3")
     boolean isValid(Object target);
 
     @MethodInvoker(name = "getBoundingBox")

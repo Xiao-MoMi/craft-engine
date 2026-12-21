@@ -48,9 +48,10 @@ public final class CraftBukkitRemapper implements Remapper {
             }
             if (needRemap) {
                 String name;
+                int maxRevision = Math.max(1, minor);
                 label:
                 {
-                    for (int i = 0; i <= minor; i++) {
+                    for (int i = 0; i <= maxRevision; i++) {
                         try {
                             name = "v1_" + major + "_R" + i + ".";
                             Class.forName(PREFIX_CRAFTBUKKIT + name + "CraftServer");

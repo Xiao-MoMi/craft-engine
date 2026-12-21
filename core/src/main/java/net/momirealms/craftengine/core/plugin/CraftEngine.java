@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.plugin;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.advancement.AdvancementManager;
 import net.momirealms.craftengine.core.attribute.AttributeManager;
+import net.momirealms.craftengine.core.block.AutoStateGroups;
 import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.setting.BlockSettingsModifiers;
 import net.momirealms.craftengine.core.entity.EntityManager;
@@ -20,6 +21,7 @@ import net.momirealms.craftengine.core.item.recipe.RecipeManager;
 import net.momirealms.craftengine.core.item.setting.ItemSettingsModifiers;
 import net.momirealms.craftengine.core.loot.LootManager;
 import net.momirealms.craftengine.core.pack.PackManager;
+import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.painting.PaintingManager;
 import net.momirealms.craftengine.core.plugin.classpath.ClassPathAppender;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -57,6 +59,7 @@ import net.momirealms.craftengine.core.plugin.storage.StorageTypes;
 import net.momirealms.craftengine.core.plugin.text.component.NBTDataComponentConverter;
 import net.momirealms.craftengine.core.plugin.text.minimessage.ExpressionTag;
 import net.momirealms.craftengine.core.plugin.text.minimessage.RandomTag;
+import net.momirealms.craftengine.core.plugin.ui.UiManager;
 import net.momirealms.craftengine.core.sound.SoundManager;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.WorldManager;
@@ -102,6 +105,7 @@ public abstract class CraftEngine implements Plugin {
     protected TemplateManager templateManager;
     protected ItemBrowserManager itemBrowserManager;
     protected GuiManager guiManager;
+    protected UiManager uiManager;
     protected SoundManager soundManager;
     protected LootManager lootManager;
     protected AdvancementManager advancementManager;
@@ -121,6 +125,7 @@ public abstract class CraftEngine implements Plugin {
     private final PluginTaskRegistry postEnableTaskRegistry = new PluginTaskRegistry();
 
     private final ResourceOperationCoordinator resourceOperations = new ResourceOperationCoordinator();
+    private CompletableFuture<Void> startupWorkflows;
     protected volatile boolean isReloading;
     private volatile boolean reloadingPack;
     private volatile boolean reloadingHost;
@@ -153,6 +158,7 @@ public abstract class CraftEngine implements Plugin {
         SlotDisplayTypes.init();
         LegacyRecipeTypes.init();
         ItemSettingsModifiers.init();
+        AutoStateGroups.init();
         BlockSettingsModifiers.init();
         FurnitureSettingsModifiers.init();
         EntitySettingsModifiers.init();
@@ -242,6 +248,7 @@ public abstract class CraftEngine implements Plugin {
         this.entityManager.reload();
         this.attributeManager.reload();
         this.guiManager.reload();
+        this.uiManager.reload();
         this.packManager.reload();
         this.advancementManager.reload();
         this.projectileManager.reload();
@@ -400,6 +407,7 @@ public abstract class CraftEngine implements Plugin {
                             // 注册所需的监听器
                             this.lootManager.runDelayedSyncTasks();
                             this.attributeManager.runDelayedSyncTasks();
+                            this.blockManager.runDelayedSyncTasks();
                             this.itemManager.runDelayedSyncTasks();
                             this.entityManager.runDelayedSyncTasks();
                             this.compatibilityManager.runDelayedSyncTasks();
@@ -434,6 +442,7 @@ public abstract class CraftEngine implements Plugin {
         this.blockManager.delayedInit();
         // 注册容器相关的监听器
         this.guiManager.delayedInit();
+        this.uiManager.delayedInit();
         // 注册配方相关的监听器
         this.recipeManager.delayedInit();
         // 注册数据包状态的监听器
@@ -515,6 +524,7 @@ public abstract class CraftEngine implements Plugin {
                 // 注册所需的监听器
                 this.lootManager.runDelayedSyncTasks();
                 this.attributeManager.runDelayedSyncTasks();
+                this.blockManager.runDelayedSyncTasks();
                 this.itemManager.runDelayedSyncTasks();
                 this.entityManager.runDelayedSyncTasks();
                 this.compatibilityManager.runDelayedSyncTasks();
@@ -544,8 +554,17 @@ public abstract class CraftEngine implements Plugin {
                 // 一定等其他插件全部完成加载后再发重载事件
                 this.callReloadEvent();
                 this.isFullyLoaded = true;
+                this.startupWorkflows = CompletableFuture.runAsync(() -> this.triggerWorkflows(PackWorkflowSequence.SERVER_START), this.scheduler.async());
             });
         });
+    }
+
+    private void triggerWorkflows(String trigger) {
+        try {
+            this.packManager.triggerWorkflows(trigger);
+        } catch (Exception e) {
+            this.logger.warn(TranslationManager.message("resource_pack.workflow.trigger_failed", trigger), e);
+        }
     }
 
     private void checkUpdates() {
@@ -628,7 +647,11 @@ public abstract class CraftEngine implements Plugin {
     protected void onPluginDisable() {
         if (this.isDisabled) return;
         this.isStopping = true;
+        if (this.startupWorkflows != null) {
+            this.startupWorkflows.thenRunAsync(() -> this.triggerWorkflows(PackWorkflowSequence.SERVER_STOP), this.scheduler.async()).join();
+        }
         if (this.networkManager != null) this.networkManager.disable();
+        if (this.uiManager != null) this.uiManager.disable();
         if (this.fontManager != null) this.fontManager.disable();
         if (this.entityManager != null) this.entityManager.disable();
         if (this.attributeManager != null) this.attributeManager.disable();
@@ -879,6 +902,11 @@ public abstract class CraftEngine implements Plugin {
     @Override
     public GuiManager guiManager() {
         return this.guiManager;
+    }
+
+    @Override
+    public UiManager uiManager() {
+        return this.uiManager;
     }
 
     @Override

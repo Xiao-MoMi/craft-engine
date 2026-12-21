@@ -1,9 +1,9 @@
 package net.momirealms.craftengine.bedrock.geyser.entity;
 
 import com.google.gson.JsonObject;
-import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserDisplayModelOwners;
-import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserModelDisplayManager;
-import net.momirealms.craftengine.bedrock.geyser.entity.display.GeyserTextDisplayManager;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserDisplayModelOwners;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.text.GeyserTextDisplayManager;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;

@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.font;
 
+import com.google.common.collect.Maps;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.Manageable;
@@ -69,6 +70,10 @@ public interface FontManager extends Manageable {
     Map<Key, Image> loadedImages();
 
     Map<Key, Image> bedrockUiImages();
+
+    default Map<Key, BedrockImageRenderMode> bedrockImageModes() {
+        return Maps.transformValues(this.bedrockUiImages(), image -> BedrockImageRenderMode.IMAGE);
+    }
 
     Optional<BitmapImage> bitmapImageByCodepoint(Key font, int codepoint);
 

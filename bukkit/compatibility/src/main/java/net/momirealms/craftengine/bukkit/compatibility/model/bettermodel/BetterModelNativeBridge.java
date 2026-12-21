@@ -21,7 +21,7 @@ import net.momirealms.craftengine.bukkit.compatibility.model.NativeModelInstance
 import net.momirealms.craftengine.bukkit.compatibility.model.NativeModelParts;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockModelIntegration;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Field;
@@ -193,7 +193,12 @@ public final class BetterModelNativeBridge extends NativeModelBridge<Tracker, Pl
             boolean changed = false;
             for (int i = 0; i < this.bones.length; i++) {
                 RunningAnimation current = this.bones[i].runningAnimation();
-                if (this.running[i] != current) {
+                RunningAnimation previous = this.running[i];
+                if (previous != current) {
+                    // 同一骨骼在一次播放及其自然循环内复用同一对象，重新播放才会换成等值的新对象。
+                    if (current != null && current.equals(previous)) {
+                        parts.replay(current.name(), mode(current));
+                    }
                     this.running[i] = current;
                     changed = true;
                 }
@@ -203,15 +208,18 @@ public final class BetterModelNativeBridge extends NativeModelBridge<Tracker, Pl
             }
             for (RunningAnimation current : this.running) {
                 if (current != null && this.animationNames.contains(current.name())) {
-                    int loop = switch (current.type()) {
-                        case PLAY_ONCE -> NativeModelPayload.Animation.ONCE;
-                        case LOOP -> NativeModelPayload.Animation.LOOP;
-                        case HOLD_ON_LAST -> NativeModelPayload.Animation.HOLD;
-                    };
-                    parts.animate(current.name(), loop);
+                    parts.animate(current.name(), mode(current));
                 }
             }
             this.animations = parts.animations(this.animations);
+        }
+
+        private static int mode(RunningAnimation animation) {
+            return switch (animation.type()) {
+                case PLAY_ONCE -> NativeModelPayload.Animation.ONCE;
+                case LOOP -> NativeModelPayload.Animation.LOOP;
+                case HOLD_ON_LAST -> NativeModelPayload.Animation.HOLD;
+            };
         }
 
         private void readVisibility() {

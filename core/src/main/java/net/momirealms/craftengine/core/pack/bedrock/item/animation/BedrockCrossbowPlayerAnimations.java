@@ -23,6 +23,12 @@ public final class BedrockCrossbowPlayerAnimations {
     private final Set<Key> chargedCrossbows = new LinkedHashSet<>();
     private final Set<Key> crossbowsUsingJavaPose = new LinkedHashSet<>();
 
+    void discard(Key id) {
+        this.unloadedChargeTicks.remove(id);
+        this.chargedCrossbows.remove(id);
+        this.crossbowsUsingJavaPose.remove(id);
+    }
+
     void register2D(Key id, boolean charged, int chargeTicks) {
         this.registerChargeState(id, charged, chargeTicks);
     }

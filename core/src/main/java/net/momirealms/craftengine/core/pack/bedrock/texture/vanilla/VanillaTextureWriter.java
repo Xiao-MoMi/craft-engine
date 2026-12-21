@@ -2,13 +2,15 @@ package net.momirealms.craftengine.core.pack.bedrock.texture.vanilla;
 
 import com.google.gson.JsonArray;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
+import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.MiscUtils;
+import org.jetbrains.annotations.Nullable;
 
-import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -17,14 +19,14 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
 
-import static net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTexture.MAX_FLIPBOOK_SIZE;
-
 final class VanillaTextureWriter {
     private final Path root;
     private final VanillaTextureRegistry textures;
     private final boolean convertUiTextures;
+    private final BedrockFlipbookSettings flipbooks;
 
-    VanillaTextureWriter(Path root, VanillaTextureRegistry textures, boolean convertUiTextures) {
+    VanillaTextureWriter(Path root, VanillaTextureRegistry textures, boolean convertUiTextures, BedrockFlipbookSettings flipbooks) {
+        this.flipbooks = flipbooks;
         this.root = root;
         this.textures = textures;
         this.convertUiTextures = convertUiTextures;
@@ -39,80 +41,106 @@ final class VanillaTextureWriter {
     }
 
     void copyMappedTextures(String owner, List<BedrockTextureRule.Target> targets, int firstTarget, byte[] png) throws IOException {
+        ClientPngReader.validateStructure(png);
         BufferedImage image = null;
         for (int index = firstTarget; index < targets.size(); index++) {
             BedrockTextureRule.Target target = targets.get(index);
             if (!this.needsMappedTexture(target.path())) {
                 continue;
             }
-            this.textures.claim(target.path(), owner);
             BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(target.path());
             if (tga != null) {
                 if (image == null) {
                     image = ClientPngReader.read(new ByteArrayInputStream(png));
+                    if (image == null) {
+                        throw new IOException("Invalid PNG for " + target.path());
+                    }
                 }
-                ImageUtils.writeTga(image, this.root.resolve(tga.path()));
+                this.writeTga(tga.path(), image);
                 if (!tga.keep()) {
+                    this.textures.written(target.path(), owner);
                     continue;
                 }
             }
-
             this.copyPng(target.path(), png);
+            if (target.firstFrame() != null && this.textures.canWrite(target.firstFrame(), owner)) {
+                this.copyPng(target.firstFrame(), png);
+                this.textures.written(target.firstFrame(), owner);
+            }
+            this.textures.written(target.path(), owner);
             if (target.firstFrame() != null) {
-                if (this.textures.claim(target.firstFrame(), owner)) {
-                    this.copyPng(target.firstFrame(), png);
-                }
                 this.registerStaticFlipbook(target);
             }
         }
     }
 
-    private void copyPng(String output, byte[] png) throws IOException {
-        Path path = this.root.resolve(output);
-        Files.createDirectories(path.getParent());
-        Files.write(path, png);
+    private void copyPng(String output, byte[] png) throws OutputException {
+        try {
+            Path path = this.root.resolve(output);
+            Files.createDirectories(path.getParent());
+            Files.write(path, png);
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
+    }
+
+    private void writeTga(String output, BufferedImage image) throws IOException {
+        if (image.getWidth() > 65535 || image.getHeight() > 65535) {
+            throw new IOException("TGA dimensions exceed 65535");
+        }
+        try {
+            ImageUtils.writeTga(image, this.root.resolve(output));
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
+    }
+
+    private void writeImageFile(String output, BufferedImage image) throws IOException {
+        BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(output);
+        if (tga != null) {
+            this.writeTga(tga.path(), image);
+            if (!tga.keep()) {
+                return;
+            }
+        }
+        try {
+            ImageUtils.writePng(image, this.root.resolve(output));
+        } catch (IOException | RuntimeException exception) {
+            throw new OutputException(output, exception);
+        }
     }
 
     void writeMappedTexture(String owner, BedrockTextureRule.Target target, TextureData data) throws IOException {
-        if (!this.writeKeyFrames(owner, target, data)) {
-            this.writeFrames(owner, target, List.of(data), List::getFirst);
-        }
-    }
-
-    private boolean writeKeyFrames(String owner, BedrockTextureRule.Target target, TextureData data) throws IOException {
         TextureAnimation animation = data.animation();
         if (animation == null || target.tiles().isEmpty() || animation.width() != animation.height()) {
-            return false;
+            this.writeFrames(owner, target, List.of(data), List::getFirst);
+            return;
         }
-        int frameLimit = MAX_FLIPBOOK_SIZE / animation.width();
-        if (animation.interpolate() && animation.duration() <= frameLimit) {
-            return false;
+        BedrockFlipbookSettings.Layout layout;
+        try {
+            layout = this.flipbooks.layout(animation, target.path());
+        } catch (BedrockFlipbookSettings.Oversized exception) {
+            TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", target.path(), exception.getMessage());
+            return;
         }
-        int interval = animation.interpolate() ? animation.uniformFrameTime() : animation.sampleInterval();
-        TextureAnimation.KeyFrames frames = animation.keyFrames();
-        if (interval == 0 || frames.size() > frameLimit) {
-            throw new IOException("Cannot fit animation in a " + MAX_FLIPBOOK_SIZE + " px Bedrock flipbook: " + target.path());
+        BufferedImage strip = layout.render(animation, 0xffffff);
+        BufferedImage first = strip.getSubimage(0, 0, layout.frameSize(), layout.frameSize());
+        if (this.writeAnimationImages(owner, target, strip, first)) {
+            TextureAnimation.KeyFrames keys = layout.keys();
+            this.registerFlipbook(target, target.animationPath(), layout.interval(), keys == null ? null : keys.sequence(layout.interval()),
+                    keys != null && animation.interpolate());
+            this.flipbooks.reportResize(target.path(), animation.width(), layout.frameSize());
         }
-        // 通过帧索引和时长复用关键帧，避免为重复帧复制像素。
-        BufferedImage strip = frames.strip(0xffffff);
-        if (this.writeAnimationImages(owner, target, strip, data.image())) {
-            this.registerFlipbook(target, target.animationPath(), interval, frames.sequence(interval), animation.interpolate());
-        }
-        return true;
     }
 
-    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs,
-                     Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
+    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
         // 先用各输入的静态图片或动画首帧合成，供静态输出和动画尺寸计算使用。
         List<BufferedImage> frames = new ObjectArrayList<>(inputs.size());
-        int duration = 1;
         int interval = 0;
         for (TextureData input : inputs) {
             frames.add(input.image());
             TextureAnimation animation = input.animation();
             if (animation != null) {
-                // 总周期取最小公倍数，确保循环结束时所有输入动画同时回到起点。
-                duration = Math.multiplyExact(duration / MiscUtils.gcd(duration, animation.duration()), animation.duration());
                 // 采样间隔取最大公约数，覆盖每个输入的采样时刻；单位均为 tick。
                 interval = MiscUtils.gcd(interval, animation.sampleInterval());
             }
@@ -120,8 +148,7 @@ final class VanillaTextureWriter {
         BufferedImage first = transform.apply(frames);
         // interval 仍为 0 表示没有动画输入，只需写出一次合成结果。
         if (interval == 0) {
-            if (this.writeImage(owner, target.path(), first) && target.firstFrame() != null) {
-                this.writeImage(owner, target.firstFrame(), first);
+            if (this.writeImages(owner, target.path(), first, target.firstFrame(), first) && target.firstFrame() != null) {
                 this.registerStaticFlipbook(target);
             }
             return;
@@ -131,11 +158,26 @@ final class VanillaTextureWriter {
             throw new IOException("No compatible terrain flipbook target for animated texture " + target.path());
         }
         // 将一个完整周期按固定间隔采样，每张合成帧从上到下排成竖直条带。
-        int count = duration / interval;
-        if (count > MAX_FLIPBOOK_SIZE / first.getHeight()) {
-            throw new IOException("Cannot fit animation in a " + MAX_FLIPBOOK_SIZE + " px Bedrock flipbook: " + target.path());
+        int originalSize = first.getHeight();
+        long count = 1;
+        int size;
+        try {
+            for (TextureData input : inputs) {
+                TextureAnimation animation = input.animation();
+                if (animation != null) {
+                    int framesInCycle = animation.duration() / interval;
+                    count = count / MiscUtils.gcd((int) count, framesInCycle) * framesInCycle;
+                    if (count > this.flipbooks.maxSize()) {
+                        throw new BedrockFlipbookSettings.Oversized(target.path(), originalSize, count, this.flipbooks.maxSize());
+                    }
+                }
+            }
+            size = this.flipbooks.frameSize(originalSize, count, target.path());
+        } catch (BedrockFlipbookSettings.Oversized exception) {
+            TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", target.path(), exception.getMessage());
+            return;
         }
-        BufferedImage strip = new BufferedImage(first.getWidth(), Math.multiplyExact(first.getHeight(), count), BufferedImage.TYPE_INT_ARGB);
+        BufferedImage strip = new BufferedImage(size, Math.multiplyExact(size, (int) count), BufferedImage.TYPE_INT_ARGB);
         // 动画输入分配可重复写入的帧缓冲区；静态输入始终复用原图。
         TextureAnimation.Sampler[] samplers = new TextureAnimation.Sampler[inputs.size()];
         for (int index = 0; index < inputs.size(); index++) {
@@ -145,52 +187,52 @@ final class VanillaTextureWriter {
                 frames.set(index, new BufferedImage(animation.width(), animation.height(), BufferedImage.TYPE_INT_ARGB));
             }
         }
-        Graphics2D graphics = strip.createGraphics();
-        // 直接复制合成帧的 RGBA，保留透明像素。
-        graphics.setComposite(AlphaComposite.Src);
-        try {
-            for (int frame = 0; frame < count; frame++) {
-                // 所有输入按同一个 tick 取样，各动画内部按自己的周期循环并处理插值。
-                for (int index = 0; index < inputs.size(); index++) {
-                    TextureAnimation.Sampler sampler = samplers[index];
-                    if (sampler != null) {
-                        // 白色乘色不改变原色；具体染色、叠图或裁剪由 transform 完成。
-                        sampler.render(frame * interval, 0xffffff, frames.get(index));
-                    }
+        for (int frame = 0; frame < count; frame++) {
+            long tick = (long) frame * interval;
+            for (int index = 0; index < inputs.size(); index++) {
+                TextureAnimation.Sampler sampler = samplers[index];
+                if (sampler != null) {
+                    int localTick = (int) (tick % inputs.get(index).animation().duration());
+                    sampler.render(localTick, 0xffffff, frames.get(index));
                 }
-                graphics.drawImage(transform.apply(frames), 0, frame * first.getHeight(), null);
             }
-        } finally {
-            graphics.dispose();
+            BufferedImage image = transform.apply(frames);
+            TextureAnimation.copyFrame(image, 0, 0, image.getWidth(), image.getHeight(), 0xffffff, strip, frame);
         }
-        // 写出成功后才注册播放规则；目标已被其他规则占用时，不覆盖其动画配置。
-        if (this.writeAnimationImages(owner, target, strip, first)) {
-            // flipbook 引用不带扩展名的贴图路径，同一条带可供多个 terrain 条目使用。
+        // 原版兼容路径沿用变换后的首帧；缩放时与动画条带使用相同的像素采样。
+        BufferedImage firstFrame = size == originalSize ? first : strip.getSubimage(0, 0, size, size);
+        if (this.writeAnimationImages(owner, target, strip, firstFrame)) {
             this.registerFlipbook(target, target.animationPath(), interval, null, false);
+            this.flipbooks.reportResize(target.path(), originalSize, size);
         }
     }
 
     boolean writeImage(String owner, String output, BufferedImage image) throws IOException {
-        if (!this.textures.claim(output, owner)) {
+        return this.writeImages(owner, output, image, null, image);
+    }
+
+    private boolean writeImages(String owner, String output, BufferedImage image, @Nullable String firstPath, BufferedImage firstFrame) throws IOException {
+        if (!this.textures.canWrite(output, owner)) {
             return false;
         }
-        BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(output);
-        if (tga != null) {
-            ImageUtils.writeTga(image, this.root.resolve(tga.path()));
-            if (!tga.keep()) {
-                return true;
-            }
+        this.writeImageFile(output, image);
+        // 动画条带和首帧都写入成功后，才让后续转换器跳过这个目标。
+        if (firstPath != null && this.textures.canWrite(firstPath, owner)) {
+            this.writeImageFile(firstPath, firstFrame);
+            this.textures.written(firstPath, owner);
         }
-        ImageUtils.writePng(image, this.root.resolve(output));
+        this.textures.written(output, owner);
         return true;
     }
 
     private boolean writeAnimationImages(String owner, BedrockTextureRule.Target target, BufferedImage strip, BufferedImage firstFrame) throws IOException {
-        if (!this.writeImage(owner, target.animationPath(), strip)) {
-            return false;
+        return this.writeImages(owner, target.animationPath(), strip, target.firstFramePath(), firstFrame);
+    }
+
+    static final class OutputException extends IOException {
+        private OutputException(String output, Exception cause) {
+            super("Failed to write Bedrock vanilla texture " + output, cause);
         }
-        this.writeImage(owner, target.firstFramePath(), firstFrame);
-        return true;
     }
 
     private void registerStaticFlipbook(BedrockTextureRule.Target target) {

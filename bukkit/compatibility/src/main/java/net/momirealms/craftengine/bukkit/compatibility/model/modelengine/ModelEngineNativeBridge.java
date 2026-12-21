@@ -17,7 +17,7 @@ import net.momirealms.craftengine.bukkit.compatibility.model.NativeModelInstance
 import net.momirealms.craftengine.bukkit.compatibility.model.NativeModelParts;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.pack.bedrock.BedrockModelIntegration;
+import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;

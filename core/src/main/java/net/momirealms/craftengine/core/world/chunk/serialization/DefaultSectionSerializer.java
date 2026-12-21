@@ -7,14 +7,12 @@ import net.momirealms.craftengine.core.block.InactiveBlockDefinition;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.logger.Debugger;
+import net.momirealms.craftengine.core.registry.BlockRegistry;
 import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.registry.Holder;
-import net.momirealms.craftengine.core.registry.WritableRegistry;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.ResourceKey;
 import net.momirealms.craftengine.core.world.chunk.CESection;
 import net.momirealms.craftengine.core.world.chunk.PalettedContainer;
-import net.momirealms.craftengine.core.world.chunk.ReadableContainer;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.ListTag;
 import net.momirealms.sparrow.nbt.LongArrayTag;
@@ -28,11 +26,11 @@ import java.util.List;
 public final class DefaultSectionSerializer {
     private DefaultSectionSerializer() {}
 
-    @Nullable
+    @NotNull
     public static CompoundTag serialize(@NotNull CESection section) {
-        ReadableContainer.Serialized<ImmutableBlockState> serialized = section.statesContainer.serialize(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE);
+        PalettedContainer.PackedData<ImmutableBlockState> packed = section.statesContainer.pack(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE);
         ListTag palettes = new ListTag();
-        List<ImmutableBlockState> states = serialized.paletteEntries();
+        List<ImmutableBlockState> states = packed.paletteEntries();
         CompoundTag sectionNbt = new CompoundTag();
         sectionNbt.putByte("y", (byte) section.sectionY);
         CompoundTag blockStates = new CompoundTag();
@@ -41,7 +39,10 @@ public final class DefaultSectionSerializer {
             palettes.add(state.getNbtToSave());
         }
         blockStates.put("palette", palettes);
-        serialized.storage().ifPresent(data -> blockStates.put("data", new LongArrayTag(data.toArray())));
+        long[] storage = packed.storage();
+        if (storage != null) {
+            blockStates.put("data", new LongArrayTag(storage));
+        }
         return sectionNbt;
     }
 
@@ -58,6 +59,7 @@ public final class DefaultSectionSerializer {
         }
         ListTag palettes = blockStates.getList("palette");
         List<ImmutableBlockState> paletteEntries = new ArrayList<>(palettes.size());
+        BlockRegistry<BlockDefinition> registry = (BlockRegistry<BlockDefinition>) BuiltInRegistries.BLOCK;
         for (Tag tag : palettes) {
             CompoundTag palette = (CompoundTag) tag;
             String id = palette.getString("id");
@@ -76,24 +78,24 @@ public final class DefaultSectionSerializer {
             } else {
                 key = Key.of(id);
             }
-            Holder<BlockDefinition> owner = BuiltInRegistries.BLOCK.get(key).orElseGet(() -> {
-                Holder.Reference<BlockDefinition> holder = ((WritableRegistry<BlockDefinition>) BuiltInRegistries.BLOCK).registerForHolder(ResourceKey.create(BuiltInRegistries.BLOCK.key().location(), key));
-                InactiveBlockDefinition inactiveBlock = new InactiveBlockDefinition(holder, key.namespace.equals("minecraft") ? key : null); // 如果这个id是个原版方块，那么绑定为原版方块
-                holder.bindValue(inactiveBlock);
-                inactiveBlock.setBehavior(CraftEngine.instance().blockManager().getEmptyBlockBehavior());
-                return holder;
-            });
+            BlockDefinition block = registry.getOrRegister(key, DefaultSectionSerializer::createInactiveBlock).value();
             try {
-                ImmutableBlockState state = owner.value().getBlockState(data);
-                paletteEntries.add(state);
+                paletteEntries.add(block.getBlockState(data));
             } catch (Throwable t) {
-                Debugger.BLOCK.warn(() -> "Failed to deserialize block " + id + data.getAsString(), t);
-                paletteEntries.add(owner.value().defaultState());
+                Debugger.BLOCK.warn(() -> "Failed to deserialize block " + id + (data == null ? "" : data.getAsString()), t);
+                paletteEntries.add(block.defaultState());
             }
         }
         long[] data = blockStates.getLongArray("data");
         PalettedContainer<ImmutableBlockState> palettedContainer = PalettedContainer.read(null, PalettedContainer.PaletteProvider.CUSTOM_BLOCK_STATE,
                 paletteEntries, copyStorage && data != null ? data.clone() : data);
         return new CESection(sectionNbt.getByte("y"), palettedContainer);
+    }
+
+    private static InactiveBlockDefinition createInactiveBlock(Holder.Reference<BlockDefinition> holder) {
+        Key id = holder.key().location();
+        InactiveBlockDefinition block = new InactiveBlockDefinition(holder, id.isMinecraftNamespace() ? id : null);
+        block.setBehavior(CraftEngine.instance().blockManager().getEmptyBlockBehavior());
+        return block;
     }
 }

@@ -24,7 +24,7 @@ subprojects {
         maven("https://oss.sonatype.org/content/repositories/snapshots")
     }
 
-    extensions.create<RelocationExtension>("relocation")
+    extensions.create<RelocationExtension>("relocation", tasks)
     extensions.create<PublishExtension>("publication")
 
     tasks.withType<JavaCompile>().configureEach {

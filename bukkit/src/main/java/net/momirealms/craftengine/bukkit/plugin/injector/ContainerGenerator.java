@@ -19,9 +19,11 @@ import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitContainer;
 import net.momirealms.craftengine.bukkit.world.DelegatingContainer;
+import net.momirealms.craftengine.bukkit.world.inventory.VanillaContainer;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftHumanEntityProxy;
@@ -38,6 +40,8 @@ import net.momirealms.sparrow.reflection.constructor.matcher.ConstructorMatcher;
 import net.momirealms.sparrow.reflection.method.matcher.MethodMatcher;
 import org.bukkit.Location;
 import org.bukkit.entity.HumanEntity;
+import org.bukkit.inventory.InventoryHolder;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -55,7 +59,7 @@ public final class ContainerGenerator {
     private ContainerGenerator() {
     }
 
-    public static DelegatingContainer create(BukkitContainer container) {
+    public static DelegatingContainer create(Container container) {
         return (DelegatingContainer) (container instanceof WorldlyContainer ? WORLDLY_CONTAINER : CONTAINER).newInstance(container);
     }
 
@@ -68,8 +72,8 @@ public final class ContainerGenerator {
                 .subclass(Object.class, ConstructorStrategy.Default.NO_CONSTRUCTORS)
                 .name(ContainerGenerator.class.getPackageName() + ".CustomContainer")
                 .implement(type, DelegatingContainer.class)
-                .defineField("container", BukkitContainer.class, Visibility.PROTECTED, FieldManifestation.FINAL)
-                .defineConstructor(Visibility.PUBLIC).withParameters(BukkitContainer.class)
+                .defineField("container", Container.class, Visibility.PROTECTED, FieldManifestation.FINAL)
+                .defineConstructor(Visibility.PUBLIC).withParameters(Container.class)
                 .intercept(MethodCall.invoke(requireNonNull(SparrowClass.of(Object.class).getDeclaredConstructor(ConstructorMatcher.takeArguments(new Class<?>[0]))))
                         .andThen(FieldAccessor.ofField("container").setsArgumentAt(0)))
                 .method(named("getContainer").and(takesArguments(0)))
@@ -81,10 +85,6 @@ public final class ContainerGenerator {
         builder = forward(builder, method(type, "isEmpty"), "isEmpty");
         builder = forward(builder, method(type, "getMaxStackSize"), "maxStackSize");
         builder = forward(builder, method(type, "setChanged"), "setChanged");
-        builder = forward(builder, method(type, "onOpen", human), "onOpen", HumanEntity.class);
-        builder = forward(builder, method(type, "onClose", human), "onClose", HumanEntity.class);
-        builder = forward(builder, method(type, "getViewers"), "getViewers");
-        builder = forward(builder, method(type, "getOwner"), "getOwner");
         builder = forward(builder, method(type, "setMaxStackSize", int.class), "setMaxStackSize", int.class);
         builder = forward(builder, method(type, "clearContent"), "clearContent");
 
@@ -96,6 +96,10 @@ public final class ContainerGenerator {
         builder = adapt(builder, type, "removeItemNoUpdate", int.class);
         builder = adapt(builder, type, "setItem", int.class, stack);
         builder = adapt(builder, type, "stillValid", PlayerProxy.CLASS);
+        builder = adapt(builder, type, "onOpen", human);
+        builder = adapt(builder, type, "onClose", human);
+        builder = adapt(builder, type, "getViewers");
+        builder = adapt(builder, type, "getOwner");
         builder = adapt(builder, type, "getContents");
         builder = adapt(builder, type, "getLocation");
         builder = adapt(builder, type, "startOpen", user);
@@ -121,7 +125,7 @@ public final class ContainerGenerator {
     }
 
     private static DynamicType.Builder<?> forward(DynamicType.Builder<?> builder, Method source, String target, Class<?>... parameters) {
-        Method method = method(BukkitContainer.class, target, parameters);
+        Method method = method(Container.class, target, parameters);
         return builder.method(is(source)).intercept(MethodCall.invoke(method).onField("container").withAllArguments());
     }
 
@@ -136,7 +140,7 @@ public final class ContainerGenerator {
     }
 
     private static SConstructor1 constructor(Class<?> generated) {
-        return SparrowClass.of(generated).getSparrowConstructor(ConstructorMatcher.takeArguments(BukkitContainer.class)).asm$1();
+        return SparrowClass.of(generated).getSparrowConstructor(ConstructorMatcher.takeArguments(Container.class)).asm$1();
     }
 
     public static final class ContainerMethods {
@@ -144,33 +148,54 @@ public final class ContainerGenerator {
         }
 
         @RuntimeType
-        public static Object getItem(@FieldValue("container") BukkitContainer container, @Argument(0) int slot) {
+        public static Object getItem(@FieldValue("container") Container container, @Argument(0) int slot) {
             return container.getItem(slot).minecraftItem();
         }
 
         @RuntimeType
-        public static Object removeItem(@FieldValue("container") BukkitContainer container, @Argument(0) int slot, @Argument(1) int count) {
+        public static Object removeItem(@FieldValue("container") Container container, @Argument(0) int slot, @Argument(1) int count) {
             return container.removeItem(slot, count).minecraftItem();
         }
 
         @RuntimeType
-        public static Object removeItemNoUpdate(@FieldValue("container") BukkitContainer container, @Argument(0) int slot) {
+        public static Object removeItemNoUpdate(@FieldValue("container") Container container, @Argument(0) int slot) {
             return container.removeItemNoUpdate(slot).minecraftItem();
         }
 
-        public static void setItem(@FieldValue("container") BukkitContainer container, @Argument(0) int slot, @Argument(1) Object stack) {
+        public static void setItem(@FieldValue("container") Container container, @Argument(0) int slot, @Argument(1) Object stack) {
             container.setItem(slot, ItemStackUtils.wrap(stack));
         }
 
-        public static int getMaxStackSize(@FieldValue("container") BukkitContainer container, @Argument(0) Object stack) {
+        public static int getMaxStackSize(@FieldValue("container") Container container, @Argument(0) Object stack) {
             return container.getMaxStackSize(ItemStackUtils.wrap(stack));
         }
 
-        public static boolean stillValid(@FieldValue("container") BukkitContainer container, @Argument(0) Object player) {
+        public static boolean stillValid(@FieldValue("container") Container container, @Argument(0) Object player) {
             return container.stillValid(adaptPlayer(player));
         }
 
-        public static List<Object> getContents(@FieldValue("container") BukkitContainer container) {
+        public static void onOpen(@FieldValue("container") Container container, @Argument(0) HumanEntity player) {
+            if (container instanceof BukkitContainer bukkitContainer) {
+                bukkitContainer.onOpen(player);
+            }
+        }
+
+        public static void onClose(@FieldValue("container") Container container, @Argument(0) HumanEntity player) {
+            if (container instanceof BukkitContainer bukkitContainer) {
+                bukkitContainer.onClose(player);
+            }
+        }
+
+        public static List<HumanEntity> getViewers(@FieldValue("container") Container container) {
+            return container instanceof BukkitContainer bukkitContainer ? bukkitContainer.getViewers() : List.of();
+        }
+
+        @Nullable
+        public static InventoryHolder getOwner(@FieldValue("container") Container container) {
+            return container instanceof BukkitContainer bukkitContainer ? bukkitContainer.getOwner() : null;
+        }
+
+        public static List<Object> getContents(@FieldValue("container") Container container) {
             List<Object> contents = new ArrayList<>(container.containerSize());
             for (Item item : container) {
                 contents.add(item.minecraftItem());
@@ -178,44 +203,45 @@ public final class ContainerGenerator {
             return contents;
         }
 
-        public static Location getLocation(@FieldValue("container") BukkitContainer container) {
+        @Nullable
+        public static Location getLocation(@FieldValue("container") Container container) {
             WorldPosition position = container.position();
             return position == null ? null : LocationUtils.toLocation(position);
         }
 
-        public static void startOpen(@FieldValue("container") BukkitContainer container, @Argument(0) Object user) {
+        public static void startOpen(@FieldValue("container") Container container, @Argument(0) Object user) {
             if (!VersionHelper.isOrAbove1_21_9 || PlayerProxy.CLASS.isInstance(user)) {
                 container.startOpen(adaptPlayer(user));
             }
         }
 
-        public static void stopOpen(@FieldValue("container") BukkitContainer container, @Argument(0) Object user) {
+        public static void stopOpen(@FieldValue("container") Container container, @Argument(0) Object user) {
             if (!VersionHelper.isOrAbove1_21_9 || PlayerProxy.CLASS.isInstance(user)) {
                 container.stopOpen(adaptPlayer(user));
             }
         }
 
-        public static boolean canPlaceItem(@FieldValue("container") BukkitContainer container, @Argument(0) int slot, @Argument(1) Object stack) {
+        public static boolean canPlaceItem(@FieldValue("container") Container container, @Argument(0) int slot, @Argument(1) Object stack) {
             return container.canPlaceItem(slot, ItemStackUtils.wrap(stack));
         }
 
-        public static boolean canTakeItem(@FieldValue("container") BukkitContainer container, @Argument(0) Object into, @Argument(1) int slot, @Argument(2) Object stack) {
-            return container.canTakeItem(into, slot, ItemStackUtils.wrap(stack));
+        public static boolean canTakeItem(@FieldValue("container") Container container, @Argument(0) Object destination, @Argument(1) int sourceSlot, @Argument(2) Object stack) {
+            return container.canTakeItem(VanillaContainer.wrap(destination), sourceSlot, ItemStackUtils.wrap(stack));
         }
 
-        public static boolean hasAnyMatching(@FieldValue("container") BukkitContainer container, @Argument(0) Predicate<Object> predicate) {
+        public static boolean hasAnyMatching(@FieldValue("container") Container container, @Argument(0) Predicate<Object> predicate) {
             return container.hasAnyMatching(item -> predicate.test(item.minecraftItem()));
         }
 
-        public static int[] getSlotsForFace(@FieldValue("container") BukkitContainer container, @Argument(0) Object direction) {
+        public static int[] getSlotsForFace(@FieldValue("container") Container container, @Argument(0) Object direction) {
             return ((WorldlyContainer) container).getSlotsForFace(DirectionUtils.fromNMSDirection(direction));
         }
 
-        public static boolean canPlaceItemThroughFace(@FieldValue("container") BukkitContainer container, @Argument(0) int slot, @Argument(1) Object stack, @Argument(2) Object direction) {
+        public static boolean canPlaceItemThroughFace(@FieldValue("container") Container container, @Argument(0) int slot, @Argument(1) Object stack, @Argument(2) Object direction) {
             return ((WorldlyContainer) container).canPlaceItemThroughFace(slot, ItemStackUtils.wrap(stack), direction == null ? null : DirectionUtils.fromNMSDirection(direction));
         }
 
-        public static boolean canTakeItemThroughFace(@FieldValue("container") BukkitContainer container, @Argument(0) int slot, @Argument(1) Object stack, @Argument(2) Object direction) {
+        public static boolean canTakeItemThroughFace(@FieldValue("container") Container container, @Argument(0) int slot, @Argument(1) Object stack, @Argument(2) Object direction) {
             return ((WorldlyContainer) container).canTakeItemThroughFace(slot, ItemStackUtils.wrap(stack), DirectionUtils.fromNMSDirection(direction));
         }
 

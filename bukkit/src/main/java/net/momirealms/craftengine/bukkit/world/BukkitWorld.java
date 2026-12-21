@@ -120,7 +120,8 @@ public interface BukkitWorld extends World {
 
     @Override
     default Key getNoiseBiome(int x, int y, int z) {
-        return KeyUtils.identifierToKey(LevelReaderProxy.INSTANCE.getNoiseBiome(this.minecraftWorld(), x >> 2, y >> 2, z >> 2));
+        Object holder = VersionHelper.isOrAbove26_4 ? LevelReaderProxy.INSTANCE.getBiome(this.minecraftWorld(), x, y, z) : LevelReaderProxy.INSTANCE.getNoiseBiome(this.minecraftWorld(), x >> 2, y >> 2, z >> 2);
+        return KeyUtils.unwrapHolder(holder);
     }
 
     @Override

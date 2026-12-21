@@ -3,28 +3,23 @@ package net.momirealms.craftengine.bukkit.entity.furniture;
 import ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ReferenceHashTable;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
+import net.momirealms.craftengine.bukkit.entity.furniture.behavior.SeatFurnitureBehaviorTemplate;
 import net.momirealms.craftengine.bukkit.entity.furniture.hitbox.InteractionFurnitureHitboxConfig;
 import net.momirealms.craftengine.bukkit.entity.furniture.listener.FurnitureEventListener;
 import net.momirealms.craftengine.bukkit.entity.furniture.listener.PaperFurnitureEventListener;
-import net.momirealms.craftengine.bukkit.entity.seat.BukkitSeat;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
-import net.momirealms.craftengine.bukkit.util.EntityUtils;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
-import net.momirealms.craftengine.bukkit.util.LevelUtils;
-import net.momirealms.craftengine.bukkit.util.LocationUtils;
+import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.core.entity.CollisionEntity;
 import net.momirealms.craftengine.core.entity.furniture.*;
-import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureController;
+import net.momirealms.craftengine.core.entity.furniture.behavior.FurnitureBehaviorTemplate;
 import net.momirealms.craftengine.core.entity.furniture.element.FurnitureElement;
-import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBox;
 import net.momirealms.craftengine.core.entity.furniture.hitbox.FurnitureHitBoxConfig;
 import net.momirealms.craftengine.core.entity.furniture.tick.FurnitureTicker;
 import net.momirealms.craftengine.core.entity.furniture.tick.TickingFurnitureImpl;
 import net.momirealms.craftengine.core.entity.player.Player;
-import net.momirealms.craftengine.core.entity.seat.Seat;
+import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.logger.Debugger;
-import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.CEWorld;
@@ -35,6 +30,8 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityPro
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundAddEntityPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityTypesProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.InteractionProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.vehicle.boat.BoatProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
 import net.momirealms.craftengine.proxy.paper.chunk.system.entity.EntityLookupProxy;
 import net.momirealms.craftengine.proxy.paper.world.ChunkEntitySlicesProxy;
@@ -47,6 +44,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
@@ -57,6 +55,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
     private static BukkitFurnitureManager instance;
 
     public static Class<?> COLLISION_ENTITY_CLASS = Interaction.class;
+    public static Class<?> NMS_COLLISION_ENTITY_CLASS = InteractionProxy.CLASS;
     public static Object NMS_COLLISION_ENTITY_TYPE = EntityTypesProxy.INTERACTION;
     public static ColliderType COLLISION_ENTITY_TYPE = ColliderType.INTERACTION;
 
@@ -81,7 +80,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         instance = this;
         this.plugin = plugin;
         this.furnitureEventListener = new FurnitureEventListener(this, plugin.worldManager());
-        this.paperFurnitureEventListener = VersionHelper.hasPaperPatch ? new PaperFurnitureEventListener(this) : null;
+        this.paperFurnitureEventListener = VersionHelper.hasPaperPatch ? new PaperFurnitureEventListener() : null;
     }
 
     @Override
@@ -105,8 +104,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
             createFurnitureAndLoadBehavior(display, furniture, placedData, null);
         });
         if (playSound) {
-            SoundData sound = furniture.settings().sounds().placeSound();
-            location.getWorld().playSound(location, sound.id().toString(), SoundCategory.BLOCKS, sound.volume().get(), sound.pitch().get());
+            SoundUtils.playBlockSound(location, furniture.settings().sounds().placeSound());
         }
         BukkitFurniture furnitureInstance = loadedFurnitureByMetaEntityId(furnitureEntity.getEntityId());
         if (furnitureInstance != null) {
@@ -124,6 +122,12 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         // 确定碰撞箱实体类型
         COLLISION_ENTITY_TYPE = Config.colliderType();
         COLLISION_ENTITY_CLASS = Config.colliderType() == ColliderType.INTERACTION ? Interaction.class : Boat.class;
+        if (COLLISION_ENTITY_TYPE == ColliderType.INTERACTION) {
+            NMS_COLLISION_ENTITY_CLASS = InteractionProxy.CLASS;
+        } else {
+            // Since 1.21.2 normal boats, chest boats and rafts share AbstractBoat.
+            NMS_COLLISION_ENTITY_CLASS = VersionHelper.isOrAbove1_21_2 ? BoatProxy.CLASS.getSuperclass() : BoatProxy.CLASS;
+        }
         NMS_COLLISION_ENTITY_TYPE = Config.colliderType() == ColliderType.INTERACTION ? EntityTypesProxy.INTERACTION : EntityTypesProxy.OAK_BOAT;
 
         // 注册事件
@@ -239,7 +243,10 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
      * 不要增加 isValid() 判断：已核对版本的单实体移除事件触发时 valid 已被设为 false。
      */
     public void unloadFurnitureFromEntity(ItemDisplay entity, boolean isStopping) {
-        int id = entity.getEntityId();
+        this.unloadFurnitureFromEntity(entity.getEntityId(), isStopping);
+    }
+
+    public void unloadFurnitureFromEntity(int id, boolean isStopping) {
         BukkitFurniture furniture = this.byMetaEntityId.get(id);
         if (furniture != null) {
             this.unloadFurniture(furniture, isStopping);
@@ -247,20 +254,26 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
     }
 
     private void unloadFurniture(BukkitFurniture furniture, boolean isStopping) {
-        // Spigot 卸载回调仍在 section 遍历中；只撤销登记，旧 Collider 交给区块加载入口清理。
-        this.unregisterFurniture(furniture, !isStopping);
-
-        // 触发行为卸载
+        this.unregisterFurniture(furniture);
         try {
             furniture.controller.onUnload();
         } finally {
-            furniture.saveIfDirty();
+            try {
+                if (!isStopping) {
+                    furniture.unloadVariant();
+                }
+            } finally {
+                furniture.saveIfDirty();
+            }
         }
     }
 
     // 单个 Collider 离开世界只清理反向映射，不递归卸载整个家具，也不自动重建这个 Collider。
     public void unregisterColliderEntity(Entity entity) {
-        int id = entity.getEntityId();
+        this.unregisterColliderEntity(entity.getEntityId());
+    }
+
+    public void unregisterColliderEntity(int id) {
         this.byColliderEntityId.remove(id);
     }
 
@@ -329,6 +342,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         BukkitFurniture furnitureInstance = createAndRegisterFurniture(entity, definition, persistentData, runner);
         CompoundTag data = (CompoundTag) Optional.ofNullable(furnitureInstance.persistentData.getTag(FurniturePersistentData.CUSTOM_DATA)).orElseGet(CompoundTag::new);
         furnitureInstance.controller.loadCustomData(data);
+        furnitureInstance.loadVariant();
         furnitureInstance.controller.onLoad();
         // 首次放置由后续生成包同步；恢复已有实体由调用方补发生成包，无需另发更新通知。
         furnitureInstance.publishClientSnapshot(List.of());
@@ -341,11 +355,11 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
      * 但 EntityLookup 的状态切换尚未退出。因此既需要补包，又可能需要推迟 Collider 入世界。
      * 普通区块恢复时它同样触发，各版本均通过 CE 阶段标记交给后面的批量入口处理。
      */
-    public void handleFurnitureEntityAdded(ItemDisplay entity) {
+    public void handleFurnitureEntityAdded(Object handle) {
         // 实体可能不是持久的
         // 这里不要检查是否持久化，因为这里通常是后加的
-
         // 获取家具pdc
+        ItemDisplay entity = (ItemDisplay) EntityProxy.INSTANCE.getBukkitEntity(handle);
         String id = entity.getPersistentDataContainer().get(FURNITURE_KEY, PersistentDataType.STRING);
         if (id == null) return;
 
@@ -387,12 +401,13 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
     }
 
     /** 单实体事件：保留正常创建的自定义 Collider，只清理带碰撞标记的普通 NMS 实体副本。 */
-    public void removeCopiedColliderEntity(Entity entity) {
+    public void removeCopiedColliderEntity(Object handle) {
         // 正常 addCollidersToWorld 同样触发 EntityAddToWorldEvent，不能在这里删除它。
-        if (CraftEntityProxy.INSTANCE.getEntity(entity) instanceof CollisionEntity) {
+        if (handle instanceof CollisionEntity) {
             return;
         }
         // 看看有没有碰撞实体的pdc
+        Entity entity = EntityProxy.INSTANCE.getBukkitEntity(handle);
         Byte flag = entity.getPersistentDataContainer().get(FURNITURE_COLLISION, PersistentDataType.BYTE);
         if (flag == null || flag != 1) {
             return;
@@ -482,9 +497,9 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
             this.byColliderEntityId.put(collisionEntity.entityId(), furniture);
         }
         if (!this.syncTickers.containsKey(entityId)) {
-            FurnitureTicker<FurnitureController> ticker = furniture.controller.createFurnitureTicker();
+            FurnitureTicker ticker = furniture.controller.createFurnitureTicker();
             if (ticker != null) {
-                TickingFurnitureImpl<FurnitureController> tickingFurniture = new TickingFurnitureImpl<>(furniture, ticker);
+                TickingFurnitureImpl tickingFurniture = new TickingFurnitureImpl(furniture, ticker);
                 this.syncTickers.put(entityId, tickingFurniture);
                 if (VersionHelper.hasFoliaPatch) {
                     furniture.bukkitEntity().getScheduler().runAtFixedRate(this.plugin.javaPlugin(), (t) -> {
@@ -507,17 +522,16 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
         if (!furniture.isValid() || this.asyncTickers.containsKey(entityId)) {
             return;
         }
-        FurnitureTicker<FurnitureController> ticker = furniture.controller.createAsyncFurnitureTicker();
+        FurnitureTicker ticker = furniture.controller.createAsyncFurnitureTicker();
         if (ticker != null) {
-            TickingFurnitureImpl<FurnitureController> tickingFurniture = new TickingFurnitureImpl<>(furniture, ticker);
+            TickingFurnitureImpl tickingFurniture = new TickingFurnitureImpl(furniture, ticker);
             if (this.asyncTickers.putIfAbsent(entityId, tickingFurniture) == null) {
                 this.addAsyncFurnitureTicker(tickingFurniture);
             }
         }
     }
 
-    /** 撤销实体 ID 映射、停用元素，并按需移除碰撞实体和座椅；不调用行为 onUnload。 */
-    void unregisterFurniture(BukkitFurniture furniture, boolean removeSubEntities) {
+    void unregisterFurniture(BukkitFurniture furniture) {
         int entityId = furniture.entityId();
         // 移除entity id映射
         this.byMetaEntityId.remove(entityId);
@@ -526,46 +540,14 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
             this.byInteractableEntityId.remove(id);
         }
         List<Collider> colliders = furniture.colliders();
-        for (int colliderIndex = 0, colliderCount = colliders.size(); colliderIndex < colliderCount; colliderIndex++) {
-            Collider collisionEntity = colliders.get(colliderIndex);
-            if (removeSubEntities) {
-                Object entity = collisionEntity.handle();
-                if (EntityProxy.INSTANCE.isRemoved(entity)) continue;
-                if (VersionHelper.hasPaperPatch) {
-                    Object level = EntityProxy.INSTANCE.getLevel(entity);
-                    Object entityLookup = LevelUtils.getEntityLookup(level);
-                    if (!EntityLookupProxy.INSTANCE.canRemoveEntity(entityLookup, entity)) return;
-                }
-                collisionEntity.destroy();
-            }
-            this.byColliderEntityId.remove(collisionEntity.entityId());
-        }
-        if (removeSubEntities) {
-            for (FurnitureHitBox hitbox : furniture.hitboxes()) {
-                for (Seat<?> seat : hitbox.seats()) {
-                    Entity seatEntity = ((BukkitSeat<?>) seat).getSeatEntity();
-                    if (seatEntity == null || !seatEntity.isValid()) continue;
-                    if (VersionHelper.hasPaperPatch) {
-                        Object entity = CraftEntityProxy.INSTANCE.getEntity(seatEntity);
-                        Object level = EntityProxy.INSTANCE.getLevel(entity);
-                        Object entityLookup = LevelUtils.getEntityLookup(level);
-                        if (!EntityLookupProxy.INSTANCE.canRemoveEntity(entityLookup, entity)) continue;
-                    }
-                    seat.destroy();
-                }
-            }
+        for (int i = 0, size = colliders.size(); i < size; i++) {
+            this.unregisterColliderEntity(colliders.get(i).entityId());
         }
         List<FurnitureElement> elements = furniture.elements();
         for (int elementIndex = 0, elementCount = elements.size(); elementIndex < elementCount; elementIndex++) {
             FurnitureElement element = elements.get(elementIndex);
             element.deactivate();
         }
-    }
-
-    // 单实体/section 的状态切换期间 Paper 会拒绝移除。这里跳过，不创建重试任务。
-    // 普通区块卸载随后还有批量清理；不要把它当作任意时机都保证成功的 destroy。
-    private void tryRemoveCollider(Collider collider) {
-
     }
 
     // 1.20.x 使用 io.papermc.paper 的 EntityLookup；本地 1.21.1+ 样本使用 Moonrise 同等机制。
@@ -617,6 +599,11 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
                 action.run();
             }
         }
+    }
+
+    @Override
+    protected void mergeSeatBehavior(FurnitureDefinition furniture, List<FurnitureBehaviorTemplate> behaviors, Map<String, List<List<SeatConfig>>> variantSeats) {
+        SeatFurnitureBehaviorTemplate.merge(furniture, behaviors, variantSeats);
     }
 
     @Override

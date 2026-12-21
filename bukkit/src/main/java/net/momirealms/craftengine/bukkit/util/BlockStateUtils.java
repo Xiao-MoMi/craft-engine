@@ -18,6 +18,8 @@ import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistr
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.block.BonemealSourceProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.block.BonemealableBlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.StateDefinitionProxy;
 import org.bukkit.block.Block;
@@ -30,6 +32,16 @@ import java.util.Optional;
 
 public final class BlockStateUtils {
     private BlockStateUtils() {}
+
+    public static boolean isValidBonemealTarget(Object block, Object level, Object pos, Object state) {
+        if (VersionHelper.isOrAbove26_3) {
+            return BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(block, level, pos, state, BonemealSourceProxy.INTERACTION);
+        }
+        if (VersionHelper.isOrAbove1_20_2) {
+            return BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(block, level, pos, state);
+        }
+        return BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(block, level, pos, state, true);
+    }
 
     public static boolean isTag(BlockData blockData, Key tag) {
         return isTag(blockDataToBlockState(blockData), tag);

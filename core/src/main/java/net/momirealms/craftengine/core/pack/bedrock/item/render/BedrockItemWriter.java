@@ -33,21 +33,37 @@ public final class BedrockItemWriter {
         this.contextWriter = new BedrockItemContextWriter(resources, renderer, this.visuals);
     }
 
-    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context) throws IOException {
-        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models());
+    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
+        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
+        List<GeneratedItemVariant> variants;
+        context.assets().beginItem();
+        try {
+            variants = this.writePlan(plan, context);
+        } catch (IOException | RuntimeException exception) {
+            context.discardItem(entry.itemId());
+            throw exception;
+        }
+        context.commitItem(entry.bedrockId(), entry.itemId());
+        return variants;
+    }
+
+    private List<GeneratedItemVariant> writePlan(BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
+        ResolvedItemBinding entry = plan.item();
         if (plan.contextual()) {
             return this.contextWriter.write(entry, plan, context);
         }
 
         // 资源分类仍按整个定义决定；注册分支、编号和闲置规则已在规划阶段选定
-        ItemVisualType type = ItemVisualType.classify(entry.definition(), this.renderer);
+        ItemVisualType type = ItemVisualType.classify(entry.definition().rules(), this.renderer, this.resources.models());
         List<GeneratedItemVariant> variants = new ObjectArrayList<>(plan.variants().size());
         for (BedrockItemPresentation presentation : plan.variants()) {
+            context.assets().identifiers().claimItem(presentation.id(), entry.itemId());
             try {
                 GeneratedItemVariant variant = this.writeVariant(presentation, context, type);
                 this.visuals.writeWorldAliases(variant, false, context, variants);
                 variants.add(variant);
             } catch (BedrockResourceException exception) {
+                context.assets().identifiers().discardVariant(presentation.id());
                 ItemBindingRule rule = presentation.rulesByContext().get(ItemDisplayContext.GUI).getFirst();
                 TranslationManager.warn("resource_pack.bedrock.item.variant_skipped", presentation.id().asString(), entry.itemModel().asString(), rule.sourcePath(), exception.getLocalizedMessage());
             }
@@ -59,7 +75,7 @@ public final class BedrockItemWriter {
                                               BedrockItemGenerationContext context,
                                               ItemVisualType type) throws IOException {
         ItemBindingRule rule = presentation.rulesByContext().get(ItemDisplayContext.GUI).getFirst();
-        List<ItemBindingRule> parts = BedrockItemVisualWriter.modelParts(rule);
+        List<ItemBindingRule> parts = this.visuals.modelParts(rule);
         if (parts.isEmpty()) {
             return BedrockItemVisualWriter.transparent(presentation.id(), presentation.conditions(), presentation.idleRules(), context);
         }
@@ -74,16 +90,25 @@ public final class BedrockItemWriter {
                                                    ItemBindingRule rule,
                                                    List<ItemBindingRule> parts) throws IOException {
         Key id = presentation.id();
-        BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures(), context.root());
-        boolean attachable = BedrockAnimatedGeneratedItemAttachables.write(id, rule, this.resources.models(), this.resources.textures(), context.root());
+        BedrockItemDisplayBlocks.DisplayBlock display = context.itemDisplayBlocks().write(id, parts, this.resources.models(), this.resources.textures());
+        boolean attachable = BedrockAnimatedGeneratedItemAttachables.write(id, rule, this.resources.models(), this.resources.textures(), context.assets());
         ItemBehaviorDescription behavior = presentation.item().clientBehavior();
         if (attachable && behavior.use().animation() == ItemBehaviorDescription.UseAnimation.NONE
-                && behavior.attack().animation() == ItemBehaviorDescription.SwingAnimation.WHACK
-                && behavior.interact().animation() == ItemBehaviorDescription.SwingAnimation.WHACK) {
+                && behavior.attack() == ItemBehaviorDescription.SwingAnimation.WHACK
+                && behavior.interact() == ItemBehaviorDescription.SwingAnimation.WHACK) {
             context.playerAnimations().registerItemUsingJavaSwing(id);
         }
         // 注册条件已在规划阶段回退和求交；资源写出后直接构造最终结果，不再用 GUI 条件中转。
-        return new GeneratedItemVariant(id, presentation.conditions(), null, display, attachable, null, presentation.idleRules(), null, null);
+        return new GeneratedItemVariant(
+                id,
+                presentation.conditions(),
+                null,
+                display,
+                null,
+                presentation.idleRules(),
+                null,
+                null
+        );
     }
 
     private GeneratedItemVariant writeIcon(BedrockItemPresentation presentation,
@@ -91,12 +116,20 @@ public final class BedrockItemWriter {
                                            List<ItemBindingRule> parts) throws IOException {
         BedrockTexture icon = this.visuals.renderIcon(parts, false);
         Key id = presentation.id();
-        String texture = BedrockItemVisualWriter.writeIconTexture(id, icon, context);
+        String texture = context.assets().textures().write(icon);
         JavaModel model = ((ItemRenderTarget.Model) parts.getFirst().target()).resolve(this.resources.models());
-        boolean attachable = this.renderer.needsHandheldAttachable(model);
-        if (attachable) {
-            BedrockItemAttachables.write(id, model, icon.image(), texture, context.root());
+        if (this.renderer.needsHandheldAttachable(model)) {
+            BedrockItemAttachables.write(id, model, icon.image(), texture, context.assets());
         }
-        return new GeneratedItemVariant(id, presentation.conditions(), texture, null, attachable, null, presentation.idleRules(), null, null);
+        return new GeneratedItemVariant(
+                id,
+                presentation.conditions(),
+                texture,
+                null,
+                null,
+                presentation.idleRules(),
+                null,
+                null
+        );
     }
 }

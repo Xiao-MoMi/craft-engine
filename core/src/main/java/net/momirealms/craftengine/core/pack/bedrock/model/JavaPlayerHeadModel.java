@@ -24,18 +24,26 @@ final class JavaPlayerHeadModel {
 
     private static JavaModel.Element layer(JavaModel.Texture texture, float center, JavaModel.Rotation rotation, boolean hat) {
         float padding = hat ? 0.25f : 0;
-        float u = hat ? 8 : 0;
+        float v = hat ? 8 : 0;
         Map<Direction, JavaModel.Face> faces = new EnumMap<>(Direction.class);
-        faces.put(Direction.NORTH, face(texture, u + 2, 2, u + 4, 4));
-        faces.put(Direction.SOUTH, face(texture, u + 6, 2, u + 8, 4));
-        faces.put(Direction.EAST, face(texture, u, 2, u + 2, 4));
-        faces.put(Direction.WEST, face(texture, u + 4, 2, u + 6, 4));
-        faces.put(Direction.UP, face(texture, u + 4, 2, u + 2, 0));
-        faces.put(Direction.DOWN, face(texture, u + 6, 2, u + 4, 0));
+        faces.put(Direction.EAST, face(texture, 0, v));
+        faces.put(Direction.NORTH, face(texture, 1, v));
+        faces.put(Direction.WEST, face(texture, 2, v));
+        faces.put(Direction.SOUTH, face(texture, 3, v));
+        faces.put(Direction.UP, face(texture, 4, v));
+        faces.put(Direction.DOWN, face(texture, 5, v));
         return new JavaModel.Element(new Vector3f(center - 4 - padding, -padding, center - 4 - padding), new Vector3f(center + 4 + padding, 8 + padding, center + 4 + padding), faces, rotation);
     }
 
-    private static JavaModel.Face face(JavaModel.Texture texture, float u1, float v1, float u2, float v2) {
-        return new JavaModel.Face(texture, new JavaModel.Uv(u1, v1, u2, v2), 0, -1);
+    private static JavaModel.Face face(JavaModel.Texture texture, int column, float v) {
+        float left = 16f * column / 6;
+        float right = 16f * (column + 1) / 6;
+        // 顶面和底面都反转 U，只有顶面反转 V。
+        JavaModel.Uv uv = switch (column) {
+            case 4 -> new JavaModel.Uv(right, v + 8, left, v);
+            case 5 -> new JavaModel.Uv(right, v, left, v + 8);
+            default -> new JavaModel.Uv(left, v, right, v + 8);
+        };
+        return new JavaModel.Face(texture, uv, 0, -1);
     }
 }

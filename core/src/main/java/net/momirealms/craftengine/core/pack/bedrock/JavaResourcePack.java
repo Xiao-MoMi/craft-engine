@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.VanillaResourcePackDownloader;
+import net.momirealms.craftengine.core.pack.bedrock.sound.SoundResource;
 import net.momirealms.craftengine.core.pack.mcmeta.Overlay;
 import net.momirealms.craftengine.core.pack.mcmeta.PackMeta;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -27,7 +28,7 @@ import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 
-// 单版本、去除 overlay 后的资源视图。普通读取直接打开 ZIP 条目，只有需要 Path 的声音调用才物化文件。
+// 单版本、去除 overlay 后的资源视图。
 public final class JavaResourcePack implements AutoCloseable {
     private static final int MAX_PATH = 260;
     private static final Configuration INPUT_FILE_SYSTEM = Configuration.forCurrentPlatform().toBuilder().setBlockSize(4096).build();
@@ -38,8 +39,12 @@ public final class JavaResourcePack implements AutoCloseable {
     private final BiPredicate<String, String> vanillaFilter;
     private final FileSystem ownedFileSystem;
 
-    private JavaResourcePack(Layer custom, Layer vanilla, MinecraftVersion version, @Nullable BiPredicate<String, String> filter,
-                             Path vanillaDirectory, FileSystem ownedFileSystem) {
+    private JavaResourcePack(Layer custom,
+                             Layer vanilla,
+                             MinecraftVersion version,
+                             @Nullable BiPredicate<String, String> filter,
+                             Path vanillaDirectory,
+                             FileSystem ownedFileSystem) {
         this.custom = custom;
         this.vanilla = vanilla;
         this.version = version;
@@ -99,8 +104,7 @@ public final class JavaResourcePack implements AutoCloseable {
                 }
                 custom.groupFiles();
                 original.groupFiles();
-                return new JavaResourcePack(custom, original, version, meta.filter() == null ? null : meta.filter().compile(),
-                        directory, fileSystem);
+                return new JavaResourcePack(custom, original, version, meta.filter() == null ? null : meta.filter().compile(), directory, fileSystem);
             } catch (Throwable exception) {
                 vanillaArchive.close();
                 throw exception;
@@ -256,23 +260,6 @@ public final class JavaResourcePack implements AutoCloseable {
             }
         }
 
-        @Nullable
-        private synchronized Path materialize(Path key) throws IOException {
-            if (!this.files.containsKey(key)) {
-                return null;
-            }
-            if (!Files.isRegularFile(key)) {
-                Files.createDirectories(key.getParent());
-                try (InputStream input = this.open(key)) {
-                    Files.copy(input, key);
-                } catch (IOException exception) {
-                    Files.deleteIfExists(key);
-                    throw exception;
-                }
-            }
-            return key;
-        }
-
         @Override
         public void close() throws IOException {
             this.archive.close();
@@ -283,7 +270,7 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     @Nullable
-    public Path soundResource(String namespace, String name, boolean custom) throws IOException {
+    public SoundResource soundResource(String namespace, String name, boolean custom) throws IOException {
         if (namespace.isEmpty() || namespace.equals(".") || namespace.equals("..")
                 || namespace.indexOf('/') >= 0 || namespace.indexOf('\\') >= 0 || namespace.indexOf(':') >= 0
                 || name.indexOf('\\') >= 0 || name.equals("..") || name.startsWith("../") || name.endsWith("/..") || name.contains("/../")) {
@@ -294,8 +281,17 @@ public final class JavaResourcePack implements AutoCloseable {
             return null;
         }
         Layer layer = custom ? this.custom : this.vanilla;
-        Path resource = layer.materialize(layer.root.resolve(path));
-        return resource != null || custom ? resource : this.indexedAssets.find(namespace + '/' + name);
+        Path key = layer.root.resolve(path);
+        Path external = layer.external.get(key);
+        if (external != null) {
+            return new SoundResource.Indexed(external);
+        }
+        ZipEntry entry = layer.files.get(key);
+        if (entry != null) {
+            return new SoundResource.Archived(layer.archive, entry);
+        }
+        Path indexed = custom ? null : this.indexedAssets.find(namespace + '/' + name);
+        return indexed == null ? null : new SoundResource.Indexed(indexed);
     }
 
     @Nullable
@@ -336,14 +332,14 @@ public final class JavaResourcePack implements AutoCloseable {
         return this.version;
     }
 
-    public Map<Key, List<FontResource>> fonts() throws IOException {
+    public Map<Key, List<FontResource>> fonts(Set<Key> managedFonts) throws IOException {
         Map<Key, List<FontResource>> fonts = new TreeMap<>(Comparator.comparing(Key::asString));
-        this.collectFonts(this.custom, true, fonts);
-        this.collectFonts(this.vanilla, false, fonts);
+        this.collectFonts(this.custom, true, fonts, managedFonts);
+        this.collectFonts(this.vanilla, false, fonts, Set.of());
         return fonts;
     }
 
-    private void collectFonts(Layer layer, boolean custom, Map<Key, List<FontResource>> fonts) {
+    private void collectFonts(Layer layer, boolean custom, Map<Key, List<FontResource>> fonts, Set<Key> managedFonts) {
         for (Path path : layer.group("font")) {
             Path relative = layer.root.relativize(path);
             if (!path.toString().endsWith(".json")) {
@@ -355,6 +351,9 @@ public final class JavaResourcePack implements AutoCloseable {
                 continue;
             }
             Key id = Key.of(namespace, name.substring(0, name.length() - 5));
+            if (managedFonts.contains(id)) {
+                continue;
+            }
             try {
                 JsonObject definition = layer.json(path);
                 if (definition == null || !(definition.get("providers") instanceof JsonArray)) {
@@ -407,8 +406,9 @@ public final class JavaResourcePack implements AutoCloseable {
         return GsonHelper.sortObjectKeys(translations).getAsJsonObject();
     }
 
-    public Map<Key, JsonObject> vanillaItemDefinitions() throws IOException {
-        return this.itemDefinitions(this.vanilla, true);
+    @FunctionalInterface
+    public interface ItemDefinitionConsumer {
+        void accept(Key id, JsonObject definition) throws IOException;
     }
 
     public void validateItemDefinitions() throws IOException {
@@ -438,48 +438,47 @@ public final class JavaResourcePack implements AutoCloseable {
         }
     }
 
-    public Map<Key, JsonObject> itemDefinitions() throws IOException {
-        return this.itemDefinitions(this.custom, false);
-    }
-
-    private Map<Key, JsonObject> itemDefinitions(Layer layer, boolean vanilla) throws IOException {
-        Map<Key, JsonObject> definitions = new TreeMap<>(Comparator.comparing(Key::asString));
-        Path vanillaItems = layer.root.resolve("assets/minecraft/items");
-        Path vanillaModels = layer.root.resolve("assets/minecraft/models/item");
-        boolean modern = !vanilla || layer.group("items").stream().anyMatch(path -> path.startsWith(vanillaItems));
-        for (Path path : layer.group(modern ? "items" : "models/item")) {
-            Path relative = layer.root.relativize(path);
+    public void forEachVanillaItemDefinition(ItemDefinitionConsumer consumer) throws IOException {
+        Map<Key, Path> paths = new TreeMap<>(Comparator.comparing(Key::asString));
+        Path vanillaItems = this.vanilla.root.resolve("assets/minecraft/items");
+        Path vanillaModels = this.vanilla.root.resolve("assets/minecraft/models/item");
+        boolean modern = this.vanilla.group("items").stream().anyMatch(path -> path.startsWith(vanillaItems));
+        for (Path path : this.vanilla.group(modern ? "items" : "models/item")) {
+            Path relative = this.vanilla.root.relativize(path);
             if (!path.getFileName().toString().endsWith(".json") || (!modern && !path.startsWith(vanillaModels))) {
                 continue;
             }
             int start = modern ? 3 : 4;
             String namespace = relative.getName(1).toString();
             String name = CharacterUtils.replaceBackslashWithSlash(relative.subpath(start, relative.getNameCount()).toString());
-            if (vanilla && this.vanillaFilter != null && this.vanillaFilter.test(namespace, (modern ? "items/" : "models/item/") + name)) {
+            if (this.vanillaFilter != null && this.vanillaFilter.test(namespace, (modern ? "items/" : "models/item/") + name)) {
                 continue;
             }
             Key id = Key.of(namespace, name.substring(0, name.length() - 5));
+            paths.put(id, path);
+        }
+        for (Map.Entry<Key, Path> entry : paths.entrySet()) {
+            Key id = entry.getKey();
             if (modern) {
                 JsonObject definition;
                 try {
-                    definition = layer.json(path);
+                    definition = this.vanilla.json(entry.getValue());
                 } catch (IOException | JsonParseException exception) {
                     throw new IOException("Failed to read item definition " + id + " at " + ResourcePackUtils.itemDefinitionPath(id), exception);
                 }
                 if (definition == null) {
                     throw new IOException("Missing or non-object item definition " + id + " at " + ResourcePackUtils.itemDefinitionPath(id));
                 }
-                definitions.put(id, definition);
+                consumer.accept(id, definition);
             } else {
                 JsonObject model = new JsonObject();
                 model.addProperty("type", "minecraft:model");
                 model.addProperty("model", "minecraft:item/" + id.value());
                 JsonObject definition = new JsonObject();
                 definition.add("model", model);
-                definitions.put(id, definition);
+                consumer.accept(id, definition);
             }
         }
-        return definitions;
     }
 
     @Nullable
@@ -489,6 +488,26 @@ public final class JavaResourcePack implements AutoCloseable {
 
     public boolean hasCustomResource(String path) {
         return this.custom.has(path);
+    }
+
+    public SortedMap<String, String> customTooltipStyles() {
+        SortedMap<String, String> styles = new TreeMap<>();
+        Path directory = this.custom.root.getFileSystem().getPath("textures/gui/sprites/tooltip");
+        for (Path path : this.custom.files.keySet()) {
+            String name = path.toString();
+            if (!name.endsWith("_background.png") && !name.endsWith("_frame.png")) {
+                continue;
+            }
+            Path relative = this.custom.root.relativize(path);
+            if (relative.getNameCount() < 7 || !relative.subpath(2, 6).equals(directory)) {
+                continue;
+            }
+            String sprite = CharacterUtils.replaceBackslashWithSlash(relative.subpath(6, relative.getNameCount()).toString());
+            String style = sprite.substring(0, sprite.lastIndexOf('_'));
+            String namespace = relative.getName(1).toString();
+            styles.put(namespace + ":" + style, "assets/" + namespace + "/textures/gui/sprites/tooltip/" + style);
+        }
+        return styles;
     }
 
     public Set<Key> customSoundFiles() throws IOException {
@@ -525,11 +544,29 @@ public final class JavaResourcePack implements AutoCloseable {
     }
 
     public JsonObject readModel(Key model) throws IOException {
-        JsonObject json = this.readJson(ResourcePackUtils.modelPath(model));
+        String path = ResourcePackUtils.modelPath(model);
+        Layer layer = this.resource(path);
+        JsonObject json = layer.json(path);
         if (json == null) {
-            throw new IOException("Missing Java model " + model + " for " + this.version.version());
+            if (layer.has(path)) {
+                throw new IOException("Expected a JSON object in " + path);
+            }
+            throw new MissingModel(path, this.version);
         }
         return json;
+    }
+
+    public static final class MissingModel extends IOException {
+        private final String path;
+
+        private MissingModel(String path, MinecraftVersion version) {
+            super("Missing Java model " + path + " for " + version.version());
+            this.path = path;
+        }
+
+        public String path() {
+            return this.path;
+        }
     }
 
     public JsonObject readVanillaModel(Key model) throws IOException {

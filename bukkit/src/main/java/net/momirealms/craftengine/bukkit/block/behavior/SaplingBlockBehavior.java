@@ -39,6 +39,8 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.*;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlocksProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BonemealableBlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkGeneratorProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.RandomStateProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.densityfunction.SamplerContextProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.feature.ConfiguredFeatureProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.structure.BoundingBoxProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.structure.StructureProxy;
@@ -152,7 +154,16 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
             int z = BlockPosProxy.INSTANCE.getZ(blockPos);
             Object chunkPos = ChunkPosProxy.INSTANCE.newInstance(x >> 4, z >> 4);
             Object start;
-            if (VersionHelper.isOrAbove1_21_4) {
+            if (VersionHelper.isOrAbove26_3) {
+                Object sampler = RandomStateProxy.INSTANCE.createClimateSampler(randomState, SamplerContextProxy.EMPTY_UNCACHED);
+                if (VersionHelper.isOrAbove26_4) {
+                    start = StructureProxy.INSTANCE.generate26_4(structure, structureHolder, dimension, registryAccess,
+                            chunkGenerator, biomeSource, sampler, randomState, manager, seed, chunkPos, level, b -> true);
+                } else {
+                    start = StructureProxy.INSTANCE.generate26_3(structure, structureHolder, dimension, registryAccess,
+                            chunkGenerator, biomeSource, sampler, randomState, manager, seed, chunkPos, 0, level, b -> true);
+                }
+            } else if (VersionHelper.isOrAbove1_21_4) {
                 start = StructureProxy.INSTANCE.generate$1(structure,
                         structureHolder,
                         dimension,
@@ -181,7 +192,7 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
                         b -> true
                 );
             }
-            if (!StructureStartProxy.INSTANCE.isValid(start)) {
+            if (VersionHelper.isOrAbove26_4 ? start == null : !StructureStartProxy.INSTANCE.isValid(start)) {
                 LevelWriterProxy.INSTANCE.setBlock(level, blockPos, blockState, UpdateFlags.UPDATE_NONE);
                 return;
             }
@@ -233,12 +244,7 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
         Object visualState = customState.visualBlockState().minecraftState();
         Object visualStateBlock = BlockStateUtils.getBlockOwner(visualState);
         if (BonemealableBlockProxy.CLASS.isInstance(visualStateBlock)) {
-            boolean is;
-            if (VersionHelper.isOrAbove1_20_2) {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, level, blockPos, visualState);
-            } else {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, level, blockPos, visualState, true);
-            }
+            boolean is = BlockStateUtils.isValidBonemealTarget(visualStateBlock, level, blockPos, visualState);
             if (!is) {
                 sendParticles = true;
             }
@@ -281,12 +287,7 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
         Object visualState = state.visualBlockState().minecraftState();
         Object visualStateBlock = BlockStateUtils.getBlockOwner(visualState);
         if (BonemealableBlockProxy.CLASS.isInstance(visualStateBlock)) {
-            boolean is;
-            if (VersionHelper.isOrAbove1_20_2) {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState);
-            } else {
-                is = BonemealableBlockProxy.INSTANCE.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState, true);
-            }
+            boolean is = BlockStateUtils.isValidBonemealTarget(visualStateBlock, world.minecraftWorld(), LocationUtils.toBlockPos(pos), visualState);
             if (!is) {
                 sendSwing = true;
             }

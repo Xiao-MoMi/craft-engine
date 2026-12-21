@@ -9,8 +9,10 @@ import net.momirealms.craftengine.bukkit.block.entity.renderer.constant.BukkitBl
 import net.momirealms.craftengine.bukkit.compatibility.axiom.AxiomCraftEngineDisplay;
 import net.momirealms.craftengine.bukkit.compatibility.bedrock.FloodgateUtils;
 import net.momirealms.craftengine.bukkit.compatibility.bedrock.GeyserUtils;
+import net.momirealms.craftengine.bukkit.compatibility.betterhud.BetterHudBridge;
 import net.momirealms.craftengine.bukkit.compatibility.denizen.DenizenHook;
 import net.momirealms.craftengine.bukkit.compatibility.entity.MythicMobsEntityProvider;
+import net.momirealms.craftengine.bukkit.compatibility.fakeplayerplus.FakePlayerPlusHook;
 import net.momirealms.craftengine.bukkit.compatibility.item.ItemBridgeSource;
 import net.momirealms.craftengine.bukkit.compatibility.legacy.slimeworld.LegacySlimeFormatStorageAdaptor;
 import net.momirealms.craftengine.bukkit.compatibility.leveler.LevelerBridgeLeveler;
@@ -41,12 +43,12 @@ import net.momirealms.craftengine.bukkit.entity.furniture.element.BukkitFurnitur
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
-import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.entity.furniture.ExternalModel;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ClientboundItemRewriter;
+import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudPack;
 import net.momirealms.craftengine.core.plugin.compatibility.*;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CommonConditions;
@@ -74,6 +76,7 @@ import java.util.zip.ZipInputStream;
 @SuppressWarnings("unused")
 public final class BukkitCompatibilityManager implements CompatibilityManager {
     private final BukkitCraftEngine plugin;
+    private BetterHudBridge betterHudBridge;
     private final Map<String, ModelProvider> modelProviders;
     private final Map<String, TagResolverProvider> tagResolverProviders;
     private final Map<String, ItemSource> itemSources;
@@ -201,12 +204,15 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
     @Override
     public void onEnable() {
         this.initSlimeWorldHook();
+        if (this.hasPlugin("BetterHud")) {
+            this.runCatchingHook(() -> this.betterHudBridge = new BetterHudBridge(this.plugin), "BetterHud");
+        }
         // WorldEdit
         // FastAsyncWorldEdit
         if (this.isPluginEnabled("FastAsyncWorldEdit")) {
             runCatchingHook(this::initFastAsyncWorldEditHook, "FastAsyncWorldEdit");
         } else if (this.isPluginEnabled("WorldEdit")) {
-            runCatchingHook(this::initWorldEditHook, "WorldEdit");
+            runCatchingHook(() -> WorldEditBlockRegister.init(false), "WorldEdit");
         }
         if (this.hasPlugin("BetterModel")) {
             runCatchingHook(() -> {
@@ -363,14 +369,33 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
         if (Config.hookAxiomPaper() && this.isPluginEnabled("AxiomPaper")) {
             runCatchingHook(() -> axiomCraftEngineDisplay = new AxiomCraftEngineDisplay(this.plugin), "AxiomPaper");
         }
+        if (this.isPluginEnabled("FakePlayerPlus")) {
+            runCatchingHook(() -> FakePlayerPlusHook.register(this.plugin), "FakePlayerPlus");
+        }
         this.loggedPlugins.clear();
     }
 
     @Override
     public void runDelayedSyncTasks() {
+        if (this.betterHudBridge != null) {
+            this.betterHudBridge.reloadConfig();
+        } else if (Config.bedrockBetterHudEnabled()) {
+            this.plugin.logger().warn("Bedrock BetterHud integration is enabled but BetterHud is unavailable");
+        }
         if (axiomCraftEngineDisplay != null) {
             axiomCraftEngineDisplay.registerAllItems();
         }
+    }
+
+    @Nullable
+    @Override
+    public BetterHudProvider betterHud() {
+        return this.betterHudBridge == null ? null : this.betterHudBridge.provider();
+    }
+
+    @Override
+    public BetterHudPack.Assets betterHudAssets() {
+        return this.betterHudBridge == null ? BetterHudPack.Assets.EMPTY : this.betterHudBridge.assets();
     }
 
     private void runCatchingHook(ThrowableRunnable runnable, String plugin) {
@@ -456,31 +481,18 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
     private void initFastAsyncWorldEditHook() {
         Plugin fastAsyncWorldEdit = Bukkit.getPluginManager().getPlugin("FastAsyncWorldEdit");
         String version = VersionHelper.hasPaperPatch ? fastAsyncWorldEdit.getPluginMeta().getVersion() : fastAsyncWorldEdit.getDescription().getVersion();
-        if (!WorldEditBlockRegister.checkFAWECompatible(version)) {
-            if (VersionHelper.isOrAbove1_20_3) {
-                this.plugin.logger().error("");
-                if (Locale.getDefault() == Locale.SIMPLIFIED_CHINESE) {
-                    this.plugin.logger().error("[兼容性] 插件需要更新 FastAsyncWorldEdit 到 2.13.0 或更高版本，以获得更好的兼容性。(当前版本: " + version + ")");
-                    this.plugin.logger().error("[兼容性] 请前往 https://ci.athion.net/job/FastAsyncWorldEdit/ 下载最新版本");
-                } else {
-                    this.plugin.logger().error("[Compatibility] Update FastAsyncWorldEdit to v2.13.0+ for better compatibility (Current: " + version + ")");
-                    this.plugin.logger().error("[Compatibility] Download latest version: https://ci.athion.net/job/FastAsyncWorldEdit/");
-                }
-                this.plugin.logger().error("");
+        if (VersionHelper.isOrAbove1_20_3 && !WorldEditBlockRegister.checkFAWECompatible(version)) {
+            this.plugin.logger().error("");
+            if (Locale.SIMPLIFIED_CHINESE.equals(Locale.getDefault())) {
+                this.plugin.logger().error("[兼容性] 插件需要更新 FastAsyncWorldEdit 到 2.13.0 或更高版本，以获得更好的兼容性 (当前版本: " + version + ")");
+                this.plugin.logger().error("[兼容性] 请前往 https://ci.athion.net/job/FastAsyncWorldEdit/ 下载最新版本");
+            } else {
+                this.plugin.logger().error("[Compatibility] Update FastAsyncWorldEdit to v2.13.0+ for better compatibility (Current: " + version + ")");
+                this.plugin.logger().error("[Compatibility] Download latest version: https://ci.athion.net/job/FastAsyncWorldEdit/");
             }
+            this.plugin.logger().error("");
         }
         WorldEditBlockRegister.init(true);
-    }
-
-    private void initWorldEditHook() {
-        WorldEditBlockRegister.init(false);
-        try {
-            for (int i = 0; i < Config.serverSideBlocks(); i++) {
-                WorldEditBlockRegister.register(BlockManager.createCustomBlockKey(i));
-            }
-        } catch (Exception e) {
-            this.plugin.logger().warn("Failed to initialize world edit hook", e);
-        }
     }
 
     private void initBlueMapHook() throws Throwable {
@@ -497,10 +509,6 @@ public final class BukkitCompatibilityManager implements CompatibilityManager {
             }
         }
         throw new NoSuchFileException("de/bluecolored/bluemap/resourceExtensions.zip/assets/minecraft/blockColors.json");
-    }
-
-    private Plugin getPlugin(String name) {
-        return Bukkit.getPluginManager().getPlugin(name);
     }
 
     @Override

@@ -15,6 +15,20 @@ public final class CESection {
         this.recalculateNonEmptyBlockCount();
     }
 
+    private CESection(int sectionY, CESection source) {
+        this.sectionY = sectionY;
+        this.statesContainer = source.statesContainer.copy();
+        this.nonEmptyBlockCount = source.nonEmptyBlockCount;
+    }
+
+    public CESection copy() {
+        return this.copy(this.sectionY);
+    }
+
+    public CESection copy(int targetSectionY) {
+        return new CESection(targetSectionY, this);
+    }
+
     @ApiStatus.Internal
     public ImmutableBlockState setBlockState(BlockPos pos, ImmutableBlockState state) {
         return this.setBlockState(pos.x & 15, pos.y & 15, pos.z & 15, state);

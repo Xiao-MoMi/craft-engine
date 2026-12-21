@@ -77,11 +77,8 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
         if (RuntimePatcher.isDatapackDiscoveryAvailable()) {
             new ModernEventHandler(context, this.plugin).register();
         }
-        try {
-            RuntimePatcher.patch(this.plugin);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to patch server", e);
-        }
+        RuntimePatcher.checkAgentEnv(this.plugin);
+        RuntimePatcher.installBootstrapHooks(this.plugin);
         this.backupWorldData(logger, context);
     }
 

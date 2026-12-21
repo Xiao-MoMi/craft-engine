@@ -73,7 +73,7 @@ public final class SingularPalette<T> implements Palette<T> {
         if (this.entry == null) {
             throw new IllegalStateException("Use of an uninitialized palette");
         } else {
-            return this;
+            return new SingularPalette<>(this.idList, resizeListener, List.of(this.entry));
         }
     }
 

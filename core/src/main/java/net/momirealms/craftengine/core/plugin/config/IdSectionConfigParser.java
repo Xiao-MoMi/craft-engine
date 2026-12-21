@@ -70,7 +70,7 @@ public abstract class IdSectionConfigParser extends IdConfigParser {
                 try {
                     ConfigSection innerSection = ConfigSection.of(currentNode, MiscUtils.castToMap(section));
                     if (!innerSection.getBoolean("enable", true)) {
-                        return;
+                        continue;
                     }
                     if (innerSection.getBoolean("debug")) {
                         CraftEngine.instance().logger().info(GsonHelper.get().toJson(section));

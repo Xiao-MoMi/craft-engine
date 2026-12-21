@@ -4,6 +4,7 @@ import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.GeneratingWorld;
 import net.momirealms.craftengine.core.world.WorldHeight;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
@@ -42,7 +43,7 @@ public final class WorldGenAccess implements GeneratingWorld {
 
     @Override
     public Key getNoiseBiome(int x, int y, int z) {
-        Object holder = LevelReaderProxy.INSTANCE.getNoiseBiome(this.level, x, y, z);
+        Object holder = VersionHelper.isOrAbove26_4 ? LevelReaderProxy.INSTANCE.getBiome(this.level, x << 2, y << 2, z << 2) : LevelReaderProxy.INSTANCE.getNoiseBiome(this.level, x, y, z);
         return KeyUtils.unwrapHolder(holder);
     }
 

@@ -15,9 +15,7 @@ public interface ClientboundUpdateAdvancementsPacketProxy {
     Class<?> CLASS = SparrowClass.find("net.minecraft.network.protocol.game.ClientboundUpdateAdvancementsPacket");
 
     @ConstructorInvoker(activeIf = "min_version=1.21.5 && max_version=26.2")
-    default Object newInstance(boolean reset, Collection<Object> added, Set<Object> removed, Map<Object, Object> progress, boolean showAdvancements) {
-        return newInstance26_3(reset, added.stream().map(a -> PositionedAdvancementProxy.INSTANCE.newInstance(a, 0, 0)).toList(), removed, progress, showAdvancements);
-    }
+    Object newInstance(boolean reset, Collection<Object> added, Set<Object> removed, Map<Object, Object> progress, boolean showAdvancements);
 
     @ConstructorInvoker(activeIf = "min_version=26.3")
     Object newInstance26_3(boolean reset, java.util.List<Object> added, Set<Object> removed, Map<Object, Object> progress, boolean showAdvancements);

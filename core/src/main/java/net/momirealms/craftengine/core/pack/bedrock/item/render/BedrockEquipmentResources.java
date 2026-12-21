@@ -3,7 +3,9 @@ package net.momirealms.craftengine.core.pack.bedrock.item.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
+import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
@@ -67,15 +69,21 @@ final class BedrockEquipmentResources {
         try {
             JsonObject definition = this.definitions.get(asset);
             if (definition == null) {
-                definition = this.resources.pack().readJson("assets/" + asset.namespace() + "/equipment/" + asset.value() + ".json");
+                try {
+                    definition = this.resources.pack().readJson("assets/" + asset.namespace() + "/equipment/" + asset.value() + ".json");
+                } catch (IOException | RuntimeException exception) {
+                    throw new BedrockInputException(exception);
+                }
                 if (definition == null) {
-                    throw new IOException("Missing equipment definition " + asset);
+                    throw new BedrockInputException("Missing equipment definition " + asset);
                 }
                 this.definitions.put(asset, definition);
             }
-            JsonObject layers = definition.getAsJsonObject("layers");
-            if (layers == null) {
+            if (!definition.has("layers")) {
                 return Appearance.EMPTY;
+            }
+            if (!(definition.get("layers") instanceof JsonObject layers)) {
+                throw new BedrockInputException("Expected an object for layers in equipment " + asset);
             }
             Integer dye = dye(entry.clientProperties().components().get(DataComponentKeys.DYED_COLOR));
             List<Layer> appearances = new ArrayList<>();
@@ -86,7 +94,10 @@ final class BedrockEquipmentResources {
                 TextureKey key = new TextureKey(asset, slot.layer, dye);
                 String texture = this.textures.get(key);
                 if (texture == null) {
-                    BufferedImage image = this.compose(layers.getAsJsonArray(slot.layer), slot.layer, dye);
+                    if (!(layers.get(slot.layer) instanceof JsonArray parts)) {
+                        throw new BedrockInputException("Expected an array for layers." + slot.layer + " in equipment " + asset);
+                    }
+                    BufferedImage image = this.compose(parts, slot.layer, dye);
                     texture = "textures/ce/equipment/" + asset.namespace() + '/' + asset.value() + '/' + slot.layer + (dye == null ? "_undyed" : "_" + Integer.toHexString(dye));
                     ImageUtils.writePng(image, root.resolve(texture + ".png"));
                     this.textures.put(key, texture);
@@ -104,12 +115,14 @@ final class BedrockEquipmentResources {
     BufferedImage compose(JsonArray layers, String layerType, @Nullable Integer dye) throws IOException {
         List<BufferedImage> images = new ArrayList<>(layers.size());
         for (JsonElement element : layers) {
-            JsonObject layer = element.getAsJsonObject();
+            if (!(element instanceof JsonObject layer) || !(layer.get("texture") instanceof JsonPrimitive name) || !name.isString()) {
+                throw new BedrockInputException("Expected a texture name in equipment layer " + layerType);
+            }
             Integer color = layerColor(layer, dye);
             if (color == null) {
                 continue;
             }
-            Key texture = Key.of(layer.get("texture").getAsString());
+            Key texture = Key.of(name.getAsString());
             Key path = Key.of(texture.namespace(), "entity/equipment/" + layerType + '/' + texture.value());
             TextureData data = this.resources.textures().read(new JavaModel.Texture(path, false, false, true), TextureUsage.ITEM);
             if (data.animation() != null) {
@@ -130,15 +143,20 @@ final class BedrockEquipmentResources {
     }
 
     @Nullable
-    private static Integer layerColor(JsonObject layer, @Nullable Integer dye) {
+    private static Integer layerColor(JsonObject layer, @Nullable Integer dye) throws BedrockInputException {
         if (!layer.has("dyeable")) {
             return 0xffffff;
         }
-        if (dye != null) {
+        if (!(layer.get("dyeable") instanceof JsonObject dyeable)) {
+            throw new BedrockInputException("Expected an object for dyeable in equipment layer");
+        }
+        if (dye != null || !dyeable.has("color_when_undyed")) {
             return dye;
         }
-        JsonObject dyeable = layer.getAsJsonObject("dyeable");
-        return dyeable.has("color_when_undyed") ? dyeable.get("color_when_undyed").getAsInt() & 0xffffff : null;
+        if (!(dyeable.get("color_when_undyed") instanceof JsonPrimitive color) || !color.isNumber()) {
+            throw new BedrockInputException("Expected a numeric color_when_undyed in equipment layer");
+        }
+        return color.getAsInt() & 0xffffff;
     }
 
     @Nullable

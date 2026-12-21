@@ -10,6 +10,9 @@ import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 public interface ShapesProxy {
     ShapesProxy INSTANCE = ASMProxyFactory.create(ShapesProxy.class);
 
+    @MethodInvoker(name = "empty", isStatic = true)
+    Object empty();
+
     @MethodInvoker(name = "create", isStatic = true)
     Object create(@Type(clazz = AABBProxy.class) Object aabb);
 

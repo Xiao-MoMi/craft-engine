@@ -14,7 +14,6 @@ import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStages;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.advancements.*;
 import net.momirealms.craftengine.proxy.minecraft.advancements.triggers.CriterionProxy;
@@ -132,12 +131,19 @@ public final class BukkitAdvancementManager extends AbstractAdvancementManager {
         AdvancementProgressProxy.INSTANCE.grantProgress(advancementProgress, "impossible");
         Map<Object, Object> advancementsToGrant = new HashMap<>();
         advancementsToGrant.put(identifier, advancementProgress);
-        Object grantPacket = VersionHelper.isOrAbove1_21_5 ?
-                ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, Arrays.asList(advancement), new HashSet<>(), advancementsToGrant, true) :
-                ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, Arrays.asList(advancement), new HashSet<>(), advancementsToGrant);
-        Object removePacket = VersionHelper.isOrAbove1_21_5 ?
-                ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, new ArrayList<>(), MiscUtils.init(new HashSet<>(), s -> s.add(identifier)), new HashMap<>(), true) :
-                ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, new ArrayList<>(), MiscUtils.init(new HashSet<>(), s -> s.add(identifier)), new HashMap<>());
+        Object grantPacket;
+        Object removePacket;
+        if (VersionHelper.isOrAbove26_3) {
+            Object positioned = ClientboundUpdateAdvancementsPacketProxy.PositionedAdvancementProxy.INSTANCE.newInstance(advancement, 0, 0);
+            grantPacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance26_3(false, List.of(positioned), Set.of(), advancementsToGrant, true);
+            removePacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance26_3(false, List.of(), Set.of(identifier), Map.of(), true);
+        } else if (VersionHelper.isOrAbove1_21_5) {
+            grantPacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(advancement), Set.of(), advancementsToGrant, true);
+            removePacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(), Set.of(identifier), Map.of(), true);
+        } else {
+            grantPacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(advancement), Set.of(), advancementsToGrant);
+            removePacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(), Set.of(identifier), Map.of());
+        }
         player.sendPackets(List.of(grantPacket, removePacket), false);
     }
 
