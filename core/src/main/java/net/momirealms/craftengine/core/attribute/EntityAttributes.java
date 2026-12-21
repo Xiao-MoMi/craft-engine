@@ -211,7 +211,7 @@ public final class EntityAttributes implements AttributeGetter {
     public EntityAttributesSnapshot createSnapshot() {
         CompoundTag data = new CompoundTag();
         for (AttributeInstance instance : this.instances) {
-            data.putDouble(instance.attribute().id().asString(), instance.getValue());
+            data.putDouble(instance.attribute().snapshotKey(), instance.getValue());
         }
         return new EntityAttributesSnapshot(data);
     }
