@@ -31,21 +31,30 @@ public final class EquipmentSlotItem {
 
     public static EquipmentSlotItem create(EquipmentSetSlot slot, Item item) {
         List<SlotAttributeModifierConfig> modifiers = CraftEngine.instance().attributeManager().getItemAttributeModifiers(item);
-        List<SlotAttributeModifierConfig> snapshots = new ArrayList<>(modifiers.size());
-        for (SlotAttributeModifierConfig config : modifiers) {
-            if (config.slot.test(slot)) {
-                snapshots.add(config);
-            }
-        }
+        List<SlotAttributeModifierConfig> snapshots = matchingModifiers(slot, modifiers);
         ItemDefinition definition = item.getDefinitionOrNull();
         EquipmentPotionEffects effects = definition != null ? definition.settings().equipmentPotionEffects() : null;
         List<SetPotionEffect> potionEffects = effects != null ? effects.effects(slot) : List.of();
-        return new EquipmentSlotItem(
-                item,
-                snapshots.isEmpty() ? List.of() : List.copyOf(snapshots),
-                potionEffects,
-                matchingSets(slot, definition)
-        );
+        return new EquipmentSlotItem(item, snapshots, potionEffects, matchingSets(slot, definition));
+    }
+
+    private static List<SlotAttributeModifierConfig> matchingModifiers(EquipmentSetSlot slot, List<SlotAttributeModifierConfig> modifiers) {
+        List<SlotAttributeModifierConfig> filtered = null;
+        for (int i = 0, size = modifiers.size(); i < size; i++) {
+            SlotAttributeModifierConfig config = modifiers.get(i);
+            if (config.slot.test(slot)) {
+                if (filtered != null) {
+                    filtered.add(config);
+                }
+            } else if (filtered == null) {
+                // 首次遇到不匹配的词条时，直接复制此前已匹配的部分。
+                filtered = new ArrayList<>(size - 1);
+                for (int j = 0; j < i; j++) {
+                    filtered.add(modifiers.get(j));
+                }
+            }
+        }
+        return List.copyOf(filtered == null ? modifiers : filtered);
     }
 
     public Item item() {
