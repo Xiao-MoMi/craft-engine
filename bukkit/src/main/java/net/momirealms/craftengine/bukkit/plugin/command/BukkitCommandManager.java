@@ -113,7 +113,7 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
                 manager.registerAsynchronousCompletions();
             }
         } catch (LinkageError e) {
-            plugin.logger().warn("Failed to register brigadier commands", e);
+            plugin.logger().warn("Failed to register Brigadier commands. This issue is caused by the cloud command library and requires an upstream fix.", e);
         }
     }
 
