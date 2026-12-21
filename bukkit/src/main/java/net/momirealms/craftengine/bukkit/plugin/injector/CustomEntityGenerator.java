@@ -21,6 +21,7 @@ import net.momirealms.craftengine.bukkit.entity.MobDefinitionBinding;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.entity.EntityTypeKeys;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
@@ -48,6 +49,12 @@ public final class CustomEntityGenerator {
     private static final Map<Object, CustomEntityGenerator> BY_TYPE = new IdentityHashMap<>();
 
     static {
+        if (Config.enableCustomEntities()) {
+            registerGenerators();
+        }
+    }
+
+    private static void registerGenerators() {
         try {
             // Each vanilla EntityType<T> field declares the concrete class used by its factory.
             for (Field field : EntityTypesProxy.CLASS.getFields()) {

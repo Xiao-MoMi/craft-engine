@@ -520,6 +520,9 @@ entity:
     mode: whitelist
     list:
       - minecraft:player
+  # Under development — enable for testers only
+  custom-entity:
+    enable: false
 
 image:
   # Prevents players from spamming the chat or other systems by sending raw characters.

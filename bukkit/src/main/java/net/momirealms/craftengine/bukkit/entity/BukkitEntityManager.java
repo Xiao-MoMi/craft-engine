@@ -73,7 +73,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     private final Set<CustomMob> pendingGoalInstallations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final BukkitCraftEngine plugin;
     private final EntityListener entityListener;
-    private final AbstractListener paperEntityAttackListener;
+    private final PaperEntityAttackListener paperEntityAttackListener;
     private final LegacyMobInteractListener legacyMobInteractListener;
     private final BukkitEntityListener bukkitEntityListener;
     private volatile boolean trackLivingEntities;
@@ -97,16 +97,18 @@ public final class BukkitEntityManager extends AbstractEntityManager {
 
     @Override
     public void delayedInit() {
-        this.entityListener.register();
         if (VersionHelper.hasPaperPatch && !RuntimePatcher.isEntityWorldHookInstalled()) {
             this.worldTrackingFallback = new PaperEntityLifecycleListener(this);
             this.worldTrackingFallback.register();
         }
-        if (this.paperEntityAttackListener != null) {
-            this.paperEntityAttackListener.register();
-        }
-        if (this.legacyMobInteractListener != null) {
-            this.legacyMobInteractListener.register();
+        if (Config.enableCustomEntities()) {
+            this.entityListener.register();
+            if (this.paperEntityAttackListener != null) {
+                this.paperEntityAttackListener.register();
+            }
+            if (this.legacyMobInteractListener != null) {
+                this.legacyMobInteractListener.register();
+            }
         }
     }
 

@@ -148,7 +148,9 @@ public final class RuntimePatcher {
         }
         ClassFileTransformer itemUseTransformer = installItemUseHook(plugin);
         try {
-            installCustomEntityHook();
+            if (Config.enableCustomEntities()) {
+                installCustomEntityHook();
+            }
             installMerchantItemMatchHook(plugin);
             installEquipmentChangeHook(plugin);
             installEntityWorldHook(plugin);

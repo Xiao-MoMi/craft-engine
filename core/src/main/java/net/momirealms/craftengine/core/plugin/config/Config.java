@@ -235,6 +235,7 @@ public final class Config {
     private boolean recipe$inject_block_entities;
 
     private List<String> entity$id_sources;
+    private boolean entity$custom_entity$enable;
     private boolean entity$tracking$enable;
     private boolean entity$tracking$whitelist;
     private Set<Key> entity$tracking$list;
@@ -776,6 +777,9 @@ public final class Config {
 
         // entity identity providers used by loot sources and other entity systems
         this.entity$id_sources = config.getStringList("entity.id-sources");
+        if (this.firstTime) {
+            this.entity$custom_entity$enable = config.getBoolean("entity.custom-entity.enable", true);
+        }
         this.entity$tracking$enable = config.getBoolean("entity.tracking.enable", true);
         String trackingMode = config.getString("entity.tracking.mode", "whitelist");
         this.entity$tracking$whitelist = switch (trackingMode.toLowerCase(Locale.ROOT)) {
@@ -1872,6 +1876,10 @@ public final class Config {
 
     public static List<String> entityIdSources() {
         return instance.entity$id_sources;
+    }
+
+    public static boolean enableCustomEntities() {
+        return instance.entity$custom_entity$enable;
     }
 
     public static boolean enableEntityTracking() {
