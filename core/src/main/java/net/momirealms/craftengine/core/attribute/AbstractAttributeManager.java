@@ -225,6 +225,10 @@ public abstract class AbstractAttributeManager implements AttributeManager {
         return new ConfigParser[]{this.attributeParser, this.operationParser, this.damageRuleParser, this.equipmentSetParser};
     }
 
+    public boolean hasDamageRules() {
+        return this.damageRules != null;
+    }
+
     @Override
     public DamageRule findDamageRule(DamageEvent event) {
         if (this.damageRules == null) return null;
@@ -379,7 +383,8 @@ public abstract class AbstractAttributeManager implements AttributeManager {
                 rulesByVictim.forEach((victim, rule) -> resolvedRulesByVictim.put(victim, rule.build(resolvedDefaultRule)));
                 rulesByCause.put(source, new DamageRuleTable.RulesByVictim(resolvedDefaultRule, resolvedRulesByVictim));
             }
-            AbstractAttributeManager.this.damageRules = new DamageRuleTable(rulesByCause);
+            rulesByCause.values().removeIf(rules -> rules.defaultRule() == null && rules.rules().isEmpty());
+            AbstractAttributeManager.this.damageRules = rulesByCause.isEmpty() ? null : new DamageRuleTable(rulesByCause);
         }
 
         @Override

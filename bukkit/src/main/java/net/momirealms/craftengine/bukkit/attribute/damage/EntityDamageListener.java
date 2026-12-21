@@ -32,7 +32,7 @@ public final class EntityDamageListener extends AbstractListener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageEvent event) {
         BukkitDamageEvent damageEvent = null;
-        if (Config.enableAttributeSystem()) {
+        if (Config.enableAttributeSystem() && this.manager.hasDamageRules()) {
             damageEvent = new BukkitDamageEvent(event);
             this.manager.processDamageEvent(damageEvent);
             if (event.isCancelled()) {
