@@ -29,11 +29,11 @@ public final class EntityAttributes implements AttributeGetter {
 
     public EntityAttributes(LivingEntityHolder holder, List<Attribute> applicable) {
         this.holder = holder;
-        ImmutableMap.Builder<Key, AttributeInstance> mapBuilder = ImmutableMap.builder();
         int count = 0;
         for (Attribute attribute : applicable) {
             if (attribute.derived() == null) count++;
         }
+        ImmutableMap.Builder<Key, AttributeInstance> mapBuilder = ImmutableMap.builderWithExpectedSize(count);
         this.instances = new AttributeInstance[count];
         this.scheduledInstances = new BitSet(count);
         int index = 0;
