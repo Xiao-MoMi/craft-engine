@@ -27,8 +27,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.momirealms:craft-engine-core:26.11")
-    compileOnly("net.momirealms:craft-engine-bukkit:26.11")
+    compileOnly("net.momirealms:craft-engine-core:26.12")
+    compileOnly("net.momirealms:craft-engine-bukkit:26.12")
 }
 ```
 
@@ -36,7 +36,7 @@ If your plugin accesses Minecraft internals (NMS) through CraftEngine, add the o
 
 ```kotlin
 dependencies {
-    compileOnly("net.momirealms:craft-engine-bukkit-proxy:26.11")
+    compileOnly("net.momirealms:craft-engine-bukkit-proxy:26.12")
 }
 ```
 
