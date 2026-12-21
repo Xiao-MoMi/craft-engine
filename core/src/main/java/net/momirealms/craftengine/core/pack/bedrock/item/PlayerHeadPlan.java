@@ -22,7 +22,7 @@ final class PlayerHeadPlan {
     private static final String PLAYER_HEAD = PLAYER_HEAD_KEY.asString();
     static final PlayerHeadPlan MISSING = new PlayerHeadPlan();
     static final String ORDINARY = "";
-    private final String mappedHead = ItemModelMappings.getMappings().getOrDefault(PLAYER_HEAD_KEY, PLAYER_HEAD_KEY).asString();
+    private final String mappedHead = ItemModelMappings.activeMappings().getOrDefault(PLAYER_HEAD_KEY, PLAYER_HEAD_KEY).asString();
     private final Set<String> fixed = new HashSet<>();
     private final Set<String> headModelIds = new HashSet<>();
     private final Map<String, List<Definition>> models = new HashMap<>();
@@ -92,7 +92,7 @@ final class PlayerHeadPlan {
             plan.add(entry.getString(MODEL), entry.getList(VARIANTS), allowed);
         }
         if (!plan.models.isEmpty()) {
-            ItemModelMappings.getMappings().forEach((original, mapped) -> {
+            ItemModelMappings.activeMappings().forEach((original, mapped) -> {
                 List<Definition> definitions = plan.models.get(mapped.asString());
                 if (definitions != null && !original.equals(mapped)) {
                     plan.models.computeIfAbsent(original.asString(), ignored -> new ArrayList<>(definitions.size())).addAll(definitions);

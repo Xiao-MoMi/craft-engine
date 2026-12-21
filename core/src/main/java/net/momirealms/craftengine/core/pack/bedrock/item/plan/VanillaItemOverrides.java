@@ -40,7 +40,7 @@ final class VanillaItemOverrides {
             return List.of();
         }
         List<ResolvedItemBinding> overrides = new ArrayList<>();
-        Map<Key, Key> mappedModels = ItemModelMappings.getMappings();
+        Map<Key, Key> mappedModels = ItemModelMappings.activeMappings();
         for (Key itemId : vanillaItems) {
             if (excluded != null && excluded.test(itemId)) {
                 continue;

@@ -100,6 +100,7 @@ public final class BukkitPackManager extends AbstractPackManager implements List
 
     @Override
     protected void dispatchGenerationEvent(Path resourceFolder, Path zipPath) {
+        this.plugin.itemManager().persistItemModelMappings();
         EventUtils.fireAndForget(new AsyncResourcePackGenerateEvent(resourceFolder, zipPath));
     }
 
