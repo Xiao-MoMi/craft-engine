@@ -53,8 +53,9 @@ tasks.test {
     useJUnitPlatform()
 }
 
+relocation.applyCommon()
+
 tasks.shadowJar {
-    relocation.applyCommon(this)
     val adventureBundle = project(":core:adventure").tasks.shadowJar
     dependsOn(adventureBundle)
     from({ zipTree(adventureBundle.get().archiveFile) })

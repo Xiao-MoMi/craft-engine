@@ -19,11 +19,14 @@ dependencies {
     implementation(libs.sparrow.reflection)
 }
 
+relocation.applyRules(mapOf(
+    "net.momirealms.sparrow.reflection" to "net.momirealms.craftengine.libraries.reflection",
+    "net.kyori" to "net.momirealms.craftengine.libraries"
+))
+
 tasks.shadowJar {
     archiveClassifier = ""
     archiveFileName = "proxy.jarinjar"
-    relocate("net.momirealms.sparrow.reflection", "net.momirealms.craftengine.libraries.reflection")
-    relocate("net.kyori", "net.momirealms.craftengine.libraries")
 }
 
 artifacts {

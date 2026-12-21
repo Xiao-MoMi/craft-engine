@@ -13,9 +13,12 @@ configurations.implementation {
     exclude(mapOf("group" to "org.jspecify", "module" to "jspecify"))
 }
 
+relocation.applyRules(mapOf(
+    "net.kyori" to "net.momirealms.craftengine.libraries",
+    "net.momirealms.sparrow.message" to "net.momirealms.craftengine.libraries.message"
+))
+
 tasks.shadowJar {
     archiveBaseName.set("adventure-bundle")
     archiveClassifier = ""
-    relocate("net.kyori", "net.momirealms.craftengine.libraries")
-    relocate("net.momirealms.sparrow.message", "net.momirealms.craftengine.libraries.message")
 }

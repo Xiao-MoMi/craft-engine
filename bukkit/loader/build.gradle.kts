@@ -52,9 +52,10 @@ artifacts {
     implementation(tasks.shadowJar)
 }
 
+relocation.applyCommon()
+
 tasks {
     shadowJar {
-        relocation.applyCommon(this)
         from(project(":bukkit:proxy").tasks.shadowJar.flatMap { it.archiveFile })
         archiveFileName = "${rootProject.name}-bukkit-plugin-${project.version}.jar"
         destinationDirectory.set(file("$rootDir/target"))

@@ -50,9 +50,10 @@ artifacts {
     implementation(tasks.shadowJar)
 }
 
+relocation.applyCommon()
+
 tasks {
     shadowJar {
-        relocation.applyCommon(this)
         archiveClassifier = ""
         archiveFileName = "craft-engine-bukkit-${project.version}.jar"
     }

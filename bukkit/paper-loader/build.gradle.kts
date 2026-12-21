@@ -193,9 +193,10 @@ artifacts {
     implementation(tasks.shadowJar)
 }
 
+relocation.applyCommon()
+
 tasks {
     shadowJar {
-        relocation.applyCommon(this)
         manifest {
             attributes["paperweight-mappings-namespace"] = "mojang"
         }
