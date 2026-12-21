@@ -154,16 +154,23 @@ public final class EntityEquipments {
     }
 
     private Map<Key, Integer> computeRawActiveSets(boolean refreshMemberships) {
-        if (this.equipments.isEmpty()) return Map.of();
-        Map<Key, Integer> setPartCount = null;
-        for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> entry : this.equipments.entrySet()) {
-            EquipmentSlotItem item = entry.getValue();
-            if (refreshMemberships) {
-                item.refreshMatchingSets(entry.getKey());
+        if (this.equipments.isEmpty()) {
+            return Map.of();
+        }
+        if (refreshMemberships) {
+            for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> entry : this.equipments.entrySet()) {
+                entry.getValue().refreshMatchingSets(entry.getKey());
             }
+        }
+        Map<Key, Integer> setPartCount = null;
+        for (EquipmentSlotItem item : this.equipments.values()) {
             List<Key> matchingSets = item.matchingSets();
-            if (matchingSets.isEmpty()) continue;
-            if (setPartCount == null) setPartCount = new HashMap<>();
+            if (matchingSets.isEmpty()) {
+                continue;
+            }
+            if (setPartCount == null) {
+                setPartCount = new HashMap<>();
+            }
             for (Key set : matchingSets) {
                 setPartCount.merge(set, 1, Integer::sum);
             }
