@@ -15,8 +15,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 public final class EntityEquipments {
-    private final Map<EquipmentSetSlot, EquipmentSlotItem> equipments = new Object2ObjectOpenHashMap<>();
+    private static final Map<EquipmentSetSlot, EquipmentSlotItem> EMPTY_EQUIPMENTS = Collections.emptyMap();
     private final LivingEntityHolder holder;
+    private Map<EquipmentSetSlot, EquipmentSlotItem> equipments = EMPTY_EQUIPMENTS;
     private Map<Key, Integer> activeSets = Map.of();
     private boolean dirty = true;
     private volatile long setMembershipRevision;
@@ -34,6 +35,9 @@ public final class EntityEquipments {
     @Nullable
     public EquipmentSlotItem add(EquipmentSetSlot slot, Item item) {
         EquipmentSlotItem newItem = EquipmentSlotItem.create(slot, item);
+        if (this.equipments == EMPTY_EQUIPMENTS) {
+            this.equipments = new Object2ObjectOpenHashMap<>();
+        }
         EquipmentSlotItem previous = this.equipments.put(slot, newItem);
         this.holder.ifAttributesExist(attr -> {
             if (previous != null) {
@@ -47,6 +51,9 @@ public final class EntityEquipments {
 
     @Nullable
     public EquipmentSlotItem remove(EquipmentSetSlot slot) {
+        if (this.equipments == EMPTY_EQUIPMENTS) {
+            return null;
+        }
         EquipmentSlotItem removed = this.equipments.remove(slot);
         if (removed != null) {
             this.holder.ifAttributesExist(removed::removeModifiers);

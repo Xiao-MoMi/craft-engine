@@ -184,7 +184,7 @@ public class AttributeInstance {
     private void updateRemovalState(Key id, @Nullable RemovalState state) {
         if (state != null) {
             if (this.removalsById == null) {
-                this.removalsById = new Object2ObjectOpenHashMap<>();
+                this.removalsById = new Object2ObjectOpenHashMap<>(6);
                 this.removalList = new SwapList<>();
             }
             RemovalState previous = this.removalsById.put(id, state);
@@ -274,7 +274,7 @@ public class AttributeInstance {
         int interval = modifier.isDynamic() ? modifier.updateInterval() : 0;
         if (interval > 0) {
             if (this.trackedById == null) {
-                this.trackedById = new Object2ObjectOpenHashMap<>();
+                this.trackedById = new Object2ObjectOpenHashMap<>(6);
                 this.trackedList = new SwapList<>();
             }
             boolean condition = modifier.test(this.context);
