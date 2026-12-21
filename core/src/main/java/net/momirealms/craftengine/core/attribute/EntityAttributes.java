@@ -18,6 +18,7 @@ public final class EntityAttributes implements AttributeGetter {
     private final AttributeInstance[] instances;
     private final AttributeInstance[] syncInstances;
     private final ImmutableMap<Key, AttributeInstance> instancesById;
+    @Nullable
     private final BitSet dirtySyncInstances;
     private final BitSet scheduledInstances;
     @Nullable
@@ -50,7 +51,16 @@ public final class EntityAttributes implements AttributeGetter {
             index++;
         }
         this.instancesById = mapBuilder.build();
-        this.syncInstances = syncCount == 0 ? EMPTY_INSTANCES : new AttributeInstance[syncCount];
+        if (syncCount == 0) {
+            this.syncInstances = EMPTY_INSTANCES;
+            this.dirtySyncInstances = null;
+            this.maxHealth = null;
+            if (!this.scheduledInstances.isEmpty()) {
+                this.holder.wakeAttributes();
+            }
+            return;
+        }
+        this.syncInstances = new AttributeInstance[syncCount];
         this.dirtySyncInstances = new BitSet(syncCount);
         int syncIndex = 0;
         VanillaAttributeInstance maxHealth = null;
@@ -148,7 +158,9 @@ public final class EntityAttributes implements AttributeGetter {
 
     void onInstanceDirty(AttributeInstance instance) {
         int syncIndex = instance.syncIndex();
-        if (syncIndex == -1) return;
+        if (syncIndex == -1 || this.dirtySyncInstances == null) {
+            return;
+        }
         this.dirtySyncInstances.set(syncIndex);
         if (!this.running) {
             this.holder.wakeAttributes();
@@ -200,6 +212,9 @@ public final class EntityAttributes implements AttributeGetter {
     }
 
     private void flushDirtySyncInstances() {
+        if (this.dirtySyncInstances == null) {
+            return;
+        }
         for (int index = this.dirtySyncInstances.nextSetBit(0); index >= 0; index = this.dirtySyncInstances.nextSetBit(index + 1)) {
             AttributeInstance instance = this.syncInstances[index];
             instance.getValue();

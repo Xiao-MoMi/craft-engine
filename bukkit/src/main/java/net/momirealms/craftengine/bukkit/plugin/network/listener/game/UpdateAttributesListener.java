@@ -34,6 +34,9 @@ public final class UpdateAttributesListener implements ByteBufferPacketListener 
         }
         boolean changed = false;
         Player player = (Player) user;
+        if (player.clientSideCanBreak() && !Config.enableHealthScaling()) {
+            return;
+        }
         BukkitServerPlayer serverPlayer = (BukkitServerPlayer) user;
 
         FriendlyByteBuf buf = event.getBuffer();
