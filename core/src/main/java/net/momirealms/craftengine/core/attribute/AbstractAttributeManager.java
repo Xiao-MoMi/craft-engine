@@ -468,12 +468,16 @@ public abstract class AbstractAttributeManager implements AttributeManager {
         protected void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
             BaseValueSource baseValueSource = section.<BaseValueSource>getValue("base", BaseValueSources::fromConfig, () -> new ConstantBaseValueSource(0d));
             ConfigSection constraintSection = section.getSection("constraint");
-            ValueConstraint constraint = ValueConstraint.noLimit();
-            if (constraintSection != null) {
-                constraint = ValueConstraint.clamp(
-                        constraintSection.getDouble("min", Double.MIN_VALUE),
-                        constraintSection.getDouble("max", Double.MAX_VALUE)
-                );
+            ValueConstraint constraint;
+            if (constraintSection == null) {
+                constraint = ValueConstraint.noLimit();
+            } else {
+                double min = constraintSection.getDouble("min", -Double.MAX_VALUE);
+                double max = constraintSection.getDouble("max", Double.MAX_VALUE);
+                if (Double.compare(min, max) > 0) {
+                    throw new KnownResourceException("number.no_greater_than", constraintSection.assemblePath("min"), String.valueOf(min), String.valueOf(max));
+                }
+                constraint = ValueConstraint.clamp(min, max);
             }
             List<SyncTarget> sync = section.getSectionList("sync", v -> new SyncTarget(
                     v.getNonNullKey("target"),

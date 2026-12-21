@@ -15,7 +15,7 @@ public interface ValueConstraint {
     }
 
     static ValueConstraint max(double max) {
-        return new Clamp(Double.MIN_VALUE, max);
+        return new Clamp(-Double.MAX_VALUE, max);
     }
 
     double limit(double value);
