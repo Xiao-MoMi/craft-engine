@@ -8,6 +8,7 @@ import net.momirealms.craftengine.proxy.minecraft.world.InteractionHandProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.InteractionResultProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.LivingEntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.monster.skeleton.AbstractSkeletonProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.storage.ValueInputProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
@@ -30,7 +31,15 @@ final class EntityReflections {
     static final SignatureToken SKIP_ATTACK_INTERACTION = signature(EntityProxy.CLASS, "skipAttackInteraction", boolean.class,
             takeArguments(EntityProxy.CLASS));
 
-    private EntityReflections() {}
+    static final class Mob {
+        static final Class<?> ABSTRACT_SKELETON = VersionHelper.isOrAbove1_21_11
+                ? AbstractSkeletonProxy.CLASS
+                : net.momirealms.craftengine.proxy.minecraft.world.entity.monster.AbstractSkeletonProxy.CLASS;
+        static final SignatureToken REASSESS_WEAPON_GOAL = signature(ABSTRACT_SKELETON, "reassessWeaponGoal", void.class, takeArguments(new Class<?>[0]));
+    }
+
+    private EntityReflections() {
+    }
 
     private static SignatureToken signature(Class<?> owner, String name, Class<?> returnType, MethodMatcher parameters) {
         Method method = SparrowClass.of(owner).getDeclaredMethod(MethodMatcher.returnType(returnType)

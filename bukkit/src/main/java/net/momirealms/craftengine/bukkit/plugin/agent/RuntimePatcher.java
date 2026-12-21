@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bukkit.plugin.agent;
 import cn.gtemc.reflection.ImplLookupGetter;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
-import net.momirealms.craftengine.bukkit.entity.ConfiguredGoalSet;
 import net.momirealms.craftengine.bukkit.item.ItemUseTracker;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
@@ -31,7 +30,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.*;
 
 public final class RuntimePatcher {
@@ -170,8 +168,6 @@ public final class RuntimePatcher {
         try {
             Class<?> bridge = injectedBridge;
             CustomEntityAgent.install(instrumentation, EntityTypeProxy.EntityFactoryProxy.CLASS);
-            bridge.getField("MOB_GOALS_ALLOWED").set(null, (Predicate<Object>) BukkitEntityManager.instance()::canTickMobGoals);
-            bridge.getField("VANILLA_GOALS").set(null, (UnaryOperator<Set<?>>) ConfiguredGoalSet::vanillaGoals);
             bridge.getField("CUSTOM_ENTITY_FACTORY")
                     .set(null, (BiFunction<Object, Object, Object>) BukkitEntityManager::selectCustomFactory);
         } catch (ReflectiveOperationException e) {
@@ -211,8 +207,6 @@ public final class RuntimePatcher {
         }
         try {
             injectedBridge.getField("CUSTOM_ENTITY_FACTORY").set(null, null);
-            injectedBridge.getField("MOB_GOALS_ALLOWED").set(null, null);
-            injectedBridge.getField("VANILLA_GOALS").set(null, null);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Could not detach the custom entity factory", e);
         }

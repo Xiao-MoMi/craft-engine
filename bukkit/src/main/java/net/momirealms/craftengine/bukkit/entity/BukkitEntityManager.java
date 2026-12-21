@@ -57,8 +57,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -67,6 +70,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
     private static final String SAVED_ID = ENTITY_ID.toString();
     private static BukkitEntityManager instance;
     private volatile PublishedDefinitions publishedDefinitions;
+    private final Set<CustomMob> pendingGoalInstallations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final BukkitCraftEngine plugin;
     private final EntityListener entityListener;
     private final AbstractListener paperEntityAttackListener;
@@ -262,12 +266,40 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         return binding != null && binding.handleTravel(custom);
     }
 
-    public boolean canTickMobGoals(Object entity) {
-        if (!(entity instanceof CustomMob custom)) {
-            return true;
+    public void onEntityLoaded(CustomEntity entity) {
+        if (!(entity instanceof CustomMob mob)) {
+            this.binding(entity);
+            return;
         }
-        EntityDefinitionBinding binding = binding(custom);
-        return binding instanceof MobDefinitionBinding mobBinding && mobBinding.canTickGoals(custom);
+        // A region can finish loading a mob while the first definitions are being published.
+        if (this.publishedDefinitions == null) {
+            synchronized (this.pendingGoalInstallations) {
+                if (this.publishedDefinitions == null) {
+                    this.pendingGoalInstallations.add(mob);
+                    return;
+                }
+            }
+        }
+        this.initializeLoadedMob(mob);
+    }
+
+    private void initializeLoadedMob(CustomMob mob) {
+        org.bukkit.entity.Entity entity = EntityProxy.INSTANCE.getBukkitEntity(mob);
+        if (!Bukkit.isPrimaryThread() || (VersionHelper.hasFoliaPatch && !Bukkit.isOwnedByCurrentRegion(entity))) {
+            this.plugin.scheduler().platform().runDelayed(() -> this.installLoadedGoals(mob, entity), null, entity);
+            return;
+        }
+        this.installLoadedGoals(mob, entity);
+    }
+
+    private void installLoadedGoals(CustomMob mob, org.bukkit.entity.Entity entity) {
+        // A dimension change can transfer the Bukkit wrapper to a new NMS instance.
+        if (CraftEntityProxy.INSTANCE.getEntity(entity) != mob || EntityProxy.INSTANCE.isRemoved(mob)) {
+            return;
+        }
+        if (this.binding(mob) instanceof MobDefinitionBinding binding) {
+            binding.initializeGoals(mob);
+        }
     }
 
     @Nullable
@@ -299,7 +331,18 @@ public final class BukkitEntityManager extends AbstractEntityManager {
                 .filter(definition -> definition.base() != null)
                 .map(definition -> Suggestion.suggestion(definition.id().asString()))
                 .toList();
-        this.publishedDefinitions = new PublishedDefinitions(byId, suggestions);
+        CustomMob[] pending;
+        synchronized (this.pendingGoalInstallations) {
+            this.publishedDefinitions = new PublishedDefinitions(byId, suggestions);
+            if (this.pendingGoalInstallations.isEmpty()) {
+                return;
+            }
+            pending = this.pendingGoalInstallations.toArray(CustomMob[]::new);
+            this.pendingGoalInstallations.clear();
+        }
+        for (CustomMob mob : pending) {
+            this.initializeLoadedMob(mob);
+        }
     }
 
     @Nullable
@@ -349,6 +392,7 @@ public final class BukkitEntityManager extends AbstractEntityManager {
         return this.spawn(location, definition.id(), null) != null;
     }
 
+    @SuppressWarnings("removal")
     @Nullable
     public org.bukkit.entity.Entity spawn(Location location, Key id, @Nullable Consumer<? super org.bukkit.entity.Entity> initializer) {
         BukkitEntityDefinition definition = this.getDefinitionOrNull(id);
@@ -370,9 +414,20 @@ public final class BukkitEntityManager extends AbstractEntityManager {
             initializer.accept(entity);
         }
         binding.initializeBehaviors(custom);
-        CraftRegionAccessorProxy.INSTANCE.addEntity(world, custom, CreatureSpawnEvent.SpawnReason.CUSTOM);
+        // CraftBukkit finalizes equipment before this callback and adds the entity to the world afterwards.
+        if (VersionHelper.isOrAbove1_20_2) {
+            CraftRegionAccessorProxy.INSTANCE.addEntity(world, custom, CreatureSpawnEvent.SpawnReason.CUSTOM, BukkitEntityManager::initializeSpawnedGoals, true);
+        } else {
+            CraftRegionAccessorProxy.INSTANCE.addEntityLegacy(world, custom, CreatureSpawnEvent.SpawnReason.CUSTOM, BukkitEntityManager::initializeSpawnedGoals, true);
+        }
         boolean inWorld = VersionHelper.isOrAbove1_20_3 ? EntityProxy.INSTANCE.isInWorld(custom) : entity.isValid();
         return inWorld && !EntityProxy.INSTANCE.isRemoved(custom) ? entity : null;
+    }
+
+    private static void initializeSpawnedGoals(org.bukkit.entity.Entity entity) {
+        if (CraftEntityProxy.INSTANCE.getEntity(entity) instanceof CustomMob mob && mob.binding() instanceof MobDefinitionBinding binding) {
+            binding.initializeGoals(mob);
+        }
     }
 
     private static EntityDefinitionBinding createBinding(CustomEntity entity, String id, @Nullable EntityDefinition definition) {
@@ -453,6 +508,9 @@ public final class BukkitEntityManager extends AbstractEntityManager {
 
     @Override
     public void disable() {
+        synchronized (this.pendingGoalInstallations) {
+            this.pendingGoalInstallations.clear();
+        }
         this.entityListener.unregister();
         if (this.paperEntityAttackListener != null) {
             this.paperEntityAttackListener.unregister();

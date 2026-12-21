@@ -11,13 +11,11 @@ import net.bytebuddy.utility.JavaModule;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.nbt.CompoundTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.EntitySpawnReasonProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityTypeProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.MobProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.ai.goal.GoalSelectorProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.storage.ValueInputProxy;
 import net.momirealms.sparrow.reflection.SReflection;
-import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.instrument.ClassFileTransformer;
@@ -43,7 +41,6 @@ public final class CustomEntityAgent {
         ElementMatcher.Junction<MethodDescription> create = not(isStatic()).and(returns(EntityProxy.CLASS)).and(takesArgument(0, LevelProxy.CLASS));
         AtomicInteger factoryReads = new AtomicInteger();
         AtomicInteger teleportCreates = new AtomicInteger();
-        MobGoalScheduling scheduling = new MobGoalScheduling();
         AsmVisitorWrapper teleportHook = teleportFactories(teleportCreates);
         AtomicReference<Throwable> error = new AtomicReference<>();
         ClassFileTransformer transformer = new AgentBuilder.Default().disableClassFormatChanges()
@@ -78,10 +75,6 @@ public final class CustomEntityAgent {
                 })
                 .type(is(EntityProxy.CLASS))
                 .transform((builder, description, loader, module, domain) -> builder.visit(teleportHook))
-                .type(is(MobProxy.CLASS))
-                .transform((builder, description, loader, module, domain) -> builder.visit(scheduling.visitor()))
-                .type(is(GoalSelectorProxy.CLASS))
-                .transform((builder, description, loader, module, domain) -> builder.visit(scheduling.vanillaMutations()))
                 .installOn(instrumentation);
         instrumentation.removeTransformer(transformer);
         if (error.get() != null || factoryReads.get() != 1) {
@@ -90,7 +83,6 @@ public final class CustomEntityAgent {
         if (teleportCreates.get() == 0) {
             throw new IllegalStateException("Could not locate entity construction during dimension transfer");
         }
-        scheduling.verify();
     }
 
     private static AsmVisitorWrapper teleportFactories(AtomicInteger sites) {
@@ -98,7 +90,7 @@ public final class CustomEntityAgent {
         Class<?> type = EntityTypeProxy.CLASS;
         boolean hasReason = VersionHelper.isOrAbove1_21_2;
         Class<?>[] parameters = hasReason
-                ? new Class<?>[]{LevelProxy.CLASS, SparrowClass.find("net.minecraft.world.entity.EntitySpawnReason")}
+                ? new Class<?>[]{LevelProxy.CLASS, EntitySpawnReasonProxy.CLASS}
                 : new Class<?>[]{LevelProxy.CLASS};
         String createName = SReflection.getRemapper().remapMethodName(type, "create", parameters);
         String createDescriptor = MethodType.methodType(entity, parameters).toMethodDescriptorString();

@@ -17,6 +17,7 @@ import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
 import net.momirealms.craftengine.bukkit.entity.CustomEntity;
 import net.momirealms.craftengine.bukkit.entity.CustomMob;
 import net.momirealms.craftengine.bukkit.entity.EntityDefinitionBinding;
+import net.momirealms.craftengine.bukkit.entity.MobDefinitionBinding;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.entity.EntityTypeKeys;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
@@ -97,6 +98,10 @@ public final class CustomEntityGenerator {
                 .intercept(Advice.to(LoadAdvice.class).wrap(SuperMethodCall.INSTANCE))
                 .method(hasSignature(EntityReflections.TICK))
                 .intercept(Advice.to(TickAdvice.class).wrap(SuperMethodCall.INSTANCE));
+        if (mob && EntityReflections.Mob.ABSTRACT_SKELETON.isAssignableFrom(this.baseClass)) {
+            builder = builder.method(hasSignature(EntityReflections.Mob.REASSESS_WEAPON_GOAL))
+                    .intercept(Advice.to(WeaponGoalAdvice.class).wrap(SuperMethodCall.INSTANCE));
+        }
         if (LivingEntityProxy.CLASS.isAssignableFrom(this.baseClass)) {
             builder = builder.method(hasSignature(EntityReflections.TRAVEL))
                     .intercept(Advice.to(TravelAdvice.class).wrap(SuperMethodCall.INSTANCE));
@@ -175,9 +180,7 @@ public final class CustomEntityGenerator {
 
         @Advice.OnMethodExit
         public static void afterLoad(@Advice.This CustomEntity entity) {
-            if (entity.binding() == null) {
-                BukkitEntityManager.instance().getDefinitionOrNull(entity);
-            }
+            BukkitEntityManager.instance().onEntityLoaded(entity);
         }
     }
 
@@ -186,6 +189,14 @@ public final class CustomEntityGenerator {
         @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
         public static boolean beforeTravel(@Advice.This CustomEntity entity) {
             return BukkitEntityManager.instance().handleTravel(entity);
+        }
+    }
+
+    public static final class WeaponGoalAdvice {
+
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        public static boolean beforeReassessment(@Advice.This CustomMob mob) {
+            return mob.binding() instanceof MobDefinitionBinding binding && binding.shouldSkipWeaponGoalReassessment();
         }
     }
 
