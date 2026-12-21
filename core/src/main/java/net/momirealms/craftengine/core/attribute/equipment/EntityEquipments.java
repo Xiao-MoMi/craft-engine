@@ -172,19 +172,32 @@ public final class EntityEquipments {
     }
 
     private void synchronizePotionEffects() {
-        List<SetPotionEffect> effects = new ArrayList<>();
-        for (Map.Entry<EquipmentSetSlot, EquipmentSlotItem> equipped : this.equipments.entrySet()) {
-            effects.addAll(equipped.getValue().potionEffects());
+        List<SetPotionEffect> effects = null;
+        for (EquipmentSlotItem item : this.equipments.values()) {
+            List<SetPotionEffect> itemEffects = item.potionEffects();
+            if (itemEffects.isEmpty()) {
+                continue;
+            }
+            if (effects == null) {
+                effects = new ArrayList<>();
+            }
+            effects.addAll(itemEffects);
         }
         for (Map.Entry<Key, Integer> activeSet : this.activeSets.entrySet()) {
-            CraftEngine.instance().attributeManager().equipmentSet(activeSet.getKey())
-                    .ifPresent(set -> {
-                        int tier = set.effectiveTier(activeSet.getValue());
-                        EquipmentSet.Entry entry = set.entry(tier);
-                        if (entry == null) return;
-                        effects.addAll(entry.potionEffects());
-                    });
+            EquipmentSet set = CraftEngine.instance().attributeManager().equipmentSet(activeSet.getKey()).orElse(null);
+            if (set == null) {
+                continue;
+            }
+            EquipmentSet.Entry entry = set.entry(set.effectiveTier(activeSet.getValue()));
+            List<SetPotionEffect> setEffects = entry == null ? List.of() : entry.potionEffects();
+            if (setEffects.isEmpty()) {
+                continue;
+            }
+            if (effects == null) {
+                effects = new ArrayList<>();
+            }
+            effects.addAll(setEffects);
         }
-        this.holder.potionEffects.update(effects);
+        this.holder.potionEffects.update(effects == null ? List.of() : effects);
     }
 }
