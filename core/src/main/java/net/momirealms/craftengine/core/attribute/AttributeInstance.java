@@ -24,6 +24,7 @@ import java.util.Map;
 
 public class AttributeInstance {
     private static final BoundSyncTarget[] EMPTY_SYNC_TARGETS = new BoundSyncTarget[0];
+    private static final int REMOVAL_RETRY_TICKS = 20;
 
     private final Attribute attribute;
     private final EntityAttributes owner;
@@ -232,7 +233,7 @@ public class AttributeInstance {
             RemovalState state = (RemovalState) array[i];
             if (tick >= state.nextTick) {
                 RemovalContext removalContext = new RemovalContext(this.context, state.boundTick, tick, currentTimeMillis);
-                if (state.condition.test(removalContext)) {
+                if (this.pollRemovalCondition(state, removalContext)) {
                     this.removalsById.remove(state.id);
                     this.removalList.swapRemove(state);
                     this.removeModifierData(state.id);
@@ -241,7 +242,6 @@ public class AttributeInstance {
                     // 末尾条目被交换到当前位置，继续检查该位置，避免漏掉同批到期的修饰符。
                     continue;
                 }
-                state.nextTick = state.condition.nextCheckTick(removalContext);
             }
             nextTick = Math.min(nextTick, state.nextTick);
             i++;
@@ -251,6 +251,23 @@ public class AttributeInstance {
             this.setDirty();
         }
         this.owner.onScheduleChanged(this);
+    }
+
+    private boolean pollRemovalCondition(RemovalState state, RemovalContext context) {
+        try {
+            if (state.condition.test(context)) {
+                return true;
+            }
+            state.nextTick = state.condition.nextCheckTick(context);
+            state.failed = false;
+        } catch (RuntimeException exception) {
+            state.nextTick = context.currentTick() + REMOVAL_RETRY_TICKS;
+            if (!state.failed) {
+                state.failed = true;
+                CraftEngine.instance().logger().warn("Failed to check removal of modifier " + state.id + " for attribute " + this.attribute.id(), exception);
+            }
+        }
+        return false;
     }
 
     private void trackIfNeeded(AttributeModifier modifier) {
@@ -509,6 +526,7 @@ public class AttributeInstance {
         private final long boundTick;
         private long nextTick;
         private int index = -1;
+        private boolean failed;
 
         private RemovalState(Key id, RemovalCondition condition, long boundTick, long nextTick) {
             this.id = id;
