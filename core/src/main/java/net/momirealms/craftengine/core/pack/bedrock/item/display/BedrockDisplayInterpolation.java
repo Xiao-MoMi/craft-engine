@@ -45,32 +45,36 @@ final class BedrockDisplayInterpolation {
     private static String updateInterpolation() {
         StringBuilder changed = new StringBuilder("t.flags = math.mod(t.seq, 8); t.snap = v.ce_seen < 0 || t.flags >= 4; ");
         changed.append("t.snap || t.flags > 0 ? {");
-        // 重启或换目标时，先采样旧动画在当前帧的姿态，作为新起点。
-        changed.append("!t.snap && v.ce_t < 1 ? {").append(FRACTION).append("v.ce_t != t.fraction ? {").append(sampleTransform(false)).append("}; }; ");
+        // 换段前只需补采样仍在移动的旧姿态。最终渲染仍逐帧更新进度，便于单独修改时长。
+        changed.append("!t.snap && v.ce_t < 1 && (v.ce_pos_moving || v.ce_size_moving || v.ce_left_moving || v.ce_right_moving) ? {")
+                .append(FRACTION).append("v.ce_t != t.fraction ? {").append(sampleTransform(false)).append("}; }; ");
+        StringBuilder start = new StringBuilder();
         for (String group : List.of("pos", "size", "left", "right")) {
             for (String axis : axes(group)) {
                 String name = group + '_' + axis;
                 changed.append("v.ce_to_").append(name).append(" = q.property('ce:").append(name).append("'); ");
-                changed.append("v.ce_from_").append(name).append(" = t.snap ? v.ce_to_").append(name).append(" : v.ce_").append(name).append("; ");
+                start.append("v.ce_from_").append(name).append(" = v.ce_").append(name).append("; ");
             }
         }
+        // 瞬移固定采样终点，不依赖旧起点。四元数仍由渲染阶段归一化并刷新欧拉角。
+        changed.append("t.snap ? {v.ce_active = 0; ");
         for (String group : VECTOR_GROUPS) {
+            changed.append("v.ce_").append(group).append("_moving = 0; ");
             StringJoiner differences = new StringJoiner(" || ");
-            StringBuilder snap = new StringBuilder();
             for (String axis : AXES) {
                 String name = group + '_' + axis;
+                changed.append("v.ce_").append(name).append(" = v.ce_to_").append(name).append("; ");
                 differences.add("v.ce_from_" + name + " != v.ce_to_" + name);
-                snap.append("v.ce_").append(name).append(" = v.ce_to_").append(name).append("; ");
             }
-            // 非瞬移时起点就是旧段的当前采样值，静止组可以直接沿用。
-            changed.append("v.ce_").append(group).append("_moving = !t.snap && (").append(differences).append("); ");
-            changed.append("t.snap ? {").append(snap).append("}; ");
+            start.append("v.ce_").append(group).append("_moving = ").append(differences).append("; ");
         }
         for (String group : ROTATION_GROUPS) {
-            changed.append(prepareRotation(group));
+            String q = "v.ce_" + group + '_';
+            changed.append(q).append("moving = 0; ").append(q).append("refresh = 1; ").append(q).append("sign = 1; ");
+            start.append(prepareRotation(group));
         }
-        changed.append("}; t.snap ? {v.ce_active = 0;} : {math.mod(t.flags, 2) == 1 ? {v.ce_start = q.life_time + q.property('ce:delay'); v.ce_active = 1;};}; ");
-        // 仅修改时长也要重新采样，沿用原起始时间和两端姿态。
+        changed.append("} : {").append(start);
+        changed.append("math.mod(t.flags, 2) == 1 ? {v.ce_start = q.life_time + q.property('ce:delay'); v.ce_active = 1;}; }; }; ");
         changed.append("v.ce_duration = q.property('ce:duration'); v.ce_t = -1; v.ce_seen = t.seq;");
         return changed.toString();
     }
@@ -104,16 +108,14 @@ final class BedrockDisplayInterpolation {
             differences.add(from + " != " + to);
             dot.add(from + " * " + to);
         }
-        // 瞬移直接采样终点，仍须归一化并刷新欧拉角。换目标时旧段即使刚好停下也要刷新一次。
-        return "t.snap ? {" + q + "moving = 0; " + q + "refresh = 1; " + q + "sign = 1; } : {"
-                + q + "refresh = " + q + "moving; "
+        // 旧段转动而新段静止时也要刷新一次。非线性分支的夹角严格大于零，用零表示线性插值。
+        return q + "refresh = " + q + "moving; "
                 + q + "moving = " + differences + "; "
                 + q + "moving || " + q + "refresh ? {"
                 + "t.dot = " + dot + "; "
                 + q + "sign = t.dot < 0 ? -1 : 1; t.dot = math.clamp(math.abs(t.dot), 0, 1); "
-                + q + "linear = t.dot > 0.9995; "
-                + "!" + q + "linear ? {" + q + "angle = math.acos(t.dot); "
-                + q + "sin = math.max(0.000001, math.sin(" + q + "angle)); }; }; }; ";
+                + q + "angle = t.dot > 0.9995 ? 0 : math.acos(t.dot); "
+                + q + "angle > 0 ? {" + q + "sin = math.max(0.000001, math.sin(" + q + "angle)); }; }; ";
     }
 
     private static String sampleTransform(boolean render) {
@@ -128,33 +130,31 @@ final class BedrockDisplayInterpolation {
         }
         for (String group : ROTATION_GROUPS) {
             String q = "v.ce_" + group + '_';
-            result.append(q).append("moving || ").append(q).append("refresh ? {");
-            result.append("t.fraction == 0 ? {");
+            result.append(q).append("moving");
+            if (render) {
+                result.append(" || ").append(q).append("refresh");
+            }
+            result.append(" ? {t.fraction == 0 ? {");
             for (String axis : QUATERNION_AXES) {
-                result.append(q).append(axis).append(" = v.ce_from_").append(group).append('_').append(axis).append("; ");
+                result.append("t.q").append(axis).append(" = v.ce_from_").append(group).append('_').append(axis).append("; ");
             }
             result.append("} : {t.fraction == 1 ? {");
             for (String axis : QUATERNION_AXES) {
-                result.append(q).append(axis).append(" = v.ce_to_").append(group).append('_').append(axis).append(" * ").append(q).append("sign; ");
+                result.append("t.q").append(axis).append(" = v.ce_to_").append(group).append('_').append(axis).append(" * ").append(q).append("sign; ");
             }
-            result.append("} : {");
-            result.append("t.a = ").append(q).append("linear ? 1 - t.fraction : math.sin((1 - t.fraction) * ").append(q).append("angle) / ").append(q).append("sin; ");
-            result.append("t.b = (").append(q).append("linear ? t.fraction : math.sin(t.fraction * ").append(q).append("angle) / ").append(q).append("sin) * ").append(q).append("sign; ");
+            result.append("} : {t.a = 1 - t.fraction; t.b = t.fraction; ");
+            result.append(q).append("angle > 0 ? {");
+            result.append("t.a = math.sin(t.a * ").append(q).append("angle) / ").append(q).append("sin; ");
+            result.append("t.b = math.sin(t.b * ").append(q).append("angle) / ").append(q).append("sin; }; ");
+            result.append("t.b = t.b * ").append(q).append("sign; ");
             for (String axis : QUATERNION_AXES) {
                 String name = group + '_' + axis;
-                result.append("v.ce_").append(name).append(" = v.ce_from_").append(name).append(" * t.a + v.ce_to_").append(name).append(" * t.b; ");
+                result.append("t.q").append(axis).append(" = v.ce_from_").append(name).append(" * t.a + v.ce_to_").append(name).append(" * t.b; ");
             }
             result.append("}; }; ");
-            result.append("t.length = math.sqrt(math.max(0.000000000001, ");
+            result.append("t.length = math.sqrt(math.max(0.000000000001, t.qx * t.qx + t.qy * t.qy + t.qz * t.qz + t.qw * t.qw)); ");
             for (String axis : QUATERNION_AXES) {
-                if (!axis.equals("x")) {
-                    result.append(" + ");
-                }
-                result.append("v.ce_").append(group).append('_').append(axis).append(" * v.ce_").append(group).append('_').append(axis);
-            }
-            result.append(")); ");
-            for (String axis : QUATERNION_AXES) {
-                result.append(q).append(axis).append(" = ").append(q).append(axis).append(" / t.length; ");
+                result.append(q).append(axis).append(" = t.q").append(axis).append(" / t.length; ");
             }
             if (render) {
                 appendEulerAngles(result, q);

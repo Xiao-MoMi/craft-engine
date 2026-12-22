@@ -20,8 +20,9 @@ public final class BedrockDisplayPartitions {
     @Nullable
     private Renderer renderer;
 
-    @FunctionalInterface
     public interface Renderer {
+        void collect(int index, Map<String, String> aliases, Set<String> names);
+
         boolean render(List<Part> parts, JsonObject controllers, Map<String, String> aliases);
     }
 
@@ -76,21 +77,22 @@ public final class BedrockDisplayPartitions {
         return this.routes;
     }
 
-    List<Part> split(JsonObject source, JsonObject definitions) {
-        JsonArray active = source.getAsJsonArray("render_controllers");
-        if (this.shapeCount <= this.maxShapes && active.size() <= LIMIT
+    private List<Part> single(JsonObject source) {
+        BitSet indices = new BitSet(this.controllerCount);
+        indices.set(0, this.controllerCount);
+        return List.of(new Part(1, source, indices));
+    }
+
+    List<Part> split(JsonObject source, Renderer renderer, Map<String, String> aliases) {
+        if (this.shapeCount <= this.maxShapes && this.controllerCount + 1 <= LIMIT
                 && source.getAsJsonObject("textures").size() <= LIMIT
                 && source.getAsJsonObject("geometry").size() <= LIMIT) {
-            return List.of();
+            return this.single(source);
         }
-        if (active.size() != this.controllerCount + 1) {
-            return List.of();
-        }
-        // 页按绘制顺序生成，分组只使用排序后的形状区间。末尾的手持控制器属于形状 0。
+        // 按形状区间分片，保留原批次索引以恢复绘制顺序。首片还需为形状 0 的手持控制器预留一个位置。
         this.pages.sort(Comparator.comparingInt(Page::first));
         List<Part> result = new ArrayList<>();
         Group group = new Group(1);
-        group.indices.set(active.size() - 1);
         Set<String> names = new LinkedHashSet<>();
         int pending = 0;
         int start = 0;
@@ -109,7 +111,7 @@ public final class BedrockDisplayPartitions {
                     continue;
                 }
                 additional++;
-                page.collect(active, definitions, names);
+                renderer.collect(page.index(), aliases, names);
             }
             if (full || (first > group.first && additional > 0 && !group.fits(names, additional))) {
                 result.add(group.build(source, result.size()));
@@ -118,7 +120,7 @@ public final class BedrockDisplayPartitions {
                 if (additional < end - start) {
                     names.clear();
                     for (int i = start; i < end; i++) {
-                        this.pages.get(i).collect(active, definitions, names);
+                        renderer.collect(this.pages.get(i).index(), aliases, names);
                     }
                 }
                 // 跨界页先按完整引用计入两侧预算，确定分片边界后再裁剪各自的帧数组。
@@ -129,7 +131,7 @@ public final class BedrockDisplayPartitions {
                     Page page = this.pages.get(i);
                     if (page.last() >= first) {
                         next.indices.set(page.index());
-                        page.collect(active, definitions, names);
+                        renderer.collect(page.index(), aliases, names);
                     }
                 }
                 group = next;
@@ -141,7 +143,7 @@ public final class BedrockDisplayPartitions {
             start = end;
         }
         if (result.isEmpty()) {
-            return List.of();
+            return this.single(source);
         }
         result.add(group.build(source, result.size()));
         if (!this.localAnimations.isEmpty()) {
@@ -205,17 +207,10 @@ public final class BedrockDisplayPartitions {
         }
     }
 
-    public record Part(int first, JsonObject description) {
+    public record Part(int first, JsonObject description, BitSet indices) {
     }
 
     private record Page(int index, int first, int last) {
-        private void collect(JsonArray active, JsonObject definitions, Set<String> names) {
-            String id = active.get(this.index).getAsJsonObject().keySet().iterator().next();
-            JsonObject controller = definitions.getAsJsonObject(id);
-            BedrockResourceSharing.collectStrings(controller.get("geometry"), names);
-            BedrockResourceSharing.collectStrings(controller.get("textures"), names);
-            BedrockResourceSharing.collectStrings(controller.get("arrays"), names);
-        }
     }
 
     private static final class Group {
@@ -231,7 +226,7 @@ public final class BedrockDisplayPartitions {
         }
 
         private boolean fits(Set<String> names, int count) {
-            if (this.indices.cardinality() + count > LIMIT) {
+            if (this.indices.cardinality() + count + (this.first == 1 ? 1 : 0) > LIMIT) {
                 return false;
             }
             int textures = this.textures.size();
@@ -264,13 +259,7 @@ public final class BedrockDisplayPartitions {
             }
             description.add("geometry", select(source.getAsJsonObject("geometry"), this.geometry));
             description.add("textures", select(source.getAsJsonObject("textures"), this.textures));
-            JsonArray active = source.getAsJsonArray("render_controllers");
-            JsonArray selected = new JsonArray(this.indices.cardinality());
-            for (int i = this.indices.nextSetBit(0); i >= 0; i = this.indices.nextSetBit(i + 1)) {
-                selected.add(active.get(i));
-            }
-            description.add("render_controllers", selected);
-            return new Part(this.first, description);
+            return new Part(this.first, description, this.indices);
         }
 
         private static JsonObject select(JsonObject source, Set<String> names) {

@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.bedrock.item.display;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayShapeLayout.Batch;
@@ -179,17 +180,26 @@ final class DisplayControllers {
         new Pass(page, draws, null, null).write(id, controllers, active, head, "");
     }
 
-    private record Pass(RenderPage page, SequencedMap<Integer, Draw> draws, @Nullable Batch baked, @Nullable JsonObject overlay) {
-        private Pass(Batch batch) {
-            this(batch.page(), batch.draws(), null, null);
+    static void collectReferences(Batch batch, Map<String, String> aliases, Set<String> names) {
+        SequencedMap<Integer, Draw> draws = batch.draws();
+        Slots slots = Slots.of(draws.sequencedKeySet(), batch.page().frames());
+        Draw fallback = draws.lastEntry().getValue();
+        // 空槽沿用末尾形状，按与写入数组相同的顺序收集别名，保持分片内资源顺序稳定。
+        for (int i = 0; i < slots.size(); i++) {
+            Draw draw = draws.getOrDefault(slots.shape(i), fallback);
+            String geometry = "Geometry." + draw.geometry();
+            names.add(aliases.getOrDefault(geometry, geometry));
+            for (JsonElement frame : draw.frames()) {
+                String texture = frame.getAsString();
+                names.add(aliases.getOrDefault(texture, texture));
+            }
         }
+    }
 
-        private void write(String id, JsonObject controllers, JsonArray active, boolean head, String cached) {
-            SequencedSet<Integer> shapes = this.draws.sequencedKeySet();
+    private record Slots(int first, int last, int gapEnd, int gapSize) {
+        private static Slots of(SequencedSet<Integer> shapes, int frames) {
             int first = shapes.getFirst();
             int last = shapes.getLast();
-            Draw fallback = this.draws.get(last);
-            Draw alternate = this.baked == null ? null : this.baked.draws().get(last);
             int gapEnd = first;
             int gapSize = 0;
             if (last - first + 1 > shapes.size()) {
@@ -204,15 +214,40 @@ final class DisplayControllers {
                 }
             }
             // 稀疏页只折叠最大的空段；可见性条件已排除空槽，至多增加一次索引修正。
-            boolean compact = gapSize * (this.page.frames() + 1) >= 8;
-            int slots = last - first + 1 - (compact ? gapSize : 0);
-            JsonArray meshes = new JsonArray(slots);
+            return new Slots(first, last, gapEnd, gapSize * (frames + 1) >= 8 ? gapSize : 0);
+        }
+
+        private int size() {
+            return this.last - this.first + 1 - this.gapSize;
+        }
+
+        private int shape(int slot) {
+            int shape = this.first + slot;
+            return shape >= this.gapEnd - this.gapSize ? shape + this.gapSize : shape;
+        }
+
+        private String expression() {
+            return "(" + SHAPE_VARIABLE + " - " + this.first + (this.gapSize > 0 ? " - (" + SHAPE_VARIABLE + " >= " + this.gapEnd + " ? " + this.gapSize + " : 0)" : "") + ")";
+        }
+    }
+
+    private record Pass(RenderPage page, SequencedMap<Integer, Draw> draws, @Nullable Batch baked, @Nullable JsonObject overlay) {
+        private Pass(Batch batch) {
+            this(batch.page(), batch.draws(), null, null);
+        }
+
+        private void write(String id, JsonObject controllers, JsonArray active, boolean head, String cached) {
+            SequencedSet<Integer> shapes = this.draws.sequencedKeySet();
+            int first = shapes.getFirst();
+            int last = shapes.getLast();
+            Draw fallback = this.draws.get(last);
+            Draw alternate = this.baked == null ? null : this.baked.draws().get(last);
+            Slots slots = Slots.of(shapes, this.page.frames());
+            JsonArray meshes = new JsonArray(slots.size());
             int frames = this.baked == null ? this.page.frames() : 2;
-            JsonArray textures = head ? null : new JsonArray(slots * frames);
-            for (int i = first; i <= last; i++) {
-                if (compact && i == gapEnd - gapSize) {
-                    i = gapEnd;
-                }
+            JsonArray textures = head ? null : new JsonArray(slots.size() * frames);
+            for (int slot = 0; slot < slots.size(); slot++) {
+                int i = slots.shape(slot);
                 Draw draw = this.draws.getOrDefault(i, fallback);
                 meshes.add("Geometry." + draw.geometry());
                 if (!head) {
@@ -223,7 +258,7 @@ final class DisplayControllers {
                     }
                 }
             }
-            String index = "(" + SHAPE_VARIABLE + " - " + first + (compact ? " - (" + SHAPE_VARIABLE + " >= " + gapEnd + " ? " + gapSize + " : 0)" : "") + ")";
+            String index = slots.expression();
             JsonObject controller = new JsonObject();
             controller.addProperty("geometry", ResourcePackUtils.selectBedrockResource(controller, "geometries", "array.meshes", meshes, index));
             JsonArray materials = new JsonArray();

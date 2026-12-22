@@ -54,8 +54,6 @@ final class BedrockDisplayAssets {
     private final JsonObject animations = new JsonObject();
     private final JsonObject animationNames = new JsonObject();
     private final JsonArray animate = new JsonArray();
-    private final JsonObject controllers = new JsonObject();
-    private final JsonArray activeControllers = new JsonArray();
     private final Map<JsonArray, Integer> appearances = new LinkedHashMap<>();
     private final Map<List<BedrockItemDisplayGenerator.Part>, Integer> undyedShapes = new HashMap<>();
     private final Map<TextureFrames, JsonArray> frames = new HashMap<>();
@@ -64,7 +62,6 @@ final class BedrockDisplayAssets {
     private final Map<RenderPage, Map<Integer, Draw>> pages = new LinkedHashMap<>();
     private final Int2ObjectMap<JsonObject> localAnimations = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<HeadLayer> headLayers = new Int2ObjectLinkedOpenHashMap<>();
-    private boolean hasDyeMasks;
     private int shapes;
 
     BedrockDisplayAssets(JavaModelResources resources, BedrockItemAssets itemAssets, String name) {
@@ -378,25 +375,6 @@ final class BedrockDisplayAssets {
         this.pages.computeIfAbsent(page, ignored -> new TreeMap<>()).put(shape, new Draw(alias, frames));
     }
 
-    private void writeControllers(DisplayShapeLayout layout, BedrockDisplayPartitions partitions, JsonArray appearances) {
-        DisplayControllerPlan plan = new DisplayControllerPlan(appearances);
-        partitions.renderer(plan);
-        for (DisplayShapeLayout.Batch batch : layout.batches()) {
-            this.hasDyeMasks |= batch.page().shade() >= 0;
-            String id = "controller.render." + this.name + ".p" + this.controllers.size();
-            plan.register(id, batch);
-            partitions.controller(batch.draws().sequencedKeySet());
-            DisplayControllers.writeController(
-                    batch.page(),
-                    batch.draws(),
-                    id,
-                    this.controllers,
-                    this.activeControllers,
-                    false
-            );
-        }
-    }
-
     private void writeHeadDisplay(JsonObject displays, JsonObject materials, DisplayShapeLayout layout) throws IOException {
         JsonObject textures = new JsonObject();
         JsonObject geometry = new JsonObject();
@@ -561,19 +539,11 @@ final class BedrockDisplayAssets {
         String emptyId = this.itemAssets.writeEntityGeometry(empty);
         this.geometryNames.addProperty("empty", emptyId);
         partitions.layout(this.shapes, Config.bedrockDisplayMaxShapesPerEntity());
-        this.writeControllers(layout, partitions, appearances);
-        JsonObject held = new JsonObject();
-        held.addProperty("geometry", "Geometry.empty");
-        JsonArray heldMaterials = new JsonArray();
-        heldMaterials.add(createObject("*", new JsonPrimitive("Material.default")));
-        held.add("materials", heldMaterials);
-        JsonArray heldTextures = new JsonArray();
-        heldTextures.add("Texture.default");
-        held.add("textures", heldTextures);
+        partitions.renderer(new DisplayControllerPlan(appearances, layout.batches()));
+        for (DisplayShapeLayout.Batch batch : layout.batches()) {
+            partitions.controller(batch.draws().sequencedKeySet());
+        }
         this.textures.addProperty("default", "textures/items/apple");
-        String heldController = "controller.render." + this.name + ".held";
-        this.controllers.add(heldController, held);
-        this.activeControllers.add(createObject(heldController, new JsonPrimitive(VISIBLE_SHAPE + " == 0")));
         JsonObject rig = new JsonObject();
         JsonArray yaw = new JsonArray();
         yaw.add(0);
@@ -615,8 +585,7 @@ final class BedrockDisplayAssets {
         description.add("textures", this.textures);
         description.add("geometry", this.geometryNames);
         description.add("animations", this.animationNames);
-        description.add("scripts", displayScripts(this.animate, this.hasDyeMasks));
-        description.add("render_controllers", this.activeControllers);
+        description.add("scripts", createObject("animate", this.animate));
         ResourcePackUtils.writeBedrockJson(CLIENT_ENTITY, "minecraft:client_entity", createObject("description", description), this.root.resolve("entity/" + this.name + ".entity.json"));
         if (!this.headLayers.isEmpty()) {
             this.writeHeadDisplay(displays, materials, layout);
@@ -653,7 +622,6 @@ final class BedrockDisplayAssets {
         heldDescription.add("render_controllers", heldControllers);
         ResourcePackUtils.writeBedrockJson(CLIENT_ENTITY, "minecraft:client_entity", createObject("description", heldDescription), this.root.resolve("entity/" + this.name + "_held.entity.json"));
         ResourcePackUtils.writeBedrockJson(ANIMATION, "animations", this.animations, this.root.resolve("animations/" + this.name + ".animation.json"));
-        ResourcePackUtils.writeBedrockJson(RENDER_CONTROLLER, "render_controllers", this.controllers, this.root.resolve("render_controllers/" + this.name + ".json"));
     }
 
     private static JsonObject interpolatedVector(String channel, String group) {
