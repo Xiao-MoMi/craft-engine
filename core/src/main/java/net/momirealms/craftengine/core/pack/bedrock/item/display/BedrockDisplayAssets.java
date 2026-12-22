@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.ints.*;
 import net.momirealms.craftengine.bedrock.BedrockHeldItemType;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
+import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayDyeMasks.MaskKey;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayShapeLayout.Draw;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayShapeLayout.RenderPage;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
@@ -133,7 +134,7 @@ final class BedrockDisplayAssets {
                     addPart(bones, modelRoot, channels, i, parts.get(i), cubes, partGeometry.transformation());
                 }
             }
-            this.writeGeometry(alias, bones);
+            this.writeGeometry(alias, bones, null);
             BedrockItemGeometry.Material material = materials.get(layer);
             if (atlas != null) {
                 this.addAtlas(shape, layer, alias, bones, atlas, material.dyeColor(), dye);
@@ -145,7 +146,15 @@ final class BedrockDisplayAssets {
                     this.addDraw(shape, layer, alias, material.data(), rgb, BedrockEntityDye.matches(DISPLAY_DYE, rgb));
                 }
                 if (dye.maxLayers() > 0) {
-                    this.addDyeMasks(shape, layer, alias, material.data(), bones, dye, prepared);
+                    this.addDyeMasks(
+                            shape,
+                            layer,
+                            alias,
+                            material.data(),
+                            bones,
+                            dye,
+                            prepared
+                    );
                 }
             }
         }
@@ -155,11 +164,11 @@ final class BedrockDisplayAssets {
         return shape;
     }
 
-    private void writeGeometry(String alias, JsonArray bones) throws IOException {
+    private void writeGeometry(String alias, JsonArray bones, @Nullable DisplayDyeMasks.Crop crop) throws IOException {
         JsonObject description = new JsonObject();
         description.addProperty("identifier", "geometry." + this.name + "." + alias);
-        description.addProperty("texture_width", 16);
-        description.addProperty("texture_height", 16);
+        description.addProperty("texture_width", crop == null ? 16 : crop.width());
+        description.addProperty("texture_height", crop == null ? 16 : crop.height());
         JsonObject geometry = createObject("description", description);
         geometry.add("bones", bones);
         this.geometryNames.addProperty(alias, this.itemAssets.writeEntityGeometry(geometry));
@@ -286,12 +295,28 @@ final class BedrockDisplayAssets {
         this.addMaskDraws(shape, layer, alias, bones, textures.masks(), null, dye);
     }
 
-    private void addDyeMasks(int shape, int layer, String alias, TextureData data, JsonArray bones, BedrockEntityDye dye, @Nullable DisplayDyeAtlas.Layer prepared) throws IOException {
-        DisplayDyeMasks source = prepared == null ? DisplayDyeMasks.from(data, bones) : prepared.masks();
-        MaskKey key = new MaskKey(source, dye.maxLayers());
+    private void addDyeMasks(
+            int shape,
+            int layer,
+            String alias,
+            TextureData data,
+            JsonArray bones,
+            BedrockEntityDye dye,
+            @Nullable DisplayDyeAtlas.Layer prepared
+    ) throws IOException {
+        MaskKey key = DisplayDyeMasks.displayKey(data, bones, dye.maxLayers(), prepared == null ? null : prepared.masks());
         Int2ObjectMap<DisplayDyeMasks.Layer> masks = this.dyeMasks.get(key);
         if (masks == null) {
-            masks = source.writeLayers("m" + this.dyeMasks.size(), this.texturePrefix, this.textures, this.root, dye.maxLayers(), prepared == null ? null : prepared.palette(), true);
+            masks = key.source().writeLayers(
+                    "m" + this.dyeMasks.size(),
+                    this.texturePrefix,
+                    this.textures,
+                    this.root,
+                    key.maxLayers(),
+                    prepared == null ? null : prepared.palette(),
+                    true,
+                    key.crop()
+            );
             this.dyeMasks.put(key, masks);
         }
         this.addMaskDraws(shape, layer, alias, bones, masks, data.animation(), dye);
@@ -310,7 +335,7 @@ final class BedrockDisplayAssets {
             String geometry = alias;
             if (filtered != bones) {
                 geometry = alias + "d" + Integer.toHexString(shade);
-                this.writeGeometry(geometry, filtered);
+                this.writeGeometry(geometry, filtered, mask.crop());
             }
             this.addDraw(shape, layer, geometry, mask.frames(), animation, condition, shade);
         }
@@ -732,9 +757,6 @@ final class BedrockDisplayAssets {
         color.addProperty("b", "v.ce_blue * " + (shade & 255) + " / 255 * " + DYE_BRIGHTNESS);
         color.addProperty("a", 1);
         return color;
-    }
-
-    private record MaskKey(DisplayDyeMasks masks, int maxLayers) {
     }
 
     private record AtlasKey(List<DisplayDyeMasks> sources, int defaultColor, BedrockEntityDye dye) {
