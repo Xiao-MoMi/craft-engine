@@ -31,8 +31,9 @@ public final class BedrockItemGeometryBuilder {
     private final boolean singleTintSource;
     private Integer tintSource;
     private String headMaterial;
-    private final Map<TextureKey, BedrockElementGeometry.Material> bindings = new LinkedHashMap<>();
+    private final Map<TextureKey, Binding> bindings = new LinkedHashMap<>();
     private final List<BedrockItemGeometry.Material> materials = new ArrayList<>();
+    private boolean originalTextures;
 
     public BedrockItemGeometryBuilder(JavaModelResolver models, JavaPackTextureSource textures) {
         this(models, textures, TextureUsage.ITEM);
@@ -82,6 +83,10 @@ public final class BedrockItemGeometryBuilder {
         return this.materials;
     }
 
+    void useOriginalTextures() {
+        this.originalTextures = true;
+    }
+
     public int tintSource() {
         return this.tintSource == null ? BedrockTintSource.NONE : this.tintSource;
     }
@@ -96,12 +101,12 @@ public final class BedrockItemGeometryBuilder {
             JsonArray cubes = new JsonArray();
             List<JavaModel.Texture> layers = this.models.resolveLayers(model);
             for (int layer = 0; layer < layers.size(); layer++) {
-                BedrockElementGeometry.Material material = this.material(layers.get(layer), target, layer, preserveDye);
-                TextureData data = this.textures.read(layers.get(layer), this.textureUsage);
+                Binding binding = this.material(layers.get(layer), target, layer, preserveDye);
+                TextureData data = binding.data();
                 this.textures.addGeneratedLayer(
                         cubes,
                         data,
-                        material.name(),
+                        binding.material().name(),
                         layer,
                         data.image().getWidth(),
                         data.image().getHeight(),
@@ -114,7 +119,7 @@ public final class BedrockItemGeometryBuilder {
             Map<JavaModel.Face, BedrockElementGeometry.Material> faces = new LinkedHashMap<>();
             for (JavaModel.Element element : model.elements()) {
                 for (JavaModel.Face face : element.faces().values()) {
-                    faces.put(face, this.material(face.texture(), target, face.tintIndex(), preserveDye));
+                    faces.put(face, this.material(face.texture(), target, face.tintIndex(), preserveDye).material());
                 }
             }
             return BedrockElementGeometry.convert(model, faces);
@@ -122,7 +127,7 @@ public final class BedrockItemGeometryBuilder {
         throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
     }
 
-    private BedrockElementGeometry.Material material(JavaModel.Texture texture, ItemRenderTarget.Model target, int tintIndex, boolean preserveDye) throws IOException {
+    private Binding material(JavaModel.Texture texture, ItemRenderTarget.Model target, int tintIndex, boolean preserveDye) throws IOException {
         Tint tint = tintIndex >= 0 && tintIndex < target.tints().size() ? target.tints().get(tintIndex) : null;
         int source = JavaPackTextureSource.tintSource(tint);
         if (preserveDye && this.preserveComponentTints && tint instanceof CustomModelDataTint custom && custom.index() < 0) {
@@ -139,16 +144,26 @@ public final class BedrockItemGeometryBuilder {
         }
         int color = tint != null && dye == null ? this.textures.resolveTint(tint) : WHITE;
         TextureKey key = new TextureKey(texture, color, dye, target.headModel() != null);
-        BedrockElementGeometry.Material material = this.bindings.get(key);
-        if (material == null) {
-            material = new BedrockElementGeometry.Material("layer" + this.materials.size(), 1, 1);
-            this.materials.add(new BedrockItemGeometry.Material(this.textures.read(key.texture(), this.textureUsage), key.color(), key.dyeColor()));
-            this.bindings.put(key, material);
+        Binding binding = this.bindings.get(key);
+        if (binding == null) {
+            TextureData data = this.textures.read(texture, this.textureUsage);
+            if (this.originalTextures) {
+                data = this.textures.original(data);
+            } else if (color != WHITE || dye != null) {
+                data = data.forDerivedImage();
+            }
+            BedrockElementGeometry.Material material = new BedrockElementGeometry.Material("layer" + this.materials.size(), 1, 1);
+            this.materials.add(new BedrockItemGeometry.Material(data, color, dye));
+            binding = new Binding(material, data);
+            this.bindings.put(key, binding);
             if (key.dynamicHead()) {
                 this.headMaterial = material.name();
             }
         }
-        return material;
+        return binding;
+    }
+
+    private record Binding(BedrockElementGeometry.Material material, TextureData data) {
     }
 
     private record TextureKey(JavaModel.Texture texture, int color, Integer dyeColor, boolean dynamicHead) {

@@ -49,6 +49,7 @@ public final class JavaPackTextureSource {
     private final PlayerHeadSkins playerHeadSkins = new PlayerHeadSkins();
     private final Map<Key, TextureData> standaloneTextures = new HashMap<>();
     private final Map<Key, TextureData> standaloneModels = new HashMap<>();
+    private final Map<TextureData, OriginalTexture> originals = new IdentityHashMap<>();
     private final Map<Key, Map<Key, Int2IntMap>> palettes = new HashMap<>();
     private BufferedImage grassColormap;
 
@@ -63,6 +64,15 @@ public final class JavaPackTextureSource {
 
     public BedrockTextureRescaleSettings rescale() {
         return this.rescale;
+    }
+
+    public TextureData original(TextureData texture) throws IOException {
+        OriginalTexture original = this.originals.get(texture);
+        return original == null ? texture : original.read();
+    }
+
+    private interface OriginalTexture {
+        TextureData read() throws IOException;
     }
 
     public PlayerHeadSkins playerHeadSkins() {
@@ -137,7 +147,14 @@ public final class JavaPackTextureSource {
             return TextureData.MISSING;
         }
         if (texture.standalone()) {
-            return this.standaloneModels.computeIfAbsent(texture.sprite(), key -> this.rescale.resize(this.readStandalone(key)));
+            return this.standaloneModels.computeIfAbsent(texture.sprite(), key -> {
+                TextureData data = this.readStandalone(key);
+                TextureData scaled = this.rescale.resize(data);
+                if (data != scaled && this.rescale.hasExclusions()) {
+                    this.originals.put(scaled, () -> data);
+                }
+                return scaled;
+            });
         }
         if (texture.skin()) {
             return this.readHeadSkin(texture.sprite());
@@ -192,6 +209,9 @@ public final class JavaPackTextureSource {
                 throw new IOException(input == null ? "Missing texture " + texture : "Invalid PNG texture " + texture);
             }
             data = this.withVanillaReference(texture, this.pack.readResourceMetadata(path), new TextureData(image, null));
+            if (this.rescale.excludes(path)) {
+                data = data.excludeRescale();
+            }
         } catch (IOException | RuntimeException e) {
             TranslationManager.warn("resource_pack.bedrock.texture.fallback", path, e.getLocalizedMessage());
             data = TextureData.MISSING;
@@ -247,10 +267,25 @@ public final class JavaPackTextureSource {
         }
         TextureData data;
         try {
-            data = this.load(texture, atlasId, this.atlas(atlasId));
+            Atlas atlas = this.atlas(atlasId);
+            data = this.load(texture, atlasId, atlas);
             if (data != null) {
                 // 在精灵拆分和调色后统一缩放，轮廓、几何和染色层共享同一份像素。
-                data = this.rescale.resize(data);
+                TextureData scaled = this.rescale.resize(data);
+                if (data != scaled && this.rescale.hasExclusions()) {
+                    // 仅混合了排除层的图标才取回原图。各变体必须复用同一对象和轮廓缓存。
+                    if (data.vanillaPath() != null) {
+                        TextureData reference = data;
+                        this.originals.put(scaled, () -> reference);
+                    } else {
+                        this.originals.put(scaled, () -> {
+                            TextureData original = this.load(texture, atlasId, atlas);
+                            this.originals.put(scaled, () -> original);
+                            return original;
+                        });
+                    }
+                }
+                data = scaled;
             }
         } catch (IOException | RuntimeException e) {
             // 失败的 sprite 继续参与后续图集回退，所有候选失败时才汇总原因。
@@ -290,7 +325,8 @@ public final class JavaPackTextureSource {
         }
 
         try {
-            return this.loadResource(resourceId, region);
+            TextureData data = this.loadResource(resourceId, region);
+            return this.rescale.excludes(resourceId) ? data.excludeRescale() : data;
         } catch (IOException | RuntimeException e) {
             throw new IOException("Failed to load texture " + ResourcePackUtils.texturePath(resourceId) + ": " + e.getMessage(), e);
         }
@@ -358,12 +394,14 @@ public final class JavaPackTextureSource {
     }
 
     private TextureData readPalette(Atlas.TexturePalette palette) throws IOException {
+        boolean modern = this.pack.version().packFormat().isAtOrAbove(PackVersion.PALETTE_TEXTURES_VERSION);
+        Key keyTexture = modern ? Key.of(palette.key().namespace(), "palettes/" + palette.key().value()) : palette.key();
+        Key valueTexture = modern ? Key.of(palette.palette().namespace(), "palettes/" + palette.palette().value()) : palette.palette();
         Map<Key, Int2IntMap> permutations = this.palettes.computeIfAbsent(palette.key(), key -> new HashMap<>());
         Int2IntMap colors = permutations.get(palette.palette());
         if (colors == null) {
-            boolean modern = this.pack.version().packFormat().isAtOrAbove(PackVersion.PALETTE_TEXTURES_VERSION);
-            BufferedImage keys = this.paletteImage(modern ? Key.of(palette.key().namespace(), "palettes/" + palette.key().value()) : palette.key());
-            BufferedImage values = this.paletteImage(modern ? Key.of(palette.palette().namespace(), "palettes/" + palette.palette().value()) : palette.palette());
+            BufferedImage keys = this.paletteImage(keyTexture);
+            BufferedImage values = this.paletteImage(valueTexture);
             int size = keys.getWidth() * keys.getHeight();
             if (size != values.getWidth() * values.getHeight()) {
                 throw new IOException("Palette sizes differ: " + palette.key() + " and " + palette.palette());
@@ -392,7 +430,9 @@ public final class JavaPackTextureSource {
                 image.setRGB(x, y, color);
             }
         }
-        return new TextureData(image, null);
+        boolean excluded = this.rescale.excludes(palette.resource()) || this.rescale.excludes(keyTexture) || this.rescale.excludes(valueTexture);
+        TextureData data = new TextureData(image, null);
+        return excluded ? data.excludeRescale() : data;
     }
 
     private BufferedImage paletteImage(Key resource) throws IOException {

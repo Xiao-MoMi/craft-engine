@@ -36,7 +36,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
             for (int index = 0; index < sheet.frames(); index++) {
                 inputs.add(String.format(Locale.ROOT, sheet.source(), index));
             }
-            context.transform("textures/" + sheet.target(), inputs, images -> this.stitch(images, sheet.horizontal(), context.output().rescale()));
+            context.transform("textures/" + sheet.target(), inputs, false, (images, rescale) -> this.stitch(images, sheet.horizontal(), rescale));
         }
         this.grid(
                 context,

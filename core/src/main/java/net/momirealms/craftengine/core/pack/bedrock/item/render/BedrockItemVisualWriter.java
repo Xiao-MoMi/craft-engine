@@ -104,12 +104,21 @@ final class BedrockItemVisualWriter {
 
     @Nullable
     BedrockTexture renderIcon(List<ItemBindingRule> parts, boolean allowBlockFallback) throws IOException {
+        boolean original = false;
+        if (parts.size() > 1 && this.resources.textures().rescale().hasExclusions()) {
+            for (ItemBindingRule part : parts) {
+                if (this.renderer.hasExcludedLayer((ItemRenderTarget.Model) part.target())) {
+                    original = true;
+                    break;
+                }
+            }
+        }
         List<BedrockTexture> images = new ObjectArrayList<>(parts.size());
         for (ItemBindingRule part : parts) {
             if (allowBlockFallback && !part.transformations().isEmpty()) {
                 return null;
             }
-            BedrockTexture image = this.renderer.render((ItemRenderTarget.Model) part.target());
+            BedrockTexture image = this.renderer.render((ItemRenderTarget.Model) part.target(), original, parts.size() > 1);
             if (image == null) {
                 if (allowBlockFallback) {
                     return null;

@@ -7,6 +7,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingConditi
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRenderTarget;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
+import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextureSource;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
@@ -40,15 +41,22 @@ public final class BedrockDyedItem {
         return false;
     }
 
-    public static GeneratedItemVariant writeIcon(Key id,
-                                                 List<ItemBindingCondition> conditions,
-                                                 List<ItemBindingRule> parts,
-                                                 JavaModelResources resources,
-                                                 BedrockItemGenerationContext context,
-                                                 DisplayPosition view,
-                                                 int defaultColor) throws IOException {
+    public static GeneratedItemVariant writeIcon(
+            Key id,
+            List<ItemBindingCondition> conditions,
+            List<ItemBindingRule> parts,
+            JavaModelResources resources,
+            BedrockItemGenerationContext context,
+            DisplayPosition view,
+            int defaultColor
+    ) throws IOException {
         BedrockItemGeometryBuilder mesh = new BedrockItemGeometryBuilder(resources.models(), resources.textures(), TextureUsage.ITEM, true);
-        int size = resources.textures().rescale().targetSize(Config.bedrockItemIconSize());
+        int size = Config.bedrockItemIconSize();
+        if (useOriginalTextures(parts, resources)) {
+            mesh.useOriginalTextures();
+        } else {
+            size = resources.textures().rescale().targetSize(size);
+        }
         BedrockDyedItemIcon icon = new BedrockDyedItemIcon(size);
         for (ItemBindingRule part : parts) {
             BedrockItemGeometry geometry = mesh.build(part, true);
@@ -56,6 +64,32 @@ public final class BedrockDyedItem {
         }
         String texture = icon.write(id, context.assets().textures());
         return new GeneratedItemVariant(id, conditions, texture, null, defaultColor);
+    }
+
+    private static boolean useOriginalTextures(List<ItemBindingRule> parts, JavaModelResources resources) throws IOException {
+        JavaPackTextureSource textures = resources.textures();
+        if (!textures.rescale().hasExclusions()) {
+            return false;
+        }
+        for (ItemBindingRule part : parts) {
+            JavaModel model = ((ItemRenderTarget.Model) part.target()).resolve(resources.models());
+            if (model.kind() == JavaModel.GeometryKind.GENERATED) {
+                for (JavaModel.Texture layer : resources.models().resolveLayers(model)) {
+                    if (textures.read(layer, TextureUsage.ITEM).rescaleExcluded()) {
+                        return true;
+                    }
+                }
+            } else if (model.kind() == JavaModel.GeometryKind.ELEMENTS) {
+                for (JavaModel.Element element : model.elements()) {
+                    for (JavaModel.Face face : element.faces().values()) {
+                        if (textures.read(face.texture(), TextureUsage.ITEM).rescaleExcluded()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public static String colorScript() {

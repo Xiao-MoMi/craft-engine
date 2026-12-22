@@ -2,6 +2,7 @@ package net.momirealms.craftengine.core.pack.bedrock.texture.vanilla;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaTextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -14,9 +15,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
-record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWriter output) {
+record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWriter output, BedrockTextureRescaleSettings rescale) {
 
     boolean changedTexture(String source) {
         String path = ResourcePackUtils.vanillaTexturePath(source);
@@ -41,10 +43,10 @@ record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWri
     }
 
     void transform(String output, List<String> sources, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
-        this.transform(output, sources, false, transform);
+        this.transform(output, sources, false, (images, settings) -> transform.apply(images));
     }
 
-    void transform(String output, List<String> sources, boolean changed, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
+    void transform(String output, List<String> sources, boolean changed, BiFunction<List<BufferedImage>, BedrockTextureRescaleSettings, BufferedImage> transform) throws IOException {
         if (!changed) {
             for (String source : sources) {
                 if (this.changedTexture(source)) {
@@ -58,10 +60,13 @@ record VanillaTextureContext(JavaResourcePack pack, Path root, VanillaTextureWri
         }
         try {
             List<TextureData> inputs = new ObjectArrayList<>(sources.size());
+            BedrockTextureRescaleSettings settings = this.rescale;
             for (String source : sources) {
-                inputs.add(this.load(source));
+                String path = ResourcePackUtils.vanillaTexturePath(source);
+                inputs.add(this.loadResource(path));
+                settings = settings.forSource(path);
             }
-            this.output.writeFrames(String.join(", ", sources), VanillaTextureMappings.INSTANCE.target(output), inputs, transform);
+            this.output.writeFrames(String.join(", ", sources), VanillaTextureMappings.INSTANCE.target(output), inputs, settings, transform);
         } catch (VanillaTextureWriter.OutputException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {

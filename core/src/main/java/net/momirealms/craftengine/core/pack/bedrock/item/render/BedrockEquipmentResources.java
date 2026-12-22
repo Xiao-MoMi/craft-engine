@@ -112,6 +112,7 @@ final class BedrockEquipmentResources {
 
     BufferedImage compose(JsonArray layers, String layerType, @Nullable Integer dye) throws IOException {
         List<BufferedImage> images = new ArrayList<>(layers.size());
+        boolean excluded = false;
         for (JsonElement element : layers) {
             if (!(element instanceof JsonObject layer) || !(layer.get("texture") instanceof JsonPrimitive name) || !name.isString()) {
                 throw new BedrockInputException("Expected a texture name in equipment layer " + layerType);
@@ -135,10 +136,11 @@ final class BedrockEquipmentResources {
             if (image.getWidth() != image.getHeight() * (rectangular ? 2 : 1)) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.armor_aspect_ratio", path.asString());
             }
+            excluded |= data.rescaleExcluded();
             images.add(color == 0xffffff ? image : ImageUtils.multiplyColor(image, color));
         }
         BufferedImage composite = images.isEmpty() ? new BufferedImage(64, layerType.equals("horse_body") ? 64 : 32, BufferedImage.TYPE_INT_ARGB) : ImageUtils.composite(images);
-        return this.resources.textures().rescale().resize(composite);
+        return excluded ? composite : this.resources.textures().rescale().resize(composite);
     }
 
     @Nullable

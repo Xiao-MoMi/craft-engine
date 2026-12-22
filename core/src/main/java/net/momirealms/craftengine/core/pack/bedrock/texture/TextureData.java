@@ -7,7 +7,14 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 
-public record TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath, boolean packedHead) {
+public record TextureData(
+        BufferedImage image,
+        @Nullable TextureAnimation animation,
+        @Nullable String vanillaPath,
+        boolean packedHead,
+        boolean rescaleExcluded,
+        @Nullable TextureData scaledVanilla
+) {
 
     static final TextureData MISSING = missingTexture();
 
@@ -17,6 +24,32 @@ public record TextureData(BufferedImage image, @Nullable TextureAnimation animat
 
     public TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath) {
         this(image, animation, vanillaPath, false);
+    }
+
+    public TextureData(BufferedImage image, @Nullable TextureAnimation animation, @Nullable String vanillaPath, boolean packedHead) {
+        this(
+                image,
+                animation,
+                vanillaPath,
+                packedHead,
+                false,
+                null
+        );
+    }
+
+    TextureData excludeRescale() {
+        return new TextureData(
+                this.image,
+                this.animation,
+                this.vanillaPath,
+                this.packedHead,
+                true,
+                null
+        );
+    }
+
+    public TextureData forDerivedImage() {
+        return this.scaledVanilla == null ? this : this.scaledVanilla;
     }
 
     static TextureData playerHead(BufferedImage skin) {
@@ -47,10 +80,14 @@ public record TextureData(BufferedImage image, @Nullable TextureAnimation animat
 
     public void forEachFrame(int color, TextureAnimation.FrameConsumer consumer) throws IOException {
         if (this.animation == null) {
-            consumer.accept(0, color == 0xffffff || this.isMissing() ? this.image : ImageUtils.multiplyColor(this.image, color));
+            consumer.accept(0, this.coloredImage(color));
         } else {
             this.animation.forEachFrame(color, consumer);
         }
+    }
+
+    private BufferedImage coloredImage(int color) {
+        return color == 0xffffff || this.isMissing() ? this.image : ImageUtils.multiplyColor(this.forDerivedImage().image, color);
     }
 
     @Nullable
@@ -58,8 +95,6 @@ public record TextureData(BufferedImage image, @Nullable TextureAnimation animat
         if (this.animation != null) {
             return null;
         }
-        return color == 0xffffff || this.isMissing()
-                ? new BedrockTexture(this.image, this.vanillaPath)
-                : new BedrockTexture(ImageUtils.multiplyColor(this.image, color));
+        return new BedrockTexture(this.coloredImage(color), color == 0xffffff ? this.vanillaPath : null);
     }
 }

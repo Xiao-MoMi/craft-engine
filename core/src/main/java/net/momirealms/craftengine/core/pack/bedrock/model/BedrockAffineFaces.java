@@ -233,7 +233,7 @@ public final class BedrockAffineFaces {
                     pixel(span.get(1), scaleV, texture.packedHead()),
                     face.has("uv_rotation") ? face.get("uv_rotation").getAsInt() : 0,
                     Math.round(shear * 1_000_000f) / 1_000_000f,
-                    maxSize
+                    texture.packedHead() || texture.rescaleExcluded() ? Integer.MAX_VALUE : maxSize
             );
         }
 

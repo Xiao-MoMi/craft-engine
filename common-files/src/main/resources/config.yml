@@ -839,14 +839,19 @@ bedrock:
         # 1 keeps the original size. 2 halves the scale around the layer pivot.
         # After changing this value reload BetterHud and regenerate .cedata.
         static-gui-scale: 1
-  # Minimum original longest side -> target longest side in pixels. Use {} to disable.
-  # Only the highest matching threshold applies. Images never upscale.
-  # Applies to native entity atlases, display entities, items, furniture and blocks.
-  # Animation frames are scaled individually before the flipbook strip limit is applied.
+  # Resize textures for native entities, display entities, items, furniture and blocks.
   texture-rescale:
-    "8192": 4096
-    "4096": 2048
-    "2048": 1024
+    # Minimum original longest side -> target longest side in pixels. Set rules to {} to disable resizing.
+    # Only the highest matching threshold applies. Images never upscale. Animations use the frame size.
+    rules:
+      "8192": 4096
+      "4096": 2048
+      "2048": 1024
+    # Match source PNG paths in the input Java ZIP after any Java obfuscation, or native model IDs.
+    # * matches within one directory and ** can span directories.
+    # A match on any input protects the composite image. Flipbook limits still apply.
+    # Examples include assets/demo/textures/item/sword.png, assets/demo/textures/furniture/** and modelengine:mf_goosezilla_phase2
+    exclude: []
   flipbook:
     # Maximum height in pixels of one vertical block-animation texture, including all frames.
     # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.

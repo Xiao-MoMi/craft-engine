@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -113,7 +114,7 @@ final class DisplayDyeAtlas {
 
     private static boolean eligible(BedrockItemGeometry.Material material, int maxSide) {
         TextureData data = material.data();
-        return material.dyeColor() != null && data.animation() == null && data.vanillaPath() == null && !data.isMissing()
+        return material.dyeColor() != null && data.animation() == null && data.vanillaPath() == null && !data.isMissing() && !data.rescaleExcluded()
                 && data.image().getWidth() <= maxSide - 2 && data.image().getHeight() <= maxSide - 2;
     }
 
@@ -226,8 +227,8 @@ final class DisplayDyeAtlas {
                 pixelShades[at] = tile.palette.get(pixels[at] & 0xffffff);
             }
             // 原图和染色蒙版都复制 RGBA 边缘，透明像素和翻转 UV 不会采到相邻材质。
-            tile.extrude(pixels, stride, start);
-            tile.extrude(pixelShades, stride, start);
+            ImageUtils.extrude(pixels, stride, start, tile.width, tile.height);
+            ImageUtils.extrude(pixelShades, stride, start, tile.width, tile.height);
         }
         return new Image(base, pixelShades, this.shades());
     }
@@ -340,16 +341,6 @@ final class DisplayDyeAtlas {
             this.shades = representatives.toIntArray();
             Arrays.sort(this.shades);
             return new Palette(this.defaultColor, IntList.of(this.shades));
-        }
-
-        private void extrude(int[] pixels, int stride, int start) {
-            for (int y = 0; y < this.height; y++) {
-                int row = start + y * stride;
-                pixels[row - 1] = pixels[row];
-                pixels[row + this.width] = pixels[row + this.width - 1];
-            }
-            System.arraycopy(pixels, start - 1, pixels, start - stride - 1, this.width + 2);
-            System.arraycopy(pixels, start + (this.height - 1) * stride - 1, pixels, start + this.height * stride - 1, this.width + 2);
         }
     }
 }

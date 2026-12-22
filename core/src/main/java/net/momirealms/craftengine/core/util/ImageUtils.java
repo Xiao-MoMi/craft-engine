@@ -56,6 +56,16 @@ public final class ImageUtils {
         return result;
     }
 
+    public static void extrude(int[] pixels, int stride, int start, int width, int height) {
+        for (int y = 0; y < height; y++) {
+            int row = start + y * stride;
+            pixels[row - 1] = pixels[row];
+            pixels[row + width] = pixels[row + width - 1];
+        }
+        System.arraycopy(pixels, start - 1, pixels, start - stride - 1, width + 2);
+        System.arraycopy(pixels, start + (height - 1) * stride - 1, pixels, start + height * stride - 1, width + 2);
+    }
+
     public static int scaledDimension(int length, int longestSide, int target) {
         return longestSide <= target ? length : Math.max(1, (int) ((long) length * target / longestSide));
     }

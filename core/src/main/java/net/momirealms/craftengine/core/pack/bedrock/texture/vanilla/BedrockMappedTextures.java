@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.bedrock.texture.vanilla;
 
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.JavaTextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -35,9 +36,10 @@ final class BedrockMappedTextures implements BedrockTextureConverter {
             }
             String path = ResourcePackUtils.vanillaTexturePath(source);
             try (InputStream input = context.pack().openResource(path)) {
+                BedrockTextureRescaleSettings rescale = context.rescale().forSource(path);
                 JsonObject metadata = context.pack().readResourceMetadata(path);
                 if (metadata == null || !metadata.has("animation")) {
-                    context.output().copyMappedTextures(source, rule.targets(), firstTarget, input.readAllBytes());
+                    context.output().copyMappedTextures(source, rule.targets(), firstTarget, input.readAllBytes(), rescale);
                     continue;
                 }
 
@@ -46,7 +48,7 @@ final class BedrockMappedTextures implements BedrockTextureConverter {
                 for (int index = firstTarget; index < rule.targets().size(); index++) {
                     BedrockTextureRule.Target target = rule.targets().get(index);
                     if (context.output().needsMappedTexture(target.path())) {
-                        context.output().writeMappedTexture(source, target, data);
+                        context.output().writeMappedTexture(source, target, data, rescale);
                     }
                 }
             } catch (VanillaTextureWriter.OutputException exception) {

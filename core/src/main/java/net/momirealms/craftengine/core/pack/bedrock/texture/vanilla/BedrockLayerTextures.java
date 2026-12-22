@@ -74,7 +74,7 @@ final class BedrockLayerTextures implements BedrockTextureConverter {
                 CraftEngine.instance().logger().warn("Skipping Bedrock vanilla texture " + rule.target() + ": " + exception.getMessage());
                 continue;
             }
-            context.transform(rule.target(), rule.sources(), true, images -> this.combine(rule, images, colors));
+            context.transform(rule.target(), rule.sources(), true, (images, rescale) -> this.combine(rule, images, colors));
         }
     }
 

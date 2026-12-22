@@ -435,7 +435,7 @@ public final class Config {
                             YamlUtils.route("damage-indicator.schemes"),
                             YamlUtils.route("bedrock.font.vertical-offsets"),
                             YamlUtils.route("bedrock.font.gui-only-glyphs"),
-                            YamlUtils.route("bedrock.texture-rescale"),
+                            YamlUtils.route("bedrock.texture-rescale.rules"),
                             YamlUtils.route("block.deceive-bukkit-material.overrides")
                     )
             );
@@ -457,8 +457,6 @@ public final class Config {
         Route patterns = YamlUtils.route("bedrock.font.exclude-font-patterns");
         Route workflows = YamlUtils.route("resource-pack.workflows");
         Route publishHeads = YamlUtils.route("resource-pack.workflows.publish_geyser_heads");
-        Route rescale = YamlUtils.route("bedrock.texture-rescale");
-        Route nativeLimits = YamlUtils.route("bedrock.texture-rescale.native-entity");
         return yamlUpgradeBuilder()
                 .addPatch(NumberVersionMatcher.of(157), patch -> patch
                         .patch((defaults, local, context) -> {
@@ -480,29 +478,9 @@ public final class Config {
                     }
                     return local;
                 }))
-                .addPatch(NumberVersionMatcher.of(169), patch -> patch.patch((defaults, local, context) -> {
-                    if (local.contains(nativeLimits)) {
-                        int width = legacyTextureLimit(local.getValue(YamlUtils.route("bedrock.texture-rescale.native-entity.max-width")));
-                        int height = legacyTextureLimit(local.getValue(YamlUtils.route("bedrock.texture-rescale.native-entity.max-height")));
-                        int limit = width == 0 || height == 0 ? Math.max(width, height) : Math.min(width, height);
-                        local.set(rescale, limit == 0 ? Map.of() : Map.of(Integer.toString(limit), limit));
-                    }
-                    return local;
-                }))
                 .updateComments(true)
                 .deleteRemovedNodes(true)
                 .build();
-    }
-
-    private static int legacyTextureLimit(Object value) {
-        if (value != null) {
-            try {
-                return readInteger(ConfigValue.of("bedrock.texture-rescale.native-entity", value), 0);
-            } catch (KnownResourceException ignored) {
-                return 4096;
-            }
-        }
-        return 4096;
     }
 
     private void updateConfigFileAttributes() throws IOException {
@@ -938,7 +916,7 @@ public final class Config {
         this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
-        this.bedrock$texture_rescale = config.read("bedrock.texture-rescale", Config::readTextureRescale, BedrockTextureRescaleSettings.DEFAULT);
+        this.bedrock$texture_rescale = readTextureRescale(config);
         this.bedrock$flipbook = new BedrockFlipbookSettings(
                 config.getInt("bedrock.flipbook.max-size", BedrockFlipbookSettings.DEFAULT.maxSize(), 1, Integer.MAX_VALUE),
                 config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
@@ -973,7 +951,12 @@ public final class Config {
         this.reportErrors(errors);
     }
 
-    private static BedrockTextureRescaleSettings readTextureRescale(ConfigValue value) {
+    static BedrockTextureRescaleSettings readTextureRescale(CollectingConfigReader config) {
+        Map<Integer, Integer> rules = config.read("bedrock.texture-rescale.rules", Config::readTextureRescaleRules, BedrockTextureRescaleSettings.DEFAULT_RULES);
+        return new BedrockTextureRescaleSettings(rules, config.getStringList("bedrock.texture-rescale.exclude"));
+    }
+
+    private static Map<Integer, Integer> readTextureRescaleRules(ConfigValue value) {
         Map<Integer, Integer> rules = new HashMap<>();
         for (Map.Entry<?, ?> entry : value.getAsMap().entrySet()) {
             String path = value.path() + "." + entry.getKey();
@@ -981,15 +964,11 @@ public final class Config {
             int target = readPositiveInteger(ConfigValue.of(path, entry.getValue()));
             rules.put(threshold, target);
         }
-        return new BedrockTextureRescaleSettings(rules);
+        return rules;
     }
 
     private static int readPositiveInteger(ConfigValue value) {
-        return readInteger(value, 1);
-    }
-
-    private static int readInteger(ConfigValue value, int min) {
-        double number = value.getAsDouble(min, Integer.MAX_VALUE);
+        double number = value.getAsDouble(1, Integer.MAX_VALUE);
         if (number != (int) number || value.value() instanceof Boolean) {
             throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
         }

@@ -10,12 +10,14 @@ import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockItemTextures;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -60,7 +62,7 @@ public final class NativeModelAssets {
                     default -> "entity_alphatest";
                 };
                 String id = source.id().asString();
-                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id), rescale));
+                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id), rescale.forSource(id)));
             } catch (RuntimeException exception) {
                 throw new IOException("Cannot convert native model " + source.id() + " from " + source.blueprint(), exception);
             }
@@ -282,11 +284,12 @@ public final class NativeModelAssets {
 
     @Nullable
     private TextureData writeTexture(Path output, JsonObject description, boolean needsDye, BedrockTextureRescaleSettings rescale) throws IOException {
-        BufferedImage atlas = this.buildAtlas();
-        // 保留拼图时的 UV 坐标系，主图、预染色和动态遮罩共用缩放后的像素。
+        BufferedImage atlas = this.buildAtlas(rescale);
         description.addProperty("texture_width", atlas.getWidth());
         description.addProperty("texture_height", atlas.getHeight());
-        atlas = rescale.resize(atlas);
+        if (this.textures.length == 1) {
+            atlas = rescale.resize(atlas);
+        }
         Files.createDirectories(output.getParent());
         try (java.io.OutputStream stream = Files.newOutputStream(output)) {
             ImageIO.write(atlas, "png", stream);
@@ -294,7 +297,7 @@ public final class NativeModelAssets {
         return needsDye ? new TextureData(atlas, null) : null;
     }
 
-    private BufferedImage buildAtlas() throws IOException {
+    private BufferedImage buildAtlas(BedrockTextureRescaleSettings rescale) throws IOException {
         int width = 1;
         int height = 0;
         JsonObject resolution = this.blueprint.getAsJsonObject("resolution");
@@ -310,19 +313,61 @@ public final class NativeModelAssets {
             if (image == null) {
                 throw new IOException("Invalid native model texture");
             }
-            double uvWidth = texture.has("uv_width") ? texture.get("uv_width").getAsDouble() : resolution.get("width").getAsDouble();
-            double uvHeight = texture.has("uv_height") ? texture.get("uv_height").getAsDouble() : resolution.get("height").getAsDouble();
-            // 原图纵向拼入图集。保留每张图的纵向偏移和 UV 到像素的比例，供转换方块面时使用。
             images[i] = image;
-            this.textures[i] = new Texture(height, image.getWidth() / uvWidth, image.getHeight() / uvHeight);
             width = Math.max(width, image.getWidth());
             height += image.getHeight();
         }
-        BufferedImage atlas = new BufferedImage(width, Math.max(1, height), BufferedImage.TYPE_INT_ARGB);
+        // 按原图集选一次档。每块至少留一行内容和上下各一行扩边，放不下就保留原图集。
+        int side = Math.max(width, height);
+        int target = images.length > 1 ? rescale.targetSize(side) : side;
+        boolean scaled = target < side && images.length <= target / 3;
+        int border = scaled ? 1 : 0;
+        int availableHeight = target - 2 * images.length;
+        boolean heightLimited = scaled && (long) availableHeight * width <= (long) (target - 2) * height;
+        int scaleFrom = heightLimited ? height : width;
+        int scaleTo = heightLimited ? availableHeight : target - 2;
+        int contentWidth = scaled ? ImageUtils.scaledDimension(width, scaleFrom, scaleTo) : width;
+        int contentHeight = scaled ? Math.max(images.length, ImageUtils.scaledDimension(height, scaleFrom, scaleTo)) : Math.max(1, height);
+        BufferedImage atlas = new BufferedImage(contentWidth + 2 * border, contentHeight + 2 * border * images.length, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = atlas.createGraphics();
         try {
+            if (scaled) {
+                graphics.setComposite(AlphaComposite.Src);
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            }
+            int y = border;
+            int sourceRows = 0;
+            int placedRows = 0;
             for (int i = 0; i < images.length; i++) {
-                graphics.drawImage(images[i], 0, this.textures[i].offset(), null);
+                BufferedImage image = images[i];
+                int w = image.getWidth();
+                int h = image.getHeight();
+                if (scaled) {
+                    w = ImageUtils.scaledDimension(w, scaleFrom, scaleTo);
+                    // 按累计高度取整，为后续每块至少保留一行，避免细条消失。
+                    sourceRows += h;
+                    int end = (int) ((long) sourceRows * contentHeight / height);
+                    int remaining = images.length - i - 1;
+                    h = Math.clamp(end - placedRows, 1, contentHeight - placedRows - remaining);
+                    placedRows += h;
+                }
+                JsonObject texture = sources.get(i).getAsJsonObject();
+                double uvWidth = texture.has("uv_width") ? texture.get("uv_width").getAsDouble() : resolution.get("width").getAsDouble();
+                double uvHeight = texture.has("uv_height") ? texture.get("uv_height").getAsDouble() : resolution.get("height").getAsDouble();
+                this.textures[i] = new Texture(border, y, w / uvWidth, h / uvHeight);
+                graphics.drawImage(
+                        image,
+                        border,
+                        y,
+                        w,
+                        h,
+                        null
+                );
+                if (scaled) {
+                    int[] pixels = ((DataBufferInt) atlas.getRaster().getDataBuffer()).getData();
+                    ImageUtils.extrude(pixels, atlas.getWidth(), y * atlas.getWidth() + border, w, h);
+                }
+                y += h + 2 * border;
             }
         } finally {
             graphics.dispose();
@@ -383,8 +428,8 @@ public final class NativeModelAssets {
             }
             Texture texture = this.textures[face.get("texture").getAsInt()];
             JsonArray uv = face.getAsJsonArray("uv");
-            double u = uv.get(0).getAsDouble() * texture.sx();
-            double v = uv.get(1).getAsDouble() * texture.sy() + texture.offset();
+            double u = uv.get(0).getAsDouble() * texture.sx() + texture.x();
+            double v = uv.get(1).getAsDouble() * texture.sy() + texture.y();
             double du = (uv.get(2).getAsDouble() - uv.get(0).getAsDouble()) * texture.sx();
             double dv = (uv.get(3).getAsDouble() - uv.get(1).getAsDouble()) * texture.sy();
             // 基岩版从 UV 矩形的对角读取顶面和底面，因此把起点移到对角，并反转两个方向的步长。
@@ -537,6 +582,6 @@ public final class NativeModelAssets {
         return result;
     }
 
-    private record Texture(int offset, double sx, double sy) {
+    private record Texture(int x, int y, double sx, double sy) {
     }
 }
