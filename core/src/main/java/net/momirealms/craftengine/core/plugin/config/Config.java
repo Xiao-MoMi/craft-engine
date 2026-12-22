@@ -928,17 +928,17 @@ public final class Config {
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
         this.displayDye = config.read("bedrock.display-entity", value -> BedrockEntityDye.readDisplay(value.getAsSection(), false), new BedrockEntityDye(10, List.of()));
-        Map<Key, BedrockEntityDye> displayOverrides = new HashMap<>();
+        LinkedHashMap<Key, BedrockEntityDye> displayOverrides = new LinkedHashMap<>();
         for (Map.Entry<List<Key>, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
             ConfigSection section = value.getAsSection();
             List<Key> models = section.getNonNullValue(ITEM_MODEL, ConfigConstants.ARGUMENT_IDENTIFIER, model -> model.getAsNonEmptyList(ConfigValue::getAsIdentifier));
             return Map.entry(models, BedrockEntityDye.readDisplay(section, true));
         })) {
             for (Key model : override.getKey()) {
-                displayOverrides.put(model, override.getValue());
+                displayOverrides.putLast(model, override.getValue());
             }
         }
-        this.displayDyeOverrides = Map.copyOf(displayOverrides);
+        this.displayDyeOverrides = Collections.unmodifiableMap(displayOverrides);
         this.bedrock$additional_identification$name_prefix = config.getString("bedrock.additional-identification.name-prefix", "");
         this.bedrock$additional_identification$floodgate_uuid = config.getBoolean("bedrock.additional-identification.floodgate-uuid", false);
         this.bedrock$additional_identification$geyser_brand = config.getBoolean("bedrock.additional-identification.geyser-brand", true);

@@ -42,9 +42,18 @@ final class BedrockDisplaySharing {
         collectAliases(description.getAsJsonObject("textures"), "Texture.", "default", aliases);
         if (!aliases.isEmpty()) {
             replaceAliases(controllers, aliases);
-            GsonHelper.writeJsonFile(document, file);
         }
         List<BedrockDisplayPartitions.Part> parts = partitions.split(description, controllers);
+        BedrockDisplayPartitions.Renderer renderer = partitions.takeRenderer();
+        if (renderer != null) {
+            List<BedrockDisplayPartitions.Part> targets = parts.isEmpty() ? List.of(new BedrockDisplayPartitions.Part(1, description)) : parts;
+            if (renderer.render(targets, controllers, aliases)) {
+                writeNeutralPose(root);
+            }
+        }
+        if (renderer != null || !aliases.isEmpty()) {
+            GsonHelper.writeJsonFile(document, file);
+        }
         if (!parts.isEmpty()) {
             JsonObject client = entity.getAsJsonObject("minecraft:client_entity");
             for (int i = 1; i < parts.size(); i++) {
@@ -53,7 +62,19 @@ final class BedrockDisplaySharing {
             }
             client.add("description", parts.getFirst().description());
         }
-        return !parts.isEmpty() || !aliases.isEmpty();
+        return renderer != null || !parts.isEmpty() || !aliases.isEmpty();
+    }
+
+    private static void writeNeutralPose(Path root) throws IOException {
+        Path file = root.resolve("animations/item_display.animation.json");
+        JsonObject document = GsonHelper.readJsonObjectFromFile(file);
+        JsonObject animations = document.getAsJsonObject("animations");
+        JsonObject pose = animations.getAsJsonObject("animation.item_display.pose").deepCopy();
+        JsonObject bones = pose.getAsJsonObject("bones");
+        bones.getAsJsonObject("model_x").remove("position");
+        bones.getAsJsonObject("model_z").remove("scale");
+        animations.add("animation.item_display.pose_neutral", pose);
+        GsonHelper.writeJsonFile(document, file);
     }
 
     private static void replaceAliases(JsonObject controllers, Map<String, String> aliases) {

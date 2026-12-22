@@ -8,13 +8,14 @@ import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectRBTreeMap;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
-import net.momirealms.craftengine.core.util.ImageUtils;
+import net.momirealms.craftengine.core.util.PngOptimizer;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.BitSet;
 
@@ -22,18 +23,48 @@ import static net.momirealms.craftengine.core.pack.bedrock.texture.JavaPackTextu
 
 public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
 
-    record MaskKey(DisplayDyeMasks source, int maxLayers, @Nullable Crop crop) {
+    record MaskKey(TextureData texture, BitSet coverage, int maxLayers, @Nullable Crop crop) {
+        Int2ObjectMap<Layer> write(Output output, @Nullable Int2IntMap palette) throws IOException {
+            // 缓存按原图和裁剪位置复用，只有未命中时才创建子图视图。
+            TextureData data = this.texture;
+            if (this.crop != null) {
+                BufferedImage image = data.image().getSubimage(this.crop.left, this.crop.top, this.crop.width, this.crop.height);
+                data = new TextureData(image, null);
+            }
+            return new DisplayDyeMasks(data, this.coverage).writeLayers(output, this.maxLayers, palette, this);
+        }
     }
 
     static MaskKey displayKey(TextureData texture, JsonArray bones, int maxLayers, @Nullable DisplayDyeMasks prepared) {
         int width = texture.image().getWidth();
         int height = texture.image().getHeight();
-        BitSet coverage = prepared == null ? new BitSet(width * height) : prepared.coverage;
+        Crop crop = texture.animation() == null ? findCrop(bones, width, height) : null;
+        if (prepared != null && crop == null) {
+            return new MaskKey(texture, prepared.coverage, maxLayers, null);
+        }
+        int stride = crop == null ? width : crop.width;
+        int offset = crop == null ? 0 : crop.top * stride + crop.left;
+        BitSet coverage = new BitSet(stride * (crop == null ? height : crop.height));
+        for (JsonElement bone : bones) {
+            JsonArray cubes = bone.getAsJsonObject().getAsJsonArray("cubes");
+            if (cubes == null) {
+                continue;
+            }
+            for (JsonElement cube : cubes) {
+                for (JsonElement value : cube.getAsJsonObject().getAsJsonObject("uv").asMap().values()) {
+                    Region.of(value.getAsJsonObject(), width, height).cover(coverage, stride, offset);
+                }
+            }
+        }
+        return new MaskKey(texture, coverage, maxLayers, crop);
+    }
+
+    @Nullable
+    private static Crop findCrop(JsonArray bones, int width, int height) {
         int left = width;
         int top = height;
         int right = 0;
         int bottom = 0;
-        boolean canCrop = texture.animation() == null;
         for (JsonElement bone : bones) {
             JsonArray cubes = bone.getAsJsonObject().getAsJsonArray("cubes");
             if (cubes == null) {
@@ -42,44 +73,41 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
             for (JsonElement cube : cubes) {
                 for (JsonElement value : cube.getAsJsonObject().getAsJsonObject("uv").asMap().values()) {
                     Region region = Region.of(value.getAsJsonObject(), width, height);
-                    if (prepared == null) {
-                        region.cover(coverage, width);
+                    if (!region.inBounds) {
+                        return null;
                     }
-                    if (canCrop) {
-                        canCrop = region.inBounds;
-                        left = Math.min(left, region.left);
-                        top = Math.min(top, region.top);
-                        right = Math.max(right, region.right);
-                        bottom = Math.max(bottom, region.bottom);
+                    left = Math.min(left, region.left);
+                    top = Math.min(top, region.top);
+                    right = Math.max(right, region.right);
+                    bottom = Math.max(bottom, region.bottom);
+                    if (left <= 1 && top <= 1 && right >= width - 1 && bottom >= height - 1) {
+                        return null;
                     }
                 }
             }
         }
         // 所有色阶共用同一组 UV，裁剪边界多留一个采样像素。越界 UV 可能与合法 UV 具有相同的 coverage。
-        Crop window = null;
-        if (canCrop && !coverage.isEmpty()) {
-            left = Math.max(0, left - 1);
-            top = Math.max(0, top - 1);
-            right = Math.min(width, right + 1);
-            bottom = Math.min(height, bottom + 1);
-            if (left > 0 || top > 0 || right < width || bottom < height) {
-                window = new Crop(left, top, right - left, bottom - top);
-            }
+        if (right == 0) {
+            return null;
         }
-        DisplayDyeMasks source = prepared == null ? new DisplayDyeMasks(texture, coverage) : prepared;
-        return new MaskKey(source, maxLayers, window);
+        left = Math.max(0, left - 1);
+        top = Math.max(0, top - 1);
+        right = Math.min(width, right + 1);
+        bottom = Math.min(height, bottom + 1);
+        return new Crop(left, top, right - left, bottom - top);
     }
 
     static boolean cover(BitSet coverage, JsonObject face, int width, int height) {
         Region region = Region.of(face, width, height);
-        region.cover(coverage, width);
+        region.cover(coverage, width, 0);
         return region.inBounds;
     }
 
     private record Region(int left, int top, int right, int bottom, boolean inBounds) {
-        private void cover(BitSet coverage, int width) {
+        private void cover(BitSet coverage, int stride, int offset) {
             for (int y = this.top; y < this.bottom; y++) {
-                coverage.set(y * width + this.left, y * width + this.right);
+                int row = y * stride - offset;
+                coverage.set(row + this.left, row + this.right);
             }
         }
 
@@ -98,25 +126,6 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
     }
 
     record Crop(int left, int top, int width, int height) {
-        private DisplayDyeMasks apply(DisplayDyeMasks source) {
-            BufferedImage image = source.texture.image();
-            int stride = image.getWidth();
-            BitSet local;
-            if (this.width == stride) {
-                local = source.coverage.get(this.top * stride, (this.top + this.height) * stride);
-            } else {
-                // 横向有裁剪时每行至少有一个未覆盖的边缘，连续像素段不会跨行。
-                local = new BitSet(this.width * this.height);
-                for (int start = source.coverage.nextSetBit(0); start >= 0; ) {
-                    int end = source.coverage.nextClearBit(start);
-                    int row = start / stride;
-                    int offset = (row - this.top) * this.width - row * stride - this.left;
-                    local.set(start + offset, end + offset);
-                    start = source.coverage.nextSetBit(end);
-                }
-            }
-            return new DisplayDyeMasks(new TextureData(image.getSubimage(this.left, this.top, this.width, this.height), null), local);
-        }
     }
 
     private static int firstPixel(double start, double end, int size) {
@@ -128,81 +137,68 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
     }
 
     public Int2ObjectMap<Layer> write(String prefix, String directory, JsonObject textures, Path root, int maxLayers) throws IOException {
-        return this.writeLayers(
-                prefix,
-                directory,
-                textures,
-                root,
-                maxLayers,
-                null,
-                false,
-                null
-        );
+        return this.writeLayers(new Output(prefix, directory, textures, root), maxLayers, null, null);
     }
 
-    Int2ObjectMap<Layer> writeLayers(
-            String prefix,
-            String directory,
-            JsonObject textures,
-            Path root,
-            int maxLayers,
-            @Nullable Int2IntMap prepared,
-            boolean trackCoverage,
-            @Nullable Crop crop
-    ) throws IOException {
-        DisplayDyeMasks output = crop == null ? this : crop.apply(this);
-        int width = output.texture.image().getWidth();
-        int height = output.texture.image().getHeight();
+    private Int2ObjectMap<Layer> writeLayers(Output output, int maxLayers, @Nullable Int2IntMap prepared, @Nullable MaskKey display) throws IOException {
+        int width = this.texture.image().getWidth();
+        int height = this.texture.image().getHeight();
         int[] source = new int[width * height];
-        Int2IntMap palette = prepared == null ? output.palette(maxLayers, source) : prepared;
+        Int2IntMap palette = prepared == null ? this.palette(maxLayers, source) : prepared;
+        BufferedImage original = display == null ? this.texture.image() : display.texture.image();
         Int2ObjectMap<Layer> layers = new Int2ObjectRBTreeMap<>();
         for (int shade : palette.values()) {
             if (!layers.containsKey(shade)) {
-                layers.put(shade, new Layer(this.texture.image().getWidth(), this.texture.image().getHeight(), trackCoverage, crop));
+                layers.put(shade, new Layer(original.getWidth(), original.getHeight(), display != null, display == null ? null : display.crop));
             }
         }
         if (layers.isEmpty()) {
             return layers;
         }
-        BufferedImage mask = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        int[] pixels = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
-        int[] shades = new int[source.length];
-        output.texture.forEachFrame(WHITE, (index, frame) -> {
-            frame.getRGB(0, 0, width, height, source, 0, width);
-            for (int i = output.coverage.nextSetBit(0); i >= 0; i = output.coverage.nextSetBit(i + 1)) {
-                shades[i] = palette.get(source[i] & 0xffffff);
+        int[] pixels = new int[source.length];
+        int[] shades = new int[this.coverage.cardinality()];
+        this.texture.forEachFrame(WHITE, (index, frame) -> {
+            // 静态贴图计算调色板时已经读入唯一一帧。预计算调色板和动画仍需逐帧读取。
+            if (prepared != null || this.texture.animation() != null) {
+                readFrame(frame, source);
+            }
+            int cursor = 0;
+            for (int i = this.coverage.nextSetBit(0); i >= 0; i = this.coverage.nextSetBit(i + 1)) {
+                shades[cursor++] = palette.get(source[i] & 0xffffff);
             }
             for (Int2ObjectMap.Entry<Layer> entry : layers.int2ObjectEntrySet()) {
                 int shade = entry.getIntKey();
                 Layer layer = entry.getValue();
-                for (int i = output.coverage.nextSetBit(0); i >= 0; i = output.coverage.nextSetBit(i + 1)) {
-                    pixels[i] = shades[i] == shade ? source[i] : 0;
-                    if (trackCoverage && pixels[i] >>> 24 != 0) {
+                cursor = 0;
+                for (int i = this.coverage.nextSetBit(0); i >= 0; i = this.coverage.nextSetBit(i + 1)) {
+                    pixels[i] = shades[cursor++] == shade ? source[i] : 0;
+                    if (display != null && pixels[i] >>> 24 != 0) {
                         layer.include(i);
                     }
                 }
-                writeFrame(
-                        prefix,
-                        directory,
-                        textures,
-                        root,
-                        shade,
-                        index,
-                        mask,
-                        layer.frames()
-                );
+                output.writeFrame(shade, index, pixels, layer);
             }
         });
         return layers;
     }
 
+    private static void readFrame(BufferedImage frame, int[] source) {
+        frame.getRGB(
+                0,
+                0,
+                frame.getWidth(),
+                frame.getHeight(),
+                source,
+                0,
+                frame.getWidth()
+        );
+    }
+
     Int2IntMap palette(int maxLayers, int[] source) throws IOException {
-        int width = this.texture.image().getWidth();
-        int height = this.texture.image().getHeight();
         Int2LongOpenHashMap frequencies = new Int2LongOpenHashMap();
         // 只统计可染色面采样的非透明像素。动画共用一个调色板，插值帧也参与分组。
         this.texture.forEachFrame(WHITE, (index, frame) -> {
-            frame.getRGB(0, 0, width, height, source, 0, width);
+            readFrame(frame, source);
             for (int i = this.coverage.nextSetBit(0); i >= 0; i = this.coverage.nextSetBit(i + 1)) {
                 if (source[i] >>> 24 != 0) {
                     frequencies.addTo(source[i] & 0xffffff, 1);
@@ -212,21 +208,20 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
         return DisplayDyePalette.group(frequencies, maxLayers);
     }
 
-    static void writeFrame(
-            String prefix,
-            String directory,
-            JsonObject textures,
-            Path root,
-            int shade,
-            int index,
-            BufferedImage mask,
-            JsonArray frames
-    ) throws IOException {
-        String name = prefix + "_" + Integer.toHexString(shade) + "_" + index;
-        String path = directory + name;
-        ImageUtils.writePng(mask, root.resolve(path + ".png"));
-        textures.addProperty(name, path);
-        frames.add("Texture." + name);
+    record Output(String prefix, String directory, JsonObject textures, Path root) {
+        void writeFrame(int shade, int index, int[] pixels, Layer layer) throws IOException {
+            String name = this.prefix + "_" + Integer.toHexString(shade) + "_" + index;
+            String path = this.directory + name;
+            Path file = this.root.resolve(path + ".png");
+            Files.createDirectories(file.getParent());
+            int width = layer.crop == null ? layer.width : layer.crop.width;
+            int height = layer.crop == null ? layer.height : layer.crop.height;
+            try (OutputStream stream = Files.newOutputStream(file)) {
+                PngOptimizer.writeArgb(stream, width, height, pixels);
+            }
+            this.textures.addProperty(name, path);
+            layer.frames.add("Texture." + name);
+        }
     }
 
     public static final class Layer {
@@ -235,6 +230,8 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
         private final int height;
         private final int cell;
         private final int stride;
+        private final int firstColumn;
+        private final int firstRow;
         private final BitSet occupied;
         @Nullable
         private final Crop crop;
@@ -249,8 +246,11 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
             this.crop = crop;
             // 所有动画帧共用一份占用图。大纹理按格合并，最多 8 KiB，只会额外保留面。
             this.cell = Math.ceilDiv(Math.max(width, height), 256);
-            this.stride = Math.ceilDiv(width, this.cell);
-            this.occupied = trackCoverage ? new BitSet(this.stride * Math.ceilDiv(height, this.cell)) : null;
+            this.firstColumn = crop == null ? 0 : crop.left / this.cell;
+            this.firstRow = crop == null ? 0 : crop.top / this.cell;
+            this.stride = Math.ceilDiv(crop == null ? width : crop.left + crop.width, this.cell) - this.firstColumn;
+            int rows = Math.ceilDiv(crop == null ? height : crop.top + crop.height, this.cell) - this.firstRow;
+            this.occupied = trackCoverage ? new BitSet(this.stride * rows) : null;
         }
 
         public JsonArray frames() {
@@ -258,16 +258,19 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
         }
 
         void include(int pixel) {
-            // 面剔除始终在原图坐标系内完成，避免 UV 重映射后的舍入误差改变边缘可见性。
-            if (this.crop != null) {
-                pixel = (pixel / this.crop.width + this.crop.top) * this.width + pixel % this.crop.width + this.crop.left;
-            }
             if (this.cell == 1) {
                 this.occupied.set(pixel);
-            } else {
-                int row = pixel / this.width;
-                this.occupied.set(row / this.cell * this.stride + (pixel - row * this.width) / this.cell);
+                return;
             }
+            // 只保存裁剪区相交的格子，格线仍对齐原图，避免改变面剔除结果。
+            int width = this.crop == null ? this.width : this.crop.width;
+            int y = pixel / width;
+            int x = pixel - y * width;
+            if (this.crop != null) {
+                x += this.crop.left;
+                y += this.crop.top;
+            }
+            this.occupied.set((y / this.cell - this.firstRow) * this.stride + x / this.cell - this.firstColumn);
         }
 
         @Nullable
@@ -297,10 +300,13 @@ public record DisplayDyeMasks(TextureData texture, BitSet coverage) {
                 return true;
             }
             // 四周各保留一像素供边缘采样，right 和 bottom 转为包含端点的格坐标。
-            int left = Math.max(0, region.left - 1) / this.cell;
-            int top = Math.max(0, region.top - 1) / this.cell;
-            int right = Math.min(this.width - 1, region.right) / this.cell;
-            int bottom = Math.min(this.height - 1, region.bottom) / this.cell;
+            int left = Math.max(0, (region.left - 1) / this.cell - this.firstColumn);
+            int top = Math.max(0, (region.top - 1) / this.cell - this.firstRow);
+            int right = Math.min(this.stride - 1, region.right / this.cell - this.firstColumn);
+            int bottom = region.bottom / this.cell - this.firstRow;
+            if (left > right) {
+                return false;
+            }
             for (int row = top; row <= bottom; row++) {
                 int next = this.occupied.nextSetBit(row * this.stride + left);
                 if (next < 0) {

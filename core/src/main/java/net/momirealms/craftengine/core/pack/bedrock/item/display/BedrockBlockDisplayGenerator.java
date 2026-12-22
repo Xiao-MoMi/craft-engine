@@ -34,13 +34,12 @@ final class BedrockBlockDisplayGenerator {
     private BedrockBlockDisplayGenerator() {
     }
 
-    static JsonObject write(JavaModelResources resources, BedrockDisplayAssets assets, Map<List<BedrockItemDisplayGenerator.Part>, Integer> meshes, JsonArray appearances, List<String> selectors) throws IOException {
+    static JsonObject write(JavaModelResources resources, BedrockDisplayAssets assets, Map<List<BedrockItemDisplayGenerator.Part>, Integer> meshes, List<String> selectors) throws IOException {
         JsonObject result = new JsonObject();
         if (selectors.isEmpty()) {
             return result;
         }
         JavaBlockModelResolver resolver = resources.blockModels();
-        Map<JsonArray, Integer> poses = new HashMap<>();
         for (Map.Entry<BlockStateWrapper, BlockStateKey> entry : select(selectors, BlockRegistryMirror.blockStates()).entrySet()) {
             BlockStateWrapper state = entry.getKey();
             String key = entry.getValue().toString();
@@ -56,14 +55,7 @@ final class BedrockBlockDisplayGenerator {
                     }
                     meshes.put(parts, shape);
                 }
-                JsonArray pose = appearance(shape, shared);
-                Integer index = poses.get(pose);
-                if (index == null) {
-                    index = appearances.size();
-                    appearances.add(pose);
-                    poses.put(pose, index);
-                }
-                result.addProperty(key, index);
+                result.addProperty(key, assets.appearance(appearance(shape, shared)));
             } catch (BedrockInputException | JavaResourcePack.MissingModel | IllegalArgumentException | UnsupportedOperationException exception) {
                 TranslationManager.warn("resource_pack.bedrock.block.display_skipped", key, exception.getLocalizedMessage());
             }

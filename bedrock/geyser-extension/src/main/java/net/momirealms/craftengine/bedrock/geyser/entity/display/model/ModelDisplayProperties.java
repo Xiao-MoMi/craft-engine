@@ -1,12 +1,19 @@
 package net.momirealms.craftengine.bedrock.geyser.entity.display.model;
 
 import net.momirealms.craftengine.bedrock.BedrockDisplayStyle;
+import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayPose;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserModelDisplayManager.Appearance;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.data.entity.FloatEntityProperty;
+import org.cloudburstmc.protocol.bedrock.data.entity.IntEntityProperty;
+import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.type.GeyserFloatEntityProperty;
 import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
@@ -17,6 +24,12 @@ import org.jetbrains.annotations.Nullable;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.DISPLAY_DYE;
 
 public final class ModelDisplayProperties {
+    private static final String DISPLAY = BedrockPackLayout.ID_PREFIX + "item_display";
+    private static final String PARTITION = DISPLAY + "_";
+    private static final int SHAPE_INDEX = 0;
+    private static final int INTERPOLATION_INDEX = 17;
+    private static final int STYLE_INDEX = 31;
+    private static final int INTEGER_FIELDS = (1 << SHAPE_INDEX) | (1 << 1) | (1 << 2) | (1 << INTERPOLATION_INDEX) | (1 << STYLE_INDEX);
     private final Identifier id;
     private GeyserIntEntityProperty style;
     private GeyserIntEntityProperty shape;
@@ -40,6 +53,65 @@ public final class ModelDisplayProperties {
 
     Identifier id() {
         return this.id;
+    }
+
+    public static boolean replacesEmptyDisplay(AddEntityPacket first, RemoveEntityPacket remove, AddEntityPacket target) {
+        long id = first.getRuntimeEntityId();
+        if (!DISPLAY.equals(first.getIdentifier()) || id <= 0 || id != first.getUniqueEntityId() || id != remove.getUniqueEntityId()
+                || id != target.getRuntimeEntityId() || id != target.getUniqueEntityId()) {
+            return false;
+        }
+        String name = target.getIdentifier();
+        if (name == null || !name.startsWith(PARTITION) || name.length() == PARTITION.length() || name.charAt(PARTITION.length()) == '0') {
+            return false;
+        }
+        for (int i = PARTITION.length(); i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        // 只合并初始空片和紧随的完整快照。后续换模、头颅、手持和骑乘保留各自的生命周期。
+        return standalone(first) && standalone(target)
+                && integer(first, SHAPE_INDEX) == 0 && integer(target, SHAPE_INDEX) > 0
+                && ModelDisplayInterpolation.initialReplacement(integer(first, INTERPOLATION_INDEX), integer(target, INTERPOLATION_INDEX));
+    }
+
+    private static boolean standalone(AddEntityPacket packet) {
+        if (!packet.getEntityLinks().isEmpty() || packet.getMetadata().getFlag(EntityFlag.RIDING)
+                || packet.getMetadata().containsKey(EntityDataTypes.SEAT_OFFSET)
+                || packet.getProperties().getIntProperties().size() != 5 || packet.getProperties().getFloatProperties().size() != 27) {
+            return false;
+        }
+        // 仅识别此处注册的完整 32 项布局。索引缺失、重复或类型变化时保持原样。
+        int fields = 0;
+        for (IntEntityProperty property : packet.getProperties().getIntProperties()) {
+            int index = property.getIndex();
+            if (index < 0 || index >= Integer.SIZE || (index == STYLE_INDEX && (property.getValue() & BedrockDisplayStyle.HIDDEN_FLAG) != 0)) {
+                return false;
+            }
+            fields |= 1 << index;
+        }
+        if (fields != INTEGER_FIELDS) {
+            return false;
+        }
+        for (FloatEntityProperty property : packet.getProperties().getFloatProperties()) {
+            int index = property.getIndex();
+            if (index < 0 || index >= Integer.SIZE) {
+                return false;
+            }
+            fields |= 1 << index;
+        }
+        return fields == -1;
+    }
+
+    private static int integer(AddEntityPacket packet, int index) {
+        for (IntEntityProperty property : packet.getProperties().getIntProperties()) {
+            if (property.getIndex() == index) {
+                return property.getValue();
+            }
+        }
+        return -1;
     }
 
     void register(GeyserDefineEntityPropertiesEvent event) {
@@ -70,9 +142,17 @@ public final class ModelDisplayProperties {
         batch.update(this.style, value);
     }
 
-    void orientation(BatchPropertyUpdater batch, float yaw, float pitch) {
-        batch.update(this.yaw, yaw);
-        batch.update(this.pitch, pitch);
+    void orientation(BatchPropertyUpdater batch, float yaw, float pitch, boolean yawChanged, boolean pitchChanged) {
+        if (yawChanged) {
+            batch.update(this.yaw, yaw);
+        }
+        if (pitchChanged) {
+            batch.update(this.pitch, pitch);
+        }
+    }
+
+    void dye(BatchPropertyUpdater batch, int color) {
+        this.dye.write(batch, color);
     }
 
     void model(BatchPropertyUpdater batch, int shape, Appearance model, int previousShape, @Nullable Appearance previous) {
@@ -88,28 +168,25 @@ public final class ModelDisplayProperties {
         return properties.registerFloat("ce:" + name, -1000000f, 1000000f, initial);
     }
 
-    void write(
-            BatchPropertyUpdater batch,
-            DisplayPose pose,
-            DisplayPose previous,
-            int dyeColor,
-            boolean dyeChanged,
-            int interpolation,
-            float duration,
-            float delay
-    ) {
-        if (interpolation >= 0) {
-            batch.update(this.interpolation, interpolation);
-            batch.update(this.duration, duration);
-            batch.update(this.delay, delay);
+    void interpolation(BatchPropertyUpdater batch, int sequence, ModelDisplayInterpolation state, boolean durationChanged, boolean delayChanged) {
+        batch.update(this.interpolation, sequence);
+        if (durationChanged) {
+            batch.update(this.duration, state.duration());
         }
-        if (dyeChanged) {
-            this.dye.write(batch, dyeColor);
+        if (delayChanged) {
+            batch.update(this.delay, state.delay());
         }
-        if (previous == null || !pose.translation().equals(previous.translation())) {
-            Vector3f position = pose.translation();
+    }
+
+    void pose(BatchPropertyUpdater batch, DisplayPose pose, @Nullable DisplayPose previous) {
+        Vector3f position = pose.translation();
+        if (previous == null || Float.compare(position.getX(), previous.translation().getX()) != 0) {
             batch.update(this.translation.x(), position.getX() * 16);
+        }
+        if (previous == null || Float.compare(position.getY(), previous.translation().getY()) != 0) {
             batch.update(this.translation.y(), position.getY() * 16);
+        }
+        if (previous == null || Float.compare(position.getZ(), previous.translation().getZ()) != 0) {
             batch.update(this.translation.z(), -position.getZ() * 16);
         }
         boolean leftChanged = previous == null || !pose.left().equals(previous.left());
@@ -121,11 +198,10 @@ public final class ModelDisplayProperties {
             this.right.write(batch, pose.right());
         }
         if (leftChanged || rightChanged || !pose.scale().equals(previous.scale())) {
-            Vector3f size = pose.scale();
             float factor = pose.left().lengthSquared() * pose.right().lengthSquared();
-            batch.update(this.scale.x(), size.getX() * factor);
-            batch.update(this.scale.y(), size.getY() * factor);
-            batch.update(this.scale.z(), size.getZ() * factor);
+            // 非单位四元数的长度折入缩放。按最终传输值比较，不能仅比较 Java 的 scale。
+            float previousFactor = previous == null ? 1 : previous.left().lengthSquared() * previous.right().lengthSquared();
+            this.scale.write(batch, pose.scale(), previous == null ? null : previous.scale(), factor, previousFactor);
         }
     }
 
@@ -141,14 +217,21 @@ public final class ModelDisplayProperties {
 
     private record Axes(GeyserFloatEntityProperty x, GeyserFloatEntityProperty y, GeyserFloatEntityProperty z) {
         void write(BatchPropertyUpdater batch, Vector3f value, @Nullable Vector3f previous) {
-            if (previous == null || value.getX() != previous.getX()) {
-                batch.update(this.x, value.getX());
+            this.write(batch, value, previous, 1, 1);
+        }
+
+        void write(BatchPropertyUpdater batch, Vector3f value, @Nullable Vector3f previous, float factor, float previousFactor) {
+            float x = value.getX() * factor;
+            float y = value.getY() * factor;
+            float z = value.getZ() * factor;
+            if (previous == null || Float.compare(x, previous.getX() * previousFactor) != 0) {
+                batch.update(this.x, x);
             }
-            if (previous == null || value.getY() != previous.getY()) {
-                batch.update(this.y, value.getY());
+            if (previous == null || Float.compare(y, previous.getY() * previousFactor) != 0) {
+                batch.update(this.y, y);
             }
-            if (previous == null || value.getZ() != previous.getZ()) {
-                batch.update(this.z, value.getZ());
+            if (previous == null || Float.compare(z, previous.getZ() * previousFactor) != 0) {
+                batch.update(this.z, z);
             }
         }
     }

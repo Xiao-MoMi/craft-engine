@@ -3,9 +3,12 @@ package net.momirealms.craftengine.bedrock.geyser.network;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.PendingWriteQueue;
 import io.netty.util.ReferenceCountUtil;
+import net.momirealms.craftengine.bedrock.geyser.entity.display.model.ModelDisplayProperties;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
+import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +22,7 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
     private T packet;
     private List<BedrockPacketWrapper> before;
     private boolean cancelled;
+    private boolean modified;
     private Throwable failure;
     int index;
     GeyserPacketEvent<?> next;
@@ -36,6 +40,8 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
         try {
             if (!player.isClosed()) {
                 this.dispatch.accept(player, this);
+            } else {
+                this.modified = true;
             }
         } catch (Throwable error) {
             this.failure = error;
@@ -63,6 +69,9 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
         if (writes.isEmpty()) {
             return;
         }
+        if (this.packet instanceof AddEntityPacket spawn && writes.size() >= 3) {
+            this.skipEmptyDisplay(spawn);
+        }
         if (this.failure != null) {
             writes.remove().tryFailure(this.failure);
         } else if (this.cancelled) {
@@ -70,6 +79,32 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
         } else {
             writes.removeAndWrite();
         }
+    }
+
+    private void skipEmptyDisplay(AddEntityPacket spawn) {
+        GeyserPacketEvent<?> remove = this.next;
+        if (remove == null || !(remove.packet instanceof RemoveEntityPacket removal)) {
+            return;
+        }
+        GeyserPacketEvent<?> target = remove.next;
+        // 事件链不含直通包。校验原序号和子客户端，所有事件已正常处理，最终生成包原样写出。
+        if (target != null && target.packet instanceof AddEntityPacket replacement
+                && this.unchanged() && remove.unchanged() && target.unchanged()
+                && remove.follows(this) && target.follows(remove)
+                && ModelDisplayProperties.replacesEmptyDisplay(spawn, removal, replacement)) {
+            this.cancelled = true;
+            remove.cancelled = true;
+        }
+    }
+
+    private boolean unchanged() {
+        return !this.cancelled && !this.modified && this.before == null && this.failure == null;
+    }
+
+    private boolean follows(GeyserPacketEvent<?> previous) {
+        return this.index == previous.index + 1
+                && this.wrapper.getSenderSubClientId() == previous.wrapper.getSenderSubClientId()
+                && this.wrapper.getTargetSubClientId() == previous.wrapper.getTargetSubClientId();
     }
 
     void discard() {
@@ -91,6 +126,7 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
         }
         // 替换后原包的编码缓存和包头已失效。
         this.packet = packet;
+        this.modified = true;
         this.wrapper.setPacket(packet);
         ReferenceCountUtil.release(previous);
         ReferenceCountUtil.release(this.wrapper.getPacketBuffer());
@@ -106,6 +142,7 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
     }
 
     public Consumer<BedrockPacket> deferredWriter() {
+        this.modified = true;
         return this.writer;
     }
 
@@ -114,6 +151,7 @@ public final class GeyserPacketEvent<T extends BedrockPacket> {
     }
 
     public void setCancelled(boolean cancelled) {
+        this.modified |= this.cancelled != cancelled;
         this.cancelled = cancelled;
     }
 }

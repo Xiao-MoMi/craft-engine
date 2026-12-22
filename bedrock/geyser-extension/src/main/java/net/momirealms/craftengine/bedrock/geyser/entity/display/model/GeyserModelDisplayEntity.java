@@ -350,38 +350,41 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance || shape != this.sentShape;
         boolean dyeChanged = fullUpdate || dyeColor != this.sentDyeColor;
         boolean interpolationChanged = fullUpdate || this.interpolation.dirty();
-        boolean orientationChanged = fullUpdate || this.renderYaw != this.sentYaw || this.renderPitch != this.sentPitch;
+        boolean yawChanged = fullUpdate || this.renderYaw != this.sentYaw;
+        boolean pitchChanged = fullUpdate || this.renderPitch != this.sentPitch;
         int style = BedrockDisplayStyle.pack(this.billboard, this.hidden, skinned ? this.headSkin : this.heldItemType.id());
         boolean styleChanged = fullUpdate || style != this.sentStyle;
         if (!spawning && !carrierChanged && (appearanceDirty || styleChanged)) {
             this.updateEquipment();
         }
-        if (!appearanceChanged && !dyeChanged && !interpolationChanged && !orientationChanged && !styleChanged) {
+        if (!appearanceChanged && !dyeChanged && !interpolationChanged && !yawChanged && !pitchChanged && !styleChanged) {
             return;
         }
 
         DisplayPose previousPose = fullUpdate ? null : this.sentPose;
         Appearance previousAppearance = fullUpdate ? null : this.sentAppearance;
+        int previousShape = this.sentShape;
         if (interpolationChanged && this.head != null) {
             this.interpolation.applyTo(this.head.transform, fullUpdate);
         }
+        boolean durationChanged = fullUpdate || this.interpolation.durationChanged();
+        boolean delayChanged = fullUpdate || this.interpolation.delayChanged();
         int interpolationSequence = interpolationChanged ? this.interpolation.consume(!this.valid || fullUpdate) : -1;
         this.updatePropertiesBatched(batch -> {
             if (appearanceChanged) {
-                this.carrier.model(batch, shape, appearance, this.sentShape, previousAppearance);
+                this.carrier.model(batch, shape, appearance, previousShape, previousAppearance);
             }
-            this.carrier.write(
-                    batch,
-                    pose,
-                    previousPose,
-                    dyeColor,
-                    dyeChanged,
-                    interpolationSequence,
-                    this.interpolation.duration(),
-                    this.interpolation.delay()
-            );
-            if (orientationChanged) {
-                this.carrier.orientation(batch, this.renderYaw, this.renderPitch);
+            if (interpolationChanged) {
+                this.carrier.interpolation(batch, interpolationSequence, this.interpolation, durationChanged, delayChanged);
+            }
+            if (dyeChanged) {
+                this.carrier.dye(batch, dyeColor);
+            }
+            if (pose != previousPose) {
+                this.carrier.pose(batch, pose, previousPose);
+            }
+            if (yawChanged || pitchChanged) {
+                this.carrier.orientation(batch, this.renderYaw, this.renderPitch, yawChanged, pitchChanged);
             }
             if (styleChanged) {
                 this.carrier.style(batch, style);

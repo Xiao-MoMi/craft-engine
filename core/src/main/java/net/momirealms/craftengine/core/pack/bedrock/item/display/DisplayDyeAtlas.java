@@ -192,18 +192,18 @@ final class DisplayDyeAtlas {
 
         Int2ObjectMap<DisplayDyeMasks.Layer> writeMasks(String prefix, String directory, JsonObject textures, Path root) throws IOException {
             int[] pixels = ((DataBufferInt) this.base.getRaster().getDataBuffer()).getData();
-            BufferedImage mask = new BufferedImage(this.base.getWidth(), this.base.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            int[] output = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
+            int[] output = new int[pixels.length];
+            DisplayDyeMasks.Output writer = new DisplayDyeMasks.Output(prefix, directory, textures, root);
             Int2ObjectMap<DisplayDyeMasks.Layer> masks = new Int2ObjectRBTreeMap<>();
             for (int shade : this.shades) {
-                DisplayDyeMasks.Layer layer = new DisplayDyeMasks.Layer(mask.getWidth(), mask.getHeight(), true);
+                DisplayDyeMasks.Layer layer = new DisplayDyeMasks.Layer(this.base.getWidth(), this.base.getHeight(), true);
                 for (int i = 0; i < pixels.length; i++) {
                     output[i] = this.pixelShades[i] == shade ? pixels[i] : 0;
                     if (output[i] >>> 24 != 0) {
                         layer.include(i);
                     }
                 }
-                DisplayDyeMasks.writeFrame(prefix, directory, textures, root, shade, 0, mask, layer.frames());
+                writer.writeFrame(shade, 0, output, layer);
                 masks.put(shade, layer);
             }
             return masks;

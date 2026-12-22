@@ -34,9 +34,9 @@ final class ExternalItemModelBindings {
                 .comparing((ExternalItemModel model) -> model.baseItem().asString())
                 .thenComparing(model -> model.itemModel().asString()));
         Map<Key, Set<Key>> entityModels = new HashMap<>();
-        new TreeMap<>(contributions).forEach((owner, models) -> {
+        new TreeMap<>(contributions).forEach((plugin, models) -> {
             for (ExternalItemModel model : models) {
-                ordered.computeIfAbsent(model, ignored -> new Sources(owner)).add(model.entityModel());
+                ordered.computeIfAbsent(model, ignored -> new Sources(plugin)).add(plugin, model.entityModel());
             }
         });
         for (Map.Entry<ExternalItemModel, Sources> entry : ordered.entrySet()) {
@@ -113,12 +113,17 @@ final class ExternalItemModelBindings {
             this.plugin = plugin;
         }
 
-        private void add(@Nullable Key owner) {
+        private void add(String plugin, @Nullable Key owner) {
             if (owner == null) {
                 this.entityOnly = false;
-            } else {
-                this.owners.add(owner);
+                return;
             }
+            this.owners.add(owner);
+            this.entityOnly &= switch (plugin) {
+                case "ModelEngine" -> owner.namespace().equals("modelengine");
+                case "BetterModel" -> owner.namespace().equals("bettermodel");
+                default -> false;
+            };
         }
     }
 }

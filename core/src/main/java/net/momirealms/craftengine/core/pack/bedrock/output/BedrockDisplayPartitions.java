@@ -3,15 +3,38 @@ package net.momirealms.craftengine.core.pack.bedrock.output;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.ints.IntList;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 public final class BedrockDisplayPartitions {
     private static final int LIMIT = 512;
     private final List<Page> pages = new ArrayList<>();
+    private final Map<String, int[]> localAnimations = new HashMap<>();
     private final JsonArray routes = new JsonArray();
+    private int controllerCount;
     private int shapeCount;
     private int maxShapes = Integer.MAX_VALUE;
+    @Nullable
+    private Renderer renderer;
+
+    @FunctionalInterface
+    public interface Renderer {
+        boolean render(List<Part> parts, JsonObject controllers, Map<String, String> aliases);
+    }
+
+    public void renderer(Renderer renderer) {
+        this.renderer = renderer;
+    }
+
+    @Nullable
+    Renderer takeRenderer() {
+        Renderer result = this.renderer;
+        this.renderer = null;
+        return result;
+    }
 
     public void layout(int shapeCount, int maxShapes) {
         if (maxShapes < 1) {
@@ -22,7 +45,31 @@ public final class BedrockDisplayPartitions {
     }
 
     public void controller(int first, int last) {
-        this.pages.add(new Page(this.pages.size(), first, last));
+        this.pages.add(new Page(this.controllerCount++, first, last));
+    }
+
+    public void localAnimation(String alias, IntList shapes) {
+        this.localAnimations.put(alias, shapes.toIntArray());
+    }
+
+    public void controller(SequencedSet<Integer> shapes) {
+        int first = shapes.getFirst();
+        int last = shapes.getLast();
+        if (last - first + 1 == shapes.size()) {
+            this.controller(first, last);
+            return;
+        }
+        // 同一控制器可以覆盖多个不连续的形状区间。跳过空段，仍按原控制器索引维持绘制顺序。
+        int index = this.controllerCount++;
+        int previous = first;
+        for (int shape : shapes) {
+            if (shape > previous + 1) {
+                this.pages.add(new Page(index, first, previous));
+                first = shape;
+            }
+            previous = shape;
+        }
+        this.pages.add(new Page(index, first, last));
     }
 
     JsonArray routes() {
@@ -36,7 +83,7 @@ public final class BedrockDisplayPartitions {
                 && source.getAsJsonObject("geometry").size() <= LIMIT) {
             return List.of();
         }
-        if (active.size() != this.pages.size() + 1) {
+        if (active.size() != this.controllerCount + 1) {
             return List.of();
         }
         // 页按绘制顺序生成，分组只使用排序后的形状区间。末尾的手持控制器属于形状 0。
@@ -54,14 +101,27 @@ public final class BedrockDisplayPartitions {
                 first = group.first + this.maxShapes;
             }
             int end = start;
+            int additional = 0;
             names.clear();
             while (end < this.pages.size() && this.pages.get(end).first() == first) {
-                this.pages.get(end++).collect(active, definitions, names);
+                Page page = this.pages.get(end++);
+                if (!full && group.indices.get(page.index())) {
+                    continue;
+                }
+                additional++;
+                page.collect(active, definitions, names);
             }
-            if (full || (first > group.first && !group.fits(names, end - start))) {
+            if (full || (first > group.first && additional > 0 && !group.fits(names, additional))) {
                 result.add(group.build(source, result.size()));
                 Group next = new Group(first);
-                // 动画页的宽度取决于帧数，可能跨过边界。两侧共用原控制器及其完整帧数组。
+                // 按引用数提前换片时，同一稀疏页在旧片已收集过，新片仍须按原顺序收集。
+                if (additional < end - start) {
+                    names.clear();
+                    for (int i = start; i < end; i++) {
+                        this.pages.get(i).collect(active, definitions, names);
+                    }
+                }
+                // 跨界页先按完整引用计入两侧预算，确定分片边界后再裁剪各自的帧数组。
                 while (pending < start && this.pages.get(pending).last() < first) {
                     pending++;
                 }
@@ -84,6 +144,9 @@ public final class BedrockDisplayPartitions {
             return List.of();
         }
         result.add(group.build(source, result.size()));
+        if (!this.localAnimations.isEmpty()) {
+            this.splitAnimations(source, result);
+        }
         for (int i = 1; i < result.size(); i++) {
             Part part = result.get(i);
             JsonArray route = new JsonArray(2);
@@ -94,7 +157,55 @@ public final class BedrockDisplayPartitions {
         return result;
     }
 
-    record Part(int first, JsonObject description) {
+    private void splitAnimations(JsonObject source, List<Part> parts) {
+        JsonObject scripts = source.getAsJsonObject("scripts");
+        int[] starts = new int[parts.size()];
+        for (int i = 0; i < parts.size(); i++) {
+            Part part = parts.get(i);
+            starts[i] = part.first();
+            JsonObject selected = new JsonObject();
+            selected.asMap().putAll(scripts.asMap());
+            selected.add("animate", new JsonArray());
+            part.description().add("scripts", selected);
+            part.description().add("animations", new JsonObject());
+        }
+        for (Map.Entry<String, JsonElement> entry : source.getAsJsonObject("animations").entrySet()) {
+            String alias = entry.getKey();
+            this.forAnimation(parts, starts, alias, part -> part.getAsJsonObject("animations").add(alias, entry.getValue()));
+        }
+        for (JsonElement animation : scripts.getAsJsonArray("animate")) {
+            String alias = animation.isJsonPrimitive() ? animation.getAsString() : animation.getAsJsonObject().keySet().iterator().next();
+            this.forAnimation(parts, starts, alias, part -> part.getAsJsonObject("scripts").getAsJsonArray("animate").add(animation));
+        }
+    }
+
+    private void forAnimation(List<Part> parts, int[] starts, String alias, Consumer<JsonObject> action) {
+        int[] shapes = this.localAnimations.get(alias);
+        if (shapes == null) {
+            for (Part part : parts) {
+                action.accept(part.description());
+            }
+            return;
+        }
+        // 形状号已按最终布局升序排列。每片只绑定一次原动画，保留跨片共享的完整条件。
+        int next = 0;
+        for (int shape : shapes) {
+            if (shape < next) {
+                continue;
+            }
+            int index = Arrays.binarySearch(starts, shape);
+            if (index < 0) {
+                index = -index - 2;
+            }
+            action.accept(parts.get(index).description());
+            if (index + 1 == starts.length) {
+                break;
+            }
+            next = starts[index + 1];
+        }
+    }
+
+    public record Part(int first, JsonObject description) {
     }
 
     private record Page(int index, int first, int last) {

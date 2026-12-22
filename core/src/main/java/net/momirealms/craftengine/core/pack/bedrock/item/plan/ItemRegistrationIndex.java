@@ -43,11 +43,11 @@ final class ItemRegistrationIndex {
     }
 
     private static boolean singleBoneIntegration(Set<Key> owners) {
+        if (owners.size() == 1) {
+            return true;
+        }
         Iterator<Key> iterator = owners.iterator();
         String namespace = iterator.next().namespace();
-        if (!namespace.equals("modelengine") && !namespace.equals("bettermodel")) {
-            return false;
-        }
         while (iterator.hasNext()) {
             if (!namespace.equals(iterator.next().namespace())) {
                 return false;
