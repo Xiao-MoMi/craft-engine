@@ -141,7 +141,7 @@ record DisplayShapeLayout(int[] indices, List<Batch> batches, Collection<IntList
         DYE_BASE, ANIMATED, DYE_MASK, STATIC
     }
 
-    record Batch(RenderPage page, Map<Integer, Draw> draws) {
+    record Batch(RenderPage page, SequencedMap<Integer, Draw> draws) {
         private Batch(RenderPage page) {
             this(page, new LinkedHashMap<>());
         }

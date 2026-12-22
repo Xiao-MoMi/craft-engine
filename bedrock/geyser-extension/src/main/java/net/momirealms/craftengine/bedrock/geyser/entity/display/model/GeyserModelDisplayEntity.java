@@ -344,7 +344,7 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
 
         boolean skinned = this.headSkin != NO_HEAD_MODEL && appearance.headShape() != 0;
         int shape = skinned ? appearance.headShape() : appearance.shape();
-        boolean carrierChanged = appearanceDirty && this.updateCarrierDefinition(skinned);
+        boolean carrierChanged = appearanceDirty && this.updateCarrierDefinition(skinned, appearance.shape());
         DisplayPose pose = this.interpolation.target();
         boolean fullUpdate = spawning || resuming || carrierChanged || this.sentPose == null;
         boolean appearanceChanged = fullUpdate || appearance != this.sentAppearance || shape != this.sentShape;
@@ -399,11 +399,11 @@ public final class GeyserModelDisplayEntity extends Entity implements Tickable {
         }
     }
 
-    private boolean updateCarrierDefinition(boolean skinned) {
+    private boolean updateCarrierDefinition(boolean skinned, int shape) {
         if (this.model == null) {
             return false;
         }
-        ModelDisplayProperties target = skinned ? this.displays.headCarrier() : this.model.carrier();
+        ModelDisplayProperties target = skinned ? this.displays.headCarrier() : this.displays.modelCarrier(this.model, shape);
         if (this.carrier == target) {
             return false;
         }

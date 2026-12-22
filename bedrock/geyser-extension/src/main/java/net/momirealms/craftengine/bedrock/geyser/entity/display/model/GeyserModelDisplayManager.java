@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.IntArrays;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BlockStateKey;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayEntityDefinitions;
@@ -31,6 +32,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTyp
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -163,9 +166,30 @@ public final class GeyserModelDisplayManager {
         }
 
         Appearance blockAppearance = new Appearance(0, Vector3f.from(8, 8, -8), Vector3f.from(0, 180, 0), Vector3f.ONE);
-        List<ModelDisplayProperties> carriers = prepared.headCarrier == null
-                ? List.of(modelCarrier, heldCarrier)
-                : List.of(modelCarrier, heldCarrier, prepared.headCarrier);
+        JsonArray partitions = displays.getAsJsonArray(BedrockPackLayout.DISPLAY_PARTITIONS);
+        List<ModelDisplayProperties> carriers = new ArrayList<>(3 + (partitions == null ? 0 : partitions.size()));
+        carriers.add(modelCarrier);
+        if (partitions != null) {
+            prepared.partitionStarts = new int[partitions.size()];
+            int previous = 1;
+            for (int i = 0; i < partitions.size(); i++) {
+                JsonArray partition = partitions.get(i).getAsJsonArray();
+                if (partition.size() != 2) {
+                    throw new IllegalArgumentException("Invalid display partition at index " + i);
+                }
+                int first = Integer.parseInt(partition.get(0).getAsString());
+                if (first <= previous) {
+                    throw new IllegalArgumentException("Invalid display partition start " + first + " after " + previous);
+                }
+                prepared.partitionStarts[i] = first;
+                previous = first;
+                carriers.add(new ModelDisplayProperties(Identifier.of(partition.get(1).getAsString())));
+            }
+        }
+        carriers.add(heldCarrier);
+        if (prepared.headCarrier != null) {
+            carriers.add(prepared.headCarrier);
+        }
         Map<Identifier, CustomEntityDefinition> definitions = new LinkedHashMap<>();
         for (ModelDisplayProperties carrier : carriers) {
             CustomEntityDefinition definition = CustomEntityDefinition.of(carrier.id());
@@ -289,6 +313,16 @@ public final class GeyserModelDisplayManager {
         return this.models.headCarrier;
     }
 
+    ModelDisplayProperties modelCarrier(Model model, int shape) {
+        int[] starts = this.models.partitionStarts;
+        if (shape == 0 || starts.length == 0) {
+            return model.carrier();
+        }
+        // 首片不在分片表中，命中起点时进入下一片，其余形状的插入点就是载体下标。
+        int index = Arrays.binarySearch(starts, shape);
+        return this.carriers.get(index < 0 ? -index - 1 : index + 1);
+    }
+
     Model resolve(String identifier, GeyserSession session, int entityId) {
         if (this.models.entityItems.isEmpty()) {
             return this.models.items.get(identifier);
@@ -339,6 +373,7 @@ public final class GeyserModelDisplayManager {
         private final Map<String, Model> vanillaItems = new LinkedHashMap<>();
         private final Map<BlockStateKey, Model> blocks = new LinkedHashMap<>();
         private final Map<Integer, Model> blocksById = new ConcurrentHashMap<>();
+        private int[] partitionStarts = IntArrays.EMPTY_ARRAY;
         private ModelDisplayProperties headCarrier;
     }
 

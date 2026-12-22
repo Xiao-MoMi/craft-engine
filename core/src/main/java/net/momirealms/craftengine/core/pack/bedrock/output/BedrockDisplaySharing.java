@@ -11,13 +11,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 final class BedrockDisplaySharing {
     private BedrockDisplaySharing() {
     }
 
-    static boolean share(Path root, JsonObject entity) throws IOException {
+    static boolean share(Path root, JsonObject entity, BedrockDisplayPartitions partitions) throws IOException {
         JsonObject description = entity.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
         Path file = root.resolve("render_controllers/item_display.json");
         if (!description.has("identifier") || !(BedrockPackLayout.ID_PREFIX + "item_display").equals(description.get("identifier").getAsString()) || !Files.isRegularFile(file)) {
@@ -39,9 +40,23 @@ final class BedrockDisplaySharing {
         Map<String, String> aliases = new HashMap<>();
         collectAliases(description.getAsJsonObject("geometry"), "Geometry.", "empty", aliases);
         collectAliases(description.getAsJsonObject("textures"), "Texture.", "default", aliases);
-        if (aliases.isEmpty()) {
-            return false;
+        if (!aliases.isEmpty()) {
+            replaceAliases(controllers, aliases);
+            GsonHelper.writeJsonFile(document, file);
         }
+        List<BedrockDisplayPartitions.Part> parts = partitions.split(description, controllers);
+        if (!parts.isEmpty()) {
+            JsonObject client = entity.getAsJsonObject("minecraft:client_entity");
+            for (int i = 1; i < parts.size(); i++) {
+                client.add("description", parts.get(i).description());
+                GsonHelper.writeJsonFile(entity, root.resolve("entity/item_display_" + i + ".entity.json"));
+            }
+            client.add("description", parts.getFirst().description());
+        }
+        return !parts.isEmpty() || !aliases.isEmpty();
+    }
+
+    private static void replaceAliases(JsonObject controllers, Map<String, String> aliases) {
         GsonHelper.replaceStringValues(controllers, aliases);
         for (JsonElement value : controllers.asMap().values()) {
             JsonObject controller = value.getAsJsonObject();
@@ -54,8 +69,6 @@ final class BedrockDisplaySharing {
                 }
             }
         }
-        GsonHelper.writeJsonFile(document, file);
-        return true;
     }
 
     private static void collectAliases(JsonObject names, String prefix, String reserved, Map<String, String> aliases) {

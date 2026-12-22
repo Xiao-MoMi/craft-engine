@@ -14,10 +14,12 @@ import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayShapeLay
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingRule;
 import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockItemGeometryBuilder;
 import net.momirealms.craftengine.core.pack.bedrock.model.*;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockDisplayPartitions;
 import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
+import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
@@ -358,9 +360,10 @@ final class BedrockDisplayAssets {
         this.pages.computeIfAbsent(page, ignored -> new TreeMap<>()).put(shape, new Draw(alias, frames));
     }
 
-    private void writeControllers(DisplayShapeLayout layout) {
+    private void writeControllers(DisplayShapeLayout layout, BedrockDisplayPartitions partitions) {
         for (DisplayShapeLayout.Batch batch : layout.batches()) {
             this.hasDyeMasks |= batch.page().shade() >= 0;
+            partitions.controller(batch.draws().sequencedKeySet().getFirst(), batch.draws().sequencedKeySet().getLast());
             writeController(
                     batch.page(),
                     batch.draws(),
@@ -599,7 +602,7 @@ final class BedrockDisplayAssets {
         }
     }
 
-    void finish(JsonObject displays, JsonArray appearances) throws IOException {
+    void finish(JsonObject displays, JsonArray appearances, BedrockDisplayPartitions partitions) throws IOException {
         DisplayShapeLayout layout = DisplayShapeLayout.build(this.shapes, this.pages, this.localAnimations);
         this.remapShapes(displays, appearances, layout.indices());
         this.writeLocalAnimations(layout);
@@ -616,7 +619,8 @@ final class BedrockDisplayAssets {
         empty.add("bones", emptyBones);
         String emptyId = this.itemAssets.writeEntityGeometry(empty);
         this.geometryNames.addProperty("empty", emptyId);
-        this.writeControllers(layout);
+        partitions.layout(this.shapes, Config.bedrockDisplayMaxShapesPerEntity());
+        this.writeControllers(layout, partitions);
         JsonObject held = new JsonObject();
         held.addProperty("geometry", "Geometry.empty");
         JsonArray heldMaterials = new JsonArray();

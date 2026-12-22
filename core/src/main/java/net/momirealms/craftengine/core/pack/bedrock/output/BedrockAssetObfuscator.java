@@ -180,7 +180,8 @@ final class BedrockAssetObfuscator {
     }
 
     private static void renameDefinitionFiles(Path pack, List<String> definitions, Map<String, String> paths) throws IOException {
-        List<String> entities = definitions.stream().filter(file -> (file.startsWith("entity/ce/native/") && file.endsWith(".entity.json")) || file.equals("entity/item_display.entity.json") || file.equals("entity/item_display_held.entity.json")).toList();
+        List<String> entities = definitions.stream().filter(file -> (file.startsWith("entity/ce/native/") && file.endsWith(".entity.json"))
+                || (file.startsWith("entity/item_display") && file.matches("entity/item_display(?:_held|_[0-9]+)?\\.entity\\.json"))).toList();
         List<String> ui = definitions.stream().filter(file -> file.startsWith("ui/ce/")).toList();
         renameFiles(pack, entities, "entity/ce", ".entity.json", paths);
         renameFiles(pack, ui, "ui/ce", ".json", paths);

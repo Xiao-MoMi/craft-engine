@@ -333,6 +333,7 @@ public final class Config {
     private BedrockSidebarConfig bedrock$scoreboard = BedrockSidebarConfig.DEFAULT;
     private List<ExternalItemModel> bedrock$item$external = List.of();
     private BedrockEntitySettings bedrockEntities = BedrockEntitySettings.DEFAULT;
+    private int bedrock$display_entity$max_shapes_per_entity;
     private Set<Key> bedrock$display_entity$vanilla_items = Set.of();
     private List<String> bedrock$display_entity$vanilla_blocks = List.of();
     private BedrockPack bedrock$main_pack;
@@ -897,6 +898,7 @@ public final class Config {
             return new ExternalItemModel(section.getNonNullIdentifier(BASE_ITEM), section.getNonNullIdentifier(ITEM_MODEL));
         });
         this.bedrockEntities = config.read("bedrock.custom-entity", value -> BedrockEntitySettings.read(value.getAsSection()), BedrockEntitySettings.DEFAULT);
+        this.bedrock$display_entity$max_shapes_per_entity = config.read("bedrock.display-entity.max-shapes-per-entity", Config::readPositiveInteger, 32);
         this.bedrock$display_entity$vanilla_items = Set.copyOf(config.getList("bedrock.display-entity.vanilla-items", CollectingConfigReader::identifier));
         this.bedrock$display_entity$vanilla_blocks = List.copyOf(config.getList("bedrock.display-entity.vanilla-blocks", ConfigValue::getAsString));
         this.bedrock$main_pack = this.readBedrockPack(config, "bedrock.main-pack", BedrockPackMetadata.MAIN);
@@ -906,13 +908,7 @@ public final class Config {
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
         this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
-        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", value -> {
-            double scale = value.getAsDouble(1, Integer.MAX_VALUE);
-            if (scale != (int) scale || value.value() instanceof Boolean) {
-                throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
-            }
-            return (int) scale;
-        }, 1);
+        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", Config::readPositiveInteger, 1);
         this.bedrock$font$exclude_fonts = Set.copyOf(config.getList("bedrock.font.exclude-fonts", CollectingConfigReader::identifier));
         this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
@@ -949,6 +945,14 @@ public final class Config {
 
         this.firstTime = false;
         this.reportErrors(errors);
+    }
+
+    private static int readPositiveInteger(ConfigValue value) {
+        double number = value.getAsDouble(1, Integer.MAX_VALUE);
+        if (number != (int) number || value.value() instanceof Boolean) {
+            throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
+        }
+        return (int) number;
     }
 
     private BedrockPack readBedrockPack(CollectingConfigReader config, String section, BedrockPackMetadata defaults) {
@@ -1848,6 +1852,10 @@ public final class Config {
 
     public static boolean bedrockAsyncCreativePacketBuild() {
         return instance.bedrock$item$creative_inventory_packet$async;
+    }
+
+    public static int bedrockDisplayMaxShapesPerEntity() {
+        return instance.bedrock$display_entity$max_shapes_per_entity;
     }
 
     public static BedrockEntityDye bedrockDisplayDye() {

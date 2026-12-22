@@ -160,7 +160,7 @@ public final class BedrockItemDisplayGenerator {
             result.add("blocks", blocks);
         }
         result.addProperty("vanilla_identifier", ID_PREFIX + name + "_held");
-        assets.finish(result, appearances);
+        assets.finish(result, appearances, plans.displayPartitions());
         result.addProperty("identifier", ID_PREFIX + name);
         if (!items.isEmpty()) {
             result.add("items", items);
