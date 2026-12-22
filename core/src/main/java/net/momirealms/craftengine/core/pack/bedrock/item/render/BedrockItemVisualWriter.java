@@ -20,7 +20,6 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -144,15 +143,11 @@ final class BedrockItemVisualWriter {
         };
     }
 
-    static GeneratedItemVariant transparent(Key id, List<ItemBindingCondition> conditions,
-                                            Map<ItemDisplayContext, ItemBindingRule> displayModels,
-                                            BedrockItemGenerationContext context) throws IOException {
-        BedrockTexture image = new BedrockTexture(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
-        String texture = context.assets().textures().write(image);
+    static GeneratedItemVariant transparent(Key id, List<ItemBindingCondition> conditions, Map<ItemDisplayContext, ItemBindingRule> displayModels, BedrockItemGenerationContext context) throws IOException {
         return new GeneratedItemVariant(
                 id,
                 conditions,
-                texture,
+                context.assets().textures().transparentIcon(),
                 null,
                 null,
                 displayModels,

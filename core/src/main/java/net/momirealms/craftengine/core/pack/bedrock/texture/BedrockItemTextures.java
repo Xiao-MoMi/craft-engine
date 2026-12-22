@@ -22,6 +22,7 @@ public final class BedrockItemTextures {
     private final byte[] comparisonBuffer = new byte[8192];
     private final Map<TextureData, Map<Integer, List<Frame>>> frames = new WeakHashMap<>();
     private final Map<Key, String> dyedMasks = new HashMap<>();
+    private String transparentIcon;
 
     public BedrockItemTextures(Path root) {
         this.root = root;
@@ -29,6 +30,13 @@ public final class BedrockItemTextures {
 
     public String write(BedrockTexture texture) throws IOException {
         return texture.reference() == null ? this.writePng(texture.image()) : texture.reference();
+    }
+
+    public String transparentIcon() throws IOException {
+        if (this.transparentIcon == null) {
+            this.transparentIcon = this.writePng(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
+        }
+        return this.transparentIcon;
     }
 
     public String writePng(BufferedImage image) throws IOException {

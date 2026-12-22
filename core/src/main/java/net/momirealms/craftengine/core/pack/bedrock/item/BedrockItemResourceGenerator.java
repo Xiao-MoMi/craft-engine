@@ -46,19 +46,19 @@ public final class BedrockItemResourceGenerator {
         BedrockItemGenerationContext context = new BedrockItemGenerationContext(assets, atlas, blockDefinitions);
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
             BedrockItemResourceGenerator generator = new BedrockItemResourceGenerator(resources, context, plan.size());
-            generator.writeItems(plan.explicitItems(), false);
-            generator.writeItems(plan.vanillaOverrides(), true);
+            generator.writeItems(plan.explicitItems(), false, plan.exclusiveBoneItems());
+            generator.writeItems(plan.vanillaOverrides(), true, Set.of());
             writeSharedResources(context, generator.items);
             Map<String, String> aliases = displays.finish();
             return new Result(generator.items, context.elytraEquipment().variants(), aliases, Set.copyOf(generator.skipped));
         }
     }
 
-    private void writeItems(List<ResolvedItemBinding> entries, boolean vanilla) throws IOException {
+    private void writeItems(List<ResolvedItemBinding> entries, boolean vanilla, Set<Key> exclusiveBones) throws IOException {
         for (ResolvedItemBinding entry : entries) {
             Key id = entry.bedrockId();
             try {
-                this.items.put(id, this.writer.write(entry, this.context, this.limit));
+                this.items.put(id, this.writer.write(entry, this.context, this.limit, exclusiveBones.contains(id)));
             } catch (ItemVariantLimitException exception) {
                 this.skipped.add(id);
                 TranslationManager.warn("resource_pack.bedrock.item.variant_limit", entry.itemId().asString(), entry.itemModel().asString(), Integer.toString(this.limit));

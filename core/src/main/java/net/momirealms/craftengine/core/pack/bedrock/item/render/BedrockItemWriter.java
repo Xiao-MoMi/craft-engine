@@ -33,12 +33,12 @@ public final class BedrockItemWriter {
         this.contextWriter = new BedrockItemContextWriter(resources, renderer, this.visuals);
     }
 
-    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit) throws IOException {
+    public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit, boolean exclusiveBone) throws IOException {
         BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
         List<GeneratedItemVariant> variants;
         context.assets().beginItem();
         try {
-            variants = this.writePlan(plan, context);
+            variants = this.writePlan(plan, context, exclusiveBone);
         } catch (IOException | RuntimeException exception) {
             context.discardItem(entry.itemId());
             throw exception;
@@ -47,8 +47,17 @@ public final class BedrockItemWriter {
         return variants;
     }
 
-    private List<GeneratedItemVariant> writePlan(BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
+    private List<GeneratedItemVariant> writePlan(BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context, boolean exclusiveBone) throws IOException {
         ResolvedItemBinding entry = plan.item();
+        // 独占骨骼只用物品 ID 和条件匹配展示模型。动态玩家头颅还需要展示方块注册皮肤。
+        if (exclusiveBone && !entry.definition().hasPlayerHead()) {
+            List<GeneratedItemVariant> bones = new ObjectArrayList<>(plan.variants().size());
+            for (BedrockItemPresentation variant : plan.variants()) {
+                context.assets().identifiers().claimItem(variant.id(), entry.itemId());
+                bones.add(BedrockItemVisualWriter.transparent(variant.id(), variant.conditions(), variant.idleRules(), context));
+            }
+            return bones;
+        }
         if (plan.contextual()) {
             return this.contextWriter.write(entry, plan, context);
         }
