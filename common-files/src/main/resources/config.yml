@@ -840,6 +840,7 @@ bedrock:
         # After changing this value reload BetterHud and regenerate .cedata.
         static-gui-scale: 1
   # Resize textures for native entities, display entities, items, furniture and blocks.
+  # Mobile devices generally have lower performance, so appropriately reducing texture size can help improve mobile performance.
   texture-rescale:
     # Minimum original longest side -> target longest side in pixels. Set rules to {} to disable resizing.
     # Only the highest matching threshold applies. Images never upscale. Animations use the frame size.

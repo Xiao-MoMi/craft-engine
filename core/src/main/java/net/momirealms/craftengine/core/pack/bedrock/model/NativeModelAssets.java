@@ -455,25 +455,29 @@ public final class NativeModelAssets {
         JsonObject animation = new JsonObject();
         JsonElement length = source.get("length");
         animation.add("animation_length", length);
-        JsonObject channels = new JsonObject();
-        animation.add("bones", channels);
-        if (!source.has("animators")) {
+        JsonObject animators = source.getAsJsonObject("animators");
+        if (animators == null || animators.isEmpty()) {
             return animation;
         }
-        for (Map.Entry<String, JsonElement> entry : source.getAsJsonObject("animators").entrySet()) {
+        JsonObject channels = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : animators.entrySet()) {
             String bone = this.boneIds.get(entry.getKey());
             if (bone == null) {
                 continue;
             }
-            JsonObject output = new JsonObject();
             JsonArray keyframes = entry.getValue().getAsJsonObject().getAsJsonArray("keyframes");
-            if (keyframes == null) {
+            if (keyframes == null || keyframes.isEmpty()) {
                 continue;
             }
+            JsonObject output = new JsonObject();
             for (JsonElement element : keyframes) {
                 JsonObject frame = element.getAsJsonObject();
                 String channel = frame.get("channel").getAsString();
                 if (!ANIMATION_CHANNELS.contains(channel)) {
+                    continue;
+                }
+                JsonArray points = frame.getAsJsonArray("data_points");
+                if (points == null || points.isEmpty()) {
                     continue;
                 }
                 JsonObject timeline = output.getAsJsonObject(channel);
@@ -482,7 +486,6 @@ public final class NativeModelAssets {
                     output.add(channel, timeline);
                 }
                 // 同一关键帧有多个采样点时，首尾分别对应进入和离开该帧的值，以保留帧上的突变
-                JsonArray points = frame.getAsJsonArray("data_points");
                 JsonObject keyframe = new JsonObject();
                 keyframe.add("post", animationPoint(points.get(points.size() - 1).getAsJsonObject(), channel));
                 if (points.size() > 1) {
@@ -493,12 +496,19 @@ public final class NativeModelAssets {
                 }
                 timeline.add(frame.get("time").getAsString(), keyframe);
             }
+            if (output.isEmpty()) {
+                continue;
+            }
             if (length != null && !length.isJsonNull()) {
                 for (JsonElement timeline : output.asMap().values()) {
                     holdUntilEnd(timeline.getAsJsonObject(), length);
                 }
             }
             channels.add(bone, output);
+        }
+        // 空 bones 会使基岩版拒绝同一文件中的其他动画，仍需保留动画编号、时长和播放模式。
+        if (!channels.isEmpty()) {
+            animation.add("bones", channels);
         }
         return animation;
     }
