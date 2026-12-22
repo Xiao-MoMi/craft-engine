@@ -118,9 +118,9 @@ final class BedrockDisplayAssets {
         if (materials.isEmpty()) {
             return 0;
         }
-        Map<Integer, DisplayDyeAtlas.Layer> dyeLayers = materials.size() > 1
-                && textureUsage == TextureUsage.ITEM
-                && dye.maxLayers() > 0 ? DisplayDyeAtlas.merge(materials, partsCubes, parts, dye.maxLayers()) : Map.of();
+        Map<Integer, DisplayDyeAtlas.Layer> dyeLayers = materials.size() > 1 && textureUsage == TextureUsage.ITEM && dye.maxLayers() > 0
+                ? DisplayDyeAtlas.merge(materials, partsCubes, parts, dye.maxLayers(), this.resources.textures().rescale().maxSize())
+                : Map.of();
         List<Map<String, JsonArray>> layersByPart = new ArrayList<>(partsCubes.size());
         for (BedrockItemGeometry geometry : partsCubes) {
             layersByPart.add(geometry.takeMaterialFaces());

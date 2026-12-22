@@ -36,6 +36,7 @@ public final class JavaPackTextureSource {
     private static final Key ITEMS = Key.minecraft("items");
     private static final Key BLOCKS = Key.minecraft("blocks");
     private final JavaResourcePack pack;
+    private final BedrockTextureRescaleSettings rescale;
     private final Map<TextureData, BedrockGeneratedGeometry.Outline> outlines = new IdentityHashMap<>();
     private final BedrockGeneratedLayerCache generatedLayers = new BedrockGeneratedLayerCache();
     private final Map<Key, Atlas> atlases = new HashMap<>();
@@ -47,11 +48,21 @@ public final class JavaPackTextureSource {
     private final Map<Key, TextureData> headSkins = new HashMap<>();
     private final PlayerHeadSkins playerHeadSkins = new PlayerHeadSkins();
     private final Map<Key, TextureData> standaloneTextures = new HashMap<>();
+    private final Map<Key, TextureData> standaloneModels = new HashMap<>();
     private final Map<Key, Map<Key, Int2IntMap>> palettes = new HashMap<>();
     private BufferedImage grassColormap;
 
     public JavaPackTextureSource(JavaResourcePack pack) {
+        this(pack, BedrockTextureRescaleSettings.DISABLED);
+    }
+
+    public JavaPackTextureSource(JavaResourcePack pack, BedrockTextureRescaleSettings rescale) {
         this.pack = pack;
+        this.rescale = rescale;
+    }
+
+    public BedrockTextureRescaleSettings rescale() {
+        return this.rescale;
     }
 
     public PlayerHeadSkins playerHeadSkins() {
@@ -126,7 +137,7 @@ public final class JavaPackTextureSource {
             return TextureData.MISSING;
         }
         if (texture.standalone()) {
-            return this.readStandalone(texture.sprite());
+            return this.standaloneModels.computeIfAbsent(texture.sprite(), key -> this.rescale.resize(this.readStandalone(key)));
         }
         if (texture.skin()) {
             return this.readHeadSkin(texture.sprite());
@@ -168,7 +179,7 @@ public final class JavaPackTextureSource {
         return failures == null ? null : failures.get(texture);
     }
 
-    private TextureData readStandalone(Key texture) {
+    public TextureData readStandalone(Key texture) {
         TextureData cached = this.standaloneTextures.get(texture);
         if (cached != null) {
             return cached;
@@ -237,6 +248,10 @@ public final class JavaPackTextureSource {
         TextureData data;
         try {
             data = this.load(texture, atlasId, this.atlas(atlasId));
+            if (data != null) {
+                // 在精灵拆分和调色后统一缩放，轮廓、几何和染色层共享同一份像素。
+                data = this.rescale.resize(data);
+            }
         } catch (IOException | RuntimeException e) {
             // 失败的 sprite 继续参与后续图集回退，所有候选失败时才汇总原因。
             String failure = atlasId + ": " + e.getLocalizedMessage();

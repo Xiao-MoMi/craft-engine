@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.util.Direction;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import org.joml.Matrix3d;
 import org.joml.Matrix4f;
@@ -19,7 +20,7 @@ import java.util.*;
 public final class BedrockAffineFaces {
     private final Map<Bake, BakedTexture> textures = new HashMap<>();
 
-    public JsonArray transform(JsonArray cubes, Matrix4fc transformation, Map<String, BedrockItemGeometry.Material> materials) throws IOException {
+    public JsonArray transform(JsonArray cubes, Matrix4fc transformation, Map<String, BedrockItemGeometry.Material> materials, int maxSize) throws IOException {
         if (BedrockModelTransform.canBakeCubes(transformation)) {
             BedrockModelTransform.apply(cubes, transformation, 1);
             return cubes;
@@ -73,7 +74,7 @@ public final class BedrockAffineFaces {
                     rectangleWidth += Math.abs(shear);
                     String material = face.get("material_instance").getAsString();
                     // 用平面矩形承载错切面，透明像素裁出平行四边形；按原贴图的像素密度采样。
-                    Bake key = Bake.from(materials.get(material).data(), face, shear / width);
+                    Bake key = Bake.from(materials.get(material).data(), face, shear / width, maxSize);
                     BakedTexture cached = this.textures.get(key);
                     if (cached == null) {
                         cached = new BakedTexture(this.textures.size(), bake(key));
@@ -157,8 +158,12 @@ public final class BedrockAffineFaces {
         double pixelsU = Math.abs(key.spanU());
         double pixelsV = Math.abs(key.spanV());
         boolean turned = key.rotation() == 90 || key.rotation() == 270;
-        int width = Math.max(1, (int) Math.ceil((turned ? pixelsV : pixelsU) * (1 + Math.abs(key.shear()))));
-        int height = Math.max(1, (int) Math.ceil(turned ? pixelsU : pixelsV));
+        int rawWidth = Math.max(1, (int) Math.ceil((turned ? pixelsV : pixelsU) * (1 + Math.abs(key.shear()))));
+        int rawHeight = Math.max(1, (int) Math.ceil(turned ? pixelsU : pixelsV));
+        // 输入材质已匹配过缩放档位，错切扩展的画布只受最终尺寸上限约束。
+        int side = Math.max(rawWidth, rawHeight);
+        int width = ImageUtils.scaledDimension(rawWidth, side, key.maxSize());
+        int height = ImageUtils.scaledDimension(rawHeight, side, key.maxSize());
         TextureAnimation animation = key.texture().animation();
         if (animation == null) {
             return new TextureData(bakeFrame(source, key, width, height), null);
@@ -212,9 +217,10 @@ public final class BedrockAffineFaces {
             double spanU,
             double spanV,
             int rotation,
-            float shear
+            float shear,
+            int maxSize
     ) {
-        private static Bake from(TextureData texture, JsonObject face, float shear) {
+        private static Bake from(TextureData texture, JsonObject face, float shear, int maxSize) {
             JsonArray uv = face.getAsJsonArray("uv");
             JsonArray span = face.getAsJsonArray("uv_size");
             double scaleU = texture.terrainWidth() / 16d;
@@ -226,7 +232,8 @@ public final class BedrockAffineFaces {
                     pixel(span.get(0), scaleU, texture.packedHead()),
                     pixel(span.get(1), scaleV, texture.packedHead()),
                     face.has("uv_rotation") ? face.get("uv_rotation").getAsInt() : 0,
-                    Math.round(shear * 1_000_000f) / 1_000_000f
+                    Math.round(shear * 1_000_000f) / 1_000_000f,
+                    maxSize
             );
         }
 

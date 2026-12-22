@@ -56,6 +56,40 @@ public final class ImageUtils {
         return result;
     }
 
+    public static int scaledDimension(int length, int longestSide, int target) {
+        return longestSide <= target ? length : Math.max(1, (int) ((long) length * target / longestSide));
+    }
+
+    public static BufferedImage resizeNearest(BufferedImage sheet, int frameWidth, int frameHeight, int width, int height) {
+        int columns = sheet.getWidth() / frameWidth;
+        int rows = sheet.getHeight() / frameHeight;
+        BufferedImage result = new BufferedImage(columns * width, rows * height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = result.createGraphics();
+        try {
+            graphics.setComposite(AlphaComposite.Src);
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            for (int row = 0; row < rows; row++) {
+                for (int column = 0; column < columns; column++) {
+                    graphics.drawImage(
+                            sheet,
+                            column * width,
+                            row * height,
+                            (column + 1) * width,
+                            (row + 1) * height,
+                            column * frameWidth,
+                            row * frameHeight,
+                            (column + 1) * frameWidth,
+                            (row + 1) * frameHeight,
+                            null
+                    );
+                }
+            }
+        } finally {
+            graphics.dispose();
+        }
+        return result;
+    }
+
     public static BufferedImage crop(BufferedImage image, float x, float y, float width, float height) {
         BufferedImage result = new BufferedImage((int) width, (int) height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = result.createGraphics();

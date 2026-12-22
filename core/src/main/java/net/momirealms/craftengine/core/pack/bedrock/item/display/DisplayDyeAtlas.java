@@ -37,11 +37,12 @@ final class DisplayDyeAtlas {
     private record Palette(int defaultColor, IntList shades) {
     }
 
-    static Map<Integer, Layer> merge(List<BedrockItemGeometry.Material> materials, List<BedrockItemGeometry> geometries,
-                                     List<BedrockItemDisplayGenerator.Part> parts, int maxLayers) throws IOException {
+    static Map<Integer, Layer> merge(List<BedrockItemGeometry.Material> materials, List<BedrockItemGeometry> geometries, List<BedrockItemDisplayGenerator.Part> parts, int maxLayers, int maxSize) throws IOException {
+        // 材质已按原始尺寸缩放，合图只限制排布，保留每块的边缘像素和蒙版采样位置。
+        int maxSide = Math.min(MAX_SIDE, maxSize);
         int count = 0;
         for (BedrockItemGeometry.Material material : materials) {
-            if (eligible(material)) {
+            if (eligible(material, maxSide)) {
                 count++;
             }
         }
@@ -51,7 +52,7 @@ final class DisplayDyeAtlas {
         Tile[] layers = new Tile[materials.size()];
         Map<String, Tile> byName = new HashMap<>();
         for (int i = 0; i < layers.length; i++) {
-            layers[i] = new Tile(i, materials.get(i));
+            layers[i] = new Tile(i, materials.get(i), maxSide);
             byName.put("layer" + i, layers[i]);
         }
         for (int i = 0; i < geometries.size(); i++) {
@@ -99,7 +100,7 @@ final class DisplayDyeAtlas {
             }
         }
         for (List<Tile> group : groups.values()) {
-            pack(group);
+            pack(group, maxSide);
         }
         Map<Integer, Layer> result = new HashMap<>();
         for (Tile tile : layers) {
@@ -110,10 +111,10 @@ final class DisplayDyeAtlas {
         return result;
     }
 
-    private static boolean eligible(BedrockItemGeometry.Material material) {
+    private static boolean eligible(BedrockItemGeometry.Material material, int maxSide) {
         TextureData data = material.data();
         return material.dyeColor() != null && data.animation() == null && data.vanillaPath() == null && !data.isMissing()
-                && data.image().getWidth() <= MAX_SIDE - 2 && data.image().getHeight() <= MAX_SIDE - 2;
+                && data.image().getWidth() <= maxSide - 2 && data.image().getHeight() <= maxSide - 2;
     }
 
     @Nullable
@@ -131,7 +132,7 @@ final class DisplayDyeAtlas {
                 .scale(pose.scale()).translate(-8, -8, -8).scale(16).mul(local).scale(1f / 16);
     }
 
-    private static void pack(List<Tile> tiles) {
+    private static void pack(List<Tile> tiles, int maxSide) {
         if (tiles.size() < 2) {
             return;
         }
@@ -141,11 +142,11 @@ final class DisplayDyeAtlas {
             area += (long) (tile.width + 2) * (tile.height + 2);
             widest = Math.max(widest, tile.width + 2);
         }
-        int middle = Math.clamp((int) Math.ceil(Math.sqrt(area)), widest, MAX_SIDE);
+        int middle = Math.clamp((int) Math.ceil(Math.sqrt(area)), widest, maxSide);
         Layout best = null;
-        for (int width : new int[] {widest, middle, Math.min(MAX_SIDE, middle * 2), MAX_SIDE}) {
+        for (int width : new int[] {widest, middle, Math.min(maxSide, middle * 2), maxSide}) {
             Layout layout = Layout.rows(tiles, width, false);
-            if (layout.height <= MAX_SIDE && (best == null || layout.area() < best.area()
+            if (layout.height <= maxSide && (best == null || layout.area() < best.area()
                     || (layout.area() == best.area() && layout.longSide() < best.longSide()))) {
                 best = layout;
             }
@@ -153,8 +154,8 @@ final class DisplayDyeAtlas {
         // 仅为边缘留出一圈采样像素；不同尺寸造成的大块空白会随每张染色蒙版重复分配。
         if (best == null || best.area() > area + area / 4) {
             int half = tiles.size() / 2;
-            pack(tiles.subList(0, half));
-            pack(tiles.subList(half, tiles.size()));
+            pack(tiles.subList(0, half), maxSide);
+            pack(tiles.subList(half, tiles.size()), maxSide);
             return;
         }
         Layout.rows(tiles, best.width, true);
@@ -297,10 +298,10 @@ final class DisplayDyeAtlas {
         private int x;
         private int y;
 
-        private Tile(int index, BedrockItemGeometry.Material material) {
+        private Tile(int index, BedrockItemGeometry.Material material, int maxSide) {
             this.index = index;
             this.defaultColor = material.dyeColor();
-            this.mergeable = eligible(material);
+            this.mergeable = eligible(material, maxSide);
             TextureData texture = material.data();
             this.width = texture.image().getWidth();
             this.height = texture.image().getHeight();

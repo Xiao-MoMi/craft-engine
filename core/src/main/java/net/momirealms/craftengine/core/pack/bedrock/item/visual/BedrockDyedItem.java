@@ -48,7 +48,8 @@ public final class BedrockDyedItem {
                                                  DisplayPosition view,
                                                  int defaultColor) throws IOException {
         BedrockItemGeometryBuilder mesh = new BedrockItemGeometryBuilder(resources.models(), resources.textures(), TextureUsage.ITEM, true);
-        BedrockDyedItemIcon icon = new BedrockDyedItemIcon(Config.bedrockItemIconSize());
+        int size = resources.textures().rescale().targetSize(Config.bedrockItemIconSize());
+        BedrockDyedItemIcon icon = new BedrockDyedItemIcon(size);
         for (ItemBindingRule part : parts) {
             BedrockItemGeometry geometry = mesh.build(part, true);
             icon.render(geometry, mesh.materials(), view);

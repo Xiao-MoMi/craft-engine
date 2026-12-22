@@ -8,6 +8,10 @@ record BedrockTextureRule(String source, List<Target> targets) {
 
     record Target(String path, List<Tile> tiles, @Nullable String firstFrame) {
 
+        boolean isItemOrBlock() {
+            return this.path.startsWith("textures/items/") || this.path.startsWith("textures/blocks/");
+        }
+
         String animationPath() {
             return this.firstFrame == null ? this.path.replace(".png", "_anim.png") : this.path;
         }

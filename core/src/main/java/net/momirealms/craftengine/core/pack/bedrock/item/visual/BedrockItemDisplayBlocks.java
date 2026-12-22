@@ -161,7 +161,7 @@ public final class BedrockItemDisplayBlocks implements AutoCloseable {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.geometry", model.id().asString());
             }
             int materialCount = images.size();
-            JsonArray transformed = this.affineFaces.transform(part, transformation, images);
+            JsonArray transformed = this.affineFaces.transform(part, transformation, images, textures.rescale().maxSize());
             // 只有头颅自身的错切面烘焙了新贴图时，替换原槽才无法覆盖全部头颅面。
             if (dynamicHead && images.size() > materialCount) {
                 bakedHead = true;

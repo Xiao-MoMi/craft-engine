@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayDyeMasks;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockItemTextures;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
@@ -47,7 +48,7 @@ public final class NativeModelAssets {
         this.stem = UUID.nameUUIDFromBytes(source.id().asString().getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
     }
 
-    public static void write(List<NativeModelSource> sources, Path root, Path modelData, Function<Key, BedrockEntityDye> dyes) throws IOException {
+    public static void write(List<NativeModelSource> sources, Path root, Path modelData, Function<Key, BedrockEntityDye> dyes, BedrockTextureRescaleSettings rescale) throws IOException {
         if (sources.isEmpty()) {
             return;
         }
@@ -59,7 +60,7 @@ public final class NativeModelAssets {
                     default -> "entity_alphatest";
                 };
                 String id = source.id().asString();
-                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id)));
+                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id), rescale));
             } catch (RuntimeException exception) {
                 throw new IOException("Cannot convert native model " + source.id() + " from " + source.blueprint(), exception);
             }
@@ -68,7 +69,7 @@ public final class NativeModelAssets {
         GsonHelper.writeJsonFile(models, modelData);
     }
 
-    private JsonObject write(Path root, BedrockEntityDye dye, String material, NativeAnimationLayout layout) throws IOException {
+    private JsonObject write(Path root, BedrockEntityDye dye, String material, NativeAnimationLayout layout, BedrockTextureRescaleSettings rescale) throws IOException {
         // 白色直接使用基础贴图，不参与原生模型的预染色匹配和属性注册。
         if (dye.prebakedColors().contains(0xffffff)) {
             dye = new BedrockEntityDye(dye.maxLayers(), dye.prebakedColors().stream().filter(rgb -> rgb != 0xffffff).toList());
@@ -78,7 +79,7 @@ public final class NativeModelAssets {
         JsonObject description = new JsonObject();
         description.addProperty("identifier", geometryId);
         boolean needsDye = dye.maxLayers() > 0 || !dye.prebakedColors().isEmpty();
-        TextureData atlasTexture = this.writeTexture(root.resolve(texture + ".png"), description, needsDye);
+        TextureData atlasTexture = this.writeTexture(root.resolve(texture + ".png"), description, needsDye, rescale);
         for (JsonElement element : this.blueprint.getAsJsonArray("elements")) {
             JsonObject cube = element.getAsJsonObject();
             if (cube.has("type") && NON_RENDERABLE_TYPES.contains(cube.get("type").getAsString())) {
@@ -280,14 +281,16 @@ public final class NativeModelAssets {
     }
 
     @Nullable
-    private TextureData writeTexture(Path output, JsonObject description, boolean needsDye) throws IOException {
+    private TextureData writeTexture(Path output, JsonObject description, boolean needsDye, BedrockTextureRescaleSettings rescale) throws IOException {
         BufferedImage atlas = this.buildAtlas();
+        // 保留拼图时的 UV 坐标系，主图、预染色和动态遮罩共用缩放后的像素。
+        description.addProperty("texture_width", atlas.getWidth());
+        description.addProperty("texture_height", atlas.getHeight());
+        atlas = rescale.resize(atlas);
         Files.createDirectories(output.getParent());
         try (java.io.OutputStream stream = Files.newOutputStream(output)) {
             ImageIO.write(atlas, "png", stream);
         }
-        description.addProperty("texture_width", atlas.getWidth());
-        description.addProperty("texture_height", atlas.getHeight());
         return needsDye ? new TextureData(atlas, null) : null;
     }
 

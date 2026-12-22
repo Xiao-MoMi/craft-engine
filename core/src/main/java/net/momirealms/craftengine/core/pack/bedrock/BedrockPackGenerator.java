@@ -68,7 +68,7 @@ public final class BedrockPackGenerator {
                 target.writePackSettings(resources, main, Config.bedrockSharedPack(), Config.bedrockViewerPack());
                 List<NativeModelSource> nativeModels = writeItemsAndBlocks(resources, planner, target);
                 writeInterface(resources, target.pack(), target.data(), betterHud);
-                NativeModelAssets.write(nativeModels, target.pack(), target.data().resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye);
+                NativeModelAssets.write(nativeModels, target.pack(), target.data().resolve(BedrockPackLayout.NATIVE_MODELS), Config.bedrockEntities()::dye, Config.bedrockTextureRescale());
             }
             target.finish(output, main.metadata().name(), main.metadata().description());
             return target.plans().playerHeads();
@@ -148,7 +148,7 @@ public final class BedrockPackGenerator {
     private static List<NativeModelSource> writeItemsAndBlocks(JavaResourcePack resources, Planner planner, BedrockPackOutput output) throws IOException {
         Path pack = output.pack();
         Path data = output.data();
-        JavaModelResources models = new JavaModelResources(resources);
+        JavaModelResources models = new JavaModelResources(resources, Config.bedrockTextureRescale());
         PlayerHeadSkins.writeViewerFallback(models.textures(), pack);
         BlockInputs inputs = writeItems(models, planner.prepare(models), output);
         BedrockWorldBlocks.Result blocks;

@@ -8,10 +8,8 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
-import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -124,7 +122,7 @@ final class BedrockEquipmentResources {
             }
             Key texture = Key.of(name.getAsString());
             Key path = Key.of(texture.namespace(), "entity/equipment/" + layerType + '/' + texture.value());
-            TextureData data = this.resources.textures().read(new JavaModel.Texture(path, false, false, true), TextureUsage.ITEM);
+            TextureData data = this.resources.textures().readStandalone(path);
             if (data.animation() != null) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.armor_animation", path.asString());
             }
@@ -139,7 +137,8 @@ final class BedrockEquipmentResources {
             }
             images.add(color == 0xffffff ? image : ImageUtils.multiplyColor(image, color));
         }
-        return images.isEmpty() ? new BufferedImage(64, layerType.equals("horse_body") ? 64 : 32, BufferedImage.TYPE_INT_ARGB) : ImageUtils.composite(images);
+        BufferedImage composite = images.isEmpty() ? new BufferedImage(64, layerType.equals("horse_body") ? 64 : 32, BufferedImage.TYPE_INT_ARGB) : ImageUtils.composite(images);
+        return this.resources.textures().rescale().resize(composite);
     }
 
     @Nullable
