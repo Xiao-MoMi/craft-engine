@@ -71,7 +71,7 @@ final class VanillaItemOverrides {
                         continue;
                     }
                 }
-                if (index.containsModel(clientItem.vanillaId(), clientModel)) {
+                if (index.reuse(clientItem.vanillaId(), clientModel, false) != null) {
                     TranslationManager.warn("resource_pack.bedrock.item.vanilla_occupied", itemId.asString(), clientModel.asString());
                     continue;
                 }
@@ -81,7 +81,7 @@ final class VanillaItemOverrides {
                 if (binding.definition() == null) {
                     continue;
                 }
-                if (!index.add(binding)) {
+                if (!index.add(binding, false)) {
                     TranslationManager.warn("resource_pack.bedrock.item.vanilla_occupied", itemId.asString(), clientModel.asString());
                     continue;
                 }

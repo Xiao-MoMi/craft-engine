@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
+import net.momirealms.craftengine.core.item.network.ItemModelMappings;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
@@ -60,14 +61,36 @@ public final class BedrockItemDisplayGenerator {
         return positions;
     }
 
-    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
+    private static Map<Key, BedrockEntityDye> displayDyeOverrides(ItemRegistrationPlan plan) {
+        Map<Key, BedrockEntityDye> overrides = Config.bedrockDisplayDyeOverrides();
+        if (overrides.isEmpty()) {
+            return Map.of();
+        }
+        Map<Key, Key> mappings = ItemModelMappings.activeMappings();
+        Map<Key, BedrockEntityDye> mappedDyes = new HashMap<>();
+        if (!mappings.isEmpty() && !plan.exclusiveBoneItems().isEmpty()) {
+            overrides.forEach((model, dye) -> {
+                Key mapped = mappings.get(model);
+                if (mapped != null) {
+                    mappedDyes.put(mapped, dye);
+                }
+            });
+        }
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
-            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());
+            BedrockEntityDye dye = overrides.get(binding.itemModel());
+            if (dye == null && !mappedDyes.isEmpty() && plan.exclusiveBoneItems().contains(binding.bedrockId())) {
+                dye = mappedDyes.get(binding.itemModel());
+            }
             if (dye != null) {
                 itemDyes.put(binding.bedrockId(), dye);
             }
         });
+        return itemDyes;
+    }
+
+    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
+        Map<Key, BedrockEntityDye> itemDyes = displayDyeOverrides(plan);
         String name = "item_display";
         BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, itemAssets, name);
         Map<BedrockEntityDye, DisplayCache> caches = new HashMap<>();
@@ -76,7 +99,13 @@ public final class BedrockItemDisplayGenerator {
         JsonObject items = new JsonObject();
         JsonObject entityItems = new JsonObject();
         for (Map.Entry<Key, List<GeneratedItemVariant>> entry : generated.variants().entrySet()) {
-            BedrockEntityDye ordinary = itemDyes.getOrDefault(entry.getKey(), Config.bedrockDisplayDye());
+            Key item = entry.getKey();
+            Set<Key> owners = plan.entityModels().getOrDefault(item, Set.of());
+            BedrockEntityDye ordinary = itemDyes.get(item);
+            if (ordinary == null) {
+                // 独占骨骼用按 ID 排序的首个实体外观兜底，其余实体仅在染色不同时生成专用映射。
+                ordinary = plan.exclusiveBoneItems().contains(item) ? Config.bedrockEntities().dye(owners.iterator().next()) : Config.bedrockDisplayDye();
+            }
             for (GeneratedItemVariant variant : entry.getValue()) {
                 if (!variant.generated() || variant.worldView() != null) {
                     continue;
@@ -94,7 +123,7 @@ public final class BedrockItemDisplayGenerator {
                     continue;
                 }
                 JsonObject byModel = null;
-                for (Key owner : plan.entityModels().getOrDefault(entry.getKey(), Set.of())) {
+                for (Key owner : owners) {
                     BedrockEntityDye dye = Config.bedrockEntities().dye(owner);
                     if (!dye.equals(ordinary)) {
                         JsonArray alternate = itemContexts(

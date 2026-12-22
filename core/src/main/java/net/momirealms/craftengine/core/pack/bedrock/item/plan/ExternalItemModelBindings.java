@@ -17,31 +17,31 @@ final class ExternalItemModelBindings {
     private ExternalItemModelBindings() {
     }
 
-    static Map<Key, Set<Key>> append(List<ResolvedItemBinding> entries,
-                                     ItemRegistrationIndex index,
-                                     Function<Key, ItemModelDefinitionBinding> definitions,
-                                     Map<String, List<ExternalItemModel>> contributions,
-                                     Function<Key, Item> itemFactory,
-                                     ItemBehaviorReader behaviorReader,
-                                     ItemRegistrationReader registrationReader, @Nullable Predicate<Key> excluded) throws IOException {
+    static Map<Key, Set<Key>> append(
+            List<ResolvedItemBinding> entries,
+            ItemRegistrationIndex index,
+            Function<Key, ItemModelDefinitionBinding> definitions,
+            Map<String, List<ExternalItemModel>> contributions,
+            Function<Key, Item> itemFactory,
+            ItemBehaviorReader behaviorReader,
+            ItemRegistrationReader registrationReader,
+            @Nullable Predicate<Key> excluded
+    ) throws IOException {
         if (contributions.isEmpty()) {
             return Map.of();
         }
-        TreeMap<ExternalItemModel, String> ordered = new TreeMap<>(Comparator
+        Map<ExternalItemModel, Sources> ordered = new TreeMap<>(Comparator
                 .comparing((ExternalItemModel model) -> model.baseItem().asString())
                 .thenComparing(model -> model.itemModel().asString()));
-        Map<ExternalItemModel, Set<Key>> owners = new TreeMap<>(ordered.comparator());
         Map<Key, Set<Key>> entityModels = new HashMap<>();
         new TreeMap<>(contributions).forEach((owner, models) -> {
             for (ExternalItemModel model : models) {
-                ordered.putIfAbsent(model, owner);
-                if (model.entityModel() != null) {
-                    owners.computeIfAbsent(model, ignored -> new LinkedHashSet<>()).add(model.entityModel());
-                }
+                ordered.computeIfAbsent(model, ignored -> new Sources(owner)).add(model.entityModel());
             }
         });
-        for (Map.Entry<ExternalItemModel, String> entry : ordered.entrySet()) {
+        for (Map.Entry<ExternalItemModel, Sources> entry : ordered.entrySet()) {
             ExternalItemModel model = entry.getKey();
+            Sources sources = entry.getValue();
             try {
                 Key id = null;
                 if (excluded != null) {
@@ -60,10 +60,10 @@ final class ExternalItemModelBindings {
                 if (clientModel == null) {
                     continue;
                 }
-                Key existing = index.identifier(clientItem.vanillaId(), clientModel);
+                Key existing = index.reuse(clientItem.vanillaId(), clientModel, sources.entityOnly);
                 if (existing != null) {
-                    if (owners.containsKey(model)) {
-                        entityModels.computeIfAbsent(existing, ignored -> new LinkedHashSet<>()).addAll(owners.get(model));
+                    if (!sources.owners.isEmpty()) {
+                        entityModels.computeIfAbsent(existing, ignored -> new LinkedHashSet<>()).addAll(sources.owners);
                     }
                     continue;
                 }
@@ -85,15 +85,15 @@ final class ExternalItemModelBindings {
                         properties,
                         false
                 );
-                if (!index.add(binding)) {
+                if (!index.add(binding, sources.entityOnly)) {
                     throw new IllegalArgumentException("Conflicting generated identifier: " + binding.bedrockId());
                 }
                 entries.add(binding);
-                if (owners.containsKey(model)) {
-                    entityModels.put(binding.bedrockId(), new LinkedHashSet<>(owners.get(model)));
+                if (!sources.owners.isEmpty()) {
+                    entityModels.put(binding.bedrockId(), sources.owners);
                 }
             } catch (RuntimeException exception) {
-                throw new IOException("Failed to register external item model from " + entry.getValue() + ": " + model.baseItem() + " + " + model.itemModel() + ": " + exception.getMessage(), exception);
+                throw new IOException("Failed to register external item model from " + sources.plugin + ": " + model.baseItem() + " + " + model.itemModel() + ": " + exception.getMessage(), exception);
             }
         }
         return entityModels;
@@ -102,5 +102,23 @@ final class ExternalItemModelBindings {
     private static Key externalId(ExternalItemModel model) {
         String identity = model.baseItem().asString() + '\n' + model.itemModel().asString();
         return Key.of("external", UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString());
+    }
+
+    private static final class Sources {
+        private final String plugin;
+        private final Set<Key> owners = new LinkedHashSet<>();
+        private boolean entityOnly = true;
+
+        private Sources(String plugin) {
+            this.plugin = plugin;
+        }
+
+        private void add(@Nullable Key owner) {
+            if (owner == null) {
+                this.entityOnly = false;
+            } else {
+                this.owners.add(owner);
+            }
+        }
     }
 }
