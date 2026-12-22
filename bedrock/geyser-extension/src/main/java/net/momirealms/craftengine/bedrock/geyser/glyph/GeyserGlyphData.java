@@ -21,6 +21,9 @@ public final class GeyserGlyphData {
     private final Map<String, Int2IntMap> replacements = new HashMap<>();
     private final Map<String, CachedImage> inlineImages = new HashMap<>();
     private final BitSet inlineCharacters = new BitSet();
+    private final BitSet itemSources = new BitSet();
+    private final BitSet itemTargets = new BitSet();
+    private final int firstItemSource;
     private final BitSet negativeSpaces = new BitSet();
     @Nullable
     private final ContainerTitleLayout layout;
@@ -29,6 +32,7 @@ public final class GeyserGlyphData {
         this.data = FontData.EMPTY;
         this.verticalOffsets = Map.of();
         this.layout = null;
+        this.firstItemSource = -1;
     }
 
     public GeyserGlyphData(FontData data, Map<String, Integer> verticalOffsets) {
@@ -49,9 +53,14 @@ public final class GeyserGlyphData {
                 }
                 if (glyph.character() != code) {
                     this.replacements.computeIfAbsent(font.getKey(), key -> new Int2IntOpenHashMap()).put(code, glyph.character());
+                    if (isItemGlyph(font.getValue(), code, glyph) && this.image(font.getKey(), code) == null) {
+                        this.itemSources.set(code);
+                        this.itemTargets.set(glyph.character());
+                    }
                 }
             }
         }
+        this.firstItemSource = Math.min(Character.MIN_HIGH_SURROGATE, this.itemSources.nextSetBit(0));
         data.guiImages().forEach((font, images) -> {
             Int2IntMap mapped = this.replacements.get(font);
             Int2ObjectMaps.fastForEach(images, entry -> {
@@ -109,6 +118,55 @@ public final class GeyserGlyphData {
             i += Character.charCount(code);
         }
         return false;
+    }
+
+    public boolean hasItemGlyphs() {
+        return this.firstItemSource >= 0;
+    }
+
+    public boolean hasDefaultReplacement(String text) {
+        Int2IntMap defaults = this.replacements.get("minecraft:default");
+        if (defaults != null) {
+            for (int i = 0; i < text.length();) {
+                int code = text.codePointAt(i);
+                if (defaults.containsKey(code)) {
+                    return true;
+                }
+                i += Character.charCount(code);
+            }
+        }
+        return false;
+    }
+
+    public boolean mayNeedItemGlyphs(String text) {
+        return this.mayNeedItemGlyphs(text, false);
+    }
+
+    public boolean mayNeedItemGlyphs(String text, boolean includeTargets) {
+        int first = includeTargets ? 0 : this.firstItemSource;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '§') {
+                i++;
+                continue;
+            }
+            if (c < first) {
+                continue;
+            }
+            int code = c;
+            if (Character.isHighSurrogate(c)) {
+                code = text.codePointAt(i);
+                i += Character.charCount(code) - 1;
+            }
+            if (this.itemSources.get(code) || (includeTargets && this.itemTargets.get(code))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isItemGlyph(FontData.Font font, int code, FontGlyph glyph) {
+        return glyph.visible() && glyph.character(code) != code && glyph.renderedAdvance() != FontGlyph.NATIVE_FALLBACK && !font.hudUnicode(code);
     }
 
     @Nullable

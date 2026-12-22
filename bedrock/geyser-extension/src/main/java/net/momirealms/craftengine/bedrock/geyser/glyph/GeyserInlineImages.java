@@ -192,7 +192,7 @@ public final class GeyserInlineImages {
         return this.icons.size() == initialIcons && line.contentEquals(output) ? line : output.toString();
     }
 
-    private static int skipFormatting(String line, int start) {
+    static int skipFormatting(String line, int start) {
         while (start + 1 < line.length() && line.charAt(start) == '§') {
             start += 2;
         }

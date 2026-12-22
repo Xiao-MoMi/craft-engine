@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdap
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedVariant;
 import net.momirealms.craftengine.bedrock.geyser.item.component.*;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserRegistrationPlan;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
@@ -287,7 +288,8 @@ public final class GeyserItemManager {
     }
 
     public void init(GeyserPlayerManager players) {
-        if (this.bindingPlan == null && !this.extension.extensionData().tooltipStyles().isEmpty()) {
+        GeyserExtensionData data = this.extension.extensionData();
+        if (this.bindingPlan == null && (!data.tooltipStyles().isEmpty() || data.glyphs().hasItemGlyphs())) {
             this.tooltipPlan = new GeyserItemBindingPlan(Map.of(), Map.of(), Map.of(), GeyserHeadItemViews.Plan.EMPTY);
         }
         if (this.shelfViews) {

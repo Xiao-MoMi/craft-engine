@@ -207,7 +207,7 @@ public final class GeyserPlayer {
         if (wasLoaded == loaded) {
             return;
         }
-        if (this.items == null && !this.tooltipStyles.isEmpty()) {
+        if (this.items == null) {
             if (loaded) {
                 this.tooltipItems = this.extension.itemManager().initTooltipPlayer(this);
             } else if (this.tooltipItems != null) {
@@ -288,6 +288,15 @@ public final class GeyserPlayer {
 
     public GeyserGlyphData glyphs() {
         return this.extension.extensionData().glyphs();
+    }
+
+    @Nullable
+    public GeyserGlyphData itemGlyphs() {
+        if (!this.clientPackLoaded() || this.closed) {
+            return null;
+        }
+        GeyserGlyphData data = this.glyphs();
+        return data.hasItemGlyphs() ? data : null;
     }
 
     public Map<String, String> tooltipStyles() {

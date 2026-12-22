@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.registry.type.ItemMappingsProxy;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
@@ -32,9 +33,11 @@ final class GeyserCreativeCatalog {
     private final Map<ItemData, ItemStack> javaStacksByEntry;
     private final Map<ItemDefinition, ItemMapping> reverseMappings;
     private final Map<String, String> tooltipStyles;
+    private final @Nullable GeyserGlyphData itemGlyphs;
 
-    GeyserCreativeCatalog(ItemMappings base, int expectedEntries, Map<String, String> tooltipStyles) {
+    GeyserCreativeCatalog(ItemMappings base, int expectedEntries, Map<String, String> tooltipStyles, @Nullable GeyserGlyphData itemGlyphs) {
         this.tooltipStyles = tooltipStyles;
+        this.itemGlyphs = itemGlyphs;
         this.entries = new ArrayList<>(base.getCreativeItems().size() + expectedEntries);
         this.entries.addAll(base.getCreativeItems());
         this.groups = new ArrayList<>(base.getCreativeItemGroups());
@@ -54,6 +57,11 @@ final class GeyserCreativeCatalog {
         return this.tooltipStyles;
     }
 
+    @Nullable
+    GeyserGlyphData itemGlyphs() {
+        return this.itemGlyphs;
+    }
+
     void append(GeyserPlayer player, ItemStack stack, Map<String, CreativeItemCategory> categoriesByVariant, ExtensionLogger logger) {
         GeyserSession session = player.session();
         ItemData appearance;
@@ -65,11 +73,15 @@ final class GeyserCreativeCatalog {
         }
         CreativeItemCategory category = categoriesByVariant.get(appearance.getDefinition().getIdentifier());
         if (category != null) {
-            if (!this.tooltipStyles.isEmpty()) {
+            boolean glyphs = this.itemGlyphs != null && GeyserTooltipImages.mayNeedGlyphSource(appearance, this.itemGlyphs);
+            if (!this.tooltipStyles.isEmpty() || glyphs) {
                 GeyserItemStack source = GeyserItemStack.from(session, stack);
-                String prefix = GeyserTooltipStyles.prefix(source, this.tooltipStyles);
+                String prefix = this.tooltipStyles.isEmpty() ? null : GeyserTooltipStyles.prefix(source, this.tooltipStyles);
                 if (prefix != null) {
                     appearance = GeyserTooltipStyles.apply(appearance, source, prefix, player);
+                }
+                if (glyphs) {
+                    appearance = GeyserTooltipImages.applyGlyphs(appearance, source, this.itemGlyphs, session.locale());
                 }
             }
             this.add(stack, appearance, category);
