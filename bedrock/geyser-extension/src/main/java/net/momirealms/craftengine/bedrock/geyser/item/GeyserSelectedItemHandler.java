@@ -22,7 +22,6 @@ import org.geysermc.geyser.inventory.*;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.InventoryUtils;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.jetbrains.annotations.Nullable;
 
@@ -279,10 +278,7 @@ public final class GeyserSelectedItemHandler {
         if (item == null || item.getNetId() <= 0) {
             return helmet ? this.heads.equipped(item) : item;
         }
-        GeyserGlyphData glyphs = this.player.itemGlyphs();
-        if (glyphs != null && !GeyserTooltipImages.mayNeedGlyphSource(item, glyphs)) {
-            glyphs = null;
-        }
+        GeyserGlyphData glyphs = GeyserTooltipImages.glyphsFor(item, this.player.itemGlyphs());
         boolean tooltip = glyphs != null || !this.player.tooltipStyles().isEmpty();
         if (helmet && !tooltip) {
             return this.heads.equipped(item);
@@ -373,13 +369,7 @@ public final class GeyserSelectedItemHandler {
         if (stack.isEmpty()) {
             return false;
         }
-        Map<String, String> styles = this.player.tooltipStyles();
-        if (!styles.isEmpty() && GeyserTooltipStyles.prefix(stack, styles) != null) {
-            return true;
-        }
-        DataComponents patch = stack.getComponents();
-        return this.player.itemGlyphs() != null && patch != null
-                && (patch.contains(DataComponentTypes.CUSTOM_NAME) || patch.contains(DataComponentTypes.ITEM_NAME) || patch.contains(DataComponentTypes.LORE));
+        return GeyserTooltipStyles.prefix(stack, this.player.tooltipStyles()) != null || (this.player.itemGlyphs() != null && GeyserTooltipStyles.hasTextComponents(stack));
     }
 
     private boolean overCapacity() {
@@ -494,7 +484,7 @@ public final class GeyserSelectedItemHandler {
     ) {
         Map<String, String> styles = this.player.tooltipStyles();
         boolean equipment = view == View.EQUIPMENT || view == View.REMOTE;
-        String prefix = !equipment && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
+        String prefix = equipment ? null : GeyserTooltipStyles.prefix(stack, styles);
         boolean head = view == View.HEAD || view == View.OFFHAND || equipment && this.heads.isHeldHead(item);
         if (equipment && selected && !head) {
             selected = this.runtime.hasSelected(item);
@@ -539,12 +529,7 @@ public final class GeyserSelectedItemHandler {
         }
         // 铁砧将输入栏的物品名直接用于重命名，保留 Geyser 发送的原名。
         if ((prefix != null || glyphs != null) && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
-            if (prefix != null) {
-                target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
-            }
-            if (glyphs != null) {
-                target = GeyserTooltipImages.applyGlyphs(target, stack, glyphs, this.session.locale());
-            }
+            target = GeyserTooltipStyles.apply(target, stack, this.player, prefix, glyphs);
         }
         int netId = item.getNetId();
         if (netId <= 0 || view == View.REMOTE || (equipment && this.originals.containsKey(netId) && (!styles.isEmpty() || this.player.itemGlyphs() != null))) {

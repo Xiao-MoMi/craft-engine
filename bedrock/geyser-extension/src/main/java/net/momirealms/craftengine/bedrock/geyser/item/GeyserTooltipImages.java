@@ -41,13 +41,14 @@ final class GeyserTooltipImages {
         return containsGlyphs(item, glyphs, true);
     }
 
-    static boolean mayNeedGlyphSource(ItemData item, GeyserGlyphData glyphs) {
-        return containsGlyphs(item, glyphs, false);
+    @Nullable
+    static GeyserGlyphData glyphsFor(ItemData item, @Nullable GeyserGlyphData glyphs) {
+        return glyphs != null && containsGlyphs(item, glyphs, false) ? glyphs : null;
     }
 
     private static boolean containsGlyphs(ItemData item, GeyserGlyphData glyphs, boolean includeTargets) {
         NbtMap tag = item.getTag();
-        if (tag == null || !glyphs.hasItemGlyphs()) {
+        if (tag == null) {
             return false;
         }
         NbtMap display = tag.getCompound("display");
@@ -68,7 +69,7 @@ final class GeyserTooltipImages {
 
     static ItemData applyGlyphs(ItemData item, GeyserItemStack stack, GeyserGlyphData glyphs, String locale) {
         NbtMap tag = item.getTag();
-        if (tag == null || !glyphs.hasItemGlyphs()) {
+        if (tag == null) {
             return item;
         }
         TooltipDisplay visibility = stack.getComponent(DataComponentTypes.TOOLTIP_DISPLAY);
@@ -77,29 +78,15 @@ final class GeyserTooltipImages {
         }
         NbtMap display = tag.getCompound("display");
         String name = display.getString("Name");
-        GeyserItemGlyphLine matcher = null;
-        String rendered = name;
-        if (glyphs.mayNeedItemGlyphs(name)) {
-            Object source = stack.getComponent(DataComponentTypes.CUSTOM_NAME);
-            if (source == null) {
-                source = stack.getComponent(DataComponentTypes.ITEM_NAME);
-            }
-            if (source != null && mayMapName(source, glyphs)) {
-                matcher = new GeyserItemGlyphLine(glyphs, locale);
-                rendered = matcher.render(source, name, true);
-            }
-        }
-        String[] lines = null;
+        Object sourceName = glyphs.mayNeedItemGlyphs(name) ? glyphName(stack, glyphs) : null;
         List<String> lore = display.getList("Lore", NbtType.STRING);
-        if (!lore.isEmpty() && (visibility == null || !visibility.hiddenComponents().contains(DataComponentTypes.LORE))) {
-            List<?> source = stack.getComponent(DataComponentTypes.LORE);
-            if (source != null && !source.isEmpty() && source.size() <= lore.size()) {
-                if (matcher == null) {
-                    matcher = new GeyserItemGlyphLine(glyphs, locale);
-                }
-                lines = glyphLore(matcher, glyphs, source, lore);
-            }
+        List<?> sourceLore = visibleLore(stack, visibility, lore.size());
+        if (sourceName == null && sourceLore == null) {
+            return item;
         }
+        GeyserItemGlyphLine matcher = new GeyserItemGlyphLine(glyphs, locale);
+        String rendered = sourceName == null ? name : matcher.renderName(sourceName, name);
+        String[] lines = sourceLore == null ? null : glyphLore(matcher, glyphs, sourceLore, lore);
         if (rendered == name && lines == null) {
             return item;
         }
@@ -113,10 +100,26 @@ final class GeyserTooltipImages {
         return item.toBuilder().tag(tag.toBuilder().putCompound("display", result.build()).build()).build();
     }
 
-    private static boolean mayMapName(Object component, GeyserGlyphData glyphs) {
+    @Nullable
+    private static Object glyphName(GeyserItemStack stack, GeyserGlyphData glyphs) {
+        Object custom = stack.getComponent(DataComponentTypes.CUSTOM_NAME);
+        Object source = custom != null ? custom : stack.getComponent(DataComponentTypes.ITEM_NAME);
+        if (source == null || !AdventureTextComponentProxy.CLASS.isInstance(source)) {
+            return source;
+        }
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
-        return !AdventureTextComponentProxy.CLASS.isInstance(component) || proxy.font(component) != null
-                || !proxy.children(component).isEmpty() || glyphs.hasDefaultReplacement(AdventureTextComponentProxy.INSTANCE.content(component));
+        return proxy.font(source) != null
+                || !proxy.children(source).isEmpty()
+                || glyphs.hasDefaultReplacement(AdventureTextComponentProxy.INSTANCE.content(source)) ? source : null;
+    }
+
+    @Nullable
+    private static List<?> visibleLore(GeyserItemStack stack, @Nullable TooltipDisplay visibility, int lineCount) {
+        if (lineCount == 0 || (visibility != null && visibility.hiddenComponents().contains(DataComponentTypes.LORE))) {
+            return null;
+        }
+        List<?> source = stack.getComponent(DataComponentTypes.LORE);
+        return source == null || source.isEmpty() || source.size() > lineCount ? null : source;
     }
 
     @Nullable
@@ -221,13 +224,10 @@ final class GeyserTooltipImages {
         int nameCount = this.images.icons().size();
         String[] lines = null;
         if (!lore.isEmpty()) {
-            TooltipDisplay visibility = stack.getComponent(DataComponentTypes.TOOLTIP_DISPLAY);
-            if (visibility == null || !visibility.hiddenComponents().contains(DataComponentTypes.LORE)) {
-                List<?> source = stack.getComponent(DataComponentTypes.LORE);
-                if (source != null && !source.isEmpty() && source.size() <= lore.size()) {
-                    int y = height(name) + LINE_HEIGHT * tag.getList("ench", NbtType.COMPOUND).size();
-                    lines = this.replaceLore(source, lore, y);
-                }
+            List<?> source = visibleLore(stack, stack.getComponent(DataComponentTypes.TOOLTIP_DISPLAY), lore.size());
+            if (source != null) {
+                int y = height(name) + LINE_HEIGHT * tag.getList("ench", NbtType.COMPOUND).size();
+                lines = this.replaceLore(source, lore, y);
             }
         }
         if (rendered == name && lines == null) {

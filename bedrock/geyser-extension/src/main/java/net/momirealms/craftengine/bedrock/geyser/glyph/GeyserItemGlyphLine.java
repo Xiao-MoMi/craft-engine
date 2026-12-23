@@ -93,8 +93,8 @@ public final class GeyserItemGlyphLine implements GeyserTextParts.PartSink {
         this.last.font = data;
     }
 
-    public String render(Object component, String line, boolean name) {
-        String rendered = this.collect(component) ? this.match(line, name, true) : null;
+    public String renderName(Object component, String line) {
+        String rendered = this.collect(component) ? this.match(line, true, true) : null;
         return rendered == null ? line : rendered;
     }
 

@@ -73,16 +73,11 @@ final class GeyserCreativeCatalog {
         }
         CreativeItemCategory category = categoriesByVariant.get(appearance.getDefinition().getIdentifier());
         if (category != null) {
-            boolean glyphs = this.itemGlyphs != null && GeyserTooltipImages.mayNeedGlyphSource(appearance, this.itemGlyphs);
-            if (!this.tooltipStyles.isEmpty() || glyphs) {
+            GeyserGlyphData glyphs = GeyserTooltipImages.glyphsFor(appearance, this.itemGlyphs);
+            if (!this.tooltipStyles.isEmpty() || glyphs != null) {
                 GeyserItemStack source = GeyserItemStack.from(session, stack);
-                String prefix = this.tooltipStyles.isEmpty() ? null : GeyserTooltipStyles.prefix(source, this.tooltipStyles);
-                if (prefix != null) {
-                    appearance = GeyserTooltipStyles.apply(appearance, source, prefix, player);
-                }
-                if (glyphs) {
-                    appearance = GeyserTooltipImages.applyGlyphs(appearance, source, this.itemGlyphs, session.locale());
-                }
+                String prefix = GeyserTooltipStyles.prefix(source, this.tooltipStyles);
+                appearance = GeyserTooltipStyles.apply(appearance, source, player, prefix, glyphs);
             }
             this.add(stack, appearance, category);
         }
