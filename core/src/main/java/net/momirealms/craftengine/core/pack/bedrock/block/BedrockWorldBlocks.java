@@ -241,6 +241,9 @@ public final class BedrockWorldBlocks {
                     BedrockElementGeometry.Material material = bindings.get(key);
                     if (material == null) {
                         TextureData data = this.textures.read(face.texture(), TextureUsage.BLOCK);
+                        if (key.tint().color() != 0xffffff) {
+                            data = data.forDerivedImage();
+                        }
                         this.atlas.validate(data, face.texture().sprite().asString());
                         float size = Math.max(data.image().getWidth(), data.image().getHeight());
                         String slot = "layer" + bindings.size();

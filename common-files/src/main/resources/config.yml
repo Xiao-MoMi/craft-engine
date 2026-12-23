@@ -839,6 +839,20 @@ bedrock:
         # 1 keeps the original size. 2 halves the scale around the layer pivot.
         # After changing this value reload BetterHud and regenerate .cedata.
         static-gui-scale: 1
+  # Resize textures for native entities, display entities, items, furniture and blocks.
+  # Mobile devices generally have lower performance, so appropriately reducing texture size can help improve mobile performance.
+  texture-rescale:
+    # Minimum original longest side -> target longest side in pixels. Set rules to {} to disable resizing.
+    # Only the highest matching threshold applies. Images never upscale. Animations use the frame size.
+    rules:
+      "8192": 4096
+      "4096": 2048
+      "2048": 1024
+    # Match source PNG paths in the input Java ZIP after any Java obfuscation, or native model IDs.
+    # * matches within one directory and ** can span directories.
+    # A match on any input protects the composite image. Flipbook limits still apply.
+    # Examples include assets/demo/textures/item/sword.png, assets/demo/textures/furniture/** and modelengine:mf_goosezilla_phase2
+    exclude: []
   flipbook:
     # Maximum height in pixels of one vertical block-animation texture, including all frames.
     # Microsoft recommends flipbooks up to 2048x2048 for consistent results across Bedrock devices.
@@ -930,8 +944,10 @@ bedrock:
     #     prebaked_colors: []
     overrides: []
   display-entity:
+    # Maximum shapes per Bedrock display entity. Use a positive integer. Shared shapes count once.
+    max-shapes-per-entity: 16
     # Dyeable materials on item displays and furniture. -1 disables dynamic dye.
-    dye-max-layers: 6
+    dye-max-layers: 8
     # Match one or more original Java minecraft:item_model IDs.
     # overrides:
     #   - item_model:

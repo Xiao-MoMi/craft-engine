@@ -29,6 +29,7 @@ public final class BedrockRegistrationPlans {
     private final Set<String> items = new HashSet<>();
     private final Set<String> blocks = new HashSet<>();
     private final PlayerHeadIndex playerHeads = new PlayerHeadIndex();
+    private final BedrockDisplayPartitions displayPartitions = new BedrockDisplayPartitions();
     private final BedrockAttachableTemplates templates;
     private final Map<String, String> displayHeads = new HashMap<>();
     private Map<String, String> geometryAliases = Map.of();
@@ -51,6 +52,10 @@ public final class BedrockRegistrationPlans {
 
     public PlayerHeadIndex playerHeads() {
         return this.playerHeads;
+    }
+
+    public BedrockDisplayPartitions displayPartitions() {
+        return this.displayPartitions;
     }
 
     void geometryAliases(Map<String, String> aliases) {

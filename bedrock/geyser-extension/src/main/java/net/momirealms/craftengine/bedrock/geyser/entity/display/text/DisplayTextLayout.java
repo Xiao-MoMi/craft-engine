@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,15 +71,15 @@ public record DisplayTextLayout(List<Line> lines, int width) {
         return new FormattedParts(expanded == null ? parts : expanded.finish(), trailingFormat);
     }
 
-    static DisplayTextLayout wrap(List<GuiTitlePart> source, GeyserGlyphData glyphs, int maxWidth, String locale) {
+    static DisplayTextLayout wrap(List<GuiTitlePart> source, GeyserGlyphData glyphs, int maxWidth, String locale, boolean splitFonts) {
         FormattedParts formatted = expandFormatting(source);
         List<GuiTitlePart> parts = formatted.parts();
         if (parts.size() == 1) {
             GuiTitlePart part = parts.getFirst();
             if (part.font().equals(DEFAULT_FONT) && glyphs.verticalOffset(DEFAULT_FONT) == 0 && part.color() == 0xffffff && part.decorations() == 0) {
-                FontData.Font font = glyphs.font(DEFAULT_FONT);
-                if (isPlainText(part.text(), font)) {
-                    return splitPlain(part.text(), maxWidth, font, formatted.trailingFormat());
+                DisplayTextLayout plain = wrapPlain(part.text(), glyphs.font(DEFAULT_FONT), maxWidth, formatted.trailingFormat(), splitFonts);
+                if (plain != null) {
+                    return plain;
                 }
             }
         }
@@ -89,15 +90,10 @@ public record DisplayTextLayout(List<Line> lines, int width) {
             partStarts[index + 1] = text.length();
         }
         float[] advances = new float[text.length()];
-        boolean plain = true;
-        boolean needsPositioning = false;
         for (int partIndex = 0; partIndex < parts.size(); partIndex++) {
             GuiTitlePart part = parts.get(partIndex);
             FontData.Font font = glyphs.font(part.font());
             boolean bold = (part.decorations() & 2) != 0;
-            boolean shifted = glyphs.verticalOffset(part.font()) != 0;
-            needsPositioning |= shifted;
-            plain &= !shifted && part.font().equals(DEFAULT_FONT) && part.color() == 0xFFFFFF && part.decorations() == 0;
             for (int index = partStarts[partIndex]; index < partStarts[partIndex + 1];) {
                 int codepoint = part.text().codePointAt(index - partStarts[partIndex]);
                 if (codepoint >= Character.MIN_SURROGATE && codepoint <= Character.MAX_SURROGATE) {
@@ -106,62 +102,51 @@ public record DisplayTextLayout(List<Line> lines, int width) {
                 }
                 if (codepoint != '\n') {
                     advances[index] = font.advance(codepoint, bold);
-                    needsPositioning |= advances[index] < 0;
-                    plain = plain && isPlainGlyph(codepoint, font);
                 }
                 index += Character.charCount(codepoint);
             }
         }
-
-        boolean plainText = plain;
-        boolean positionLines = needsPositioning;
-        return split(text, (index, codepoint) -> advances[index], maxWidth, formatted.trailingFormat(), new LineText() {
-            private int firstPart;
-
-            @Override
-            public Line slice(int start, int end, int width) {
-                if (plainText) {
-                    return new Line(text.substring(start, end), width);
-                }
-                while (this.firstPart < parts.size() && partStarts[this.firstPart + 1] <= start) {
-                    this.firstPart++;
-                }
-                return serializeLine(
-                        parts,
-                        partStarts,
-                        this.firstPart,
-                        start,
-                        end,
-                        width,
-                        locale,
-                        glyphs,
-                        positionLines
-                );
-            }
-        });
+        StyledLines contents = new StyledLines(
+                parts,
+                partStarts,
+                advances,
+                glyphs,
+                locale,
+                splitFonts
+        );
+        return split(text, (index, codepoint) -> advances[index], maxWidth, formatted.trailingFormat(), contents);
     }
 
     @FunctionalInterface
     private interface LineText {
-        Line slice(int start, int end, int width);
+        Line slice(int start, int end, float width);
     }
 
-    private static boolean isPlainText(String text, FontData.Font font) {
-        for (int i = 0; i < text.length(); i++) {
-            char character = text.charAt(i);
-            if (character != '\n' && !isPlainGlyph(character, font)) {
-                return false;
+    @Nullable
+    private static DisplayTextLayout wrapPlain(String text, FontData.Font font, int maxWidth, boolean trailingFormat, boolean splitFonts) {
+        boolean ascii = true;
+        boolean hasRendering = font.hasRendering();
+        for (int index = 0; index < text.length();) {
+            int code = text.codePointAt(index);
+            index += Character.charCount(code);
+            if (code == '\n') {
+                continue;
+            }
+            if (code < ' ' || (code >= Character.MIN_SURROGATE && code <= Character.MAX_SURROGATE)) {
+                return null;
+            }
+            ascii &= code <= '~';
+            if (hasRendering) {
+                FontGlyph glyph = font.glyph(code);
+                if (glyph != null && (glyph.character(code) != code || (glyph.renderedAdvance() >= 0 && glyph.renderedAdvance() != font.advance(code, false)))) {
+                    return null;
+                }
             }
         }
-        return true;
-    }
-
-    private static boolean isPlainGlyph(int codepoint, FontData.Font font) {
-        if (codepoint < ' ' || codepoint > '~') {
-            return false;
+        if (ascii) {
+            return split(text, (index, code) -> font.advance(code, false), maxWidth, trailingFormat, (start, end, width) -> new Line(text.substring(start, end), width, BedrockTextFont.BITMAP));
         }
-        FontGlyph glyph = font.glyph(codepoint);
-        return glyph == null || glyph.character(codepoint) == codepoint;
+        return splitPlain(text, maxWidth, font, trailingFormat, splitFonts);
     }
 
     @FunctionalInterface
@@ -169,8 +154,60 @@ public record DisplayTextLayout(List<Line> lines, int width) {
         float at(int index, int codepoint);
     }
 
-    private static DisplayTextLayout splitPlain(String text, int maxWidth, FontData.Font font, boolean trailingFormat) {
-        return split(text, (index, codepoint) -> font.advance(codepoint, false), maxWidth, trailingFormat, (start, end, width) -> new Line(text.substring(start, end), width));
+    @FunctionalInterface
+    private interface TextSlice {
+        String get(int start, int end);
+    }
+
+    private static DisplayTextLayout splitPlain(String text, int maxWidth, FontData.Font font, boolean trailingFormat, boolean splitFonts) {
+        Advance advances = (index, codepoint) -> font.advance(codepoint, false);
+        return splitNative(
+                text,
+                advances,
+                maxWidth,
+                trailingFormat,
+                splitFonts,
+                text::substring
+        );
+    }
+
+    private static DisplayTextLayout splitNative(
+            String text,
+            Advance advances,
+            int maxWidth,
+            boolean trailingFormat,
+            boolean splitFonts,
+            TextSlice contents
+    ) {
+        return split(text, advances, maxWidth, trailingFormat, (start, end, width) -> {
+            List<Piece> pieces = null;
+            BedrockTextFont current = BedrockTextFont.UNSET;
+            int first = start;
+            float left = -width * 0.5f;
+            float cursor = left;
+            for (int index = start; index < end;) {
+                int code = text.codePointAt(index);
+                BedrockTextFont next = BedrockTextFont.of(code);
+                if (splitFonts && current.breaksBefore(next)) {
+                    if (pieces == null) {
+                        pieces = new ArrayList<>();
+                    }
+                    pieces.add(new Piece(contents.get(first, index), (left + cursor) * 0.5f, 0, current));
+                    left = cursor;
+                    first = index;
+                    current = next;
+                } else {
+                    current = current.include(next);
+                }
+                cursor += advances.at(index, code);
+                index += Character.charCount(code);
+            }
+            if (pieces == null) {
+                return new Line(contents.get(start, end), width, current);
+            }
+            pieces.add(new Piece(contents.get(first, end), (left + cursor) * 0.5f, 0, current));
+            return new Line(pieces, width);
+        });
     }
 
     private static DisplayTextLayout split(CharSequence text, Advance advances, int maxWidth, boolean trailingFormat, LineText contents) {
@@ -210,211 +247,159 @@ public record DisplayTextLayout(List<Line> lines, int width) {
                 hasWidth |= advance != 0;
                 end += Character.charCount(codepoint);
             }
-            int lineWidth = Math.max(0, (int) Math.ceil(width));
-            lines.add(contents.slice(start, end, lineWidth));
-            maximum = Math.max(maximum, lineWidth);
+            Line line = contents.slice(start, end, Math.max(0, width));
+            lines.add(line);
+            maximum = Math.max(maximum, line.width());
             start = next;
         }
         // 原版保留显式换行或未消费格式码产生的空尾行，自动换行吞掉的末尾空格不产生新行。
         if (start == text.length() && (trailingFormat || (!text.isEmpty() && text.charAt(start - 1) == '\n'))) {
-            lines.add(new Line("", 0));
+            lines.add(new Line("", 0, BedrockTextFont.UNSET));
         }
         return new DisplayTextLayout(lines, maximum);
     }
 
-    private static Line serializeLine(
-            List<GuiTitlePart> parts,
-            int[] starts,
-            int first,
-            int start,
-            int end,
-            int width,
-            String locale,
-            GeyserGlyphData fonts,
-            boolean positionLines
-    ) {
-        GuiTitlePart.Builder line = new GuiTitlePart.Builder(new ArrayList<>());
-        for (int index = first; index < parts.size() && starts[index] < end; index++) {
-            GuiTitlePart part = parts.get(index);
-            String text = part.text().substring(Math.max(0, start - starts[index]), Math.min(part.text().length(), end - starts[index]));
-            line.append(part.font(), text, part.color(), part.decorations());
-        }
-        List<GuiTitlePart> contents = line.finish();
-        List<Piece> pieces = positionLines ? positionedPieces(contents, fonts, locale) : List.of();
-        String text = GeyserTextParts.serializeParts(inlineSpacing(contents, fonts), locale);
-        return new Line(text, width, Line.hasVisibleText(text), pieces);
-    }
+    private static final class StyledLines implements LineText {
+        private final List<GuiTitlePart> parts;
+        private final int[] starts;
+        private final float[] advances;
+        private final GeyserGlyphData fonts;
+        private final String locale;
+        private final boolean splitFonts;
+        private final GuiTitlePart.Builder run = new GuiTitlePart.Builder(new ArrayList<>());
+        private int firstPart;
+        private List<Piece> pieces;
+        private BedrockTextFont current;
+        private int baseline;
+        private float left;
+        private float rendered;
+        private float gap;
 
-    static List<GuiTitlePart> inlineSpacing(List<GuiTitlePart> parts, GeyserGlyphData fonts) {
-        GuiTitlePart.Builder output = null;
-        double gap = 0;
-        for (int index = 0; index < parts.size(); index++) {
-            GuiTitlePart part = parts.get(index);
-            FontData.Font font = fonts.font(part.font());
-            String text = part.text();
-            boolean bold = (part.decorations() & 2) != 0;
-            int start = 0;
-            for (int offset = 0; offset < text.length();) {
-                int code = text.codePointAt(offset);
-                int next = offset + Character.charCount(code);
-                FontGlyph glyph = font.glyph(code);
-                if (glyph != null && !glyph.visible()) {
-                    if (output == null) {
-                        output = new GuiTitlePart.Builder(new ArrayList<>(parts.subList(0, index)));
-                    }
-                    if (start < offset) {
-                        appendInlineGap(output, gap);
-                        gap = 0;
-                        output.append(part.font(), text.substring(start, offset), part.color(), part.decorations());
-                    }
-                    gap += font.advance(code, bold);
-                    start = next;
+        private StyledLines(
+                List<GuiTitlePart> parts,
+                int[] starts,
+                float[] advances,
+                GeyserGlyphData fonts,
+                String locale,
+                boolean splitFonts
+        ) {
+            this.parts = parts;
+            this.starts = starts;
+            this.advances = advances;
+            this.fonts = fonts;
+            this.locale = locale;
+            this.splitFonts = splitFonts;
+        }
+
+        @Override
+        public Line slice(int start, int end, float width) {
+            this.pieces = null;
+            this.current = BedrockTextFont.UNSET;
+            this.baseline = 0;
+            this.left = -width * 0.5f;
+            this.rendered = 0;
+            this.gap = 0;
+            while (this.firstPart < this.parts.size() && this.starts[this.firstPart + 1] <= start) {
+                this.firstPart++;
+            }
+            for (int index = this.firstPart; index < this.parts.size() && this.starts[index] < end; index++) {
+                GuiTitlePart part = this.parts.get(index);
+                int origin = this.starts[index];
+                this.append(part, origin, Math.max(0, start - origin), Math.min(part.text().length(), end - origin));
+            }
+            if (this.pieces == null && (this.gap == 0 || this.canPad(BedrockTextFont.UNSET))) {
+                if (this.gap != 0) {
+                    this.pad();
                 }
-                offset = next;
+                return new Line(this.serializeRun(), width, this.current);
             }
-            if (output != null && start < text.length()) {
-                appendInlineGap(output, gap);
-                gap = 0;
-                output.append(part.font(), text.substring(start), part.color(), part.decorations());
-            }
-        }
-        if (output == null) {
-            return parts;
-        }
-        appendInlineGap(output, gap);
-        return output.finish();
-    }
-
-    private static int appendInlineGap(GuiTitlePart.Builder output, double gap) {
-        // 整行中两次可见绘制之间只能前进 0 或至少 2 像素，等距时向前取整。
-        if (gap >= 1) {
-            int width = Math.max(2, (int) Math.round(gap));
-            StringBuilder text = new StringBuilder();
-            ContainerTitleLayout.appendSpacers(text, width);
-            output.append(GeyserGlyphSerializer.RESOLVED_FONT, text.toString(), 0xffffff, 0);
-            return width;
-        }
-        return 0;
-    }
-
-    static List<Piece> positionedPieces(List<GuiTitlePart> parts, GeyserGlyphData fonts, String locale) {
-        float width = 0;
-        float gap = 0;
-        boolean backtracks = false;
-        boolean shifted = false;
-        boolean onlyImages = true;
-        for (GuiTitlePart part : parts) {
-            FontData.Font font = fonts.font(part.font());
-            boolean bold = (part.decorations() & 2) != 0;
-            int offset = fonts.verticalOffset(part.font());
-            for (int i = 0; i < part.text().length();) {
-                int code = part.text().codePointAt(i);
-                i += Character.charCount(code);
-                FontGlyph glyph = font.glyph(code);
-                float advance = font.advance(code, bold);
-                width += advance;
-                if (glyph != null && !glyph.visible()) {
-                    gap += advance;
-                } else {
-                    shifted |= offset != 0;
-                    backtracks |= gap < 0;
-                    onlyImages &= glyph != null && glyph.bearing() != 0;
-                    gap = 0;
-                }
-            }
-        }
-        if (!shifted && !backtracks && gap >= 0) {
-            return List.of();
+            this.flush();
+            return new Line(this.pieces, width);
         }
 
-        // Java 游标决定每段的起点，基岩字宽决定该段 DebugText 的中心。
-        List<Piece> pieces = new ArrayList<>();
-        GuiTitlePart.Builder run = new GuiTitlePart.Builder(new ArrayList<>());
-        float cursor = -Math.max(0, width) * 0.5f;
-        float start = cursor;
-        float rendered = 0;
-        int baseline = 0;
-        gap = 0;
-        for (GuiTitlePart part : parts) {
-            FontData.Font font = fonts.font(part.font());
-            int offset = fonts.verticalOffset(part.font());
+        private void append(GuiTitlePart part, int origin, int from, int to) {
+            FontData.Font font = this.fonts.font(part.font());
+            int offset = this.fonts.verticalOffset(part.font());
             boolean bold = (part.decorations() & 2) != 0;
             String text = part.text();
-            int slice = 0;
-            for (int i = 0; i < text.length();) {
+            int slice = from;
+            for (int i = from; i < to;) {
                 int code = text.codePointAt(i);
                 int next = i + Character.charCount(code);
                 FontGlyph glyph = font.glyph(code);
-                float advance = font.advance(code, bold);
+                float advance = this.advances[origin + i];
                 if (glyph != null && !glyph.visible()) {
-                    run.append(part.font(), text.substring(slice, i), part.color(), part.decorations());
+                    this.run.append(part.font(), text.substring(slice, i), part.color(), part.decorations());
                     slice = next;
-                    gap += advance;
+                    this.gap += advance;
                 } else {
-                    if (onlyImages || gap < 0 || offset != baseline) {
-                        flushPiece(
-                                run,
-                                pieces,
-                                start,
-                                rendered,
-                                baseline,
-                                locale
-                        );
-                        start = cursor;
-                        rendered = 0;
-                        baseline = offset;
-                    } else if (gap > 0) {
-                        rendered += appendInlineGap(run, gap);
+                    BedrockTextFont face = BedrockTextFont.of(glyph == null ? code : glyph.character(code));
+                    boolean separate = offset != this.baseline || (this.splitFonts && this.current.breaksBefore(face));
+                    if (separate || this.gap != 0) {
+                        this.run.append(part.font(), text.substring(slice, i), part.color(), part.decorations());
+                        slice = i;
+                        if (separate || !this.canPad(face)) {
+                            this.flush();
+                            this.baseline = offset;
+                        } else {
+                            this.pad();
+                        }
                     }
-                    gap = 0;
+                    this.current = this.current.include(face);
                     float glyphWidth = glyph != null && glyph.renderedAdvance() >= 0 ? glyph.renderedAdvance() + (bold ? 1 : 0) : advance;
-                    rendered += glyphWidth;
-                    if (onlyImages) {
-                        run.append(part.font(), text.substring(i, next), part.color(), part.decorations());
-                        slice = next;
-                    }
+                    this.rendered += glyphWidth;
+                    this.gap = advance - glyphWidth;
                 }
-                cursor += advance;
                 i = next;
             }
-            run.append(part.font(), text.substring(slice), part.color(), part.decorations());
+            this.run.append(part.font(), text.substring(slice, to), part.color(), part.decorations());
         }
-        flushPiece(
-                run,
-                pieces,
-                start,
-                rendered,
-                baseline,
-                locale
-        );
-        return pieces;
-    }
 
-    private static void flushPiece(
-            GuiTitlePart.Builder run,
-            List<Piece> pieces,
-            float start,
-            float width,
-            int baseline,
-            String locale
-    ) {
-        List<GuiTitlePart> contents = run.finish();
-        if (!contents.isEmpty()) {
-            String text = GeyserTextParts.serializeParts(contents, locale);
-            pieces.add(new Piece(text, GeyserTextDisplayEntity.withoutTextColors(text), start + width * 0.5f, baseline));
+        private boolean canPad(BedrockTextFont next) {
+            // 私用区间距只能表示至少 2 个整像素，且会让同一段的位图文字切换到细字体。
+            return this.gap >= 2 && this.gap == (int) this.gap &&
+                    (!this.splitFonts || (this.current != BedrockTextFont.BITMAP && next != BedrockTextFont.BITMAP));
+        }
+
+        private void pad() {
+            StringBuilder text = new StringBuilder();
+            ContainerTitleLayout.appendSpacers(text, (int) this.gap);
+            this.run.append(GeyserGlyphSerializer.RESOLVED_FONT, text.toString(), 0xffffff, 0);
+            this.rendered += this.gap;
+            this.current = BedrockTextFont.UNICODE;
+        }
+
+        private void flush() {
+            if (this.pieces == null) {
+                this.pieces = new ArrayList<>();
+            }
+            // Java 游标决定下段起点，基岩字宽决定本段 DebugText 的中心。
+            if (this.current == BedrockTextFont.UNSET) {
+                this.run.finish().clear();
+            } else {
+                this.pieces.add(new Piece(this.serializeRun(), this.left + this.rendered * 0.5f, this.baseline, this.current));
+            }
+            this.left += this.rendered + this.gap;
+            this.rendered = 0;
+            this.current = BedrockTextFont.UNSET;
+        }
+
+        private String serializeRun() {
+            List<GuiTitlePart> contents = this.run.finish();
+            String text = GeyserTextParts.serializeParts(contents, this.locale);
             contents.clear();
+            return text;
         }
     }
 
-    static DisplayTextLayout wrapLegacy(String text, int maxWidth, FontData.Font font) {
+    static DisplayTextLayout wrapLegacy(String text, int maxWidth, FontData.Font font, boolean splitFonts) {
         if (text.indexOf('§') < 0) {
-            return splitPlain(text, maxWidth, font, false);
+            return splitPlain(text, maxWidth, font, false, splitFonts);
         }
-        StringBuilder visible = new StringBuilder();
+        StringBuilder visible = new StringBuilder(text.length());
         float[] advances = new float[text.length()];
         List<FormatChange> changes = new ArrayList<>();
-        String format = "";
-        String color = "";
+        char color = 0;
         boolean formatChanged = false;
         boolean bold = false;
         boolean italic = false;
@@ -434,7 +419,7 @@ public record DisplayTextLayout(List<Line> lines, int width) {
                     case 'l' -> bold = true;
                     case 'o' -> italic = true;
                     default -> {
-                        color = code == 'r' ? "" : "§" + code;
+                        color = code == 'r' ? 0 : code;
                         if (code == 'r' || "0123456789abcdef".indexOf(code) >= 0) {
                             bold = false;
                             italic = false;
@@ -442,51 +427,99 @@ public record DisplayTextLayout(List<Line> lines, int width) {
                         }
                     }
                 }
-                format = color + (obfuscated ? "§k" : "") + (bold ? "§l" : "") + (italic ? "§o" : "");
                 continue;
             }
             int offset = visible.length();
             if (formatChanged) {
-                changes.add(new FormatChange(offset, rawIndex - offset, format));
+                changes.add(new FormatChange(
+                        offset,
+                        rawIndex - offset,
+                        color,
+                        bold,
+                        italic,
+                        obfuscated
+                ));
                 formatChanged = false;
             }
             advances[offset] = font.advance(character, bold);
             visible.appendCodePoint(character);
         }
-        return split(visible, (index, codepoint) -> advances[index], maxWidth, formatChanged, new LineText() {
+        int visibleLength = visible.length();
+        TextSlice contents = new TextSlice() {
             private int nextChange;
-            private int skipped;
-            private String prefix = "";
+            private FormatChange active;
 
             @Override
-            public Line slice(int start, int end, int width) {
+            public String get(int start, int end) {
                 int rawStart = this.rawOffset(start);
-                String active = this.prefix;
-                String line = text.substring(rawStart, this.rawOffset(end));
-                return new Line(start == 0 || line.isEmpty() || active.isEmpty() ? line : active + line, width);
+                FormatChange prefix = this.active;
+                int rawEnd = this.rawOffset(end);
+                if (prefix == null || rawStart == rawEnd) {
+                    return text.substring(rawStart, rawEnd);
+                }
+                return prefix.apply(text, rawStart, rawEnd);
             }
 
             private int rawOffset(int visibleOffset) {
                 // 紧邻断点的格式码属于下一行；末尾格式码随原始字符串保留。
                 while (this.nextChange < changes.size() && changes.get(this.nextChange).visibleIndex() < visibleOffset) {
-                    FormatChange change = changes.get(this.nextChange++);
-                    this.skipped = change.skipped();
-                    this.prefix = change.format();
+                    this.active = changes.get(this.nextChange++);
                 }
-                return visibleOffset == visible.length() ? text.length() : visibleOffset + this.skipped;
+                return visibleOffset == visibleLength ? text.length() : visibleOffset + (this.active == null ? 0 : this.active.skipped());
             }
-        });
+        };
+        return splitNative(
+                visible.toString(),
+                (index, codepoint) -> advances[index],
+                maxWidth,
+                formatChanged,
+                splitFonts,
+                contents
+        );
     }
 
-    private record FormatChange(int visibleIndex, int skipped, String format) {
+    private record FormatChange(
+            int visibleIndex,
+            int skipped,
+            char color,
+            boolean bold,
+            boolean italic,
+            boolean obfuscated
+    ) {
+        String apply(String text, int start, int end) {
+            if ((this.color == 0 && !this.bold && !this.italic && !this.obfuscated) || text.startsWith("§r", start)) {
+                return text.substring(start, end);
+            }
+            StringBuilder result = new StringBuilder(end - start + 8);
+            if (this.color != 0) {
+                result.append('§').append(this.color);
+            }
+            if (this.obfuscated) {
+                result.append("§k");
+            }
+            if (this.bold) {
+                result.append("§l");
+            }
+            if (this.italic) {
+                result.append("§o");
+            }
+            return result.append(text, start, end).toString();
+        }
     }
 
-    record Piece(String text, String shadow, float center, int verticalOffset) {
+    record Piece(String text, String shadow, float center, int verticalOffset, float shadowOffset) {
+        Piece(String text, float center, int verticalOffset, BedrockTextFont font) {
+            this(text, GeyserTextDisplayEntity.withoutTextColors(text), center, verticalOffset, font.shadowOffset());
+        }
     }
 
-    record Line(String text, int width, boolean visible, List<Piece> pieces) {
-        Line(String text, int width) {
-            this(text, width, hasVisibleText(text), List.of());
+    record Line(String text, int width, boolean visible, List<Piece> pieces, float shadowOffset) {
+        Line(String text, float width, BedrockTextFont font) {
+            this(text, (int) Math.ceil(width), hasVisibleText(text), List.of(), font.shadowOffset());
+        }
+
+        Line(List<Piece> pieces, float width) {
+            this("", (int) Math.ceil(width), !pieces.isEmpty(), pieces, 0);
         }
 
         private static boolean hasVisibleText(String text) {

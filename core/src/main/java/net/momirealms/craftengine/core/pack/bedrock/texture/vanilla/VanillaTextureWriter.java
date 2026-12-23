@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.texture.vanilla;
 import com.google.gson.JsonArray;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureAnimation;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -14,10 +15,11 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 final class VanillaTextureWriter {
     private final Path root;
@@ -40,22 +42,35 @@ final class VanillaTextureWriter {
         return (this.convertUiTextures || !path.startsWith("textures/ui/")) && !this.textures.contains(path);
     }
 
-    void copyMappedTextures(String owner, List<BedrockTextureRule.Target> targets, int firstTarget, byte[] png) throws IOException {
+    void copyMappedTextures(String owner, List<BedrockTextureRule.Target> targets, int firstTarget, byte[] png, BedrockTextureRescaleSettings rescale) throws IOException {
         ClientPngReader.validateStructure(png);
+        // 从已校验的 IHDR 读取原始尺寸，未命中规则的 PNG 保持直拷。
+        ByteBuffer header = ByteBuffer.wrap(png);
+        int side = Math.max(header.getInt(16), header.getInt(20));
+        boolean shrink = rescale.targetSize(side) < side;
         BufferedImage image = null;
+        BufferedImage scaled = null;
         for (int index = firstTarget; index < targets.size(); index++) {
             BedrockTextureRule.Target target = targets.get(index);
             if (!this.needsMappedTexture(target.path())) {
                 continue;
             }
             BedrockTextureRule.Tga tga = VanillaTextureMappings.INSTANCE.tga(target.path());
-            if (tga != null) {
+            boolean resize = shrink && target.isItemOrBlock();
+            if ((resize || tga != null) && image == null) {
+                image = ClientPngReader.read(new ByteArrayInputStream(png));
                 if (image == null) {
-                    image = ClientPngReader.read(new ByteArrayInputStream(png));
-                    if (image == null) {
-                        throw new IOException("Invalid PNG for " + target.path());
-                    }
+                    throw new IOException("Invalid PNG for " + target.path());
                 }
+            }
+            if (resize) {
+                if (scaled == null) {
+                    scaled = rescale.resize(image);
+                }
+                this.writeStatic(owner, target, scaled);
+                continue;
+            }
+            if (tga != null) {
                 this.writeTga(tga.path(), image);
                 if (!tga.keep()) {
                     this.textures.written(target.path(), owner);
@@ -110,11 +125,14 @@ final class VanillaTextureWriter {
         }
     }
 
-    void writeMappedTexture(String owner, BedrockTextureRule.Target target, TextureData data) throws IOException {
+    void writeMappedTexture(String owner, BedrockTextureRule.Target target, TextureData data, BedrockTextureRescaleSettings rescale) throws IOException {
         TextureAnimation animation = data.animation();
         if (animation == null || target.tiles().isEmpty() || animation.width() != animation.height()) {
-            this.writeFrames(owner, target, List.of(data), List::getFirst);
+            this.writeFrames(owner, target, List.of(data), rescale, (images, settings) -> images.getFirst());
             return;
+        }
+        if (target.isItemOrBlock()) {
+            animation = rescale.resize(data).animation();
         }
         BedrockFlipbookSettings.Layout layout;
         try {
@@ -133,7 +151,7 @@ final class VanillaTextureWriter {
         }
     }
 
-    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs, Function<List<BufferedImage>, BufferedImage> transform) throws IOException {
+    void writeFrames(String owner, BedrockTextureRule.Target target, List<TextureData> inputs, BedrockTextureRescaleSettings rescale, BiFunction<List<BufferedImage>, BedrockTextureRescaleSettings, BufferedImage> transform) throws IOException {
         // 先用各输入的静态图片或动画首帧合成，供静态输出和动画尺寸计算使用。
         List<BufferedImage> frames = new ObjectArrayList<>(inputs.size());
         int interval = 0;
@@ -145,12 +163,14 @@ final class VanillaTextureWriter {
                 interval = MiscUtils.gcd(interval, animation.sampleInterval());
             }
         }
-        BufferedImage first = transform.apply(frames);
+        BufferedImage first = transform.apply(frames, rescale);
         // interval 仍为 0 表示没有动画输入，只需写出一次合成结果。
         if (interval == 0) {
-            if (this.writeImages(owner, target.path(), first, target.firstFrame(), first) && target.firstFrame() != null) {
-                this.registerStaticFlipbook(target);
+            boolean stitched = inputs.size() > 1 && target.path().startsWith("textures/items/") && target.path().endsWith("_atlas.png");
+            if (target.isItemOrBlock() && !stitched) {
+                first = rescale.resize(first);
             }
+            this.writeStatic(owner, target, first);
             return;
         }
         // 没有等价的动画目标时不写入覆盖资源，保留客户端原有效果。
@@ -159,6 +179,7 @@ final class VanillaTextureWriter {
         }
         // 将一个完整周期按固定间隔采样，每张合成帧从上到下排成竖直条带。
         int originalSize = first.getHeight();
+        int frameSize = target.isItemOrBlock() ? rescale.targetSize(originalSize) : originalSize;
         long count = 1;
         int size;
         try {
@@ -168,11 +189,11 @@ final class VanillaTextureWriter {
                     int framesInCycle = animation.duration() / interval;
                     count = count / MiscUtils.gcd((int) count, framesInCycle) * framesInCycle;
                     if (count > this.flipbooks.maxSize()) {
-                        throw new BedrockFlipbookSettings.Oversized(target.path(), originalSize, count, this.flipbooks.maxSize());
+                        throw new BedrockFlipbookSettings.Oversized(target.path(), frameSize, count, this.flipbooks.maxSize());
                     }
                 }
             }
-            size = this.flipbooks.frameSize(originalSize, count, target.path());
+            size = this.flipbooks.frameSize(frameSize, count, target.path());
         } catch (BedrockFlipbookSettings.Oversized exception) {
             TranslationManager.warn("resource_pack.bedrock.flipbook.skipped", target.path(), exception.getMessage());
             return;
@@ -196,14 +217,20 @@ final class VanillaTextureWriter {
                     sampler.render(localTick, 0xffffff, frames.get(index));
                 }
             }
-            BufferedImage image = transform.apply(frames);
+            BufferedImage image = transform.apply(frames, rescale);
             TextureAnimation.copyFrame(image, 0, 0, image.getWidth(), image.getHeight(), 0xffffff, strip, frame);
         }
         // 原版兼容路径沿用变换后的首帧；缩放时与动画条带使用相同的像素采样。
         BufferedImage firstFrame = size == originalSize ? first : strip.getSubimage(0, 0, size, size);
         if (this.writeAnimationImages(owner, target, strip, firstFrame)) {
             this.registerFlipbook(target, target.animationPath(), interval, null, false);
-            this.flipbooks.reportResize(target.path(), originalSize, size);
+            this.flipbooks.reportResize(target.path(), frameSize, size);
+        }
+    }
+
+    private void writeStatic(String owner, BedrockTextureRule.Target target, BufferedImage image) throws IOException {
+        if (this.writeImages(owner, target.path(), image, target.firstFrame(), image) && target.firstFrame() != null) {
+            this.registerStaticFlipbook(target);
         }
     }
 

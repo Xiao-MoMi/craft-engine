@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import org.cloudburstmc.nbt.NbtMap;
@@ -197,7 +198,7 @@ public final class GeyserSelectedItemHandler {
         boolean openContainer = this.isOpenContainer(container);
         List<ItemData> contents = inventory.getContents();
         List<ItemData> changed = null;
-        StackIndex index = contents.size() > 1 && (this.runtime.hasTints() || !this.player.tooltipStyles().isEmpty()) ? new StackIndex() : null;
+        StackIndex index = contents.size() > 1 && (this.runtime.hasTints() || !this.player.tooltipStyles().isEmpty() || this.player.itemGlyphs() != null) ? new StackIndex() : null;
         for (int slot = 0; slot < contents.size(); slot++) {
             ItemData original = contents.get(slot);
             ItemData item = this.renderSlot(original, container, slot, openContainer, index);
@@ -274,8 +275,13 @@ public final class GeyserSelectedItemHandler {
 
     private ItemData renderSlot(ItemData item, int container, int slot, boolean openContainer, @Nullable StackIndex index) {
         boolean helmet = container == ContainerId.ARMOR && slot == 0;
-        if (item == null || item.getNetId() <= 0 || (helmet && this.player.tooltipStyles().isEmpty())) {
+        if (item == null || item.getNetId() <= 0) {
             return helmet ? this.heads.equipped(item) : item;
+        }
+        GeyserGlyphData glyphs = GeyserTooltipImages.glyphsFor(item, this.player.itemGlyphs());
+        boolean tooltip = glyphs != null || !this.player.tooltipStyles().isEmpty();
+        if (helmet && !tooltip) {
+            return this.heads.equipped(item);
         }
         GeyserItemTints tints = this.runtime.tints(item);
         boolean cursor = container == ContainerId.UI && slot == 0;
@@ -283,13 +289,20 @@ public final class GeyserSelectedItemHandler {
         boolean head = offhand || (openContainer || container == ContainerId.INVENTORY || cursor) && this.heads.isSlotHead(item);
         boolean selected = container == ContainerId.INVENTORY && slot == this.session.getPlayerInventory().getHeldItemSlot()
                 && (head || this.runtime.hasSelected(item));
-        if (!head && !selected && tints == GeyserItemTints.DEFAULT && this.player.tooltipStyles().isEmpty()) {
+        if (!head && !selected && tints == GeyserItemTints.DEFAULT && !tooltip) {
             return item;
         }
         GeyserItemStack stack = this.findStack(item.getNetId(), container, slot, index);
         if (stack != null) {
             View view = offhand ? View.OFFHAND : (head ? View.HEAD : View.INVENTORY);
-            item = this.render(item, selected, stack, tints, view);
+            item = this.render(
+                    item,
+                    selected,
+                    stack,
+                    tints,
+                    view,
+                    glyphs
+            );
         }
         return helmet ? this.heads.equipped(item) : item;
     }
@@ -333,7 +346,7 @@ public final class GeyserSelectedItemHandler {
             }
             return;
         }
-        // 单独启用提示框时，客户端已预测普通物品的移动，只需刷新带样式的栈。
+        // 单独启用提示框时，客户端已预测普通物品的移动，只需刷新可能有样式或图标的栈。
         for (long mask = slots.player; mask != 0; mask &= mask - 1) {
             int slot = Long.numberOfTrailingZeros(mask);
             if (!tooltipOnly || this.hasTooltip(this.session.getPlayerInventory().getItem(slot))) {
@@ -353,7 +366,10 @@ public final class GeyserSelectedItemHandler {
     }
 
     private boolean hasTooltip(GeyserItemStack stack) {
-        return !stack.isEmpty() && GeyserTooltipStyles.prefix(stack, this.player.tooltipStyles()) != null;
+        if (stack.isEmpty()) {
+            return false;
+        }
+        return GeyserTooltipStyles.prefix(stack, this.player.tooltipStyles()) != null || (this.player.itemGlyphs() != null && GeyserTooltipStyles.hasTextComponents(stack));
     }
 
     private boolean overCapacity() {
@@ -444,22 +460,36 @@ public final class GeyserSelectedItemHandler {
         if (item == null || stack.isEmpty()) {
             return item;
         }
-        return this.render(item, selected, stack, this.runtime.tints(item), own ? View.EQUIPMENT : View.REMOTE);
+        return this.render(
+                item,
+                selected,
+                stack,
+                this.runtime.tints(item),
+                own ? View.EQUIPMENT : View.REMOTE,
+                null
+        );
     }
 
     private enum View {
         EQUIPMENT, REMOTE, INVENTORY, HEAD, OFFHAND
     }
 
-    private ItemData render(ItemData item, boolean selected, GeyserItemStack stack, GeyserItemTints tints, View view) {
+    private ItemData render(
+            ItemData item,
+            boolean selected,
+            GeyserItemStack stack,
+            GeyserItemTints tints,
+            View view,
+            @Nullable GeyserGlyphData glyphs
+    ) {
         Map<String, String> styles = this.player.tooltipStyles();
         boolean equipment = view == View.EQUIPMENT || view == View.REMOTE;
-        String prefix = !equipment && !styles.isEmpty() ? GeyserTooltipStyles.prefix(stack, styles) : null;
+        String prefix = equipment ? null : GeyserTooltipStyles.prefix(stack, styles);
         boolean head = view == View.HEAD || view == View.OFFHAND || equipment && this.heads.isHeldHead(item);
         if (equipment && selected && !head) {
             selected = this.runtime.hasSelected(item);
         }
-        if (!head && !selected && prefix == null && tints == GeyserItemTints.DEFAULT) {
+        if (!head && !selected && prefix == null && glyphs == null && tints == GeyserItemTints.DEFAULT) {
             return item;
         }
         // 队列中的旧物品包不能读取新物品的颜色。保留 Geyser 原有的组件校验标记。
@@ -498,11 +528,11 @@ public final class GeyserSelectedItemHandler {
             target = tints.render(components == null ? stack::getComponent : components::get, target);
         }
         // 铁砧将输入栏的物品名直接用于重命名，保留 Geyser 发送的原名。
-        if (prefix != null && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
-            target = GeyserTooltipStyles.apply(target, stack, prefix, this.player);
+        if ((prefix != null || glyphs != null) && !(this.session.getOpenInventory() instanceof AnvilContainer anvil && anvil.getInput() == stack)) {
+            target = GeyserTooltipStyles.apply(target, stack, this.player, prefix, glyphs);
         }
         int netId = item.getNetId();
-        if (netId <= 0 || view == View.REMOTE || (equipment && !styles.isEmpty() && this.originals.containsKey(netId))) {
+        if (netId <= 0 || view == View.REMOTE || (equipment && this.originals.containsKey(netId) && (!styles.isEmpty() || this.player.itemGlyphs() != null))) {
             return target;
         }
         if (target == item && ((!head && !selected) || GeyserTooltipStyles.marked(item))) {
@@ -530,9 +560,6 @@ public final class GeyserSelectedItemHandler {
         if (item == null || this.originals.isEmpty()) {
             return item;
         }
-        if (!this.heads.isSlotReplacement(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT && !GeyserTooltipStyles.marked(item)) {
-            return item;
-        }
         int netId = item.getNetId();
         if (netId > 0) {
             GeyserItemReplacement replacement = this.originals.get(netId);
@@ -544,6 +571,11 @@ public final class GeyserSelectedItemHandler {
                 return item;
             }
             return replacement.restore(item);
+        }
+        GeyserGlyphData glyphs = this.player.itemGlyphs();
+        if (!this.heads.isSlotReplacement(item) && !this.runtime.hasSelected(item) && this.runtime.tints(item) == GeyserItemTints.DEFAULT
+                && !GeyserTooltipStyles.marked(item) && (glyphs == null || !GeyserTooltipImages.mayNeedGlyphs(item, glyphs))) {
+            return item;
         }
         StackIndex live = index == null ? new StackIndex() : index;
         ObjectIterator<Int2ObjectMap.Entry<GeyserItemReplacement>> iterator = this.originals.int2ObjectEntrySet().fastIterator();

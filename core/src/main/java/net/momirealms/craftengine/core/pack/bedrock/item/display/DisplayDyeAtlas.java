@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.VectorUtils;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -37,11 +38,12 @@ final class DisplayDyeAtlas {
     private record Palette(int defaultColor, IntList shades) {
     }
 
-    static Map<Integer, Layer> merge(List<BedrockItemGeometry.Material> materials, List<BedrockItemGeometry> geometries,
-                                     List<BedrockItemDisplayGenerator.Part> parts, int maxLayers) throws IOException {
+    static Map<Integer, Layer> merge(List<BedrockItemGeometry.Material> materials, List<BedrockItemGeometry> geometries, List<BedrockItemDisplayGenerator.Part> parts, int maxLayers, int maxSize) throws IOException {
+        // 材质已按原始尺寸缩放，合图只限制排布，保留每块的边缘像素和蒙版采样位置。
+        int maxSide = Math.min(MAX_SIDE, maxSize);
         int count = 0;
         for (BedrockItemGeometry.Material material : materials) {
-            if (eligible(material)) {
+            if (eligible(material, maxSide)) {
                 count++;
             }
         }
@@ -51,7 +53,7 @@ final class DisplayDyeAtlas {
         Tile[] layers = new Tile[materials.size()];
         Map<String, Tile> byName = new HashMap<>();
         for (int i = 0; i < layers.length; i++) {
-            layers[i] = new Tile(i, materials.get(i));
+            layers[i] = new Tile(i, materials.get(i), maxSide);
             byName.put("layer" + i, layers[i]);
         }
         for (int i = 0; i < geometries.size(); i++) {
@@ -99,7 +101,7 @@ final class DisplayDyeAtlas {
             }
         }
         for (List<Tile> group : groups.values()) {
-            pack(group);
+            pack(group, maxSide);
         }
         Map<Integer, Layer> result = new HashMap<>();
         for (Tile tile : layers) {
@@ -110,10 +112,10 @@ final class DisplayDyeAtlas {
         return result;
     }
 
-    private static boolean eligible(BedrockItemGeometry.Material material) {
+    private static boolean eligible(BedrockItemGeometry.Material material, int maxSide) {
         TextureData data = material.data();
-        return material.dyeColor() != null && data.animation() == null && data.vanillaPath() == null && !data.isMissing()
-                && data.image().getWidth() <= MAX_SIDE - 2 && data.image().getHeight() <= MAX_SIDE - 2;
+        return material.dyeColor() != null && data.animation() == null && data.vanillaPath() == null && !data.isMissing() && !data.rescaleExcluded()
+                && data.image().getWidth() <= maxSide - 2 && data.image().getHeight() <= maxSide - 2;
     }
 
     @Nullable
@@ -131,7 +133,7 @@ final class DisplayDyeAtlas {
                 .scale(pose.scale()).translate(-8, -8, -8).scale(16).mul(local).scale(1f / 16);
     }
 
-    private static void pack(List<Tile> tiles) {
+    private static void pack(List<Tile> tiles, int maxSide) {
         if (tiles.size() < 2) {
             return;
         }
@@ -141,11 +143,11 @@ final class DisplayDyeAtlas {
             area += (long) (tile.width + 2) * (tile.height + 2);
             widest = Math.max(widest, tile.width + 2);
         }
-        int middle = Math.clamp((int) Math.ceil(Math.sqrt(area)), widest, MAX_SIDE);
+        int middle = Math.clamp((int) Math.ceil(Math.sqrt(area)), widest, maxSide);
         Layout best = null;
-        for (int width : new int[] {widest, middle, Math.min(MAX_SIDE, middle * 2), MAX_SIDE}) {
+        for (int width : new int[] {widest, middle, Math.min(maxSide, middle * 2), maxSide}) {
             Layout layout = Layout.rows(tiles, width, false);
-            if (layout.height <= MAX_SIDE && (best == null || layout.area() < best.area()
+            if (layout.height <= maxSide && (best == null || layout.area() < best.area()
                     || (layout.area() == best.area() && layout.longSide() < best.longSide()))) {
                 best = layout;
             }
@@ -153,8 +155,8 @@ final class DisplayDyeAtlas {
         // 仅为边缘留出一圈采样像素；不同尺寸造成的大块空白会随每张染色蒙版重复分配。
         if (best == null || best.area() > area + area / 4) {
             int half = tiles.size() / 2;
-            pack(tiles.subList(0, half));
-            pack(tiles.subList(half, tiles.size()));
+            pack(tiles.subList(0, half), maxSide);
+            pack(tiles.subList(half, tiles.size()), maxSide);
             return;
         }
         Layout.rows(tiles, best.width, true);
@@ -192,18 +194,18 @@ final class DisplayDyeAtlas {
 
         Int2ObjectMap<DisplayDyeMasks.Layer> writeMasks(String prefix, String directory, JsonObject textures, Path root) throws IOException {
             int[] pixels = ((DataBufferInt) this.base.getRaster().getDataBuffer()).getData();
-            BufferedImage mask = new BufferedImage(this.base.getWidth(), this.base.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            int[] output = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
+            int[] output = new int[pixels.length];
+            DisplayDyeMasks.Output writer = new DisplayDyeMasks.Output(prefix, directory, textures, root);
             Int2ObjectMap<DisplayDyeMasks.Layer> masks = new Int2ObjectRBTreeMap<>();
             for (int shade : this.shades) {
-                DisplayDyeMasks.Layer layer = new DisplayDyeMasks.Layer(mask.getWidth(), mask.getHeight(), true);
+                DisplayDyeMasks.Layer layer = new DisplayDyeMasks.Layer(this.base.getWidth(), this.base.getHeight(), true);
                 for (int i = 0; i < pixels.length; i++) {
                     output[i] = this.pixelShades[i] == shade ? pixels[i] : 0;
                     if (output[i] >>> 24 != 0) {
                         layer.include(i);
                     }
                 }
-                DisplayDyeMasks.writeFrame(prefix, directory, textures, root, shade, 0, mask, layer.frames());
+                writer.writeFrame(shade, 0, output, layer);
                 masks.put(shade, layer);
             }
             return masks;
@@ -225,8 +227,8 @@ final class DisplayDyeAtlas {
                 pixelShades[at] = tile.palette.get(pixels[at] & 0xffffff);
             }
             // 原图和染色蒙版都复制 RGBA 边缘，透明像素和翻转 UV 不会采到相邻材质。
-            tile.extrude(pixels, stride, start);
-            tile.extrude(pixelShades, stride, start);
+            ImageUtils.extrude(pixels, stride, start, tile.width, tile.height);
+            ImageUtils.extrude(pixelShades, stride, start, tile.width, tile.height);
         }
         return new Image(base, pixelShades, this.shades());
     }
@@ -297,10 +299,10 @@ final class DisplayDyeAtlas {
         private int x;
         private int y;
 
-        private Tile(int index, BedrockItemGeometry.Material material) {
+        private Tile(int index, BedrockItemGeometry.Material material, int maxSide) {
             this.index = index;
             this.defaultColor = material.dyeColor();
-            this.mergeable = eligible(material);
+            this.mergeable = eligible(material, maxSide);
             TextureData texture = material.data();
             this.width = texture.image().getWidth();
             this.height = texture.image().getHeight();
@@ -339,16 +341,6 @@ final class DisplayDyeAtlas {
             this.shades = representatives.toIntArray();
             Arrays.sort(this.shades);
             return new Palette(this.defaultColor, IntList.of(this.shades));
-        }
-
-        private void extrude(int[] pixels, int stride, int start) {
-            for (int y = 0; y < this.height; y++) {
-                int row = start + y * stride;
-                pixels[row - 1] = pixels[row];
-                pixels[row + this.width] = pixels[row + this.width - 1];
-            }
-            System.arraycopy(pixels, start - 1, pixels, start - stride - 1, this.width + 2);
-            System.arraycopy(pixels, start + (this.height - 1) * stride - 1, pixels, start + this.height * stride - 1, this.width + 2);
         }
     }
 }

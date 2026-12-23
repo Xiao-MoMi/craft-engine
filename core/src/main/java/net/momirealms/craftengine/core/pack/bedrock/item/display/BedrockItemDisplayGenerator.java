@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
+import net.momirealms.craftengine.core.item.network.ItemModelMappings;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
@@ -60,23 +61,55 @@ public final class BedrockItemDisplayGenerator {
         return positions;
     }
 
-    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
+    private static Map<Key, BedrockEntityDye> displayDyeOverrides(ItemRegistrationPlan plan) {
+        Map<Key, BedrockEntityDye> overrides = Config.bedrockDisplayDyeOverrides();
+        if (overrides.isEmpty()) {
+            return Map.of();
+        }
+        Map<Key, Key> mappings = ItemModelMappings.activeMappings();
+        Map<Key, BedrockEntityDye> mappedDyes = new HashMap<>();
+        if (!mappings.isEmpty()) {
+            // 多个源模型可能合并到同一客户端模型，按配置顺序保留最后一次覆盖。
+            overrides.forEach((model, dye) -> {
+                Key mapped = mappings.get(model);
+                if (mapped != null) {
+                    mappedDyes.put(mapped, dye);
+                }
+            });
+        }
         Map<Key, BedrockEntityDye> itemDyes = new HashMap<>();
         Stream.concat(plan.explicitItems().stream(), plan.vanillaOverrides().stream()).forEach(binding -> {
-            BedrockEntityDye dye = Config.bedrockDisplayDyeOverrides().get(binding.itemModel());
+            BedrockEntityDye dye = overrides.get(binding.itemModel());
+            if (dye == null && !mappedDyes.isEmpty()) {
+                dye = mappedDyes.get(binding.itemModel());
+            }
             if (dye != null) {
                 itemDyes.put(binding.bedrockId(), dye);
             }
         });
+        return itemDyes;
+    }
+
+    public static JsonObject write(JavaModelResources resources, BedrockItemResourceGenerator.Result generated, ItemRegistrationPlan plan, BedrockItemAssets itemAssets, BedrockRegistrationPlans plans) throws IOException {
+        Map<Key, BedrockEntityDye> itemDyes = displayDyeOverrides(plan);
         String name = "item_display";
         BedrockDisplayAssets assets = new BedrockDisplayAssets(resources, itemAssets, name);
         Map<BedrockEntityDye, DisplayCache> caches = new HashMap<>();
-        JsonArray appearances = new JsonArray();
-        appearances.add(new JsonArray());
         JsonObject items = new JsonObject();
         JsonObject entityItems = new JsonObject();
         for (Map.Entry<Key, List<GeneratedItemVariant>> entry : generated.variants().entrySet()) {
-            BedrockEntityDye ordinary = itemDyes.getOrDefault(entry.getKey(), Config.bedrockDisplayDye());
+            Key item = entry.getKey();
+            Set<Key> owners = plan.entityModels().getOrDefault(item, Set.of());
+            BedrockEntityDye ordinary = itemDyes.get(item);
+            if (ordinary == null && plan.exclusiveBoneItems().contains(item)) {
+                // 独占骨骼用按 ID 排序的首个实体外观兜底，其余实体仅在染色不同时生成专用映射。
+                ordinary = Config.bedrockEntities().dye(owners.iterator().next());
+                if (owners.size() == 1) {
+                    owners = Set.of();
+                }
+            } else if (ordinary == null) {
+                ordinary = Config.bedrockDisplayDye();
+            }
             for (GeneratedItemVariant variant : entry.getValue()) {
                 if (!variant.generated() || variant.worldView() != null) {
                     continue;
@@ -85,7 +118,6 @@ public final class BedrockItemDisplayGenerator {
                         resources,
                         assets,
                         variant,
-                        appearances,
                         caches.computeIfAbsent(ordinary, ignored -> new DisplayCache()),
                         ordinary,
                         plans
@@ -94,14 +126,13 @@ public final class BedrockItemDisplayGenerator {
                     continue;
                 }
                 JsonObject byModel = null;
-                for (Key owner : plan.entityModels().getOrDefault(entry.getKey(), Set.of())) {
+                for (Key owner : owners) {
                     BedrockEntityDye dye = Config.bedrockEntities().dye(owner);
                     if (!dye.equals(ordinary)) {
                         JsonArray alternate = itemContexts(
                                 resources,
                                 assets,
                                 variant,
-                                appearances,
                                 caches.computeIfAbsent(dye, ignored -> new DisplayCache()),
                                 dye,
                                 plans
@@ -122,16 +153,17 @@ public final class BedrockItemDisplayGenerator {
         }
         DisplayCache defaults = caches.computeIfAbsent(Config.bedrockDisplayDye(), ignored -> new DisplayCache());
         JsonObject result = new JsonObject();
-        JsonObject vanillaItems = vanilla(resources, assets, caches, appearances);
+        JsonObject vanillaItems = vanilla(resources, assets, caches);
         if (!vanillaItems.isEmpty()) {
             result.add("vanilla", vanillaItems);
         }
-        JsonObject blocks = BedrockBlockDisplayGenerator.write(resources, assets, defaults.meshes, appearances, Config.bedrockVanillaDisplayBlocks());
+        JsonObject blocks = BedrockBlockDisplayGenerator.write(resources, assets, defaults.meshes, Config.bedrockVanillaDisplayBlocks());
         if (!blocks.isEmpty()) {
             result.add("blocks", blocks);
         }
         result.addProperty("vanilla_identifier", ID_PREFIX + name + "_held");
-        assets.finish(result, appearances);
+        JsonArray appearances = assets.takeAppearances();
+        assets.finish(result, appearances, plans.displayPartitions());
         result.addProperty("identifier", ID_PREFIX + name);
         if (!items.isEmpty()) {
             result.add("items", items);
@@ -152,7 +184,6 @@ public final class BedrockItemDisplayGenerator {
             JavaModelResources resources,
             BedrockDisplayAssets assets,
             GeneratedItemVariant variant,
-            JsonArray appearances,
             DisplayCache cache,
             BedrockEntityDye dye,
             BedrockRegistrationPlans plans
@@ -171,7 +202,7 @@ public final class BedrockItemDisplayGenerator {
                     if (!parts.isEmpty() || rule.target() == ItemRenderTarget.Builtin.EMPTY || (rule.target() instanceof ItemRenderTarget.Composite composite && composite.parts().isEmpty())) {
                         Integer existing = cache.indices.get(parts);
                         if (existing == null) {
-                            existing = appearance(assets, parts, cache.meshes, appearances, dye);
+                            existing = appearance(assets, parts, cache.meshes, dye);
                             cache.indices.put(parts, existing);
                         }
                         shape = existing;
@@ -204,10 +235,7 @@ public final class BedrockItemDisplayGenerator {
         return mapped ? contexts : null;
     }
 
-    private static JsonObject vanilla(JavaModelResources resources,
-                                      BedrockDisplayAssets assets,
-                                      Map<BedrockEntityDye, DisplayCache> caches,
-                                      JsonArray appearances) throws IOException {
+    private static JsonObject vanilla(JavaModelResources resources, BedrockDisplayAssets assets, Map<BedrockEntityDye, DisplayCache> caches) throws IOException {
         JsonObject items = new JsonObject();
         HeldAppearances held = new HeldAppearances();
         Set<Key> selected = Config.bedrockVanillaDisplayItems();
@@ -235,24 +263,20 @@ public final class BedrockItemDisplayGenerator {
                     List<Part> parts = converted.get(context.ordinal());
                     Integer index = cache.indices.get(parts);
                     if (index == null) {
-                        index = appearance(assets, parts, cache.meshes, appearances, dye);
+                        index = appearance(assets, parts, cache.meshes, dye);
                         cache.indices.put(parts, index);
                     }
                     contexts.add(index);
                     continue;
                 }
-                contexts.add(heldAppearance(resources, model, context, held, appearances));
+                contexts.add(heldAppearance(resources, model, context, held, assets));
             }
             items.add(id.asString(), contexts);
         });
         return items;
     }
 
-    private static int heldAppearance(JavaModelResources resources,
-                                      JsonObject node,
-                                      ItemDisplayContext context,
-                                      HeldAppearances held,
-                                      JsonArray appearances) throws IOException {
+    private static int heldAppearance(JavaModelResources resources, JsonObject node, ItemDisplayContext context, HeldAppearances held, BedrockDisplayAssets assets) throws IOException {
         List<Transformation> transforms = new ArrayList<>();
         Key model = vanillaModel(node, context, transforms, resources.pack().version());
         Map<DisplayPosition, JavaModel.Transform> display = model == null ? Map.of() : resources.models().resolveVanillaDisplay(model);
@@ -287,12 +311,7 @@ public final class BedrockItemDisplayGenerator {
             pose.add(VectorUtils.toJson(-transform.rotation().x + 0.0f, -side * transform.rotation().y + 0.0f, side * transform.rotation().z + 0.0f));
             pose.add(VectorUtils.toJson(transform.scale()));
         }
-        Integer index = held.indices.get(pose);
-        if (index == null) {
-            index = appearances.size();
-            appearances.add(pose);
-            held.indices.put(pose, index);
-        }
+        int index = assets.appearance(pose);
         if (!hasLocalTransforms) {
             direct.put(transform, index);
         }
@@ -435,12 +454,11 @@ public final class BedrockItemDisplayGenerator {
         }
     }
 
-    private static int appearance(BedrockDisplayAssets assets, List<Part> parts, Map<List<Part>, Integer> meshes, JsonArray appearances, BedrockEntityDye dye) throws IOException {
+    private static int appearance(BedrockDisplayAssets assets, List<Part> parts, Map<List<Part>, Integer> meshes, BedrockEntityDye dye) throws IOException {
         if (parts.isEmpty()) {
             JsonArray pose = new JsonArray();
             pose.add(assets.add(parts, TextureUsage.ITEM, dye));
-            appearances.add(pose);
-            return appearances.size() - 1;
+            return assets.appearance(pose);
         }
         Part first = parts.getFirst();
         boolean sharedPose = true;
@@ -476,8 +494,7 @@ public final class BedrockItemDisplayGenerator {
             pose.add(VectorUtils.toJson(-transform.rotation().x + 0.0f, -side * transform.rotation().y + 0.0f, side * transform.rotation().z + 0.0f));
             pose.add(VectorUtils.toJson(transform.scale()));
         }
-        appearances.add(pose);
-        return appearances.size() - 1;
+        return assets.appearance(pose);
     }
 
     @SuppressWarnings("DeconstructionCanBeUsed")
@@ -498,7 +515,6 @@ public final class BedrockItemDisplayGenerator {
     }
 
     private static final class HeldAppearances {
-        private final Map<JsonArray, Integer> indices = new HashMap<>();
         private final Map<JavaModel.Transform, Integer> normal = new IdentityHashMap<>();
         private final Map<JavaModel.Transform, Integer> mirrored = new IdentityHashMap<>();
     }

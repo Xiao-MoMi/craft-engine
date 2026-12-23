@@ -90,22 +90,20 @@ public final class BedrockDefinitionBundler {
         List<Path> outputs = new ArrayList<>(groups.size());
         int sequence = 0;
         for (Map.Entry<JsonObject, Group> entry : groups.entrySet()) {
-            Group group = entry.getValue();
-            if (group.definitions instanceof JsonArray array ? array.isEmpty() : group.definitions.getAsJsonObject().isEmpty()) {
-                continue;
-            }
-            JsonObject document = new JsonObject();
-            entry.getKey().entrySet().forEach(header -> document.add(header.getKey(), header.getValue()));
-            document.add(type.key(), group.definitions);
-            String name = sequence++ + type.suffix();
-            String relative = type.directory() + '/' + NAMESPACE + '/' + name;
-            index.index(relative, document);
-            if (deferred != null) {
-                deferred.put(relative, document);
-            } else {
-                Path output = temporary.resolve(name);
-                GsonHelper.writeJsonFile(document, output);
-                outputs.add(output);
+            for (JsonElement definitions : entry.getValue().bundles()) {
+                JsonObject document = new JsonObject();
+                document.asMap().putAll(entry.getKey().asMap());
+                document.add(type.key(), definitions);
+                String name = sequence++ + type.suffix();
+                String relative = type.directory() + '/' + NAMESPACE + '/' + name;
+                index.index(relative, document);
+                if (deferred != null) {
+                    deferred.put(relative, document);
+                } else {
+                    Path output = temporary.resolve(name);
+                    GsonHelper.writeJsonFile(document, output);
+                    outputs.add(output);
+                }
             }
         }
         // 先完成临时文件，再替换源文件；重新整理同一目录时也不会覆盖尚未读取的输入
@@ -131,6 +129,7 @@ public final class BedrockDefinitionBundler {
         private final DefinitionType type;
         private final Set<String> identifiers = new HashSet<>();
         private final JsonElement definitions;
+        private JsonObject displayAnimations;
 
         private Group(DefinitionType type) {
             this.type = type;
@@ -147,9 +146,23 @@ public final class BedrockDefinitionBundler {
             this.reserve(identifier);
             if (this.definitions instanceof JsonArray array) {
                 array.add(definition);
+            } else if (this.type.key().equals("animations") && identifier.startsWith("animation.item_display.")) {
+                // 展示实体共用的姿态动画单独写出，避免第三方动画校验失败时连带失效。
+                if (this.displayAnimations == null) {
+                    this.displayAnimations = new JsonObject();
+                }
+                this.displayAnimations.add(identifier, definition);
             } else {
                 this.definitions.getAsJsonObject().add(identifier, definition);
             }
+        }
+
+        private List<JsonElement> bundles() {
+            boolean empty = this.definitions instanceof JsonArray array ? array.isEmpty() : this.definitions.getAsJsonObject().isEmpty();
+            if (this.displayAnimations == null) {
+                return empty ? List.of() : List.of(this.definitions);
+            }
+            return empty ? List.of(this.displayAnimations) : List.of(this.definitions, this.displayAnimations);
         }
     }
 }

@@ -8,10 +8,8 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
-import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
-import net.momirealms.craftengine.core.pack.bedrock.texture.TextureUsage;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -114,6 +112,7 @@ final class BedrockEquipmentResources {
 
     BufferedImage compose(JsonArray layers, String layerType, @Nullable Integer dye) throws IOException {
         List<BufferedImage> images = new ArrayList<>(layers.size());
+        boolean excluded = false;
         for (JsonElement element : layers) {
             if (!(element instanceof JsonObject layer) || !(layer.get("texture") instanceof JsonPrimitive name) || !name.isString()) {
                 throw new BedrockInputException("Expected a texture name in equipment layer " + layerType);
@@ -124,7 +123,7 @@ final class BedrockEquipmentResources {
             }
             Key texture = Key.of(name.getAsString());
             Key path = Key.of(texture.namespace(), "entity/equipment/" + layerType + '/' + texture.value());
-            TextureData data = this.resources.textures().read(new JavaModel.Texture(path, false, false, true), TextureUsage.ITEM);
+            TextureData data = this.resources.textures().readStandalone(path);
             if (data.animation() != null) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.armor_animation", path.asString());
             }
@@ -137,9 +136,11 @@ final class BedrockEquipmentResources {
             if (image.getWidth() != image.getHeight() * (rectangular ? 2 : 1)) {
                 throw new BedrockResourceException("resource_pack.bedrock.reason.armor_aspect_ratio", path.asString());
             }
+            excluded |= data.rescaleExcluded();
             images.add(color == 0xffffff ? image : ImageUtils.multiplyColor(image, color));
         }
-        return images.isEmpty() ? new BufferedImage(64, layerType.equals("horse_body") ? 64 : 32, BufferedImage.TYPE_INT_ARGB) : ImageUtils.composite(images);
+        BufferedImage composite = images.isEmpty() ? new BufferedImage(64, layerType.equals("horse_body") ? 64 : 32, BufferedImage.TYPE_INT_ARGB) : ImageUtils.composite(images);
+        return excluded ? composite : this.resources.textures().rescale().resize(composite);
     }
 
     @Nullable

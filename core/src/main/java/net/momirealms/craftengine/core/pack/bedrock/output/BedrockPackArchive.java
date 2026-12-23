@@ -25,6 +25,7 @@ import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSIO
 
 final class BedrockPackArchive {
     private static final String MANIFEST = "manifest.json";
+    private static final int ITEM_GEOMETRY_COMPRESSION_LEVEL = 8;
 
     private BedrockPackArchive() {
     }
@@ -154,6 +155,8 @@ final class BedrockPackArchive {
                 forEachEntry(files, templates, (name, size, content) -> {
                     ZipEntry entry = new ZipEntry(name);
                     entry.setTime(0L);
+                    boolean itemGeometry = name.startsWith("models/entity/ce/item_definitions_") && name.endsWith(".geo.json");
+                    zip.setLevel(itemGeometry ? ITEM_GEOMETRY_COMPRESSION_LEVEL : Deflater.DEFAULT_COMPRESSION);
                     zip.putNextEntry(entry);
                     content.write(zip);
                     zip.closeEntry();

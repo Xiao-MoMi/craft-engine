@@ -48,7 +48,7 @@ public final class BedrockTerrainAtlas {
 
     public void write(TextureData data, int color, String tile, Path root) throws IOException {
         JsonObject texture = new JsonObject();
-        texture.addProperty("textures", this.writeTexture(data, color, tile, root));
+        texture.addProperty("textures", this.writeTexture(color == 0xffffff ? data : data.forDerivedImage(), color, tile, root));
         this.terrain.add(tile, texture);
     }
 

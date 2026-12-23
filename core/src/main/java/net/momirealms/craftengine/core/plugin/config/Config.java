@@ -19,6 +19,7 @@ import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntityDye;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockEntitySettings;
 import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarConfig;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
 import net.momirealms.craftengine.core.pack.host.HttpClientManager;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -333,6 +334,7 @@ public final class Config {
     private BedrockSidebarConfig bedrock$scoreboard = BedrockSidebarConfig.DEFAULT;
     private List<ExternalItemModel> bedrock$item$external = List.of();
     private BedrockEntitySettings bedrockEntities = BedrockEntitySettings.DEFAULT;
+    private int bedrock$display_entity$max_shapes_per_entity;
     private Set<Key> bedrock$display_entity$vanilla_items = Set.of();
     private List<String> bedrock$display_entity$vanilla_blocks = List.of();
     private BedrockPack bedrock$main_pack;
@@ -355,6 +357,7 @@ public final class Config {
     private int bedrock$item$player_heads$decay_days = 3;
     private Set<Key> bedrock$item$exclude_items = Set.of();
     private List<Pattern> bedrock$item$exclude_item_patterns = List.of();
+    private BedrockTextureRescaleSettings bedrock$texture_rescale = BedrockTextureRescaleSettings.DEFAULT;
     private BedrockFlipbookSettings bedrock$flipbook = BedrockFlipbookSettings.DEFAULT;
     private boolean bedrock$item$creative_inventory_packet$enable = true;
     private boolean bedrock$item$creative_inventory_packet$async = true;
@@ -432,6 +435,7 @@ public final class Config {
                             YamlUtils.route("damage-indicator.schemes"),
                             YamlUtils.route("bedrock.font.vertical-offsets"),
                             YamlUtils.route("bedrock.font.gui-only-glyphs"),
+                            YamlUtils.route("bedrock.texture-rescale.rules"),
                             YamlUtils.route("block.deceive-bukkit-material.overrides")
                     )
             );
@@ -897,6 +901,7 @@ public final class Config {
             return new ExternalItemModel(section.getNonNullIdentifier(BASE_ITEM), section.getNonNullIdentifier(ITEM_MODEL));
         });
         this.bedrockEntities = config.read("bedrock.custom-entity", value -> BedrockEntitySettings.read(value.getAsSection()), BedrockEntitySettings.DEFAULT);
+        this.bedrock$display_entity$max_shapes_per_entity = config.read("bedrock.display-entity.max-shapes-per-entity", Config::readPositiveInteger, 32);
         this.bedrock$display_entity$vanilla_items = Set.copyOf(config.getList("bedrock.display-entity.vanilla-items", CollectingConfigReader::identifier));
         this.bedrock$display_entity$vanilla_blocks = List.copyOf(config.getList("bedrock.display-entity.vanilla-blocks", ConfigValue::getAsString));
         this.bedrock$main_pack = this.readBedrockPack(config, "bedrock.main-pack", BedrockPackMetadata.MAIN);
@@ -906,17 +911,12 @@ public final class Config {
         this.bedrock$ui$integration$betterhud$enable = config.getBoolean("bedrock.ui.integration.betterhud.enable", false);
         this.bedrock$ui$integration$betterhud$rendered = "rendered".equalsIgnoreCase(config.getString("bedrock.ui.integration.betterhud.renderer", "direct"));
         this.bedrock$ui$integration$betterhud$refresh_interval_ticks = Math.max(1, config.getInt("bedrock.ui.integration.betterhud.refresh-interval-ticks", 2));
-        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", value -> {
-            double scale = value.getAsDouble(1, Integer.MAX_VALUE);
-            if (scale != (int) scale || value.value() instanceof Boolean) {
-                throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
-            }
-            return (int) scale;
-        }, 1);
+        this.bedrock$ui$integration$betterhud$static_gui_scale = config.read("bedrock.ui.integration.betterhud.static-gui-scale", Config::readPositiveInteger, 1);
         this.bedrock$font$exclude_fonts = Set.copyOf(config.getList("bedrock.font.exclude-fonts", CollectingConfigReader::identifier));
         this.bedrock$font$exclude_font_patterns = config.getPatterns("bedrock.font.exclude-font-patterns");
         this.bedrock$font$guiOnly = GuiGlyphSelector.read(config, "bedrock.font.gui-only-glyphs");
         this.bedrock$font$verticalOffsets = config.getKeyIntMap("bedrock.font.vertical-offsets");
+        this.bedrock$texture_rescale = readTextureRescale(config);
         this.bedrock$flipbook = new BedrockFlipbookSettings(
                 config.getInt("bedrock.flipbook.max-size", BedrockFlipbookSettings.DEFAULT.maxSize(), 1, Integer.MAX_VALUE),
                 config.getEnum("bedrock.flipbook.on-oversize", BedrockFlipbookSettings.OnOversize.class, BedrockFlipbookSettings.DEFAULT.onOversize())
@@ -932,23 +932,47 @@ public final class Config {
         this.bedrock$item$creative_inventory_packet$enable = config.getBoolean("bedrock.item.creative-inventory-packet.enable", true);
         this.bedrock$item$creative_inventory_packet$async = config.getBoolean("bedrock.item.creative-inventory-packet.async", true);
         this.displayDye = config.read("bedrock.display-entity", value -> BedrockEntityDye.readDisplay(value.getAsSection(), false), new BedrockEntityDye(10, List.of()));
-        Map<Key, BedrockEntityDye> displayOverrides = new HashMap<>();
+        LinkedHashMap<Key, BedrockEntityDye> displayOverrides = new LinkedHashMap<>();
         for (Map.Entry<List<Key>, BedrockEntityDye> override : config.getList("bedrock.display-entity.overrides", value -> {
             ConfigSection section = value.getAsSection();
             List<Key> models = section.getNonNullValue(ITEM_MODEL, ConfigConstants.ARGUMENT_IDENTIFIER, model -> model.getAsNonEmptyList(ConfigValue::getAsIdentifier));
             return Map.entry(models, BedrockEntityDye.readDisplay(section, true));
         })) {
             for (Key model : override.getKey()) {
-                displayOverrides.put(model, override.getValue());
+                displayOverrides.putLast(model, override.getValue());
             }
         }
-        this.displayDyeOverrides = Map.copyOf(displayOverrides);
+        this.displayDyeOverrides = Collections.unmodifiableMap(displayOverrides);
         this.bedrock$additional_identification$name_prefix = config.getString("bedrock.additional-identification.name-prefix", "");
         this.bedrock$additional_identification$floodgate_uuid = config.getBoolean("bedrock.additional-identification.floodgate-uuid", false);
         this.bedrock$additional_identification$geyser_brand = config.getBoolean("bedrock.additional-identification.geyser-brand", true);
 
         this.firstTime = false;
         this.reportErrors(errors);
+    }
+
+    static BedrockTextureRescaleSettings readTextureRescale(CollectingConfigReader config) {
+        Map<Integer, Integer> rules = config.read("bedrock.texture-rescale.rules", Config::readTextureRescaleRules, BedrockTextureRescaleSettings.DEFAULT_RULES);
+        return new BedrockTextureRescaleSettings(rules, config.getStringList("bedrock.texture-rescale.exclude"));
+    }
+
+    private static Map<Integer, Integer> readTextureRescaleRules(ConfigValue value) {
+        Map<Integer, Integer> rules = new HashMap<>();
+        for (Map.Entry<?, ?> entry : value.getAsMap().entrySet()) {
+            String path = value.path() + "." + entry.getKey();
+            int threshold = readPositiveInteger(ConfigValue.of(path, entry.getKey()));
+            int target = readPositiveInteger(ConfigValue.of(path, entry.getValue()));
+            rules.put(threshold, target);
+        }
+        return rules;
+    }
+
+    private static int readPositiveInteger(ConfigValue value) {
+        double number = value.getAsDouble(1, Integer.MAX_VALUE);
+        if (number != (int) number || value.value() instanceof Boolean) {
+            throw new KnownResourceException(ConfigConstants.PARSE_INT_FAILED, value.path(), value.getAsString());
+        }
+        return (int) number;
     }
 
     private BedrockPack readBedrockPack(CollectingConfigReader config, String section, BedrockPackMetadata defaults) {
@@ -1809,6 +1833,10 @@ public final class Config {
         return instance.bedrock$font$verticalOffsets;
     }
 
+    public static BedrockTextureRescaleSettings bedrockTextureRescale() {
+        return instance.bedrock$texture_rescale;
+    }
+
     public static BedrockFlipbookSettings bedrockFlipbook() {
         return instance.bedrock$flipbook;
     }
@@ -1848,6 +1876,10 @@ public final class Config {
 
     public static boolean bedrockAsyncCreativePacketBuild() {
         return instance.bedrock$item$creative_inventory_packet$async;
+    }
+
+    public static int bedrockDisplayMaxShapesPerEntity() {
+        return instance.bedrock$display_entity$max_shapes_per_entity;
     }
 
     public static BedrockEntityDye bedrockDisplayDye() {

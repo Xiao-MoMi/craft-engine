@@ -48,7 +48,7 @@ public final class BedrockResourceSharing {
                 changed |= value.replace(geometryAliases);
             }
             if (reference.path().equals(root.resolve("entity/item_display.entity.json"))) {
-                changed |= BedrockDisplaySharing.share(root, reference.document().getAsJsonObject());
+                changed |= BedrockDisplaySharing.share(root, reference.document().getAsJsonObject(), plans.displayPartitions());
             }
             if (reference.path().startsWith(root.resolve("attachables"))) {
                 String name = root.relativize(reference.path()).toString().replace('\\', '/');

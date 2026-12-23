@@ -100,7 +100,7 @@ public final class ModernCommonGlobalItemProcessor implements NetworkItemProcess
             return false;
         }
         Key original = Key.of(itemModel.get());
-        Key mapped = ItemModelMappings.getMappings().get(original);
+        Key mapped = ItemModelMappings.activeMappings().get(original);
         if (mapped == null || mapped.equals(original)) {
             return false;
         }

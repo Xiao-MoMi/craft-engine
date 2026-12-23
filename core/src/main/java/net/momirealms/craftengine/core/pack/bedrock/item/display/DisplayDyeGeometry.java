@@ -65,7 +65,7 @@ final class DisplayDyeGeometry {
     @Nullable
     private static JsonObject filterCube(JsonObject cube, DisplayDyeMasks.Layer mask) {
         JsonObject faces = cube.getAsJsonObject("uv");
-        // 按原顺序记录六个面的可见位，只有部分可见时才需要重建 UV 表。
+        // 按原顺序记录六个面的可见位。裁剪后即使全部可见也需要重建 UV 表。
         int visible = 0;
         int bit = 1;
         for (Map.Entry<String, JsonElement> face : faces.entrySet()) {
@@ -77,14 +77,14 @@ final class DisplayDyeGeometry {
         if (visible == 0) {
             return null;
         }
-        if (visible == bit - 1) {
+        if (visible == bit - 1 && mask.crop() == null) {
             return cube;
         }
         JsonObject filtered = new JsonObject();
         bit = 1;
         for (Map.Entry<String, JsonElement> face : faces.entrySet()) {
             if ((visible & bit) != 0) {
-                filtered.add(face.getKey(), face.getValue());
+                filtered.add(face.getKey(), mask.remap(face.getValue().getAsJsonObject()));
             }
             bit <<= 1;
         }

@@ -7,14 +7,17 @@ import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
 import net.momirealms.craftengine.core.pack.bedrock.item.display.DisplayDyeMasks;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockItemTextures;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +50,7 @@ public final class NativeModelAssets {
         this.stem = UUID.nameUUIDFromBytes(source.id().asString().getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
     }
 
-    public static void write(List<NativeModelSource> sources, Path root, Path modelData, Function<Key, BedrockEntityDye> dyes) throws IOException {
+    public static void write(List<NativeModelSource> sources, Path root, Path modelData, Function<Key, BedrockEntityDye> dyes, BedrockTextureRescaleSettings rescale) throws IOException {
         if (sources.isEmpty()) {
             return;
         }
@@ -59,7 +62,7 @@ public final class NativeModelAssets {
                     default -> "entity_alphatest";
                 };
                 String id = source.id().asString();
-                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id)));
+                models.add(id, new NativeModelAssets(source).write(root, dyes.apply(source.id()), material, NativeAnimationLayout.forModel(id), rescale.forSource(id)));
             } catch (RuntimeException exception) {
                 throw new IOException("Cannot convert native model " + source.id() + " from " + source.blueprint(), exception);
             }
@@ -68,7 +71,7 @@ public final class NativeModelAssets {
         GsonHelper.writeJsonFile(models, modelData);
     }
 
-    private JsonObject write(Path root, BedrockEntityDye dye, String material, NativeAnimationLayout layout) throws IOException {
+    private JsonObject write(Path root, BedrockEntityDye dye, String material, NativeAnimationLayout layout, BedrockTextureRescaleSettings rescale) throws IOException {
         // 白色直接使用基础贴图，不参与原生模型的预染色匹配和属性注册。
         if (dye.prebakedColors().contains(0xffffff)) {
             dye = new BedrockEntityDye(dye.maxLayers(), dye.prebakedColors().stream().filter(rgb -> rgb != 0xffffff).toList());
@@ -78,7 +81,7 @@ public final class NativeModelAssets {
         JsonObject description = new JsonObject();
         description.addProperty("identifier", geometryId);
         boolean needsDye = dye.maxLayers() > 0 || !dye.prebakedColors().isEmpty();
-        TextureData atlasTexture = this.writeTexture(root.resolve(texture + ".png"), description, needsDye);
+        TextureData atlasTexture = this.writeTexture(root.resolve(texture + ".png"), description, needsDye, rescale);
         for (JsonElement element : this.blueprint.getAsJsonArray("elements")) {
             JsonObject cube = element.getAsJsonObject();
             if (cube.has("type") && NON_RENDERABLE_TYPES.contains(cube.get("type").getAsString())) {
@@ -280,18 +283,21 @@ public final class NativeModelAssets {
     }
 
     @Nullable
-    private TextureData writeTexture(Path output, JsonObject description, boolean needsDye) throws IOException {
-        BufferedImage atlas = this.buildAtlas();
+    private TextureData writeTexture(Path output, JsonObject description, boolean needsDye, BedrockTextureRescaleSettings rescale) throws IOException {
+        BufferedImage atlas = this.buildAtlas(rescale);
+        description.addProperty("texture_width", atlas.getWidth());
+        description.addProperty("texture_height", atlas.getHeight());
+        if (this.textures.length == 1) {
+            atlas = rescale.resize(atlas);
+        }
         Files.createDirectories(output.getParent());
         try (java.io.OutputStream stream = Files.newOutputStream(output)) {
             ImageIO.write(atlas, "png", stream);
         }
-        description.addProperty("texture_width", atlas.getWidth());
-        description.addProperty("texture_height", atlas.getHeight());
         return needsDye ? new TextureData(atlas, null) : null;
     }
 
-    private BufferedImage buildAtlas() throws IOException {
+    private BufferedImage buildAtlas(BedrockTextureRescaleSettings rescale) throws IOException {
         int width = 1;
         int height = 0;
         JsonObject resolution = this.blueprint.getAsJsonObject("resolution");
@@ -307,19 +313,61 @@ public final class NativeModelAssets {
             if (image == null) {
                 throw new IOException("Invalid native model texture");
             }
-            double uvWidth = texture.has("uv_width") ? texture.get("uv_width").getAsDouble() : resolution.get("width").getAsDouble();
-            double uvHeight = texture.has("uv_height") ? texture.get("uv_height").getAsDouble() : resolution.get("height").getAsDouble();
-            // 原图纵向拼入图集。保留每张图的纵向偏移和 UV 到像素的比例，供转换方块面时使用。
             images[i] = image;
-            this.textures[i] = new Texture(height, image.getWidth() / uvWidth, image.getHeight() / uvHeight);
             width = Math.max(width, image.getWidth());
             height += image.getHeight();
         }
-        BufferedImage atlas = new BufferedImage(width, Math.max(1, height), BufferedImage.TYPE_INT_ARGB);
+        // 按原图集选一次档。每块至少留一行内容和上下各一行扩边，放不下就保留原图集。
+        int side = Math.max(width, height);
+        int target = images.length > 1 ? rescale.targetSize(side) : side;
+        boolean scaled = target < side && images.length <= target / 3;
+        int border = scaled ? 1 : 0;
+        int availableHeight = target - 2 * images.length;
+        boolean heightLimited = scaled && (long) availableHeight * width <= (long) (target - 2) * height;
+        int scaleFrom = heightLimited ? height : width;
+        int scaleTo = heightLimited ? availableHeight : target - 2;
+        int contentWidth = scaled ? ImageUtils.scaledDimension(width, scaleFrom, scaleTo) : width;
+        int contentHeight = scaled ? Math.max(images.length, ImageUtils.scaledDimension(height, scaleFrom, scaleTo)) : Math.max(1, height);
+        BufferedImage atlas = new BufferedImage(contentWidth + 2 * border, contentHeight + 2 * border * images.length, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = atlas.createGraphics();
         try {
+            if (scaled) {
+                graphics.setComposite(AlphaComposite.Src);
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            }
+            int y = border;
+            int sourceRows = 0;
+            int placedRows = 0;
             for (int i = 0; i < images.length; i++) {
-                graphics.drawImage(images[i], 0, this.textures[i].offset(), null);
+                BufferedImage image = images[i];
+                int w = image.getWidth();
+                int h = image.getHeight();
+                if (scaled) {
+                    w = ImageUtils.scaledDimension(w, scaleFrom, scaleTo);
+                    // 按累计高度取整，为后续每块至少保留一行，避免细条消失。
+                    sourceRows += h;
+                    int end = (int) ((long) sourceRows * contentHeight / height);
+                    int remaining = images.length - i - 1;
+                    h = Math.clamp(end - placedRows, 1, contentHeight - placedRows - remaining);
+                    placedRows += h;
+                }
+                JsonObject texture = sources.get(i).getAsJsonObject();
+                double uvWidth = texture.has("uv_width") ? texture.get("uv_width").getAsDouble() : resolution.get("width").getAsDouble();
+                double uvHeight = texture.has("uv_height") ? texture.get("uv_height").getAsDouble() : resolution.get("height").getAsDouble();
+                this.textures[i] = new Texture(border, y, w / uvWidth, h / uvHeight);
+                graphics.drawImage(
+                        image,
+                        border,
+                        y,
+                        w,
+                        h,
+                        null
+                );
+                if (scaled) {
+                    int[] pixels = ((DataBufferInt) atlas.getRaster().getDataBuffer()).getData();
+                    ImageUtils.extrude(pixels, atlas.getWidth(), y * atlas.getWidth() + border, w, h);
+                }
+                y += h + 2 * border;
             }
         } finally {
             graphics.dispose();
@@ -380,8 +428,8 @@ public final class NativeModelAssets {
             }
             Texture texture = this.textures[face.get("texture").getAsInt()];
             JsonArray uv = face.getAsJsonArray("uv");
-            double u = uv.get(0).getAsDouble() * texture.sx();
-            double v = uv.get(1).getAsDouble() * texture.sy() + texture.offset();
+            double u = uv.get(0).getAsDouble() * texture.sx() + texture.x();
+            double v = uv.get(1).getAsDouble() * texture.sy() + texture.y();
             double du = (uv.get(2).getAsDouble() - uv.get(0).getAsDouble()) * texture.sx();
             double dv = (uv.get(3).getAsDouble() - uv.get(1).getAsDouble()) * texture.sy();
             // 基岩版从 UV 矩形的对角读取顶面和底面，因此把起点移到对角，并反转两个方向的步长。
@@ -407,25 +455,29 @@ public final class NativeModelAssets {
         JsonObject animation = new JsonObject();
         JsonElement length = source.get("length");
         animation.add("animation_length", length);
-        JsonObject channels = new JsonObject();
-        animation.add("bones", channels);
-        if (!source.has("animators")) {
+        JsonObject animators = source.getAsJsonObject("animators");
+        if (animators == null || animators.isEmpty()) {
             return animation;
         }
-        for (Map.Entry<String, JsonElement> entry : source.getAsJsonObject("animators").entrySet()) {
+        JsonObject channels = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : animators.entrySet()) {
             String bone = this.boneIds.get(entry.getKey());
             if (bone == null) {
                 continue;
             }
-            JsonObject output = new JsonObject();
             JsonArray keyframes = entry.getValue().getAsJsonObject().getAsJsonArray("keyframes");
-            if (keyframes == null) {
+            if (keyframes == null || keyframes.isEmpty()) {
                 continue;
             }
+            JsonObject output = new JsonObject();
             for (JsonElement element : keyframes) {
                 JsonObject frame = element.getAsJsonObject();
                 String channel = frame.get("channel").getAsString();
                 if (!ANIMATION_CHANNELS.contains(channel)) {
+                    continue;
+                }
+                JsonArray points = frame.getAsJsonArray("data_points");
+                if (points == null || points.isEmpty()) {
                     continue;
                 }
                 JsonObject timeline = output.getAsJsonObject(channel);
@@ -434,7 +486,6 @@ public final class NativeModelAssets {
                     output.add(channel, timeline);
                 }
                 // 同一关键帧有多个采样点时，首尾分别对应进入和离开该帧的值，以保留帧上的突变
-                JsonArray points = frame.getAsJsonArray("data_points");
                 JsonObject keyframe = new JsonObject();
                 keyframe.add("post", animationPoint(points.get(points.size() - 1).getAsJsonObject(), channel));
                 if (points.size() > 1) {
@@ -445,12 +496,19 @@ public final class NativeModelAssets {
                 }
                 timeline.add(frame.get("time").getAsString(), keyframe);
             }
+            if (output.isEmpty()) {
+                continue;
+            }
             if (length != null && !length.isJsonNull()) {
                 for (JsonElement timeline : output.asMap().values()) {
                     holdUntilEnd(timeline.getAsJsonObject(), length);
                 }
             }
             channels.add(bone, output);
+        }
+        // 空 bones 会使基岩版拒绝同一文件中的其他动画，仍需保留动画编号、时长和播放模式。
+        if (!channels.isEmpty()) {
+            animation.add("bones", channels);
         }
         return animation;
     }
@@ -534,6 +592,6 @@ public final class NativeModelAssets {
         return result;
     }
 
-    private record Texture(int offset, double sx, double sy) {
+    private record Texture(int x, int y, double sx, double sy) {
     }
 }

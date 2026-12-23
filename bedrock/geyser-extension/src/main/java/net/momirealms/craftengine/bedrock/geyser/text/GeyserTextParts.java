@@ -204,6 +204,10 @@ public final class GeyserTextParts {
 
     @FunctionalInterface
     public interface PartSink {
+        default boolean needsStyle() {
+            return true;
+        }
+
         default boolean skip(Object font) {
             return false;
         }
@@ -231,15 +235,21 @@ public final class GeyserTextParts {
             return true;
         }
         String font = ownFont == null ? inheritedFont : ownFont.toString();
-        Object style = proxy.style(component);
-        Object ownColor = AdventureStyleProxy.INSTANCE.color(style);
-        int color = ownColor == null ? inheritedColor : AdventureTextColorProxy.INSTANCE.value(ownColor);
-        int decorations = decorations(inheritedDecorations, AdventureStyleProxy.INSTANCE.decorations(style));
+        int color = inheritedColor;
+        int decorations = inheritedDecorations;
         Shadow shadow = inheritedShadow;
-        if (hud) {
-            Object ownShadow = AdventureStyleProxy.INSTANCE.shadowColor(style);
-            if (ownShadow != null) {
-                shadow = AdventureShadowColorProxy.INSTANCE.value(ownShadow) == 0 ? Shadow.OFF : Shadow.ON;
+        if (parts.needsStyle()) {
+            Object style = proxy.style(component);
+            Object ownColor = AdventureStyleProxy.INSTANCE.color(style);
+            if (ownColor != null) {
+                color = AdventureTextColorProxy.INSTANCE.value(ownColor);
+            }
+            decorations = decorations(inheritedDecorations, AdventureStyleProxy.INSTANCE.decorations(style));
+            if (hud) {
+                Object ownShadow = AdventureStyleProxy.INSTANCE.shadowColor(style);
+                if (ownShadow != null) {
+                    shadow = AdventureShadowColorProxy.INSTANCE.value(ownShadow) == 0 ? Shadow.OFF : Shadow.ON;
+                }
             }
         }
         if (AdventureTextComponentProxy.CLASS.isInstance(component)) {

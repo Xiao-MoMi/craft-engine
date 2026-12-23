@@ -13,6 +13,7 @@ public final class BedrockPackLayout {
     public static final String BOSS_BAR_FONT_BASELINES = "font_baselines";
     public static final String SOUND_MAPPINGS = "craftengine/sounds.json";
     public static final String MODEL_DISPLAYS = "craftengine/model_displays.json";
+    public static final String DISPLAY_PARTITIONS = "display_partitions";
     public static final String DISPLAY_HEADS = "craftengine/display_heads.json";
     public static final String DISPLAY_HEAD_IDENTIFIER = ID_PREFIX + "item_display_head";
     public static final String ELYTRA_VARIANTS = "craftengine/elytra_variants.json";

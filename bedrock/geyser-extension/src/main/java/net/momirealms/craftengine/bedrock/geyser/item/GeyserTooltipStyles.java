@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.item;
 
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureKeyProxy;
 import net.momirealms.craftengine.bedrock.text.BedrockTooltip;
@@ -23,18 +24,21 @@ final class GeyserTooltipStyles {
     private GeyserTooltipStyles() {
     }
 
+    static boolean hasTextComponents(GeyserItemStack stack) {
+        DataComponents patch = stack.getComponents();
+        return patch != null && (patch.contains(DataComponentTypes.CUSTOM_NAME) || patch.contains(DataComponentTypes.ITEM_NAME) || patch.contains(DataComponentTypes.LORE));
+    }
+
     @Nullable
     static String prefix(GeyserItemStack stack, Map<String, String> styles) {
+        if (styles.isEmpty()) {
+            return null;
+        }
         Object key = stack.getComponent(DataComponentTypes.TOOLTIP_STYLE);
         String prefix = key == null ? null : styles.get(AdventureKeyProxy.INSTANCE.asString(key));
         if (prefix == null) {
             prefix = styles.get(BedrockTooltip.DEFAULT_STYLE);
-            DataComponents patch = stack.getComponents();
-            if (prefix == null
-                    || patch == null
-                    || !(patch.contains(DataComponentTypes.CUSTOM_NAME)
-                    || patch.contains(DataComponentTypes.ITEM_NAME)
-                    || patch.contains(DataComponentTypes.LORE))) {
+            if (prefix == null || !hasTextComponents(stack)) {
                 return null;
             }
         }
@@ -45,7 +49,12 @@ final class GeyserTooltipStyles {
         return prefix;
     }
 
-    static ItemData apply(ItemData item, GeyserItemStack stack, String prefix, GeyserPlayer player) {
+    static ItemData apply(ItemData item, GeyserItemStack stack, GeyserPlayer player, @Nullable String prefix, @Nullable GeyserGlyphData glyphs) {
+        ItemData styled = prefix == null ? item : applyStyle(item, stack, prefix, player);
+        return glyphs == null ? styled : GeyserTooltipImages.applyGlyphs(styled, stack, glyphs, player.session().locale());
+    }
+
+    private static ItemData applyStyle(ItemData item, GeyserItemStack stack, String prefix, GeyserPlayer player) {
         NbtMap tag = item.getTag() == null ? NbtMap.EMPTY : item.getTag();
         NbtMap display = tag.getCompound("display");
         String name = display.containsKey("Name") ? display.getString("Name") : localizedName(stack, player.session().locale());

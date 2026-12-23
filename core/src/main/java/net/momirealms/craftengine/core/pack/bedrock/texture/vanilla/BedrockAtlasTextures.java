@@ -2,10 +2,12 @@ package net.momirealms.craftengine.core.pack.bedrock.texture.vanilla;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.ClientPngReader;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import net.momirealms.craftengine.core.util.ImageUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
@@ -34,10 +36,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
             for (int index = 0; index < sheet.frames(); index++) {
                 inputs.add(String.format(Locale.ROOT, sheet.source(), index));
             }
-            context.transform("textures/" + sheet.target(),
-                    inputs,
-                    images -> this.stitch(images, sheet.horizontal())
-            );
+            context.transform("textures/" + sheet.target(), inputs, false, (images, rescale) -> this.stitch(images, sheet.horizontal(), rescale));
         }
         this.grid(
                 context,
@@ -153,7 +152,7 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
                 }
                 inputs.add(data.image());
             }
-            image = this.stitch(inputs, true);
+            image = this.stitch(inputs, true, BedrockTextureRescaleSettings.DISABLED);
         } catch (IOException | RuntimeException exception) {
             CraftEngine.instance().logger().warn("Skipping Bedrock slot atlas " + target + ": " + exception.getMessage());
             return false;
@@ -208,20 +207,38 @@ final class BedrockAtlasTextures implements BedrockTextureConverter {
         });
     }
 
-    private BufferedImage stitch(List<BufferedImage> images, boolean horizontal) {
+    private BufferedImage stitch(List<BufferedImage> images, boolean horizontal, BedrockTextureRescaleSettings rescale) {
         int width = 0;
         int height = 0;
         for (BufferedImage image : images) {
             width = Math.max(width, image.getWidth());
             height = Math.max(height, image.getHeight());
         }
+        // 时钟和指南针按单格匹配，直接绘制到最终帧带，避免分配原始分辨率的长图。
+        int side = Math.max(width, height);
+        int target = rescale.targetSize(side);
+        width = ImageUtils.scaledDimension(width, side, target);
+        height = ImageUtils.scaledDimension(height, side, target);
         BufferedImage result = new BufferedImage(horizontal ? width * images.size() : width, horizontal ? height : height * images.size(), BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = result.createGraphics();
-        graphics.setComposite(AlphaComposite.Src);
-        for (int index = 0; index < images.size(); index++) {
-            graphics.drawImage(images.get(index), horizontal ? index * width : 0, horizontal ? 0 : index * height, width, height, null);
+        try {
+            graphics.setComposite(AlphaComposite.Src);
+            if (target < side) {
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            }
+            for (int index = 0; index < images.size(); index++) {
+                graphics.drawImage(
+                        images.get(index),
+                        horizontal ? index * width : 0,
+                        horizontal ? 0 : index * height,
+                        width,
+                        height,
+                        null
+                );
+            }
+        } finally {
+            graphics.dispose();
         }
-        graphics.dispose();
         return result;
     }
 

@@ -5,6 +5,9 @@ import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
 
 public final class ModelDisplayInterpolation {
+    private static final int STRIDE = 8;
+    private static final int SNAP = 4;
+    private static final int CHANGED = 2;
     private DisplayPose target = DisplayPose.IDENTITY;
     private Vector3f translation = Vector3f.ZERO;
     private Vector3f scale = Vector3f.ONE;
@@ -12,6 +15,8 @@ public final class ModelDisplayInterpolation {
     private Quaternionf right = Quaternionf.IDENTITY;
     private int duration;
     private int delay;
+    private int sentDuration;
+    private int sentDelay;
     private int sequence;
     private boolean dirty = true;
     private boolean restart;
@@ -34,6 +39,14 @@ public final class ModelDisplayInterpolation {
 
     float delay() {
         return this.delay / 20f;
+    }
+
+    boolean durationChanged() {
+        return this.duration != this.sentDuration;
+    }
+
+    boolean delayChanged() {
+        return this.delay != this.sentDelay;
     }
 
     void start(int delay) {
@@ -87,11 +100,17 @@ public final class ModelDisplayInterpolation {
     }
 
     int consume(boolean snap) {
-        int flags = (this.restart ? 1 : 0) | (this.changed ? 2 : 0) | (snap ? 4 : 0);
+        int flags = (this.restart ? 1 : 0) | (this.changed ? CHANGED : 0) | (snap ? SNAP : 0);
         this.sequence = (this.sequence + 1) % 125000;
+        this.sentDuration = this.duration;
+        this.sentDelay = this.delay;
         this.dirty = false;
         this.restart = false;
         this.changed = false;
-        return this.sequence * 8 + flags;
+        return this.sequence * STRIDE + flags;
+    }
+
+    static boolean initialReplacement(int initial, int replacement) {
+        return initial == (STRIDE | SNAP | CHANGED) && replacement / STRIDE == 2 && (replacement & SNAP) != 0;
     }
 }

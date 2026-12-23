@@ -40,17 +40,44 @@ public final class BedrockItemIconRenderer {
 
     @Nullable
     public BedrockTexture render(ItemRenderTarget.Model target) throws IOException {
+        return this.render(target, false, false);
+    }
+
+    public boolean hasExcludedLayer(ItemRenderTarget.Model target) throws IOException {
+        List<TextureData> layers = this.analyze(target);
+        return layers != null && hasExcludedLayer(layers);
+    }
+
+    private static boolean hasExcludedLayer(List<TextureData> layers) {
+        for (TextureData layer : layers) {
+            if (layer.rescaleExcluded()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    public BedrockTexture render(ItemRenderTarget.Model target, boolean original, boolean composite) throws IOException {
         List<TextureData> textures = this.analyze(target);
         if (textures == null) {
             return null;
         }
         if (textures.size() == 1) {
-            return this.renderLayer(textures.getFirst(), target, 0);
+            TextureData layer = textures.getFirst();
+            if (original) {
+                layer = this.textures.original(layer);
+            } else if (composite) {
+                layer = layer.forDerivedImage();
+            }
+            return this.renderLayer(layer, target, 0);
         }
+        original = original || (this.textures.rescale().hasExclusions() && hasExcludedLayer(textures));
         List<BedrockTexture> layers = new ArrayList<>(textures.size());
         for (int index = 0; index < textures.size(); index++) {
             // 先按各层 tint 染色再合成，未染色的 overlay 保持原色。
-            layers.add(this.renderLayer(textures.get(index), target, index));
+            TextureData layer = textures.get(index);
+            layers.add(this.renderLayer(original ? this.textures.original(layer) : layer.forDerivedImage(), target, index));
         }
         return BedrockTexture.composite(layers);
     }

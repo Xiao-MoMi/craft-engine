@@ -44,7 +44,7 @@ public final class ItemBindingResolver {
     }
 
     private static boolean matchesModel(Key itemModel, Key original) {
-        return itemModel.equals(original) || itemModel.equals(ItemModelMappings.getMappings().get(original));
+        return itemModel.equals(original) || itemModel.equals(ItemModelMappings.activeMappings().get(original));
     }
 
     ResolvedItemBinding resolve(Item serverItem, Item clientItem, @Nullable Key itemModel, @Nullable ItemModelDefinitionBinding definition) {

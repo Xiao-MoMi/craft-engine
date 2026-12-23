@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.pack.bedrock.output;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.BedrockPackMetadata;
@@ -109,6 +110,13 @@ public final class BedrockPackOutput {
 
     private void finishDefinitions() throws IOException {
         BedrockResourceSharing.share(this.pack, this.plans, this.definitions);
+        JsonArray partitions = this.plans.displayPartitions().routes();
+        if (!partitions.isEmpty()) {
+            Path path = this.data.resolve(BedrockPackLayout.MODEL_DISPLAYS);
+            JsonObject displays = GsonHelper.readJsonObjectFromFile(path);
+            displays.add(BedrockPackLayout.DISPLAY_PARTITIONS, partitions);
+            GsonHelper.writeJsonFile(displays, path);
+        }
         Map<String, JsonObject> bundles = BedrockDefinitionBundler.bundle(this.pack, this.definitions, this.protection);
         if (this.protection) {
             BedrockAssetObfuscator.obfuscate(this.pack, this.data, bundles, this.definitions, this.plans);

@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.item;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.session.GeyserSessionProxy;
@@ -87,13 +88,15 @@ public final class GeyserCreativeInventory {
         Object world = GeyserSessionProxy.INSTANCE.worldName(this.session);
         String locale = this.session.locale();
         Map<String, String> styles = this.player.tooltipStyles();
+        GeyserGlyphData glyphs = this.player.itemGlyphs();
         if (this.catalog == null
                 || base != this.catalogBase
                 || styles != this.catalog.tooltipStyles()
+                || glyphs != this.catalog.itemGlyphs()
                 || !Objects.equals(world, this.catalogWorld)
                 || !Objects.equals(locale, this.catalogLocale)) {
             // Rebuild against one mapping, world and locale if a transfer overlaps the handshake.
-            this.catalog = new GeyserCreativeCatalog(base, this.categoriesByVariant.size(), styles);
+            this.catalog = new GeyserCreativeCatalog(base, this.categoriesByVariant.size(), styles, glyphs);
             this.catalogBase = base;
             this.catalogWorld = world;
             this.catalogLocale = locale;

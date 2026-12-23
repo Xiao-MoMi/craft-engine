@@ -57,8 +57,17 @@ public final class ItemRegistrationPlanGenerator {
             return new ItemRegistrationPlan(entries, List.of(), Map.of(), resources.textures().playerHeadSkins().hashes());
         }
         ItemRegistrationIndex index = new ItemRegistrationIndex(entries);
-        Map<Key, Set<Key>> entityModels = ExternalItemModelBindings.append(entries, index, definitions, externalModels, itemFactory, behaviorReader, registrationReader, excluded);
+        Map<Key, Set<Key>> entityModels = ExternalItemModelBindings.append(
+                entries,
+                index,
+                definitions,
+                externalModels,
+                itemFactory,
+                behaviorReader,
+                registrationReader,
+                excluded
+        );
         List<ResolvedItemBinding> overrides = VanillaItemOverrides.plan(vanillaItems, itemFactory, resolver, resources, index, excluded);
-        return new ItemRegistrationPlan(entries, overrides, entityModels, resources.textures().playerHeadSkins().hashes());
+        return new ItemRegistrationPlan(entries, overrides, entityModels, resources.textures().playerHeadSkins().hashes(), index.exclusiveBoneItems(entityModels));
     }
 }

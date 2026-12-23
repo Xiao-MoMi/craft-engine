@@ -20,7 +20,6 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import org.jetbrains.annotations.Nullable;
 
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -105,12 +104,21 @@ final class BedrockItemVisualWriter {
 
     @Nullable
     BedrockTexture renderIcon(List<ItemBindingRule> parts, boolean allowBlockFallback) throws IOException {
+        boolean original = false;
+        if (parts.size() > 1 && this.resources.textures().rescale().hasExclusions()) {
+            for (ItemBindingRule part : parts) {
+                if (this.renderer.hasExcludedLayer((ItemRenderTarget.Model) part.target())) {
+                    original = true;
+                    break;
+                }
+            }
+        }
         List<BedrockTexture> images = new ObjectArrayList<>(parts.size());
         for (ItemBindingRule part : parts) {
             if (allowBlockFallback && !part.transformations().isEmpty()) {
                 return null;
             }
-            BedrockTexture image = this.renderer.render((ItemRenderTarget.Model) part.target());
+            BedrockTexture image = this.renderer.render((ItemRenderTarget.Model) part.target(), original, parts.size() > 1);
             if (image == null) {
                 if (allowBlockFallback) {
                     return null;
@@ -144,15 +152,11 @@ final class BedrockItemVisualWriter {
         };
     }
 
-    static GeneratedItemVariant transparent(Key id, List<ItemBindingCondition> conditions,
-                                            Map<ItemDisplayContext, ItemBindingRule> displayModels,
-                                            BedrockItemGenerationContext context) throws IOException {
-        BedrockTexture image = new BedrockTexture(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
-        String texture = context.assets().textures().write(image);
+    static GeneratedItemVariant transparent(Key id, List<ItemBindingCondition> conditions, Map<ItemDisplayContext, ItemBindingRule> displayModels, BedrockItemGenerationContext context) throws IOException {
         return new GeneratedItemVariant(
                 id,
                 conditions,
-                texture,
+                context.assets().textures().transparentIcon(),
                 null,
                 null,
                 displayModels,

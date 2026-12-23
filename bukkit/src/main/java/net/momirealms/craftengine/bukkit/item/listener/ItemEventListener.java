@@ -102,7 +102,6 @@ public final class ItemEventListener implements Listener {
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void onResourcePackGenerate(AsyncResourcePackGenerateEvent event) {
         if (Config.obfuscateItemModel()) {
-            this.itemManager.persistItemModelMappings();
             for (Player player : Bukkit.getOnlinePlayers()) {
                 this.plugin.scheduler().platform().run(player::updateInventory, null, player);
                 BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);

@@ -432,40 +432,23 @@ public final class BukkitItemManager extends AbstractItemManager {
     }
 
     public void persistItemModelMappings() {
-        Path itemModelObfPath = this.plugin.dataFolderPath()
-                .resolve("cache")
-                .resolve("item_model_obfuscation.json");
         try {
-            Files.createDirectories(itemModelObfPath.getParent());
-            JsonObject json = new JsonObject();
-            for (Map.Entry<Key, Key> entry : ItemModelMappings.getMappings().entrySet()) {
-                json.addProperty(entry.getKey().toString(), entry.getValue().toString());
-            }
-            GsonHelper.writeJsonFile(json, itemModelObfPath);
+            ItemModelMappings.save(this.itemModelMappingsPath());
         } catch (IOException e) {
             this.plugin.logger().warn("Failed to persist item model obfuscation mappings.", e);
         }
     }
 
     private void loadItemModelMappings() {
-        Path itemModelObfPath = this.plugin.dataFolderPath()
-                .resolve("cache")
-                .resolve("item_model_obfuscation.json");
-        if (Files.exists(itemModelObfPath) && Files.isRegularFile(itemModelObfPath)) {
-            try {
-                JsonObject cache = GsonHelper.readJsonObjectFromFile(itemModelObfPath);
-                if (cache == null) return;
-                Map<Key, Key> mappings = new HashMap<>();
-                for (Map.Entry<String, JsonElement> entry : cache.entrySet()) {
-                    if (entry.getValue() instanceof JsonPrimitive primitive) {
-                        mappings.put(Key.of(entry.getKey()), Key.of(primitive.getAsString()));
-                    }
-                }
-                ItemModelMappings.setMappings(mappings);
-            } catch (IOException e) {
-                this.plugin.logger().warn("Failed to load item model obfuscation mappings.", e);
-            }
+        try {
+            ItemModelMappings.load(this.itemModelMappingsPath());
+        } catch (IOException e) {
+            this.plugin.logger().warn("Failed to load item model obfuscation mappings.", e);
         }
+    }
+
+    private Path itemModelMappingsPath() {
+        return this.plugin.dataFolderPath().resolve("cache").resolve("item_model_obfuscation.json");
     }
 
     // 需要持久化存储上一次注册的新trim类型，如果注册晚了，加载世界可能导致一些物品损坏

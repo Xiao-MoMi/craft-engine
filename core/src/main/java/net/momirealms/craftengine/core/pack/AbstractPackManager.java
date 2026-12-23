@@ -989,23 +989,6 @@ public abstract class AbstractPackManager implements PackManager {
         return this.plugin.dataFolderPath().resolve(path).toAbsolutePath().normalize();
     }
 
-    private void writePack(GeneratedPack pack, Path output, ZipGenerator writer, boolean protection, boolean storePng, boolean storeOgg) throws IOException {
-        TranslationManager.info("resource_pack.compression_started");
-        // 包含混淆、ZIP 写入和最终文件替换的耗时，仅在成功后输出完成提示。
-        Timestamp timestamp = new Timestamp();
-        Files.createDirectories(output.toAbsolutePath().getParent());
-        // Upload only a complete result, keeping a previous successful file intact if writing fails.
-        Path temporary = Files.createTempFile(output.toAbsolutePath().getParent(), ".pack-", ".zip");
-        try {
-            writer.generate(new PackZipRequest(pack.path(), temporary, protection, storePng, storeOgg));
-            if (Files.size(temporary) == 0) throw new IOException("No resource pack was written: " + output);
-            Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-        TranslationManager.info("resource_pack.compression_finished", String.valueOf(timestamp.deltaMillis()));
-    }
-
     protected void loadHosts() {
         Object hostingObj = YamlUtils.reader(Config.instance().settings()).getValue("resource-pack.packs");
         try {
@@ -1239,7 +1222,10 @@ public abstract class AbstractPackManager implements PackManager {
         @Override
         public void zip(String path, boolean protection, boolean storePng, boolean storeOgg) throws IOException {
             Path output = resolveWorkflowPath(path);
-            writePack(this.pack, output, this.generator, protection && VersionHelper.PREMIUM, storePng, storeOgg);
+            TranslationManager.info("resource_pack.compression_started");
+            Timestamp timestamp = new Timestamp();
+            new PackZipRequest(this.pack.path(), output, protection && VersionHelper.PREMIUM, storePng, storeOgg).write(this.generator);
+            TranslationManager.info("resource_pack.compression_finished", String.valueOf(timestamp.deltaMillis()));
             dispatchGenerationEvent(this.pack.path(), output);
         }
 
