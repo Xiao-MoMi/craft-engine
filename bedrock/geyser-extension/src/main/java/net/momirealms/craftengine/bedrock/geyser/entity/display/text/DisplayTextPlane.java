@@ -14,11 +14,9 @@ public final class DisplayTextPlane {
     static final float LINE_CENTER = 4.5f;
     private static final int LINE_HEIGHT = 10;
     // 让基岩背景的逐行高度与 Java 的 10 像素行距对齐
-    private static final float BACKGROUND_LINE_GAP = -0.625f;
+    static final float BACKGROUND_LINE_GAP = -0.625f;
     private static final float BACKGROUND_LINE_OFFSET = LINE_HEIGHT * 0.5f * PIXEL;
     private static final float BACKGROUND_DEPTH = 0.003f;
-    private final float backgroundLineGap;
-    private final BedrockBitmapFont bitmapFont;
     private DisplayPose pose;
     private Vector3f base;
     private float yaw;
@@ -37,12 +35,6 @@ public final class DisplayTextPlane {
     private Vector3f shadowAnchor;
     private Vector3f[] lines;
     private Vector3f[] shadows;
-    private float[] shadowOffsets;
-
-    DisplayTextPlane(boolean supportsLineGap, BedrockBitmapFont bitmapFont) {
-        this.backgroundLineGap = supportsLineGap ? BACKGROUND_LINE_GAP : 0;
-        this.bitmapFont = bitmapFont;
-    }
 
     boolean prepare(
             DisplayPose pose,
@@ -74,9 +66,6 @@ public final class DisplayTextPlane {
             this.anchor = Vector3f.ZERO.equals(pose.translation()) ? base : base.add(this.orientation.rotate(pose.translation()));
             this.shadowAnchor = null;
         }
-        if (this.layout != layout) {
-            this.shadowOffsets = null;
-        }
         this.layout = layout;
         this.alignment = alignment;
         this.background = null;
@@ -95,10 +84,6 @@ public final class DisplayTextPlane {
 
     Vector3f rotation() {
         return this.rotation;
-    }
-
-    float backgroundLineGap() {
-        return this.backgroundLineGap;
     }
 
     Vector3f background() {
@@ -135,20 +120,24 @@ public final class DisplayTextPlane {
         }
         Vector3f position = this.shadows[index];
         if (position == null) {
-            if (this.shadowAnchor == null) {
-                this.shadowAnchor = this.anchor.sub(this.normal.mul(0.001f));
-            }
-            if (this.shadowOffsets == null) {
-                this.shadowOffsets = new float[lineCount];
-                for (int i = 0; i < lineCount; i++) {
-                    this.shadowOffsets[i] = this.bitmapFont.shadowOffset(this.layout.lines().get(i).text());
-                }
-            }
-            float offset = this.shadowOffsets[index];
-            position = this.position(this.shadowAnchor, this.lineX(index) + 1 + offset, this.lineY(index) - offset);
+            float offset = this.layout.lines().get(index).shadowOffset();
+            position = this.position(this.shadowAnchor(), this.lineX(index) + 1 + offset, this.lineY(index) - offset);
             this.shadows[index] = position;
         }
         return position;
+    }
+
+    private Vector3f shadowAnchor() {
+        if (this.shadowAnchor == null) {
+            this.shadowAnchor = this.anchor.sub(this.normal.mul(0.001f));
+        }
+        return this.shadowAnchor;
+    }
+
+    Vector3f pieceShadow(int index, DisplayTextLayout.Piece piece) {
+        float offset = piece.shadowOffset();
+        float x = this.lineX(index) + 1 + piece.center() * (DEBUG_TEXT_PIXEL / PIXEL);
+        return this.position(this.shadowAnchor(), x + offset, this.lineY(index) + piece.verticalOffset() - offset);
     }
 
     Vector3f piecePosition(Vector3f line, DisplayTextLayout.Piece piece) {

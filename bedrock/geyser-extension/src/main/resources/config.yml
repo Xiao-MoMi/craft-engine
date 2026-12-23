@@ -4,3 +4,4 @@ forced-locale: ''
 debug: false
 data-file: 'craftengine.cedata'
 container-close-handler: true
+text-display-split-fonts: true

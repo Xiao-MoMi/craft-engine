@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.entity.display.text;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
+import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.DisplayPose;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
@@ -20,7 +21,6 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.TextDisplayEntity;
 import org.geysermc.geyser.entity.type.Tickable;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 
 import java.awt.*;
@@ -54,7 +54,6 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
     private final TextDisplayInterpolation transform = new TextDisplayInterpolation();
     private final List<DebugText> shapes = new ArrayList<>();
     private Object textComponent;
-    private String text = "";
     private String textLocale;
     private DisplayTextLayout layout;
     private DisplayTextPlane plane;
@@ -160,7 +159,6 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
         }
         this.textComponent = component;
         this.textLocale = this.session.locale();
-        this.text = MessageTranslatorProxy.INSTANCE.convertMessage(component, this.textLocale);
         this.layout = null;
         this.dirty = true;
     }
@@ -318,7 +316,6 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
         String locale = this.session.locale();
         if (this.textComponent != null && !Objects.equals(this.textLocale, locale)) {
             this.textLocale = locale;
-            this.text = MessageTranslatorProxy.INSTANCE.convertMessage(this.textComponent, locale);
             this.layout = null;
             this.dirty = true;
         }
@@ -328,17 +325,20 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
         }
         this.dirty = false;
         this.transform.sample();
-        if (this.hidden || this.text.isEmpty() || this.viewRange == 0) {
+        if (this.hidden || this.textComponent == null || this.viewRange == 0) {
             this.removeShapes(0);
             return;
         }
         if (this.layout == null) {
             Object translated = AdventureTranslationRendererProxy.INSTANCE.render(MessageTranslatorProxy.INSTANCE.renderer(), this.textComponent, locale);
             List<GuiTitlePart> parts = new ArrayList<>();
-            boolean useFontMetrics = GeyserTextParts.collectDisplayParts(translated, parts, locale);
-            this.layout = useFontMetrics
-                    ? DisplayTextLayout.wrap(parts, this.glyphs, this.lineWidth, locale)
-                    : DisplayTextLayout.wrapLegacy(this.text, this.lineWidth, this.glyphs.font("minecraft:default"));
+            boolean splitFonts = GeyserConfig.textDisplaySplitFonts();
+            if (GeyserTextParts.collectDisplayParts(translated, parts, locale)) {
+                this.layout = DisplayTextLayout.wrap(parts, this.glyphs, this.lineWidth, locale, splitFonts);
+            } else {
+                String text = MessageTranslatorProxy.INSTANCE.convertMessage(this.textComponent, locale);
+                this.layout = DisplayTextLayout.wrapLegacy(text, this.lineWidth, this.glyphs.font("minecraft:default"), splitFonts);
+            }
             this.backgroundText = null;
             this.shadowLines = null;
         }
@@ -397,8 +397,7 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
         float pitch = followsPitch ? -this.cameraPitch : this.pitch;
         Vector3f base = this.vehicle == null ? this.position : Vector3f.ZERO;
         if (this.plane == null) {
-            int protocol = this.session.protocolVersion();
-            this.plane = new DisplayTextPlane(GameProtocol.is26_50orHigher(protocol), BedrockBitmapFont.forProtocol(protocol));
+            this.plane = new DisplayTextPlane();
         }
         float alignment = (this.style & ALIGN_LEFT) != 0 ? -0.5f : ((this.style & ALIGN_RIGHT) != 0 ? 0.5f : 0);
         if (!this.plane.prepare(
@@ -426,7 +425,7 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
                     scale,
                     INVISIBLE_TEXT,
                     this.background,
-                    this.plane.backgroundLineGap(),
+                    DisplayTextPlane.BACKGROUND_LINE_GAP,
                     true,
                     depthTest,
                     renderDistance
@@ -445,7 +444,7 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
                         this.writeShape(
                                 shapeIndex++,
                                 piece.shadow(),
-                                this.plane.piecePosition(this.plane.shadow(index), piece),
+                                this.plane.pieceShadow(index, piece),
                                 angles,
                                 scale,
                                 this.shadowColor,
@@ -529,19 +528,7 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
     private String backgroundText() {
         if (this.backgroundText == null) {
             this.prepareShadowLines();
-            List<String> lines = this.shadowLines;
-            for (int i = 0; i < this.layout.lines().size(); i++) {
-                DisplayTextLayout.Line line = this.layout.lines().get(i);
-                if (!line.pieces().isEmpty()) {
-                    if (lines == this.shadowLines) {
-                        lines = new ArrayList<>(lines);
-                    }
-                    StringBuilder spacing = new StringBuilder();
-                    ContainerTitleLayout.appendSpacers(spacing, Math.max(2, line.width()));
-                    lines.set(i, spacing.toString());
-                }
-            }
-            this.backgroundText = joinBackgroundLines(lines);
+            this.backgroundText = joinBackgroundLines(this.shadowLines);
         }
         return this.backgroundText;
     }
@@ -581,7 +568,13 @@ public final class GeyserTextDisplayEntity extends TextDisplayEntity implements 
         if (this.shadowLines == null) {
             this.shadowLines = new ArrayList<>(this.layout.lines().size());
             for (DisplayTextLayout.Line line : this.layout.lines()) {
-                this.shadowLines.add(withoutTextColors(line.text()));
+                if (line.pieces().isEmpty()) {
+                    this.shadowLines.add(withoutTextColors(line.text()));
+                } else {
+                    StringBuilder spacing = new StringBuilder();
+                    ContainerTitleLayout.appendSpacers(spacing, Math.max(2, line.width()));
+                    this.shadowLines.add(spacing.toString());
+                }
             }
         }
     }
