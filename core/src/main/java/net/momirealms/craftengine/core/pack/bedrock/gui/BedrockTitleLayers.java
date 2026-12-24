@@ -15,6 +15,9 @@ import java.util.Map;
 
 public final class BedrockTitleLayers {
     static final String LAYER_DATA = "ce_layer_data";
+    private static final String ORIGIN = "origin";
+    private static final LayerSource SIBLING = new LayerSource(LAYER_DATA, false);
+    private static final LayerSource CONTAINER = new LayerSource(ORIGIN, true);
 
     private BedrockTitleLayers() {
     }
@@ -55,8 +58,28 @@ public final class BedrockTitleLayers {
         return Files.isDirectory(root.resolve(GuiGlyphImage.DIRECTORY));
     }
 
-    public static JsonObject positionedLayer(JsonObject label, JsonArray bindings, boolean container, boolean images) {
-        return positionedLayer(label, bindings, 1, container, null, images);
+    public static JsonObject positionedLayer(JsonObject label, JsonArray bindings, boolean topLeft, boolean images) {
+        return positionedLayer(
+                label,
+                bindings,
+                1,
+                topLeft,
+                null,
+                images,
+                SIBLING
+        );
+    }
+
+    static JsonObject containerLayer(JsonObject label, JsonArray bindings, boolean images) {
+        return positionedLayer(
+                label,
+                bindings,
+                1,
+                true,
+                null,
+                images,
+                CONTAINER
+        );
     }
 
     static JsonObject titleLayer(JsonObject label, JsonArray bindings, int scale, JsonObject background, boolean images) {
@@ -64,25 +87,45 @@ public final class BedrockTitleLayers {
         JsonArray children = new JsonArray(1);
         children.add(GsonHelper.createObject("background", background));
         plain.add("controls", children);
-        return positionedLayer(label, bindings, scale, false, plain, images);
+        return positionedLayer(
+                label,
+                bindings,
+                scale,
+                false,
+                plain,
+                images,
+                SIBLING
+        );
     }
 
-    private static JsonObject positionedLayer(JsonObject label, JsonArray bindings, int scale, boolean container, @Nullable JsonObject plain, boolean images) {
+    private static JsonObject positionedLayer(
+            JsonObject label,
+            JsonArray bindings,
+            int scale,
+            boolean topLeft,
+            @Nullable JsonObject plain,
+            boolean images,
+            LayerSource source
+    ) {
         int markerEnd = ContainerTitleCodec.POSITION_MARKER_BYTES;
         int xEnd = markerEnd + ContainerTitleCodec.X_BYTES;
         int yEnd = xEnd + ContainerTitleCodec.Y_BYTES;
         bind(bindings, prefix(markerEnd), "#ce_line_marker");
-        String unicodeOverride = "(#ce_line_marker = '" + ContainerTitleCodec.UNICODE_SHADOW_OVERRIDE_MARKER + "')";
-        bind(bindings, "((#ce_line_marker = '" + ContainerTitleCodec.UNICODE_MARKER + "') or " + unicodeOverride + ")", "#ce_unicode");
-        bind(bindings, "((#ce_line_marker = '" + ContainerTitleCodec.SHADOW_OVERRIDE_MARKER + "') or " + unicodeOverride + ")", "#ce_shadow_override");
-        bind(bindings, "(#ce_unicode or (#ce_shadow_override or (#ce_line_marker = '" + ContainerTitleCodec.POSITION_MARKER + "')))", "#ce_positioned");
-        bind(bindings, "(" + prefix(xEnd) + " - " + prefix(markerEnd) + " + 0)", "#ce_x");
-        bind(bindings, "($ce_half_scale * (#ce_x - " + ContainerTitleCodec.X_BIAS + "))", "#ce_offset_x");
-        bind(bindings, "(" + prefix(yEnd) + " - " + prefix(xEnd) + " + 0)", "#ce_y");
-        bind(bindings, "($ce_y_scale * #ce_y)", "#ce_offset_y");
+        if (!source.origin()) {
+            String unicodeOverride = "(#ce_line_marker = '" + ContainerTitleCodec.UNICODE_SHADOW_OVERRIDE_MARKER + "')";
+            bind(bindings, "((#ce_line_marker = '" + ContainerTitleCodec.UNICODE_MARKER + "') or " + unicodeOverride + ")", "#ce_unicode");
+            bind(bindings, "((#ce_line_marker = '" + ContainerTitleCodec.SHADOW_OVERRIDE_MARKER + "') or " + unicodeOverride + ")", "#ce_shadow_override");
+            bind(bindings, "(#ce_unicode or (#ce_shadow_override or (#ce_line_marker = '" + ContainerTitleCodec.POSITION_MARKER + "')))", "#ce_positioned");
+        }
+        String x = source.coordinate(bindings, markerEnd, xEnd, "#ce_x");
+        bind(bindings, "($ce_half_scale * (" + x + " - " + ContainerTitleCodec.X_BIAS + "))", "#ce_offset_x");
+        String y = source.coordinate(bindings, xEnd, yEnd, "#ce_y");
+        bind(bindings, "($ce_y_scale * " + y + ")", "#ce_offset_y");
         bind(bindings, "(('^' + #ce_line) - ('^' + " + prefix(yEnd) + "))", "#ce_ink_text");
         if (images) {
-            bind(bindings, "(#ce_line_marker = '" + ContainerTitleCodec.IMAGE_MARKER + "')", "#ce_image");
+            if (!source.origin()) {
+                bind(bindings, "(#ce_line_marker = '" + ContainerTitleCodec.IMAGE_MARKER + "')", "#ce_image");
+            }
             int widthEnd = yEnd + GuiGlyphImage.DIMENSION_BYTES;
             int heightEnd = widthEnd + GuiGlyphImage.DIMENSION_BYTES;
             int ascentEnd = yEnd + GuiGlyphImage.TEXTURE_START;
@@ -91,14 +134,23 @@ public final class BedrockTitleLayers {
             imageFields(bindings, field(yEnd, widthEnd), field(widthEnd, heightEnd), field(heightEnd, ascentEnd), texture);
         }
 
-        JsonObject data = panel(0);
+        // 容器每层的 1px 原点同时保存数据。子控件只查找自己的祖先，避免跨工厂项取值。
+        JsonObject origin = panel(1);
+        JsonObject data = source.origin() ? origin : panel(0);
         data.addProperty("$ce_half_scale", scale * 0.5);
         data.addProperty("$ce_y_scale", -(double) scale);
         data.add("bindings", bindings);
         label.addProperty("anchor_from", "top_left");
-        label.addProperty("anchor_to", container ? "top_left" : "left_middle");
+        label.addProperty("anchor_to", topLeft ? "top_left" : "left_middle");
         label.addProperty("text_alignment", "left");
-        JsonObject templates = faceTemplates(data, label, true, LAYER_DATA, images, scale);
+        JsonObject templates = faceTemplates(
+                data,
+                label,
+                true,
+                source,
+                images,
+                scale
+        );
         JsonArray controls = new JsonArray(templates.size());
         for (Map.Entry<String, JsonElement> template : templates.entrySet()) {
             controls.add(GsonHelper.createObject(template.getKey(), template.getValue()));
@@ -115,15 +167,14 @@ public final class BedrockTitleLayers {
             controls.add(GsonHelper.createObject("plain_text", plain));
         }
 
-        JsonObject origin = panel(1);
         origin.addProperty("anchor_from", "top_left");
         origin.addProperty("anchor_to", "top_left");
-        if (container) {
+        if (topLeft) {
             origin.add("offset", GsonHelper.createArray(ContainerTitleLayout.ORIGIN, 0));
         }
         origin.add("controls", controls);
         JsonArray children = new JsonArray(1);
-        children.add(GsonHelper.createObject("origin", origin));
+        children.add(GsonHelper.createObject(ORIGIN, origin));
         JsonObject item = panel(0);
         item.add("controls", children);
         return item;
@@ -133,8 +184,32 @@ public final class BedrockTitleLayers {
         return "('%." + bytes + "s' * #ce_line)";
     }
 
-    static JsonObject faceTemplates(JsonObject data, JsonObject label, boolean verticalOffset, String sourceControl, boolean images, int scale) {
-        // 控件名称会在每个工厂项内重复。只从同级数据控件取值，避免读到其他图层或计分板行。
+    static JsonObject faceTemplates(
+            JsonObject data,
+            JsonObject label,
+            boolean verticalOffset,
+            String sourceControl,
+            boolean images,
+            int scale
+    ) {
+        return faceTemplates(
+                data,
+                label,
+                verticalOffset,
+                new LayerSource(sourceControl, false),
+                images,
+                scale
+        );
+    }
+
+    private static JsonObject faceTemplates(
+            JsonObject data,
+            JsonObject label,
+            boolean verticalOffset,
+            LayerSource source,
+            boolean images,
+            int scale
+    ) {
         JsonObject controls = new JsonObject();
         JsonObject offsets = new JsonObject();
         offsets.addProperty("#ce_offset_x", 0.0);
@@ -142,7 +217,9 @@ public final class BedrockTitleLayers {
             offsets.addProperty("#ce_offset_y", 0.0);
         }
         data.add("property_bag", offsets);
-        controls.add(LAYER_DATA, data);
+        if (!source.origin()) {
+            controls.add(LAYER_DATA, data);
+        }
         label.addProperty("text", "#text");
         label.addProperty("use_anchored_offset", true);
         JsonObject properties = new JsonObject();
@@ -150,19 +227,18 @@ public final class BedrockTitleLayers {
         properties.addProperty("#anchored_offset_value_y", verticalOffset ? 1.0 : 0.0);
         label.add("property_bag", properties);
         JsonArray bindings = new JsonArray(4);
-        bindings.add(fromSibling(sourceControl, "#ce_offset_x", "#anchored_offset_value_x"));
+        bindings.add(source.binding("#ce_offset_x", "#anchored_offset_value_x"));
         if (verticalOffset) {
-            bindings.add(fromSibling(sourceControl, "#ce_offset_y", "#anchored_offset_value_y"));
+            bindings.add(source.binding("#ce_offset_y", "#anchored_offset_value_y"));
         }
-        bindings.add(fromSibling(sourceControl, "#ce_ink_text", "#text"));
+        bindings.add(source.binding("#ce_ink_text", "#text"));
         label.add("bindings", bindings);
-        boolean defaultShadow = label.get("shadow").getAsBoolean();
-        addLabel(controls, label, sourceControl, "text", "default", defaultShadow, "((not #ce_unicode) and (not #ce_shadow_override))");
-        addLabel(controls, label, sourceControl, "unicode_text", "unicode", defaultShadow, "(#ce_unicode and (not #ce_shadow_override))");
-        addLabel(controls, label, sourceControl, "shadow_override_text", "default", !defaultShadow, "((not #ce_unicode) and #ce_shadow_override)");
-        addLabel(controls, label, sourceControl, "unicode_shadow_override_text", "unicode", !defaultShadow, "(#ce_unicode and #ce_shadow_override)");
+        controls.add("text", source.textFace(label, false, false, ContainerTitleCodec.POSITION_MARKER));
+        controls.add("unicode_text", source.textFace(label, true, false, ContainerTitleCodec.UNICODE_MARKER));
+        controls.add("shadow_override_text", source.textFace(label, false, true, ContainerTitleCodec.SHADOW_OVERRIDE_MARKER));
+        controls.add("unicode_shadow_override_text", source.textFace(label, true, true, ContainerTitleCodec.UNICODE_SHADOW_OVERRIDE_MARKER));
         if (images) {
-            controls.add("glyph_image", image(data, label, sourceControl, scale));
+            controls.add("glyph_image", image(data, label, source, scale));
         }
         return controls;
     }
@@ -178,7 +254,7 @@ public final class BedrockTitleLayers {
         bind(bindings, texture, "#ce_texture");
     }
 
-    private static JsonObject image(JsonObject data, JsonObject label, String sourceControl, int scale) {
+    private static JsonObject image(JsonObject data, JsonObject label, LayerSource source, int scale) {
         JsonArray fields = data.getAsJsonArray("bindings");
         boolean centered = "left_middle".equals(label.get("anchor_to").getAsString());
         data.addProperty("$ce_scale", (double) scale);
@@ -202,24 +278,51 @@ public final class BedrockTitleLayers {
         }
         image.add("property_bag", properties);
         JsonArray bindings = new JsonArray();
-        bindings.add(fromSibling(sourceControl, "#ce_image", "#visible"));
-        JsonObject texture = fromSibling(sourceControl, "#ce_texture", "#texture");
+        bindings.add(source.binding(source.origin() ? marker(ContainerTitleCodec.IMAGE_MARKER) : "#ce_image", "#visible"));
+        JsonObject texture = source.binding("#ce_texture", "#texture");
         texture.addProperty("binding_condition", "visible");
         bindings.add(texture);
-        bindings.add(fromSibling(sourceControl, "#ce_image_w", "#size_binding_x"));
-        bindings.add(fromSibling(sourceControl, "#ce_image_h", "#size_binding_y"));
-        bindings.add(fromSibling(sourceControl, "#ce_offset_x", "#anchored_offset_value_x"));
-        bindings.add(fromSibling(sourceControl, "#ce_image_y", "#anchored_offset_value_y"));
+        bindings.add(source.binding("#ce_image_w", "#size_binding_x"));
+        bindings.add(source.binding("#ce_image_h", "#size_binding_y"));
+        bindings.add(source.binding("#ce_offset_x", "#anchored_offset_value_x"));
+        bindings.add(source.binding("#ce_image_y", "#anchored_offset_value_y"));
         image.add("bindings", bindings);
         return image;
     }
 
-    private static void addLabel(JsonObject controls, JsonObject template, String sourceControl, String name, String font, boolean shadow, String visible) {
-        JsonObject label = template.deepCopy();
-        label.addProperty("font_type", font);
-        label.addProperty("shadow", shadow);
-        label.getAsJsonArray("bindings").add(fromSibling(sourceControl, "(#ce_positioned and " + visible + ")", "#visible"));
-        controls.add(name, label);
+    private static String marker(String value) {
+        return "(#ce_line_marker = '" + value + "')";
+    }
+
+    private record LayerSource(String control, boolean origin) {
+        private String coordinate(JsonArray bindings, int start, int end, String property) {
+            String value = "(" + prefix(end) + " - " + prefix(start) + " + 0)";
+            if (this.origin) {
+                return value;
+            }
+            bind(bindings, value, property);
+            return property;
+        }
+
+        private JsonObject binding(String property, String target) {
+            return this.origin ? fromAncestor(this.control, property, target) : fromSibling(this.control, property, target);
+        }
+
+        private JsonObject textFace(JsonObject template, boolean unicode, boolean overrideShadow, String lineMarker) {
+            JsonObject label = template.deepCopy();
+            label.addProperty("font_type", unicode ? "unicode" : "default");
+            label.addProperty("shadow", template.get("shadow").getAsBoolean() != overrideShadow);
+            String visible;
+            if (this.origin) {
+                visible = marker(lineMarker);
+            } else {
+                String font = unicode ? "#ce_unicode" : "(not #ce_unicode)";
+                String shadow = overrideShadow ? "#ce_shadow_override" : "(not #ce_shadow_override)";
+                visible = "(#ce_positioned and (" + font + " and " + shadow + "))";
+            }
+            label.getAsJsonArray("bindings").add(this.binding(visible, "#visible"));
+            return label;
+        }
     }
 
     public static JsonObject fromSibling(String control, String source, String target) {

@@ -83,9 +83,12 @@ public final class GeyserTextParts {
     }
 
     public static String serializePart(GuiTitlePart part, String text, String locale) {
+        return MessageTranslatorProxy.INSTANCE.convertMessage(resolvedPart(part, text), locale);
+    }
+
+    private static Object resolvedPart(GuiTitlePart part, String text) {
         int color = part.color() == INHERITED_COLOR ? DEFAULT_MENU_COLOR : part.color();
-        Object component = component(part, text, RESOLVED_FONT, color);
-        return MessageTranslatorProxy.INSTANCE.convertMessage(component, locale);
+        return component(part, text, RESOLVED_FONT, color);
     }
 
     public static String serializeParts(List<GuiTitlePart> parts, String locale) {
@@ -222,6 +225,8 @@ public final class GeyserTextParts {
         private final ContainerTitleLayout layout;
         private boolean expanding;
         private boolean needsMapping;
+        private GuiTitlePart lastPart;
+        private Object styledText;
 
         public MenuParts(ContainerTitleLayout layout) {
             this.layout = layout;
@@ -244,6 +249,22 @@ public final class GeyserTextParts {
 
         public boolean needsMapping() {
             return this.needsMapping;
+        }
+
+        public String serializeLayer(List<ContainerTitleLayout.Run> layer, List<GuiTitlePart> parts, String locale) {
+            if (layer.size() != 1 || layer.getFirst().part() < 0) {
+                return GeyserTextParts.serializeLayer(layer, parts, locale);
+            }
+            // 字宽未知的文字会拆成单字层。同次开窗内，来自同一片段的文字只需替换内容。
+            ContainerTitleLayout.Run run = layer.getFirst();
+            GuiTitlePart part = parts.get(run.part());
+            if (part != this.lastPart) {
+                this.styledText = resolvedPart(part, run.text());
+                this.lastPart = part;
+            } else {
+                this.styledText = AdventureTextComponentProxy.INSTANCE.content(this.styledText, run.text());
+            }
+            return MessageTranslatorProxy.INSTANCE.convertMessage(this.styledText, locale);
         }
 
         @Override

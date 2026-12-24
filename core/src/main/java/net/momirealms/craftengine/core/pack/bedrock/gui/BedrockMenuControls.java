@@ -27,12 +27,14 @@ final class BedrockMenuControls {
     }
 
     static JsonObject screenPatch(JsonArray routes, int firstRow) {
+        JsonObject screen = new JsonObject();
+        JsonArray variables = new JsonArray(routes.size() + 1);
+        variables.add(BedrockContainerTitle.screenHeader(screen, firstRow));
+        variables.addAll(routes);
         JsonObject modification = new JsonObject();
         modification.addProperty("array_name", "variables");
         modification.addProperty("operation", "insert_back");
-        modification.add("value", routes);
-        JsonObject screen = new JsonObject();
-        BedrockContainerTitle.screenHeader(screen, firstRow);
+        modification.add("value", variables);
         screen.add("modifications", createArray(modification));
         return screen;
     }

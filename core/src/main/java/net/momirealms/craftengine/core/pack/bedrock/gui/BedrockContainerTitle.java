@@ -28,8 +28,7 @@ final class BedrockContainerTitle {
     }
 
     static String chestCondition(int rows) {
-        String prefix = ContainerTitleCodec.chestMarker(rows) + ContainerTitleCodec.COUNT_PREFIX;
-        return "(" + nativeCondition() + " and (not (($ce_1_preview - '" + prefix + "') = $ce_1_preview)))";
+        return "$ce_6_row_" + rows;
     }
 
     static String nativeCondition() {
@@ -40,15 +39,18 @@ final class BedrockContainerTitle {
         return "§z§" + rows + RESET;
     }
 
-    static void screenHeader(JsonObject screen, int firstRow) {
-        // 基岩版按变量名排序求值。先解包原始标题，后续步骤只能引用编号更小的变量。
+    static JsonObject screenHeader(JsonObject screen, int firstRow) {
+        // 普通标题只检查定长前缀。标记可能出现在正文，匹配后仍要按顺序校验完整头部。
+        String prefix = firstRow == 0 ? RESET + NATIVE_MENU_MARKER : chestPrefix(firstRow) + RESET + ContainerTitleCodec.chestMarker(firstRow);
         screen.addProperty("$ce_0_title", "$container_title");
-        // 同一屏幕只解析一次。预览长度最多容纳一个完整的行号标记和首项，不在正文中搜索标记。
+        screen.addProperty("$ce_1_preview", take("$ce_0_title", ContainerTitleCodec.utf8Length(prefix, 0) + HEAD_BYTES));
+        JsonObject header = new JsonObject();
+        header.addProperty("requires", "(not (($ce_1_preview - '" + ContainerTitleCodec.MENU_MARKER + "') = $ce_1_preview))");
+        // 同一组内基岩版按变量名排序求值，后续步骤只能引用编号更小的变量。
         if (firstRow == 0) {
-            screen.addProperty("$ce_2_head", nativeHeader("$ce_0_title"));
+            screen.addProperty(nativeCondition() + "|default", false);
+            header.addProperty("$ce_2_head", nativeHeader("$ce_1_preview"));
         } else {
-            String prefix = chestPrefix(firstRow) + RESET + ContainerTitleCodec.chestMarker(firstRow);
-            screen.addProperty("$ce_1_preview", take("$ce_0_title", ContainerTitleCodec.utf8Length(prefix, 0) + HEAD_BYTES));
             StringBuilder head = new StringBuilder("(('^' + $ce_1_preview)");
             for (int rows = firstRow; rows < firstRow + 3; rows++) {
                 String marker = ContainerTitleCodec.chestMarker(rows);
@@ -57,18 +59,25 @@ final class BedrockContainerTitle {
                 appendMarker(head, marker);
                 appendMarker(head, RESET + marker);
             }
-            screen.addProperty("$ce_2_head", take(head.append(')').toString(), HEAD_BYTES));
+            header.addProperty("$ce_2_head", take(head.append(')').toString(), HEAD_BYTES));
         }
-        validateHeader("$ce_", screen::addProperty);
+        validateHeader("$ce_", header::addProperty);
+        if (firstRow != 0) {
+            for (int rows = firstRow; rows < firstRow + 3; rows++) {
+                String marker = ContainerTitleCodec.chestMarker(rows) + ContainerTitleCodec.COUNT_PREFIX;
+                screen.addProperty(chestCondition(rows) + "|default", false);
+                header.addProperty(chestCondition(rows), "(" + nativeCondition() + " and (not (($ce_1_preview - '" + marker + "') = $ce_1_preview)))");
+            }
+        }
+        return header;
     }
 
     private static void appendMarker(StringBuilder head, String marker) {
         head.append(" - '^").append(marker).append("'");
     }
 
-    private static String nativeHeader(String source) {
+    private static String nativeHeader(String preview) {
         // 普通标题会保留 ^，完整标记只允许出现在开头。
-        String preview = take(source, RESET_BYTES + NATIVE_HEADER_BYTES + ContainerTitleCodec.ENTRY_BYTES);
         return take("(('^' + " + preview + ") - '^" + RESET + NATIVE_MENU_MARKER + "' - '^" + NATIVE_MENU_MARKER + "')", HEAD_BYTES);
     }
 
@@ -132,13 +141,16 @@ final class BedrockContainerTitle {
         trigger.addProperty("binding_name", "#gamepad_helper_visible");
         bindings.add(trigger);
         bind(bindings, "($ce_text + ('%.0s' * #gamepad_helper_visible))", "#ce_raw");
-        JsonObject panel = titleLayers(bindings, raw, marker);
+        bind(bindings, "(" + raw + " - '" + RESET + marker + "' - '" + marker + "')", "#ce_data");
+        bind(bindings, take("#ce_data", ContainerTitleCodec.COUNT_BYTES), "#ce_count");
+        bind(bindings, "(#ce_count - '" + ContainerTitleCodec.COUNT_PREFIX + "' - '" + ContainerTitleCodec.COUNT_SUFFIX + "' + 0)", "#collection_length");
+        bind(bindings, "(#ce_data - #ce_count)", "#ce_payload");
+        JsonObject panel = titleLayers(bindings);
         panel.addProperty("$ce_text", "$container_title");
         return panel;
     }
 
-    private static JsonObject titleLayers(JsonArray bindings, String raw, String marker) {
-        bind(bindings, "(" + raw + " - '" + RESET + marker + "' - '" + marker + "')", "#ce_data");
+    private static JsonObject titleLayers(JsonArray bindings) {
         JsonObject panel = position(TITLE_X, 6, 0, 0);
         panel.addProperty("type", "stack_panel");
         panel.addProperty("orientation", "horizontal");
@@ -149,9 +161,6 @@ final class BedrockContainerTitle {
         factory.addProperty("control_name", "ce_gui.title_layer");
         factory.addProperty("max_children_size", ContainerTitleCodec.MAX_LAYERS);
         panel.add("factory", factory);
-        bind(bindings, "('%." + ContainerTitleCodec.COUNT_BYTES + "s' * #ce_data)", "#ce_count");
-        bind(bindings, "(#ce_count - '" + ContainerTitleCodec.COUNT_PREFIX + "' - '" + ContainerTitleCodec.COUNT_SUFFIX + "' + 0)", "#collection_length");
-        bind(bindings, "(#ce_data - #ce_count)", "#ce_payload");
         panel.add("bindings", bindings);
         return panel;
     }
@@ -165,12 +174,15 @@ final class BedrockContainerTitle {
         label.addProperty("text_alignment", "left");
         label.addProperty("shadow", false);
         JsonArray bindings = BedrockTitleLayers.layerBindings(COLLECTION, "title_layers");
-        return BedrockTitleLayers.positionedLayer(label, bindings, true, images);
+        return BedrockTitleLayers.containerLayer(label, bindings, images);
     }
 
     static JsonObject tradeLabel() {
         // 名称在开窗后才绑定。经典和 Pocket 共用这行，隐藏文字时仍保留原来的高度。
-        JsonObject layers = titleLayers(tradeNameBindings(), "#ce_wire", NATIVE_MENU_MARKER);
+        JsonObject layers = titleLayers(tradeNameBindings());
+        JsonObject defaults = new JsonObject();
+        defaults.addProperty("#ce_5_valid_title", false);
+        layers.add("property_bag", defaults);
         layers.add("offset", createArray(TITLE_X, 1));
         JsonObject label = new JsonObject();
         label.addProperty("type", "label");
@@ -181,7 +193,7 @@ final class BedrockContainerTitle {
         label.addProperty("enable_profanity_filter", true);
         JsonArray bindings = new JsonArray(2);
         bindings.add(BedrockTitleLayers.fromSibling("title_layers", "#name_label", "#name_label"));
-        bindings.add(BedrockTitleLayers.fromSibling("title_layers", "(not #ce_5_valid_title)", "#visible"));
+        bindings.add(BedrockTitleLayers.fromSibling("title_layers", "(not #ce_custom)", "#visible"));
         label.add("bindings", bindings);
         JsonObject row = new JsonObject();
         row.addProperty("text", " ");
@@ -203,9 +215,18 @@ final class BedrockContainerTitle {
         JsonObject source = new JsonObject();
         source.addProperty("binding_name", "#name_label");
         name.add(source);
-        bind(name, nativeHeader("#name_label"), "#ce_2_head");
-        validateHeader("#ce_", (key, expression) -> bind(name, expression, key));
-        bind(name, "(('%.' + (#ce_5_valid_title * " + maxTitleBytes + ") + 's') * #name_label)", "#ce_wire");
+        bind(name, nativeHeader(take("#name_label", RESET_BYTES + NATIVE_HEADER_BYTES + ContainerTitleCodec.ENTRY_BYTES)), "#ce_2_head");
+        bind(name, "(" + take("#ce_2_head", 1) + " = '" + ContainerTitleCodec.COUNT_PREFIX + "')", "#ce_candidate");
+        bind(name, "#ce_candidate", "#visible");
+        validateHeader("#ce_", (key, expression) -> bind(name, expression, key).addProperty("binding_condition", "visible"));
+        // 名称切回普通文本时仍要清空工厂，不能使用上一次可见时留下的校验结果。
+        bind(name, "(#ce_candidate and #ce_5_valid_title)", "#ce_custom");
+        String raw = "(('%.' + (#ce_custom * " + maxTitleBytes + ") + 's') * #name_label)";
+        String count = take("#ce_2_head", ContainerTitleCodec.COUNT_BYTES);
+        bind(name, "(" + raw + " - '" + RESET + NATIVE_MENU_MARKER + "' - '" + NATIVE_MENU_MARKER + "' - " + count + ")", "#ce_payload")
+                .addProperty("binding_condition", "visible");
+        // 非法名称的计数字段可能是文本，校验不通过时只将空串转为 0。
+        bind(name, "((('%.' + (#ce_custom * " + COUNT_END + ") + 's') * #ce_2_head) - '" + ContainerTitleCodec.COUNT_PREFIX + "' + 0)", "#collection_length");
         return name;
     }
 }

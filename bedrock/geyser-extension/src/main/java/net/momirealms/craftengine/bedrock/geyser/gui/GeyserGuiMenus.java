@@ -70,7 +70,7 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
                     marker,
                     locale,
                     nativePocket,
-                    collector.needsMapping(),
+                    collector,
                     packet.getType() == ContainerType.MERCHANT
             );
             return title == null ? packet : OpenScreenPacketProxy.INSTANCE.withTitle(packet, title);
@@ -113,18 +113,18 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
             String marker,
             String locale,
             boolean nativePocket,
-            boolean needsMapping,
+            GeyserTextParts.MenuParts collector,
             boolean merchant
     ) {
         if (!nativePocket) {
             ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutMenu(parts, this.offsets);
             if (!measured.layers().isEmpty()) {
-                String encoded = ContainerTitleCodec.positioned(marker, measured, false, runs -> GeyserTextParts.serializeLayer(runs, parts, locale));
+                String encoded = ContainerTitleCodec.positioned(marker, measured, false, runs -> collector.serializeLayer(runs, parts, locale));
                 // 交易界面在绑定商人名之前会解析一次百分号。索引和正文使用还原后的字节偏移。
                 return GeyserTextParts.resolvedText(merchant ? encoded.replace("%", "%%") : encoded);
             }
         }
         // 未解析参数中的 GLYPH 要先还原为普通子组件，才能由原有字体映射处理。
-        return needsMapping || (nativePocket && this.layout.hasMenuImageOrShift(parts)) ? GeyserTextParts.nativeContainerTitle(parts, this.layout) : null;
+        return collector.needsMapping() || (nativePocket && this.layout.hasMenuImageOrShift(parts)) ? GeyserTextParts.nativeContainerTitle(parts, this.layout) : null;
     }
 }

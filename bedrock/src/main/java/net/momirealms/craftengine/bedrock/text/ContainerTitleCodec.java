@@ -56,6 +56,7 @@ public final class ContainerTitleCodec {
 
     private static List<String> positionedLayers(ContainerTitleLayout.MeasuredLayout layout, boolean centered, int imageScale, Function<List<ContainerTitleLayout.Run>, String> serialize) {
         List<String> result = new ArrayList<>(layout.layers().size());
+        StringBuilder line = new StringBuilder(48);
         for (int i = 0; i < layout.layers().size(); i++) {
             List<ContainerTitleLayout.Run> runs = layout.layers().get(i);
             if (runs.isEmpty()) {
@@ -68,7 +69,7 @@ public final class ContainerTitleCodec {
             }
             int y = layout.baselines() == null ? 0 : layout.baselines()[i];
             boolean image = runs.getFirst().image();
-            StringBuilder line = new StringBuilder(48);
+            line.setLength(0);
             appendPosition(line, layerMarker(layout, i), (int) x, y);
             if (image) {
                 GuiGlyphImage.append(line, runs.getFirst().text(), imageScale);
@@ -93,6 +94,10 @@ public final class ContainerTitleCodec {
     static void appendPosition(StringBuilder out, String marker, int biasedX, long baseline) {
         out.append(marker);
         appendNumber(out, biasedX, 100000);
+        if (baseline == 0) {
+            out.append("+0000000000");
+            return;
+        }
         out.append(baseline < 0 ? '-' : '+');
         long magnitude = Math.abs(baseline);
         for (int divisor = 1000000000; divisor > 0; divisor /= 10) {
@@ -184,6 +189,10 @@ public final class ContainerTitleCodec {
     private static void verifySlices(String payload, int payloadStart, List<String> layers, boolean anchoredEntries) {
         // 这里模拟 Java 字符串操作，位置使用 UTF-16 下标，不是索引表中的 UTF-8 字节偏移。
         int characterOffset = payloadStart + ENTRY_BYTES * layers.size();
+        // 容器的索引字段已锚定。正文不含索引表的起始串时，减去前缀不可能再删掉正文。
+        if (anchoredEntries && payload.indexOf(FORMAT_PREFIX, characterOffset) < 0) {
+            return;
+        }
         for (int i = 0; i < layers.size(); i++) {
             // 容器 UI 用 ^ 锚定索引字段，只会删除一次前缀。正文和计分板仍需检查重复匹配。
             if (!anchoredEntries) {
