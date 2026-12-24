@@ -228,6 +228,12 @@ public final class BedrockTitleLayers {
         return binding;
     }
 
+    static JsonObject fromAncestor(String control, String source, String target) {
+        JsonObject binding = fromControl(control, source, target);
+        binding.addProperty("resolve_ancestor_scope", true);
+        return binding;
+    }
+
     private static JsonObject panel(int size) {
         JsonObject panel = new JsonObject();
         panel.addProperty("type", "panel");

@@ -64,9 +64,9 @@ public final class BedrockGuiGenerator {
         boolean images = BedrockTitleLayers.hasImages(root);
         if (Config.bedrockTooltipUseJavaLayout()) {
             boolean tooltipLayers = images || hasNegativeSpaces(fonts);
-            int styles = BedrockTooltipTextures.write(resources, root, data, tooltipLayers);
-            if (styles > 0) {
-                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles, tooltipLayers), root.resolve(BedrockPackLayout.UI_COMMON));
+            BedrockTooltipTextures textures = BedrockTooltipTextures.write(resources, root, data, tooltipLayers);
+            if (textures.styleCount() > 0 || textures.fallbackId() != null) {
+                GsonHelper.writeJsonFile(BedrockTooltipUi.create(textures, tooltipLayers), root.resolve(BedrockPackLayout.UI_COMMON));
             }
         }
         JsonObject hud = new JsonObject();
