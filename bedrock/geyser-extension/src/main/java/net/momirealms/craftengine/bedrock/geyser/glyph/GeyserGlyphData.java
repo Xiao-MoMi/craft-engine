@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.BedrockImage;
 import net.momirealms.craftengine.bedrock.text.*;
@@ -19,6 +21,7 @@ public final class GeyserGlyphData {
     private final FontData data;
     private final Map<String, Integer> verticalOffsets;
     private final Map<String, Int2IntMap> replacements = new HashMap<>();
+    private final Map<String, IntSet> chatSpaces = new HashMap<>();
     private final Map<String, CachedImage> inlineImages = new HashMap<>();
     private final BitSet inlineCharacters = new BitSet();
     private final BitSet itemSources = new BitSet();
@@ -45,7 +48,11 @@ public final class GeyserGlyphData {
                 int code = entry.getIntKey();
                 FontGlyph glyph = entry.getValue();
                 if (!glyph.visible()) {
-                    if (font.getValue().advance(code, false) >= 0) {
+                    float advance = font.getValue().advance(code, false);
+                    if (advance >= 0) {
+                        if (advance > 0 && Character.getType(code) == Character.PRIVATE_USE) {
+                            this.chatSpaces.computeIfAbsent(font.getKey(), key -> new IntOpenHashSet()).add(code);
+                        }
                         continue;
                     }
                     this.negativeSpaces.set(code);
@@ -76,6 +83,15 @@ public final class GeyserGlyphData {
 
     public Map<String, Int2IntMap> replacements() {
         return this.replacements;
+    }
+
+    boolean hasChatSpaces() {
+        return !this.chatSpaces.isEmpty();
+    }
+
+    @Nullable
+    IntSet chatSpaces(String font) {
+        return this.chatSpaces.get(font);
     }
 
     @Nullable

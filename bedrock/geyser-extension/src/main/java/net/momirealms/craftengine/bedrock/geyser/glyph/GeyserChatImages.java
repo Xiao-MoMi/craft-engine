@@ -17,8 +17,8 @@ final class GeyserChatImages {
     }
 
     @Nullable
-    static String render(GeyserGlyphData glyphs, Object source, String legacy, String locale) {
-        GeyserInlineImages line = new GeyserInlineImages(glyphs, locale, InlineIcon.MAX_IMAGES, LINE_HEIGHT, true);
+    static String render(GeyserGlyphData glyphs, Object source, String legacy, String locale, boolean images) {
+        GeyserInlineImages line = new GeyserInlineImages(glyphs, locale, images ? InlineIcon.MAX_IMAGES : 0, LINE_HEIGHT, true);
         if (!line.collect(source) || !line.matches(legacy, false)) {
             return null;
         }
