@@ -65,7 +65,14 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
             if (parts == null) {
                 return packet;
             }
-            Object title = this.createTitle(parts, marker, locale, nativePocket, collector.needsMapping());
+            Object title = this.createTitle(
+                    parts,
+                    marker,
+                    locale,
+                    nativePocket,
+                    collector.needsMapping(),
+                    packet.getType() == ContainerType.MERCHANT
+            );
             return title == null ? packet : OpenScreenPacketProxy.INSTANCE.withTitle(packet, title);
         } catch (Throwable t) {
             if (GeyserConfig.debug()) {
@@ -101,11 +108,20 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
     }
 
     @Nullable
-    private Object createTitle(List<GuiTitlePart> parts, String marker, String locale, boolean nativePocket, boolean needsMapping) {
+    private Object createTitle(
+            List<GuiTitlePart> parts,
+            String marker,
+            String locale,
+            boolean nativePocket,
+            boolean needsMapping,
+            boolean merchant
+    ) {
         if (!nativePocket) {
             ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutMenu(parts, this.offsets);
             if (!measured.layers().isEmpty()) {
-                return GeyserTextParts.resolvedText(ContainerTitleCodec.positioned(marker, measured, false, runs -> GeyserTextParts.serializeLayer(runs, parts, locale)));
+                String encoded = ContainerTitleCodec.positioned(marker, measured, false, runs -> GeyserTextParts.serializeLayer(runs, parts, locale));
+                // 交易界面在绑定商人名之前会解析一次百分号。索引和正文使用还原后的字节偏移。
+                return GeyserTextParts.resolvedText(merchant ? encoded.replace("%", "%%") : encoded);
             }
         }
         // 未解析参数中的 GLYPH 要先还原为普通子组件，才能由原有字体映射处理。

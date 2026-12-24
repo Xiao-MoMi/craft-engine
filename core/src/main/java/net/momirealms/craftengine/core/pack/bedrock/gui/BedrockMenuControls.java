@@ -32,8 +32,6 @@ final class BedrockMenuControls {
         modification.addProperty("operation", "insert_back");
         modification.add("value", routes);
         JsonObject screen = new JsonObject();
-        // Assignment unwraps the client's raw-text title object before expression evaluation.
-        screen.addProperty("$ce_title", "$container_title");
         BedrockContainerTitle.screenHeader(screen, firstRow);
         screen.add("modifications", createArray(modification));
         return screen;

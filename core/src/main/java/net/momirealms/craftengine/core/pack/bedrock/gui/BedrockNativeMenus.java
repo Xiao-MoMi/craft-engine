@@ -73,6 +73,8 @@ final class BedrockNativeMenus {
         }
         if (name.equals("furnace")) {
             this.applyFurnaceLayout(station, routes);
+        } else if (name.equals("brewing_stand")) {
+            station.add("brewing_panel_top_half", BedrockContainerTitle.brewingTitle());
         } else {
             route.addProperty("$dialog_background", BACKGROUND);
         }

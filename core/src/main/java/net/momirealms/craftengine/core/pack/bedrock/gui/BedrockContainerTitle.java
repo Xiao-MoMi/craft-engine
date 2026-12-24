@@ -5,8 +5,9 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 
+import java.util.function.BiConsumer;
+
 import static net.momirealms.craftengine.bedrock.text.ContainerTitleCodec.NATIVE_MENU_MARKER;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.WIDTH;
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.position;
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.bind;
 import static net.momirealms.craftengine.core.util.GsonHelper.createArray;
@@ -28,11 +29,11 @@ final class BedrockContainerTitle {
 
     static String chestCondition(int rows) {
         String prefix = ContainerTitleCodec.chestMarker(rows) + ContainerTitleCodec.COUNT_PREFIX;
-        return "($ce_valid_title and (not (($ce_preview - '" + prefix + "') = $ce_preview)))";
+        return "(" + nativeCondition() + " and (not (($ce_1_preview - '" + prefix + "') = $ce_1_preview)))";
     }
 
     static String nativeCondition() {
-        return "$ce_valid_title";
+        return "$ce_5_valid_title";
     }
 
     private static String chestPrefix(int rows) {
@@ -40,13 +41,15 @@ final class BedrockContainerTitle {
     }
 
     static void screenHeader(JsonObject screen, int firstRow) {
+        // 基岩版按变量名排序求值。先解包原始标题，后续步骤只能引用编号更小的变量。
+        screen.addProperty("$ce_0_title", "$container_title");
         // 同一屏幕只解析一次。预览长度最多容纳一个完整的行号标记和首项，不在正文中搜索标记。
         if (firstRow == 0) {
-            screen.addProperty("$ce_head", nativeHeader("$ce_title"));
+            screen.addProperty("$ce_2_head", nativeHeader("$ce_0_title"));
         } else {
             String prefix = chestPrefix(firstRow) + RESET + ContainerTitleCodec.chestMarker(firstRow);
-            screen.addProperty("$ce_preview", take("$ce_title", ContainerTitleCodec.utf8Length(prefix, 0) + HEAD_BYTES));
-            StringBuilder head = new StringBuilder("(('^' + $ce_preview)");
+            screen.addProperty("$ce_1_preview", take("$ce_0_title", ContainerTitleCodec.utf8Length(prefix, 0) + HEAD_BYTES));
+            StringBuilder head = new StringBuilder("(('^' + $ce_1_preview)");
             for (int rows = firstRow; rows < firstRow + 3; rows++) {
                 String marker = ContainerTitleCodec.chestMarker(rows);
                 appendMarker(head, chestPrefix(rows) + marker);
@@ -54,10 +57,9 @@ final class BedrockContainerTitle {
                 appendMarker(head, marker);
                 appendMarker(head, RESET + marker);
             }
-            screen.addProperty("$ce_head", take(head.append(')').toString(), HEAD_BYTES));
+            screen.addProperty("$ce_2_head", take(head.append(')').toString(), HEAD_BYTES));
         }
-        screen.addProperty("$ce_checked", checkedHeader("$ce_head"));
-        screen.addProperty("$ce_valid_title", validNumbers("$ce_checked"));
+        validateHeader("$ce_", screen::addProperty);
     }
 
     private static void appendMarker(StringBuilder head, String marker) {
@@ -78,27 +80,29 @@ final class BedrockContainerTitle {
         return "(" + take(head, end) + " - " + take(head, start) + ")";
     }
 
-    private static String checkedHeader(String head) {
-        // 先核对分隔符位置和数字字符，只按检查结果取零字节或完整首项，不执行标题中的格式串。
+    private static void validateHeader(String prefix, BiConsumer<String, String> assign) {
+        // 屏幕变量和交易名称绑定共用校验步骤。分开计算格式和数值，避免客户端误判嵌套的长表达式。
+        String head = prefix + "2_head";
         String first = ContainerTitleCodec.COUNT_SUFFIX + ContainerTitleCodec.FORMAT_PREFIX;
         String second = "s" + ContainerTitleCodec.FORMAT_PREFIX;
         String form = ContainerTitleCodec.COUNT_PREFIX + first + second + "s";
-        String valid = "((" + take(head, 1) + " = '" + ContainerTitleCodec.COUNT_PREFIX + "')"
-                + " and (" + field(head, COUNT_END, COUNT_END + first.length()) + " = '" + first + "')"
-                + " and (" + field(head, OFFSET_END, OFFSET_END + second.length()) + " = '" + second + "')"
-                + " and (" + field(head, HEAD_BYTES - 1, HEAD_BYTES) + " = 's')"
-                + " and ((" + head + " - '0' - '1' - '2' - '3' - '4' - '5' - '6' - '7' - '8' - '9') = '" + form + "'))";
-        return "(('%.' + (" + valid + " * " + HEAD_BYTES + ") + 's') * " + head + ")";
-    }
-
-    private static String validNumbers(String head) {
+        assign.accept(prefix + "3_prefix", "((" + take(head, 1) + " = '" + ContainerTitleCodec.COUNT_PREFIX + "')"
+                + " and (" + field(head, COUNT_END, COUNT_END + first.length()) + " = '" + first + "'))");
+        assign.accept(prefix + "3_suffix", "((" + field(head, OFFSET_END, OFFSET_END + second.length()) + " = '" + second + "')"
+                + " and (" + field(head, HEAD_BYTES - 1, HEAD_BYTES) + " = 's'))");
+        assign.accept(prefix + "3_digits", "((" + head + " - '0' - '1' - '2' - '3' - '4' - '5' - '6' - '7' - '8' - '9') = '" + form + "')");
+        assign.accept(prefix + "4_shape", "(" + prefix + "3_prefix and " + prefix + "3_suffix and " + prefix + "3_digits)");
         // 纯位移标题允许第一层为空，但首项偏移必须正好越过整张索引表。
-        String count = "(" + field(head, 1, COUNT_END) + " + 0)";
-        String offset = "(" + field(head, OFFSET_END - NUMBER_BYTES, OFFSET_END) + " + 0)";
-        String length = "(" + field(head, HEAD_BYTES - 1 - NUMBER_BYTES, HEAD_BYTES - 1) + " + 0)";
-        return "((" + count + " > 0) and (" + count + " < " + (ContainerTitleCodec.MAX_LAYERS + 1) + ")"
-                + " and (" + offset + " = (" + ContainerTitleCodec.ENTRY_BYTES + " * " + count + "))"
-                + " and ((" + offset + " + " + length + ") < " + (ContainerTitleCodec.MAX_BYTES + 1) + "))";
+        String count = prefix + "3_count";
+        String offset = prefix + "3_offset";
+        String length = prefix + "3_length";
+        assign.accept(count, "(" + field(head, 1, COUNT_END) + " + 0)");
+        assign.accept(offset, "(" + field(head, OFFSET_END - NUMBER_BYTES, OFFSET_END) + " + 0)");
+        assign.accept(length, "(" + field(head, HEAD_BYTES - 1 - NUMBER_BYTES, HEAD_BYTES - 1) + " + 0)");
+        assign.accept(prefix + "4_range", "((" + count + " > 0) and (" + count + " < " + (ContainerTitleCodec.MAX_LAYERS + 1) + "))");
+        assign.accept(prefix + "4_index", "((" + offset + " = (" + ContainerTitleCodec.ENTRY_BYTES + " * " + count + "))"
+                + " and ((" + offset + " + " + length + ") < " + (ContainerTitleCodec.MAX_BYTES + 1) + "))");
+        assign.accept(prefix + "5_valid_title", "(" + prefix + "4_shape and " + prefix + "4_range and " + prefix + "4_index)");
     }
 
     static JsonObject chestLayers(int rows) {
@@ -108,6 +112,18 @@ final class BedrockContainerTitle {
     static JsonObject nativeBackground() {
         JsonObject layers = containerLayers(NATIVE_MENU_MARKER, "#ce_raw");
         return createObject("controls", createArray(createObject("title_layers", layers)));
+    }
+
+    static JsonObject brewingTitle() {
+        JsonObject layers = containerLayers(NATIVE_MENU_MARKER, "#ce_raw");
+        layers.addProperty("ignored", "(not $ce_layout)");
+        layers.add("offset", createArray(TITLE_X, -3));
+        layers.addProperty("layer", 2);
+        JsonObject insert = new JsonObject();
+        insert.addProperty("array_name", "controls");
+        insert.addProperty("operation", "insert_back");
+        insert.add("value", createArray(createObject("title_layers", layers)));
+        return createObject("modifications", createArray(insert));
     }
 
     private static JsonObject containerLayers(String marker, String raw) {
@@ -153,33 +169,43 @@ final class BedrockContainerTitle {
     }
 
     static JsonObject tradeLabel() {
-        // 交易界面的名称在打开后才绑定，经典和 Pocket 共用该标签。保留一行高度以免交易控件上移。
-        JsonArray bindings = new JsonArray(5);
-        bindings.add(BedrockTitleLayers.fromAncestor("villager_name_label", "#ce_wire", "#ce_raw"));
-        JsonObject layers = titleLayers(bindings, "#ce_raw", NATIVE_MENU_MARKER);
-        layers.addProperty("anchor_from", "top_middle");
-        layers.add("offset", createArray(TITLE_X - WIDTH / 2, 1));
-        layers.addProperty("layer", -1);
+        // 名称在开窗后才绑定。经典和 Pocket 共用这行，隐藏文字时仍保留原来的高度。
+        JsonObject layers = titleLayers(tradeNameBindings(), "#ce_wire", NATIVE_MENU_MARKER);
+        layers.add("offset", createArray(TITLE_X, 1));
         JsonObject label = new JsonObject();
-        label.addProperty("text", "#text");
-        label.add("bindings", tradeNameBindings());
-        label.add("controls", createArray(createObject("title_layers", layers)));
-        return label;
+        label.addProperty("type", "label");
+        label.addProperty("anchor_from", "top_middle");
+        label.addProperty("anchor_to", "top_middle");
+        label.addProperty("text", "#name_label");
+        label.addProperty("color", "$title_text_color");
+        label.addProperty("enable_profanity_filter", true);
+        JsonArray bindings = new JsonArray(2);
+        bindings.add(BedrockTitleLayers.fromSibling("title_layers", "#name_label", "#name_label"));
+        bindings.add(BedrockTitleLayers.fromSibling("title_layers", "(not #ce_5_valid_title)", "#visible"));
+        label.add("bindings", bindings);
+        JsonObject row = new JsonObject();
+        row.addProperty("text", " ");
+        JsonArray size = createArray("100%");
+        size.add(10);
+        row.add("size", size);
+        row.add("bindings", new JsonArray());
+        JsonArray controls = new JsonArray(2);
+        controls.add(createObject("title_layers", layers));
+        controls.add(createObject("native_name", label));
+        row.add("controls", controls);
+        return row;
     }
 
     private static JsonArray tradeNameBindings() {
         // 交易名称可能带重置码和等级后缀，先检查图层数和第一项格式，再截取编码部分。
         int maxTitleBytes = RESET_BYTES + NATIVE_HEADER_BYTES + ContainerTitleCodec.MAX_BYTES;
-        JsonArray name = new JsonArray(6);
+        JsonArray name = new JsonArray(17);
         JsonObject source = new JsonObject();
         source.addProperty("binding_name", "#name_label");
-        source.addProperty("binding_condition", "always_when_visible");
         name.add(source);
-        bind(name, nativeHeader("#name_label"), "#ce_head");
-        bind(name, checkedHeader("#ce_head"), "#ce_checked");
-        bind(name, validNumbers("#ce_checked"), "#ce_custom");
-        bind(name, "(('%.' + (#ce_custom * " + maxTitleBytes + ") + 's') * #name_label)", "#ce_wire");
-        bind(name, "((#name_label - #ce_wire) + (('%.' + (#ce_custom * 1) + 's') * ' '))", "#text");
+        bind(name, nativeHeader("#name_label"), "#ce_2_head");
+        validateHeader("#ce_", (key, expression) -> bind(name, expression, key));
+        bind(name, "(('%.' + (#ce_5_valid_title * " + maxTitleBytes + ") + 's') * #name_label)", "#ce_wire");
         return name;
     }
 }
