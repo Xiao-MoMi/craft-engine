@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.function.Function;
 
 public final class ContainerTitleCodec {
+    public static final String MENU_MARKER = "ce:layout/";
+    public static final String NATIVE_MENU_MARKER = MENU_MARKER + "native/";
+    public static final int MAX_CHEST_ROWS = 6;
     public static final String TITLE_MARKER = "ce:title/";
     public static final String ACTIONBAR_MARKER = "ce:action/";
     public static final String POSITION_MARKER = "§r~p";
@@ -16,12 +19,27 @@ public final class ContainerTitleCodec {
     public static final int X_BYTES = 6;
     public static final int X_BIAS = 500000;
     public static final int Y_BYTES = 11;
+    public static final String FORMAT_PREFIX = "%.";
     public static final int FORMAT_BYTES = 7;
     public static final int ENTRY_BYTES = FORMAT_BYTES * 2;
+    public static final char COUNT_PREFIX = 'N';
+    public static final char COUNT_SUFFIX = ':';
     public static final int COUNT_BYTES = 6;
     public static final int MAX_BYTES = 9999;
+    public static final int MAX_LAYERS = MAX_BYTES / ENTRY_BYTES;
+    private static final String[] CHEST_MARKERS = new String[MAX_CHEST_ROWS];
+
+    static {
+        for (int rows = 1; rows <= MAX_CHEST_ROWS; rows++) {
+            CHEST_MARKERS[rows - 1] = MENU_MARKER + rows + "/";
+        }
+    }
 
     private ContainerTitleCodec() {
+    }
+
+    public static String chestMarker(int rows) {
+        return CHEST_MARKERS[rows - 1];
     }
 
     public static String positioned(String marker, ContainerTitleLayout.MeasuredLayout layout, boolean centered, Function<List<ContainerTitleLayout.Run>, String> serialize) {
@@ -87,12 +105,12 @@ public final class ContainerTitleCodec {
     }
 
     static String encode(String marker, List<String> layers, int visibleEntries) {
-        if (layers.size() > MAX_BYTES / ENTRY_BYTES) {
+        if (layers.size() > MAX_LAYERS) {
             throw new UnsupportedOperationException("Title table exceeds protocol capacity");
         }
-        StringBuilder countBuilder = new StringBuilder(COUNT_BYTES).append('N');
+        StringBuilder countBuilder = new StringBuilder(COUNT_BYTES).append(COUNT_PREFIX);
         appendNumber(countBuilder, visibleEntries);
-        String count = countBuilder.append(':').toString();
+        String count = countBuilder.append(COUNT_SUFFIX).toString();
         int headerBytes = ENTRY_BYTES * layers.size();
         // 索引表是 ASCII，每层两个 %.0000s 分别记录正文的 UTF-8 字节偏移和长度。
         int payloadStart = marker.length() + count.length();
@@ -122,7 +140,7 @@ public final class ContainerTitleCodec {
             payload.append(layer);
         }
         String encoded = payload.toString();
-        verifySlices(encoded, payloadStart, layers);
+        verifySlices(encoded, payloadStart, layers, marker.startsWith(MENU_MARKER));
         return encoded;
     }
 
@@ -148,7 +166,7 @@ public final class ContainerTitleCodec {
     }
 
     private static void appendFormat(StringBuilder output, int value) {
-        output.append("%.");
+        output.append(FORMAT_PREFIX);
         appendNumber(output, value);
         output.append('s');
     }
@@ -163,16 +181,18 @@ public final class ContainerTitleCodec {
         }
     }
 
-    private static void verifySlices(String payload, int payloadStart, List<String> layers) {
+    private static void verifySlices(String payload, int payloadStart, List<String> layers, boolean anchoredEntries) {
         // 这里模拟 Java 字符串操作，位置使用 UTF-16 下标，不是索引表中的 UTF-8 字节偏移。
         int characterOffset = payloadStart + ENTRY_BYTES * layers.size();
         for (int i = 0; i < layers.size(); i++) {
-            // UI 字符串减法会删除所有匹配项；模拟删除后的前缀，不创建完整的替换结果。
-            int entry = payloadStart + i * ENTRY_BYTES;
-            int lengthEntry = entry + FORMAT_BYTES;
-            if (!startsWithAfterRemovingPrefix(payload, payloadStart, entry, payload, entry, FORMAT_BYTES)
-                    || !startsWithAfterRemovingPrefix(payload, payloadStart, lengthEntry, payload, lengthEntry, FORMAT_BYTES)) {
-                throw new UnsupportedOperationException("Title layout table conflicts with its contents");
+            // 容器 UI 用 ^ 锚定索引字段，只会删除一次前缀。正文和计分板仍需检查重复匹配。
+            if (!anchoredEntries) {
+                int entry = payloadStart + i * ENTRY_BYTES;
+                int lengthEntry = entry + FORMAT_BYTES;
+                if (!startsWithAfterRemovingPrefix(payload, payloadStart, entry, payload, entry, FORMAT_BYTES)
+                        || !startsWithAfterRemovingPrefix(payload, payloadStart, lengthEntry, payload, lengthEntry, FORMAT_BYTES)) {
+                    throw new UnsupportedOperationException("Title layout table conflicts with its contents");
+                }
             }
             String expected = layers.get(i);
             if (!startsWithAfterRemovingPrefix(payload, payloadStart, characterOffset, expected, 0, expected.length())) {

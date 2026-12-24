@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bedrock.geyser.text;
 
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.GuiTitlePart.Shadow;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphSerializer;
@@ -10,9 +11,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class GeyserTextParts {
     private static final Object RESOLVED_FONT = AdventureKeyProxy.INSTANCE.key(GeyserGlyphSerializer.RESOLVED_FONT);
+    private static final int INHERITED_COLOR = -1;
+    private static final int DEFAULT_MENU_COLOR = 0x404040;
 
     private GeyserTextParts() {
     }
@@ -39,14 +44,15 @@ public final class GeyserTextParts {
     }
 
     public static Object nativeContainerTitle(List<GuiTitlePart> parts, ContainerTitleLayout layout) {
+        AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
         List<Object> children = new ArrayList<>(parts.size());
         for (GuiTitlePart part : parts) {
             String text = layout.nativeTitleText(part);
             if (!text.isEmpty()) {
-                children.add(component(part, text, RESOLVED_FONT));
+                children.add(component(part, text, AdventureKeyProxy.INSTANCE.key(part.font())));
             }
         }
-        return AdventureComponentProxy.INSTANCE.children(resolvedText(""), children);
+        return proxy.children(proxy.text(""), children);
     }
 
     public static String serializeLayer(List<ContainerTitleLayout.Run> layer, List<GuiTitlePart> parts, String locale) {
@@ -77,7 +83,8 @@ public final class GeyserTextParts {
     }
 
     public static String serializePart(GuiTitlePart part, String text, String locale) {
-        Object component = component(part, text, RESOLVED_FONT);
+        int color = part.color() == INHERITED_COLOR ? DEFAULT_MENU_COLOR : part.color();
+        Object component = component(part, text, RESOLVED_FONT, color);
         return MessageTranslatorProxy.INSTANCE.convertMessage(component, locale);
     }
 
@@ -98,8 +105,15 @@ public final class GeyserTextParts {
     }
 
     private static Object component(GuiTitlePart part, String text, Object font) {
+        return component(part, text, font, part.color());
+    }
+
+    private static Object component(GuiTitlePart part, String text, Object font, int color) {
         AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
-        Object component = proxy.color(proxy.text(text), AdventureTextColorProxy.INSTANCE.color(part.color()));
+        Object component = proxy.text(text);
+        if (color != INHERITED_COLOR) {
+            component = proxy.color(component, AdventureTextColorProxy.INSTANCE.color(color));
+        }
         component = proxy.font(component, font);
         if (part.decorations() == 0) {
             return component;
@@ -202,6 +216,101 @@ public final class GeyserTextParts {
         );
     }
 
+    public static final class MenuParts implements PartSink {
+        private static final Pattern ARGUMENT = Pattern.compile("%(?:(\\d+)\\$)?s");
+        private final GuiTitlePart.Builder builder = new GuiTitlePart.Builder(new ObjectArrayList<>(4));
+        private final ContainerTitleLayout layout;
+        private boolean expanding;
+        private boolean needsMapping;
+
+        public MenuParts(ContainerTitleLayout layout) {
+            this.layout = layout;
+        }
+
+        @Nullable
+        public List<GuiTitlePart> collect(Object component, String locale) {
+            boolean complete = collectParts(
+                    component,
+                    "minecraft:default",
+                    INHERITED_COLOR,
+                    0,
+                    Shadow.DEFAULT,
+                    this,
+                    locale,
+                    true
+            );
+            return complete ? this.builder.finish() : null;
+        }
+
+        public boolean needsMapping() {
+            return this.needsMapping;
+        }
+
+        @Override
+        public void append(String font, String text, int color, int decorations, Shadow shadow) {
+            if (this.expanding && !this.needsMapping && this.layout.hasMappedGlyph(font, text)) {
+                this.needsMapping = true;
+            }
+            this.builder.appendFormatted(font, text, color, decorations, shadow);
+        }
+
+        private boolean collectUntranslated(
+                Object component,
+                String font,
+                int color,
+                int decorations,
+                Shadow shadow,
+                String locale
+        ) {
+            // Geyser 会在最后一次序列化时展开未知键里的占位符。提前按相同顺序读取参数，保留字体和样式。
+            String key = AdventureTranslatableComponentProxy.INSTANCE.key(component);
+            if (key.indexOf('%') < 0) {
+                this.append(font, key, color, decorations, shadow);
+                return true;
+            }
+            List<?> arguments = AdventureTranslatableComponentProxy.INSTANCE.arguments(component);
+            Matcher matcher = ARGUMENT.matcher(key);
+            int start = 0;
+            int next = 0;
+            while (matcher.find()) {
+                if (matcher.start() > start) {
+                    this.append(font, key.substring(start, matcher.start()), color, decorations, shadow);
+                }
+                start = matcher.end();
+                int index;
+                if (matcher.start(1) < 0) {
+                    index = next++;
+                } else {
+                    try {
+                        index = Integer.parseInt(key, matcher.start(1), matcher.end(1), 10) - 1;
+                    } catch (NumberFormatException ignored) {
+                        continue;
+                    }
+                }
+                if (index < 0 || index >= arguments.size()) {
+                    continue;
+                }
+                Object argument = AdventureComponentLikeProxy.INSTANCE.asComponent(arguments.get(index));
+                if (!collectParts(
+                        argument,
+                        font,
+                        color,
+                        decorations,
+                        shadow,
+                        this,
+                        locale,
+                        true
+                )) {
+                    return false;
+                }
+            }
+            if (start < key.length()) {
+                this.append(font, key.substring(start), color, decorations, shadow);
+            }
+            return true;
+        }
+    }
+
     @FunctionalInterface
     public interface PartSink {
         default boolean needsStyle() {
@@ -263,8 +372,24 @@ public final class GeyserTextParts {
             }
             // 只翻译当前节点，子组件留到下方逐个检查，避免绕过带参数翻译的限制
             parts.translated();
-            Object translated = AdventureTranslationRendererProxy.INSTANCE.render(MessageTranslatorProxy.INSTANCE.renderer(), proxy.children(component, List.of()), locale);
-            if (!AdventureTextComponentProxy.CLASS.isInstance(translated) || !collectParts(
+            MenuParts menu = parts instanceof MenuParts sink ? sink : null;
+            // 渲染器已递归翻译参数，嵌套参数只需展开剩余的占位符。
+            boolean expanding = menu != null && menu.expanding;
+            Object translated = expanding ? component : AdventureTranslationRendererProxy.INSTANCE.render(MessageTranslatorProxy.INSTANCE.renderer(), proxy.children(component, List.of()), locale);
+            if (menu != null && AdventureTranslatableComponentProxy.CLASS.isInstance(translated)) {
+                menu.expanding = true;
+                if (!menu.collectUntranslated(
+                        translated,
+                        font,
+                        color,
+                        decorations,
+                        shadow,
+                        locale
+                )) {
+                    return false;
+                }
+                menu.expanding = expanding;
+            } else if (!AdventureTextComponentProxy.CLASS.isInstance(translated) || !collectParts(
                     translated,
                     font,
                     color,

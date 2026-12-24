@@ -17,6 +17,9 @@ public interface AdventureTranslatableComponentProxy {
     AdventureTranslatableComponentProxy INSTANCE = ASMProxyFactory.create(AdventureTranslatableComponentProxy.class);
     Class<?> CLASS = SparrowClass.find(AdventureTranslatableComponentProxy.class.getAnnotation(ReflectionProxy.class).name());
 
+    @MethodInvoker(name = "key")
+    String key(Object component);
+
     @MethodInvoker(name = "arguments")
     List<?> arguments(Object component);
 }

@@ -22,7 +22,7 @@ public final class BedrockPackLayout {
     public static final String TRANSLATIONS = "craftengine/translations.json";
     public static final String PLAYER_LIST_REFRESH_TICKS = "player_list_refresh_ticks";
     public static final String UI_VERSION = "ui_version";
-    public static final int CURRENT_UI_VERSION = 1;
+    public static final int CURRENT_UI_VERSION = 2;
     public static final String JAVA_PLAYER_LIST = "java_player_list";
     public static final String PACK_ICON = "pack_icon.png";
     public static final String SHARED_PACK = "craftengine/shared_pack.json";

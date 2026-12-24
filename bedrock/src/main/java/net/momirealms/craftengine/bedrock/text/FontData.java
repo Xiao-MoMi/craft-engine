@@ -100,7 +100,17 @@ public final class FontData {
 
     public static final class Rendering {
         final BitSet fallback = new BitSet();
+        final BitSet shifts = new BitSet(0);
+        final BitSet glyphImages = new BitSet(0);
         final Int2ObjectMap<FontGlyph> mapped = new Int2ObjectOpenHashMap<>();
+
+        public void markShift(int codepoint) {
+            this.shifts.set(codepoint);
+        }
+
+        public void markGlyphImage(int codepoint) {
+            this.glyphImages.set(codepoint);
+        }
 
         public FontGlyph get(int codepoint) {
             return codepoint >= 0 && this.fallback.get(codepoint) ? FontGlyph.IDENTITY_FALLBACK : this.mapped.get(codepoint);

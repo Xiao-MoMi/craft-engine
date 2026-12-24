@@ -1,32 +1,37 @@
 package net.momirealms.craftengine.bedrock.geyser.gui;
 
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserJavaPackets;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.proxy.inventory.OpenScreenPacketProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureComponentProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureStyleProxy;
+import net.momirealms.craftengine.bedrock.geyser.proxy.text.AdventureTextComponentProxy;
 import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import org.geysermc.floodgate.util.UiProfile;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
 
 public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<ClientboundOpenScreenPacket> {
     private static final String DEFAULT_FONT = "minecraft:default";
-    private static final int DEFAULT_TITLE_COLOR = 0x404040;
     private final ContainerTitleLayout layout;
     private final Map<String, Integer> offsets;
+    private final boolean defaultFontOffset;
     private final boolean pocketClassicMenus;
 
     public GeyserGuiMenus(ContainerTitleLayout layout, Map<String, Integer> offsets, boolean pocketClassicMenus) {
         this.layout = layout;
         this.offsets = offsets;
+        this.defaultFontOffset = offsets.getOrDefault(DEFAULT_FONT, 0) != 0;
         this.pocketClassicMenus = pocketClassicMenus;
     }
 
@@ -42,34 +47,25 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
     }
 
     public ClientboundOpenScreenPacket rewrite(ClientboundOpenScreenPacket packet, String locale, UiProfile profile) {
-        int rows = switch (packet.getType()) {
-            case GENERIC_9X1 -> 1;
-            case GENERIC_9X2 -> 2;
-            case GENERIC_9X3 -> 3;
-            case GENERIC_9X4 -> 4;
-            case GENERIC_9X5 -> 5;
-            case GENERIC_9X6 -> 6;
-            default -> 0;
-        };
-        if (rows == 0) {
-            return packet;
-        }
-        Object originalTitle = OpenScreenPacketProxy.INSTANCE.title(packet);
-        List<GuiTitlePart> parts = new ObjectArrayList<>();
-        // 按组件顺序展开文本，并将继承后的字体、颜色和装饰保存到片段中
-        if (!GeyserTextParts.collectParts(originalTitle, DEFAULT_FONT, DEFAULT_TITLE_COLOR, 0, parts, locale)) {
+        String marker = markerFor(packet.getType());
+        if (marker == null) {
             return packet;
         }
         try {
-            if (profile == UiProfile.POCKET) {
-                if (!this.layout.hasMenuImage(parts, !this.pocketClassicMenus)) {
-                    return packet;
-                }
-                if (!this.pocketClassicMenus) {
-                    return OpenScreenPacketProxy.INSTANCE.withTitle(packet, GeyserTextParts.nativeContainerTitle(parts, this.layout));
-                }
+            boolean nativePocket = profile == UiProfile.POCKET && !this.pocketClassicMenus;
+            Object originalTitle = OpenScreenPacketProxy.INSTANCE.title(packet);
+            if (this.isPlainTitle(originalTitle, nativePocket)) {
+                return packet;
             }
-            Object title = this.createTitle(parts, rows, locale);
+            if (nativePocket && !this.layout.hasMenuImagesOrShifts() && !GeyserTextParts.isTranslatable(originalTitle)) {
+                return packet;
+            }
+            GeyserTextParts.MenuParts collector = new GeyserTextParts.MenuParts(this.layout);
+            List<GuiTitlePart> parts = collector.collect(originalTitle, locale);
+            if (parts == null) {
+                return packet;
+            }
+            Object title = this.createTitle(parts, marker, locale, nativePocket, collector.needsMapping());
             return title == null ? packet : OpenScreenPacketProxy.INSTANCE.withTitle(packet, title);
         } catch (Throwable t) {
             if (GeyserConfig.debug()) {
@@ -79,13 +75,40 @@ public final class GeyserGuiMenus implements GeyserJavaPackets.Interceptor<Clien
         }
     }
 
-    private Object createTitle(List<GuiTitlePart> parts, int rows, String locale) {
-        ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutMenu(parts, this.offsets);
-        if (measured.layers().isEmpty()) {
-            return null;
+    private boolean isPlainTitle(Object title, boolean nativePocket) {
+        AdventureComponentProxy proxy = AdventureComponentProxy.INSTANCE;
+        if (!AdventureTextComponentProxy.CLASS.isInstance(title) || !proxy.children(title).isEmpty() || proxy.font(title) != null) {
+            return false;
         }
-        String marker = ContainerTitleLayout.MARKER + rows + "/";
-        return GeyserTextParts.resolvedText(ContainerTitleCodec.positioned(marker, measured, false,
-                runs -> GeyserTextParts.serializeLayer(runs, parts, locale)));
+        if (!nativePocket && (this.defaultFontOffset || AdventureStyleProxy.INSTANCE.shadowColor(proxy.style(title)) != null)) {
+            return false;
+        }
+        return !this.layout.hasMenuImageOrShift(DEFAULT_FONT, AdventureTextComponentProxy.INSTANCE.content(title));
+    }
+
+    @Nullable
+    private static String markerFor(ContainerType type) {
+        return switch (type) {
+            case GENERIC_9X1 -> ContainerTitleCodec.chestMarker(1);
+            case GENERIC_9X2 -> ContainerTitleCodec.chestMarker(2);
+            case GENERIC_9X3, SHULKER_BOX -> ContainerTitleCodec.chestMarker(3);
+            case GENERIC_9X4 -> ContainerTitleCodec.chestMarker(4);
+            case GENERIC_9X5 -> ContainerTitleCodec.chestMarker(5);
+            case GENERIC_9X6 -> ContainerTitleCodec.chestMarker(6);
+            case GENERIC_3X3, CRAFTER_3X3, HOPPER, FURNACE, BLAST_FURNACE, SMOKER, BREWING_STAND, ENCHANTMENT, MERCHANT -> ContainerTitleCodec.NATIVE_MENU_MARKER;
+            default -> null;
+        };
+    }
+
+    @Nullable
+    private Object createTitle(List<GuiTitlePart> parts, String marker, String locale, boolean nativePocket, boolean needsMapping) {
+        if (!nativePocket) {
+            ContainerTitleLayout.MeasuredLayout measured = this.layout.layoutMenu(parts, this.offsets);
+            if (!measured.layers().isEmpty()) {
+                return GeyserTextParts.resolvedText(ContainerTitleCodec.positioned(marker, measured, false, runs -> GeyserTextParts.serializeLayer(runs, parts, locale)));
+            }
+        }
+        // 未解析参数中的 GLYPH 要先还原为普通子组件，才能由原有字体映射处理。
+        return needsMapping || (nativePocket && this.layout.hasMenuImageOrShift(parts)) ? GeyserTextParts.nativeContainerTitle(parts, this.layout) : null;
     }
 }

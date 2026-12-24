@@ -10,6 +10,7 @@ import net.momirealms.craftengine.bedrock.geyser.gui.GeyserGuiMenus;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserHeldDye;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelectedItemHandler;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserWorldItemViews;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
@@ -72,9 +73,10 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
         this.intercept(ClientboundCustomPayloadPacket.class, extension.customPayloads());
         ContainerTitleLayout layout = extension.glyphManager().glyphs().layout();
         if (layout != null) {
-            Map<String, Integer> offsets = extension.extensionData().verticalOffsets();
-            this.intercept(ClientboundOpenScreenPacket.class, new GeyserGuiMenus(layout, offsets, extension.extensionData().pocketClassicMenus()));
-            GeyserTitle titles = new GeyserTitle(layout, extension.extensionData().forceJavaTitleLayout(), offsets);
+            GeyserExtensionData data = extension.extensionData();
+            Map<String, Integer> offsets = data.verticalOffsets();
+            this.intercept(ClientboundOpenScreenPacket.class, new GeyserGuiMenus(layout, offsets, data.pocketClassicMenus()));
+            GeyserTitle titles = new GeyserTitle(layout, data.forceJavaTitleLayout(), offsets);
             this.intercept(ClientboundSetActionBarTextPacket.class, titles::actionBar);
             GeyserChat chat = extension.glyphManager().chat();
             if (chat != null) {

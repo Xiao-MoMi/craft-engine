@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bedrock.geyser.pack;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -80,6 +81,7 @@ public record GeyserExtensionData(
 
     public static Startup read(Path path, Path cacheDirectory) throws IOException {
         try (ZipFile archive = new ZipFile(path.toFile())) {
+            JsonObject title = readTitle(archive);
             GeyserRegistrationPlan items = readPlan(archive, RegistrationPlanKind.ITEM);
             Path playerHeads = path.resolveSibling(PlayerHeadList.FILE_NAME);
             Path modelHeadCache = null;
@@ -98,10 +100,6 @@ public record GeyserExtensionData(
             JsonObject nativeModels = readJson(archive, BedrockPackLayout.NATIVE_MODELS);
             JsonObject sounds = readJson(archive, BedrockPackLayout.SOUND_MAPPINGS);
             JsonObject bossBars = readJson(archive, BedrockPackLayout.BOSS_BARS);
-            JsonObject title = readJson(archive, BedrockPackLayout.TITLE);
-            if (title == null || !title.has(BedrockPackLayout.UI_VERSION) || title.get(BedrockPackLayout.UI_VERSION).getAsInt() != BedrockPackLayout.CURRENT_UI_VERSION) {
-                throw new IOException("Unsupported Bedrock UI version. Regenerate .cedata with the installed CraftEngine version.");
-            }
             boolean forceJavaTitleLayout = requireField(title, BedrockPackLayout.FORCE_JAVA_LAYOUT).getAsBoolean();
             boolean chatImages = title.has(BedrockPackLayout.CHAT_IMAGES) && title.get(BedrockPackLayout.CHAT_IMAGES).getAsBoolean();
             boolean pocketClassicMenus = requireField(title, BedrockPackLayout.POCKET_CLASSIC_MENUS).getAsBoolean();
@@ -143,8 +141,21 @@ public record GeyserExtensionData(
         } catch (GeyserRegistrationPlan.FormatException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
-            throw new IOException("Failed to load " + path + ". Regenerate the Bedrock pack and update the Geyser extension together.", exception);
+            String message = "Failed to load " + path + ". " + exception.getMessage()
+                    + " Update CraftEngine and the CraftEngine Geyser extension together, then regenerate the .cedata file.";
+            throw new IOException(message, exception);
         }
+    }
+
+    private static JsonObject readTitle(ZipFile archive) throws IOException {
+        JsonObject title = readJson(archive, BedrockPackLayout.TITLE);
+        JsonPrimitive expected = new JsonPrimitive(BedrockPackLayout.CURRENT_UI_VERSION);
+        JsonElement version = title == null ? null : title.get(BedrockPackLayout.UI_VERSION);
+        if (!expected.equals(version)) {
+            String found = version == null ? "missing" : version.toString();
+            throw new IOException("Incompatible Bedrock UI data. Expected ui_version " + expected + ", found " + found + ".");
+        }
+        return title;
     }
 
     private static GeyserPackMetadata readPack(ZipFile archive, String file, String icon) throws IOException {

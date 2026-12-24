@@ -51,35 +51,28 @@ final class GuiGlyphSelection {
     }
 
     private void includeImages(Map<Key, Image> images, Map<Key, BedrockImageRenderMode> modes) throws IOException {
-        boolean hasGlyphRequests = false;
         for (Map.Entry<Key, BedrockImageRenderMode> entry : modes.entrySet()) {
             BedrockImageRenderMode mode = entry.getValue();
-            if (mode == BedrockImageRenderMode.GLYPH) {
-                hasGlyphRequests = true;
-            } else if (!this.includeImage(images.get(entry.getKey()), mode)) {
+            if (!this.includeImage(images.get(entry.getKey()), mode) && mode != BedrockImageRenderMode.GLYPH) {
                 TranslationManager.warn("resource_pack.bedrock.font.bitmap", entry.getKey().asString());
             }
         }
-        // 先收齐独立图片，再用显式 glyph 补齐双用途码点，避免受原图和引用注册顺序影响。
-        if (!hasGlyphRequests || this.byFont.isEmpty()) {
-            return;
-        }
-        for (Map.Entry<Key, BedrockImageRenderMode> entry : modes.entrySet()) {
-            if (entry.getValue() == BedrockImageRenderMode.GLYPH) {
-                this.includeImage(images.get(entry.getKey()), BedrockImageRenderMode.GLYPH);
+        // 未指定模式的注册图片也能触发容器布局，但不能把同码的独立图片升级为双用途。
+        for (Map.Entry<Key, Image> entry : images.entrySet()) {
+            if (entry.getValue() instanceof BitmapImage && !modes.containsKey(entry.getKey())) {
+                this.includeImage(entry.getValue(), null);
             }
         }
     }
 
-    private boolean includeImage(Image image, BedrockImageRenderMode mode) throws IOException {
+    private boolean includeImage(Image image, @Nullable BedrockImageRenderMode mode) throws IOException {
         ReferenceImage ref = image instanceof ReferenceImage reference ? reference : null;
         Image source = ref == null ? image : ref.image();
         if (!(source instanceof BitmapImage bitmap) || (ref != null && !bitmap.isValidCoordinate(ref.row(), ref.col()))) {
             return false;
         }
         Key font = bitmap.font();
-        boolean glyphOnly = mode == BedrockImageRenderMode.GLYPH;
-        if (this.fonts.isManaged(font) || (glyphOnly && this.forFont(font).isEmpty())) {
+        if (this.fonts.isManaged(font)) {
             return true;
         }
         Int2ObjectMap<Glyph> glyphs = this.fonts.resolve(font);
@@ -96,14 +89,18 @@ final class GuiGlyphSelection {
         for (int row = firstRow; row < endRow; row++) {
             for (int column = firstColumn; column < endColumn; column++) {
                 int code = bitmap.codepointAt(row, column);
-                if (code == 0 || (glyphOnly && codes.get(code) != BedrockImageRenderMode.IMAGE)) {
+                if (code == 0) {
                     continue;
                 }
                 Glyph glyph = glyphs.get(code);
                 if (glyph == null || !matchesCell(glyph, bitmap, original, row, column)) {
                     complete = false;
                 } else if (glyph.isGuiBitmap()) {
-                    codes.merge(code, mode, BedrockImageRenderMode::merge);
+                    if (mode == null) {
+                        codes.putIfAbsent(code, BedrockImageRenderMode.GLYPH);
+                    } else {
+                        codes.merge(code, mode, BedrockImageRenderMode::merge);
+                    }
                 }
             }
         }

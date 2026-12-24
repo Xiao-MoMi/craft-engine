@@ -56,9 +56,15 @@ final class GlyphAtlas {
         for (int i = 0; i < codepoints.size(); i++) {
             int code = codepoints.getInt(i);
             Glyph glyph = glyphs.get(code);
-            FontGlyph mapped = this.mapGlyph(code, glyph, modes.get(code), nativeFont, allocate);
+            BedrockImageRenderMode mode = modes.get(code);
+            FontGlyph mapped = this.mapGlyph(code, glyph, mode, nativeFont, allocate);
             if (mapped != null) {
                 result.put(code, mapped);
+                if (mode == BedrockImageRenderMode.GLYPH) {
+                    result.markGlyphImage(code);
+                } else if (!mapped.visible() && glyph.isShift(code)) {
+                    result.markShift(code);
+                }
             }
             if (glyph.unicode() && (mapped == null || (mapped.character(code) == code && mapped.bearing() == 0))) {
                 unicode.set(code);
