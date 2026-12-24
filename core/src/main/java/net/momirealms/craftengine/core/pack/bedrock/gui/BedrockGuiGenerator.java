@@ -23,9 +23,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.SLOT_SIZE;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.WIDTH;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.chestHeight;
+import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.*;
 
 public final class BedrockGuiGenerator {
     private BedrockGuiGenerator() {

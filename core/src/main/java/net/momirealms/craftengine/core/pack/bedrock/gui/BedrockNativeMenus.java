@@ -7,9 +7,7 @@ import net.momirealms.craftengine.core.util.GsonHelper;
 import java.io.IOException;
 import java.nio.file.Path;
 
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.WIDTH;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.classicPocketBackground;
-import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.screenPatch;
+import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.*;
 import static net.momirealms.craftengine.core.util.GsonHelper.createArray;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
