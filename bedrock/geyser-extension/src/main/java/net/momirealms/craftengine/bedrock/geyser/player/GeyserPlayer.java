@@ -46,6 +46,7 @@ public final class GeyserPlayer {
     private final GeyserSession session;
     private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
+    private final GeyserSelfEquipment selfEquipment = new GeyserSelfEquipment();
     private final GeyserContainerCloseHandler containerClose;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
@@ -116,6 +117,10 @@ public final class GeyserPlayer {
 
     public GeyserActiveItemUse activeUse() {
         return this.activeUse;
+    }
+
+    public GeyserSelfEquipment selfEquipment() {
+        return this.selfEquipment;
     }
 
     @Nullable

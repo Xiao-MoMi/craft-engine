@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserChat;
 import net.momirealms.craftengine.bedrock.geyser.gui.GeyserGuiMenus;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserHeldDye;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelectedItemHandler;
+import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelfEquipment;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserWorldItemViews;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
@@ -70,6 +71,7 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
             }
         });
         this.intercept(ClientboundAddEntityPacket.class, extension.entityManager().spawnTranslator());
+        GeyserSelfEquipment.install(this);
         this.intercept(ClientboundCustomPayloadPacket.class, extension.customPayloads());
         ContainerTitleLayout layout = extension.glyphManager().glyphs().layout();
         if (layout != null) {

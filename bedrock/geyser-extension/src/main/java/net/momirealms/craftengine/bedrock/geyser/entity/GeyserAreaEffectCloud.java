@@ -22,6 +22,7 @@ public final class GeyserAreaEffectCloud extends AreaEffectCloudEntity {
     private FloatEntityMetadata radius;
     private EntityMetadata<Particle, ?> particle;
     private EnumMap<EntityFlag, Boolean> carrierFlags;
+    private boolean zeroRadiusCarrier;
 
     GeyserAreaEffectCloud(EntitySpawnContext context, @Nullable GeyserNativeModels.Connection models) {
         super(context);
@@ -41,15 +42,31 @@ public final class GeyserAreaEffectCloud extends AreaEffectCloudEntity {
         super.setParticle(particle);
     }
 
+    private boolean isInvisibleZeroRadius() {
+        return this.radius != null
+                && this.radius.getPrimitiveValue() == 0f
+                && this.getFlag(EntityFlag.INVISIBLE)
+                && this.bedrockDefinition == this.javaDefinition.defaultBedrockDefinition();
+    }
+
     private boolean needsCarrier() {
-        return this.bedrockDefinition == this.javaDefinition.defaultBedrockDefinition()
-                && ((this.radius != null && this.radius.getPrimitiveValue() == 0f && this.getFlag(EntityFlag.INVISIBLE))
-                || (this.models != null && this.models.isAnchor(this.uuid)));
+        return this.zeroRadiusCarrier
+                || (this.models != null
+                && this.models.isAnchor(this.uuid)
+                && this.bedrockDefinition == this.javaDefinition.defaultBedrockDefinition());
+    }
+
+    @Override
+    public float getBoundingBoxHeight() {
+        // Geyser 按载体高度的 75% 计算座位，Java 的云使用完整高度。发给客户端的载体碰撞箱仍为零。
+        float height = super.getBoundingBoxHeight();
+        return this.zeroRadiusCarrier ? height / 0.75f : height;
     }
 
     @Override
     public void addAdditionalSpawnData(AddEntityPacket packet) {
         super.addAdditionalSpawnData(packet);
+        this.zeroRadiusCarrier = this.isInvisibleZeroRadius();
         if (this.needsCarrier()) {
             packet.setIdentifier("minecraft:armor_stand");
             this.carrierFlags = new EnumMap<>(this.flags);
@@ -65,6 +82,8 @@ public final class GeyserAreaEffectCloud extends AreaEffectCloudEntity {
             return;
         }
         // 同一批元数据中的半径和隐身标志没有固定顺序。
+        boolean previous = this.zeroRadiusCarrier;
+        this.zeroRadiusCarrier = this.isInvisibleZeroRadius();
         if (this.needsCarrier() != (this.carrierFlags != null)) {
             this.respawn();
         } else if (this.carrierFlags == null) {
@@ -77,6 +96,9 @@ public final class GeyserAreaEffectCloud extends AreaEffectCloudEntity {
             if (!packet.getMetadata().isEmpty()) {
                 this.session.sendUpstreamPacket(packet);
             }
+        }
+        if (previous != this.zeroRadiusCarrier && !this.passengers.isEmpty()) {
+            this.updatePassengerOffsets();
         }
     }
 
