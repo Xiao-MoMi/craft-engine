@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.proxy.minecraft.world.level;
 
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.block.CraftBlockStateProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockProxy;
@@ -9,15 +10,34 @@ import net.momirealms.craftengine.proxy.minecraft.world.phys.shapes.CollisionCon
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
+import net.momirealms.sparrow.reflection.proxy.annotation.FieldSetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 import org.bukkit.World;
 
+import java.util.Map;
+
 @ReflectionProxy(name = "net.minecraft.world.level.Level")
 public interface LevelProxy extends LevelAccessorProxy {
     LevelProxy INSTANCE = ASMProxyFactory.create(LevelProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.world.level.Level");
+
+    @MethodInvoker(name = "getCurrentWorldData", activeIf = "has_patch=folia")
+    Object getCurrentWorldData(Object target);
+
+    @FieldGetter(name = "captureTreeGeneration", activeIf = "!has_patch=folia")
+    boolean isCapturingTreeGeneration(Object target);
+
+    @FieldSetter(name = "captureTreeGeneration", activeIf = "!has_patch=folia")
+    void setCaptureTreeGeneration(Object target, boolean capture);
+
+    @FieldGetter(name = "capturedBlockStates", activeIf = "!has_patch=folia")
+    Map<Object, Object> getCapturedBlockStates(Object target);
+
+    @MethodInvoker(name = "checkCapturedTreeStateForObserverNotify", activeIf = "has_patch=paper && min_version=1.20.1 && max_version=1.21.1", optional = true)
+    default void checkCapturedTreeStateForObserverNotify(Object target, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = CraftBlockStateProxy.class) Object snapshot) {
+    }
 
     @MethodInvoker(name = "tickRateManager", activeIf = "min_version=1.20.3")
     Object tickRateManager(Object target);

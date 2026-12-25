@@ -142,8 +142,17 @@ public final class ModelEngineNativeBridge extends NativeModelBridge<ActiveModel
             Location location = this.modeled.getBase().getLocation();
             Vector3fc scale = this.source.getScale();
             NativeModelPayload.Pose pose = this.pose(location.getX(), location.getY(), location.getZ(), this.source.getYBodyRot(), this.source.getXHeadRot());
-            return this.nativeState(parts, this.modeled.getBase().getEntityId(), this.source.isMarkedHurt(), this.source.getDefaultTint().asRGB(),
-                    pose, this.scale(scale.x(), scale.y(), scale.z()), this.hiddenBones, this.displays, this.anchors);
+            return this.nativeState(
+                    parts,
+                    this.modeled.getBase().getEntityId(),
+                    this.source.isMarkedHurt(),
+                    this.source.getDefaultTint().asRGB(),
+                    pose,
+                    this.scale(scale.x(), scale.y(), scale.z()),
+                    this.hiddenBones,
+                    this.displays,
+                    this.anchors
+            );
         }
 
         private void readBones(BedrockModelIntegration mode, boolean checkVisibility) {

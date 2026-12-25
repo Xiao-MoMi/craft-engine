@@ -21,7 +21,6 @@ import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.DirectionProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelAccessorProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelReaderProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.LevelWriterProxy;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -54,52 +53,41 @@ public final class DecayBlockBehavior extends BukkitBlockBehavior implements Ran
         this.chance = chance;
     }
 
-    @SuppressWarnings("DataFlowIssue")
     @Override
     public void onPlace(Object thisBlock, Object[] args) {
-        if (this.useRandomTick) return;
-        LevelAccessorProxy.INSTANCE.scheduleTick$0(args[1], args[2], thisBlock, this.delay.getInt());
+        if (this.delay != null) {
+            LevelAccessorProxy.INSTANCE.scheduleTick$0(args[1], args[2], thisBlock, this.delay.getInt());
+        }
     }
 
-    @SuppressWarnings("DataFlowIssue")
     @Override
     public void tick(Object thisBlock, Object[] args) {
-        if (this.useRandomTick) return;
-        Object level = args[1];
-        Object pos = args[2];
-        ImmutableBlockState blockState = BlockStateUtils.getNullableCustomBlockState(args[0]);
-        if (blockState == null || blockState.isEmpty()) {
-            LevelAccessorProxy.INSTANCE.scheduleTick$0(level, pos, thisBlock, this.delay.getInt());
-            return;
-        }
-        if (this.hasRequiredLight && getLight(level, pos) < this.requiredLight || RandomUtils.generateRandomDouble() > this.chance.getDouble()) {
-            LevelAccessorProxy.INSTANCE.scheduleTick$0(level, pos, thisBlock, this.delay.getInt());
-            return;
-        }
-        int age = blockState.get(this.ageProperty);
-        if (age < this.ageProperty.max) {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, blockState.with(this.ageProperty, age + 1).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
-            LevelAccessorProxy.INSTANCE.scheduleTick$0(level, pos, thisBlock, this.delay.getInt());
-        } else {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, this.decayInto.get().minecraftState(), UpdateFlags.UPDATE_ALL);
+        if (this.delay != null && !this.tryFinishDecay(args[0], args[1], args[2])) {
+            LevelAccessorProxy.INSTANCE.scheduleTick$0(args[1], args[2], thisBlock, this.delay.getInt());
         }
     }
 
     @Override
     public void randomTick(Object thisBlock, Object[] args) {
-        if (!this.useRandomTick) return;
-        Object level = args[1];
-        Object pos = args[2];
-        ImmutableBlockState blockState = BlockStateUtils.getNullableCustomBlockState(args[0]);
-        if (blockState == null || blockState.isEmpty()) return;
-        if (this.hasRequiredLight && getLight(level, pos) < this.requiredLight) return;
-        if (RandomUtils.generateRandomDouble() > this.chance.getDouble()) return;
+        if (this.useRandomTick) {
+            this.tryFinishDecay(args[0], args[1], args[2]);
+        }
+    }
+
+    private boolean tryFinishDecay(Object state, Object level, Object pos) {
+        ImmutableBlockState blockState = BlockStateUtils.getNullableCustomBlockState(state);
+        if (blockState == null || blockState.isEmpty()) {
+            return false;
+        }
+        if (this.hasRequiredLight && getLight(level, pos) < this.requiredLight || RandomUtils.generateRandomDouble() > this.chance.getDouble()) {
+            return false;
+        }
         int age = blockState.get(this.ageProperty);
         if (age < this.ageProperty.max) {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, blockState.with(this.ageProperty, age + 1).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
-        } else {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, this.decayInto.get().minecraftState(), UpdateFlags.UPDATE_ALL);
+            BlockStateUtils.fadeBlock(level, pos, blockState.with(this.ageProperty, age + 1).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
+            return false;
         }
+        return BlockStateUtils.fadeBlock(level, pos, this.decayInto.get().minecraftState(), UpdateFlags.UPDATE_ALL);
     }
 
     @Override
