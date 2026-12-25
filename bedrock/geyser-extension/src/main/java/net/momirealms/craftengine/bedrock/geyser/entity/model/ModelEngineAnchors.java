@@ -17,6 +17,8 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class ModelEngineAnchors {
+    private static final EntityFlag[] ENTITY_FLAGS = EntityFlag.values();
+
     private final GeyserSession session;
     private final Set<Integer> hidden;
     private final Map<UUID, Integer> owners = new ConcurrentHashMap<>();
@@ -124,9 +126,7 @@ final class ModelEngineAnchors {
                 .geyserId(cloud.geyserId()).position(cloud.getPosition()).motion(cloud.getMotion())
                 .yaw(cloud.getYaw()).pitch(cloud.getPitch()).headYaw(cloud.getHeadYaw());
         AreaEffectCloudEntity copy = new AreaEffectCloudEntity(context);
-        for (EntityFlag flag : EntityFlag.values()) {
-            copy.setFlag(flag, cloud.getFlag(flag));
-        }
+        copyFlags(cloud, copy);
         for (EntityDataType<?> type : EntityDataBehaviorRegistry.TRACKED_ENTITY_DATA) {
             copyMetadata(cloud, copy, type);
         }
@@ -135,6 +135,16 @@ final class ModelEngineAnchors {
             copy.getMetadata().put(EntityDataTypes.AREA_EFFECT_CLOUD_RADIUS, width * 0.5f);
         }
         copy.spawnEntity();
+    }
+
+    private static void copyFlags(Entity source, Entity destination) {
+        // 旧协议对值为 false 的标志也会查找 ID，只写入与新实体默认值不同的状态。
+        for (EntityFlag flag : ENTITY_FLAGS) {
+            boolean value = source.getFlag(flag);
+            if (value != destination.getFlag(flag)) {
+                destination.setFlag(flag, value);
+            }
+        }
     }
 
     private static <T> void copyMetadata(Entity source, Entity destination, EntityDataType<T> type) {
