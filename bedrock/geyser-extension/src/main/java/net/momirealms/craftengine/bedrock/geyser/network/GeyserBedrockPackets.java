@@ -30,12 +30,14 @@ public final class GeyserBedrockPackets {
             this.on(SetScorePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onScores));
             this.on(RemoveObjectivePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onRemove));
         }
+        Binding<?, InventoryContentPacket> equipmentContents = bind(GeyserPlayer::selfEquipment, (equipment, event) -> equipment.onInventoryContent(event.packet()));
         Binding<?, InventoryContentPacket> elytraContents = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventoryContent(event.packet()));
         Binding<?, InventoryContentPacket> dyeContents = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventoryContent(event.packet()));
-        this.on(InventoryContentPacket.class, elytraContents, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventoryContent), dyeContents);
+        this.on(InventoryContentPacket.class, equipmentContents, elytraContents, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventoryContent), dyeContents);
+        Binding<?, InventorySlotPacket> equipmentSlot = bind(GeyserPlayer::selfEquipment, (equipment, event) -> equipment.onInventorySlot(event.packet()));
         Binding<?, InventorySlotPacket> elytraSlot = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventorySlot(event.packet()));
         Binding<?, InventorySlotPacket> dyeSlot = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventorySlot(event.packet()));
-        this.on(InventorySlotPacket.class, elytraSlot, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventorySlot), dyeSlot);
+        this.on(InventorySlotPacket.class, equipmentSlot, elytraSlot, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventorySlot), dyeSlot);
         Binding<?, MobArmorEquipmentPacket> elytraArmor = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), false));
         Binding<?, MobArmorEquipmentPacket> dyeArmor = bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHead(event.packet().getRuntimeEntityId()));
         this.on(MobArmorEquipmentPacket.class, elytraArmor, bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onArmorEquipment), dyeArmor);

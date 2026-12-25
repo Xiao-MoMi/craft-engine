@@ -11,10 +11,10 @@ import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Equipment;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEquipmentPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetSlotPacket;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -24,39 +24,80 @@ public final class GeyserSelfEquipment {
     private static final int OFFHAND = 45;
     private static final int OFFHAND_INDEX = 4;
 
-    private final GeyserItemStack[] overrides = new GeyserItemStack[5];
+    private final GeyserSession session;
+    private final EquipmentView[] overrides = new EquipmentView[OFFHAND_INDEX + 1];
+
+    public GeyserSelfEquipment(GeyserSession session) {
+        this.session = session;
+    }
 
     public static void install(GeyserJavaPackets packets) {
+        packets.intercept(ClientboundLoginPacket.class, (player, packet, original) -> {
+            Arrays.fill(player.selfEquipment().overrides, null);
+            original.translate(player.session(), packet);
+        });
         packets.intercept(ClientboundSetEquipmentPacket.class, (player, packet, original) -> {
             GeyserSession session = player.session();
             original.translate(session, packet);
             if (packet.getEntityId() == session.getPlayerEntity().getEntityId()) {
                 for (Equipment equipment : packet.getEquipment()) {
-                    player.selfEquipment().sync(session, equipment.getSlot());
-                }
-            }
-        });
-        // 背包同步会覆盖客户端的虚拟装备，下一次收到相同的装备包时需要重新判断。
-        packets.intercept(ClientboundContainerSetContentPacket.class, (player, packet, original) -> {
-            original.translate(player.session(), packet);
-            if (packet.getContainerId() == 0) {
-                Arrays.fill(player.selfEquipment().overrides, null);
-            }
-        });
-        packets.intercept(ClientboundContainerSetSlotPacket.class, (player, packet, original) -> {
-            original.translate(player.session(), packet);
-            if (packet.getContainerId() == 0) {
-                int slot = packet.getSlot();
-                if (slot == OFFHAND) {
-                    player.selfEquipment().overrides[OFFHAND_INDEX] = null;
-                } else if (slot >= ARMOR_START && slot < ARMOR_START + OFFHAND_INDEX) {
-                    player.selfEquipment().overrides[slot - ARMOR_START] = null;
+                    player.selfEquipment().sync(equipment.getSlot());
                 }
             }
         });
     }
 
-    private void sync(GeyserSession session, EquipmentSlot slot) {
+    public void onInventoryContent(InventoryContentPacket packet) {
+        int container = packet.getContainerId();
+        if (container != ContainerId.ARMOR && container != ContainerId.OFFHAND) {
+            return;
+        }
+        List<ItemData> contents = packet.getContents();
+        int size = Math.min(contents.size(), container == ContainerId.ARMOR ? OFFHAND_INDEX : 1);
+        List<ItemData> updated = null;
+        for (int slot = 0; slot < size; slot++) {
+            int index = container == ContainerId.ARMOR ? slot : OFFHAND_INDEX;
+            ItemData item = contents.get(slot);
+            ItemData display = this.display(index, item);
+            if (display != item) {
+                if (updated == null) {
+                    updated = new ArrayList<>(contents);
+                }
+                updated.set(slot, display);
+            }
+        }
+        if (updated != null) {
+            packet.setContents(updated);
+        }
+    }
+
+    public void onInventorySlot(InventorySlotPacket packet) {
+        int slot = packet.getSlot();
+        if (packet.getContainerId() == ContainerId.ARMOR && slot >= 0 && slot < OFFHAND_INDEX) {
+            packet.setItem(this.display(slot, packet.getItem()));
+        } else if (packet.getContainerId() == ContainerId.OFFHAND && slot == 0) {
+            packet.setItem(this.display(OFFHAND_INDEX, packet.getItem()));
+        }
+    }
+
+    private GeyserItemStack actual(int index) {
+        return this.session.getPlayerInventory().getItem(index == OFFHAND_INDEX ? OFFHAND : ARMOR_START + index);
+    }
+
+    private ItemData display(int index, ItemData item) {
+        EquipmentView view = this.overrides[index];
+        if (view == null) {
+            return item;
+        }
+        // Geyser 本地刷新也会发送真实装备，只有真实槽位发生变化才撤销该槽的覆盖。
+        if (!view.isCurrent(this.actual(index))) {
+            this.overrides[index] = null;
+            return item;
+        }
+        return view.item;
+    }
+
+    private void sync(EquipmentSlot slot) {
         int index = switch (slot) {
             case HELMET -> 0;
             case CHESTPLATE -> 1;
@@ -68,37 +109,42 @@ public final class GeyserSelfEquipment {
         if (index < 0) {
             return;
         }
-        GeyserItemStack shown = session.getPlayerEntity().getItemInSlot(slot);
-        GeyserItemStack actual = session.getPlayerInventory().getItem(index == OFFHAND_INDEX ? OFFHAND : ARMOR_START + index);
-        GeyserItemStack previous = this.overrides[index];
-        if (matches(shown, previous == null ? actual : previous)) {
+        GeyserItemStack shown = this.session.getPlayerEntity().getItemInSlot(slot);
+        GeyserItemStack actual = this.actual(index);
+        EquipmentView previous = this.overrides[index];
+        if (previous != null
+                && previous.isCurrent(actual)
+                && matches(shown, previous.shown)) {
             return;
         }
 
         // 仅改变客户端显示，保留真实槽位的网络 ID，不把虚拟物品写回 Geyser 背包。
-        boolean restore = previous != null && matches(shown, actual);
-        ItemData item = restore ? actual.getItemData(session) : ItemTranslator.translateToBedrock(session, shown);
+        boolean restore = matches(shown, actual);
+        if (restore && previous == null) {
+            return;
+        }
+        ItemData item = restore ? actual.getItemData(this.session) : ItemTranslator.translateToBedrock(this.session, shown);
         if (!restore
                 && !shown.isEmpty()
                 && !actual.isEmpty()) {
             item = item.toBuilder().netId(actual.getNetId()).usingNetId(true).build();
         }
         if (slot == EquipmentSlot.CHESTPLATE) {
-            item = GliderUtils.toBedrockChest(session, shown, item);
+            item = GliderUtils.toBedrockChest(this.session, shown, item);
         }
+        this.overrides[index] = restore ? null : new EquipmentView(shown, actual.copy(), item);
         if (slot == EquipmentSlot.OFF_HAND) {
             InventoryContentPacket packet = new InventoryContentPacket();
             packet.setContainerId(ContainerId.OFFHAND);
             packet.setContents(List.of(item));
-            session.sendUpstreamPacket(packet);
+            this.session.sendUpstreamPacket(packet);
         } else {
             InventorySlotPacket packet = new InventorySlotPacket();
             packet.setContainerId(ContainerId.ARMOR);
             packet.setSlot(index);
             packet.setItem(item);
-            session.sendUpstreamPacket(packet);
+            this.session.sendUpstreamPacket(packet);
         }
-        this.overrides[index] = restore ? null : shown;
     }
 
     private static boolean matches(GeyserItemStack first, GeyserItemStack second) {
@@ -106,5 +152,11 @@ public final class GeyserSelfEquipment {
                 || (first.getJavaId() == second.getJavaId()
                 && first.getAmount() == second.getAmount()
                 && Objects.equals(first.getComponents(), second.getComponents()));
+    }
+
+    private record EquipmentView(GeyserItemStack shown, GeyserItemStack actual, ItemData item) {
+        private boolean isCurrent(GeyserItemStack stack) {
+            return this.actual.getNetId() == stack.getNetId() && matches(this.actual, stack);
+        }
     }
 }

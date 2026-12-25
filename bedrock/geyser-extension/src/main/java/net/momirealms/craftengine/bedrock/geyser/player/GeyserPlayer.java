@@ -46,7 +46,7 @@ public final class GeyserPlayer {
     private final GeyserSession session;
     private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
-    private final GeyserSelfEquipment selfEquipment = new GeyserSelfEquipment();
+    private final GeyserSelfEquipment selfEquipment;
     private final GeyserContainerCloseHandler containerClose;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
@@ -85,6 +85,7 @@ public final class GeyserPlayer {
         this.nativeModels = extension.entityManager().createNativeConnection(session);
         this.displayOwners = extension.entityManager().createDisplayOwners(session);
         this.session = session;
+        this.selfEquipment = new GeyserSelfEquipment(session);
         this.tooltipStyles = extension.extensionData().tooltipStyles();
         this.titleSession = new TitleSession(session.getTickEventLoop(), extension.javaPackets().betterHud() != null);
         this.javaConnection = new GeyserJavaPacketHandler(this, extension.javaPackets());
