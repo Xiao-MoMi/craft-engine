@@ -48,10 +48,9 @@ public final class GeyserBedrockPackets {
         Binding<?, RespawnPacket> elytraRespawn = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onRespawn(event.packet()));
         Binding<?, RespawnPacket> dyeRespawn = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onRespawn(event.packet()));
         this.on(RespawnPacket.class, elytraRespawn, bind(GeyserPlayer::activeUse, (use, event) -> use.reset()), dyeRespawn);
-        this.on(SetEntityDataPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onEntityData));
         Binding<?, RemoveEntityPacket> removeDye = bind(GeyserPlayer::heldDye, (dye, event) -> dye.remove(event.packet().getUniqueEntityId()));
         Binding<?, RemoveEntityPacket> removeElytra = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.remove(event.packet().getUniqueEntityId()));
-        this.on(RemoveEntityPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onRemoveEntity), removeDye, removeElytra);
+        this.on(RemoveEntityPacket.class, removeDye, removeElytra);
         this.on(ItemComponentPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patch));
         this.on(CraftingDataPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patchRecipes));
         this.on(AddEntityPacket.class, bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onAddEntity));
@@ -80,11 +79,6 @@ public final class GeyserBedrockPackets {
     static GeyserSelectedItemHandler withReplacements(GeyserPlayer player) {
         GeyserSelectedItemHandler items = player.inventoryItems();
         return items != null && (player.items() != null || items.hasReplacements()) ? items : null;
-    }
-
-    private static GeyserNativeModels.Connection withModelAnchors(GeyserPlayer player) {
-        GeyserNativeModels.Connection models = player.nativeModels();
-        return models != null && models.hasModelAnchors() ? models : null;
     }
 
     private static <S, T extends BedrockPacket> Binding<S, T> bind(Function<GeyserPlayer, S> state, BiConsumer<S, GeyserPacketEvent<T>> handler) {
