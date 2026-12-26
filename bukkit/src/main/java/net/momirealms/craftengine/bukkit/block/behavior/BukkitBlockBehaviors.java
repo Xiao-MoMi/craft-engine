@@ -63,6 +63,7 @@ public final class BukkitBlockBehaviors extends BlockBehaviors {
     public static final BlockBehaviorType<DecayBlockBehavior> DECAY_BLOCK = register(Key.ce("decay_block"), DecayBlockBehavior.FACTORY);
     public static final BlockBehaviorType<SeagrassLikeBlockBehavior> SEAGRASS_LIKE_BLOCK = register(Key.ce("seagrass_like_block"), SeagrassLikeBlockBehavior.FACTORY);
     public static final BlockBehaviorType<RandomTickSoundBlockBehavior> RANDOM_TICK_SOUND_BLOCK = register(Key.ce("random_tick_sound_block"), RandomTickSoundBlockBehavior.FACTORY);
+    public static final BlockBehaviorType<GlowberryLikeBlockBehavior> GLOWBERRY_LIKE_BLOCK = register(Key.ce("glowberry_like_block"), GlowberryLikeBlockBehavior.FACTORY);
 
     public static void init() {
     }
