@@ -29,6 +29,7 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetPassengersPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHeldSlotPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelEventPacket;
@@ -73,6 +74,7 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
             }
         });
         this.intercept(ClientboundAddEntityPacket.class, extension.entityManager().spawnTranslator());
+        this.intercept(ClientboundSetPassengersPacket.class, (player, packet, original) -> player.carrierMounts().translate(player, packet, original));
         GeyserSelfEquipment.install(this);
         this.intercept(ClientboundCustomPayloadPacket.class, extension.customPayloads());
         ContainerTitleLayout layout = extension.glyphManager().glyphs().layout();

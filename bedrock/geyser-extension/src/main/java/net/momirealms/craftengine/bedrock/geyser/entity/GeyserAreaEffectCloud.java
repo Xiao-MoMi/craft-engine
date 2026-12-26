@@ -56,6 +56,10 @@ public final class GeyserAreaEffectCloud extends AreaEffectCloudEntity {
                 && this.bedrockDefinition == this.javaDefinition.defaultBedrockDefinition());
     }
 
+    boolean isZeroRadiusCarrier() {
+        return this.zeroRadiusCarrier;
+    }
+
     @Override
     public float getBoundingBoxHeight() {
         // Geyser 按载体高度的 75% 计算座位，Java 的云使用完整高度。发给客户端的载体碰撞箱仍为零。

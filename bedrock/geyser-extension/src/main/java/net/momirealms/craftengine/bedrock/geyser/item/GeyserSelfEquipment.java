@@ -38,6 +38,9 @@ public final class GeyserSelfEquipment {
         });
         packets.intercept(ClientboundSetEquipmentPacket.class, (player, packet, original) -> {
             GeyserSession session = player.session();
+            if (player.carrierMounts().keepDirectEquipment(session, packet)) {
+                return;
+            }
             original.translate(session, packet);
             if (packet.getEntityId() == session.getPlayerEntity().getEntityId()) {
                 for (Equipment equipment : packet.getEquipment()) {

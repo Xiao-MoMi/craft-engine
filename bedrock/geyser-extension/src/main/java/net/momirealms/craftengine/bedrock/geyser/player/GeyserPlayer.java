@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.block.GeyserBlockPlacementHandler;
 import net.momirealms.craftengine.bedrock.geyser.config.GeyserConfig;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserCarrierMounts;
 import net.momirealms.craftengine.bedrock.geyser.entity.display.model.GeyserDisplayModelOwners;
 import net.momirealms.craftengine.bedrock.geyser.entity.model.GeyserNativeModels;
 import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserGlyphData;
@@ -47,6 +48,7 @@ public final class GeyserPlayer {
     private final Map<String, String> tooltipStyles;
     private final GeyserActiveItemUse activeUse;
     private final GeyserSelfEquipment selfEquipment;
+    private final GeyserCarrierMounts carrierMounts = new GeyserCarrierMounts();
     private final GeyserContainerCloseHandler containerClose;
     private final GeyserNativeModels.Connection nativeModels;
     private final GeyserDisplayModelOwners displayOwners;
@@ -122,6 +124,10 @@ public final class GeyserPlayer {
 
     public GeyserSelfEquipment selfEquipment() {
         return this.selfEquipment;
+    }
+
+    public GeyserCarrierMounts carrierMounts() {
+        return this.carrierMounts;
     }
 
     @Nullable
