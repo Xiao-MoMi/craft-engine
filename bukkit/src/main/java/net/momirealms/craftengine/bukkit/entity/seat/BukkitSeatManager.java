@@ -28,6 +28,9 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class BukkitSeatManager implements SeatManager, Listener {
     private static BukkitSeatManager instance;
@@ -35,6 +38,7 @@ public final class BukkitSeatManager implements SeatManager, Listener {
     public static final NamespacedKey SEAT_EXTRA_DATA_KEY = KeyUtils.toNamespacedKey(SeatManager.SEAT_EXTRA_DATA_KEY);
     private final BukkitCraftEngine plugin;
     private final Listener dismountListener;
+    private final Set<UUID> dismountingSeats = ConcurrentHashMap.newKeySet();
 
     public BukkitSeatManager(BukkitCraftEngine plugin) {
         this.plugin = plugin;
@@ -84,9 +88,11 @@ public final class BukkitSeatManager implements SeatManager, Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         Entity entity = player.getVehicle();
-        if (entity == null) return;
-        if (this.isSeatEntityType(entity)) {
-            this.tryLeavingSeat(player, entity);
+        if (entity == null) {
+            return;
+        }
+        if (this.isSeatEntityType(entity) && entity.getPersistentDataContainer().has(SEAT_KEY)) {
+            this.removeSeat(entity);
         }
     }
 
@@ -115,17 +121,40 @@ public final class BukkitSeatManager implements SeatManager, Listener {
     }
 
     private void tryLeavingSeat(@NotNull Player player, @NotNull Entity seat) {
-        boolean isSeat = seat.getPersistentDataContainer().has(SEAT_KEY);
-        if (!isSeat) return;
-        Location location = seat.getLocation();
-        if (seat instanceof ArmorStand) {
-            location.add(0, 0.3875,0);
-        } else {
-            location.add(0,-0.35,0);
+        if (!seat.getPersistentDataContainer().has(SEAT_KEY)) {
+            return;
         }
-        seat.remove();
-        location.add(0, 0.301, 0); // 防止座椅较低卡进地下
-        EntityUtils.safeDismount(player, location);
+        UUID seatId = seat.getUniqueId();
+        if (!this.dismountingSeats.add(seatId)) {
+            return;
+        }
+        try {
+            Location location = seat.getLocation();
+            if (seat instanceof ArmorStand) {
+                location.add(0, 0.3875,0);
+            } else {
+                location.add(0,-0.35,0);
+            }
+            seat.remove();
+            location.add(0, 0.301, 0); // 防止座椅较低卡进地下
+            EntityUtils.safeDismount(player, location);
+        } finally {
+            seat.getPersistentDataContainer().remove(SEAT_KEY);
+            this.dismountingSeats.remove(seatId);
+        }
+    }
+
+    private void removeSeat(@NotNull Entity seat) {
+        UUID seatId = seat.getUniqueId();
+        if (!this.dismountingSeats.add(seatId)) {
+            return;
+        }
+        try {
+            seat.remove();
+        } finally {
+            seat.getPersistentDataContainer().remove(SEAT_KEY);
+            this.dismountingSeats.remove(seatId);
+        }
     }
 
     public static BukkitSeatManager instance() {
