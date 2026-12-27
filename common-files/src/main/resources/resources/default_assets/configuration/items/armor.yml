@@ -1,0 +1,87 @@
+config_factory#armor:
+  instances:
+    # Each entry creates a helmet, chestplate, leggings, boots and their crafting recipes.
+    - equipment_material: topaz
+      namespace: default
+      base_material: chainmail
+      name_prefix: <!i><#FF8C00>
+      tooltip_style: minecraft:topaz
+      item_texture_prefix: minecraft:item/custom/
+      equipment_texture_prefix: minecraft:entity/equipment/
+      recipes_enabled: true
+
+    # For a basic set, uncomment only the equipment_material line below and replace ruby with your material name.
+    # The full example uses diamond armor, crafts it with emeralds and gives the helmet 500 durability.
+    # - equipment_material: ruby
+    #   base_material: diamond
+    #   recipe_ingredient: minecraft:emerald
+    #   helmet:
+    #     data:
+    #       max_damage: 500
+    #
+    # Only equipment_material is required. Recipes use the matching item (default:ruby)
+    # unless you specify recipe_ingredient. Set recipes_enabled to false to skip recipes.
+    #
+    # Place the six PNG files under resourcepack/assets/minecraft/textures/
+    #   item/custom/ruby_<part>.png (one each for helmet, chestplate, leggings and boots)
+    #   entity/equipment/humanoid/ruby.png
+    #   entity/equipment/humanoid_leggings/ruby.png
+    # Add a name for each piece in configuration/langs/ using keys such as item.default.ruby_helmet.
+    #
+    # Use helmet_texture to change one icon. Use helmet to merge settings or helmet_overrides
+    # to replace entire sections such as model. The same options work for the other three parts.
+  blueprint:
+    items:
+      ${namespace:-default}:${equipment_material}_helmet:
+        template: default:armor/piece
+        arguments::equipment_part: helmet
+        overrides: ${helmet_overrides:-null}
+        merges: ${helmet:-null}
+      ${namespace:-default}:${equipment_material}_chestplate:
+        template: default:armor/piece
+        arguments::equipment_part: chestplate
+        overrides: ${chestplate_overrides:-null}
+        merges: ${chestplate:-null}
+      ${namespace:-default}:${equipment_material}_leggings:
+        template: default:armor/piece
+        arguments::equipment_part: leggings
+        overrides: ${leggings_overrides:-null}
+        merges: ${leggings:-null}
+      ${namespace:-default}:${equipment_material}_boots:
+        template: default:armor/piece
+        arguments::equipment_part: boots
+        overrides: ${boots_overrides:-null}
+        merges: ${boots:-null}
+    equipments:
+      ${namespace:-default}:${equipment_material}:
+        template: default:armor/equipment
+        merges: ${equipment:-null}
+    recipes:
+      ${namespace:-default}:${equipment_material}_helmet:
+        template: default:armor/recipe
+        pattern:
+          - AAA
+          - A A
+      ${namespace:-default}:${equipment_material}_chestplate:
+        template: default:armor/recipe
+        pattern:
+          - A A
+          - AAA
+          - AAA
+      ${namespace:-default}:${equipment_material}_leggings:
+        template: default:armor/recipe
+        pattern:
+          - AAA
+          - A A
+          - A A
+      ${namespace:-default}:${equipment_material}_boots:
+        template: default:armor/recipe
+        pattern:
+          - A A
+          - A A
+templates:
+  default:armor/topaz:
+    template: default:armor/base
+    arguments::armor_tag: default:${equipment_material}_tools
+  default:model/armor_trim:
+    template: default:armor/trim_model
