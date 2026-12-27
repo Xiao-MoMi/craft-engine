@@ -4,6 +4,9 @@
 #moj_import <minecraft:dynamictransforms.glsl>
 
 uniform sampler2D Sampler0;
+#ifdef DISSOLVE
+uniform sampler2D DissolveMaskSampler;
+#endif
 
 in float sphericalVertexDistance;
 in float cylindricalVertexDistance;
@@ -40,19 +43,23 @@ void main() {
         if (equipment3dGeometryInvalid > 0.0) discard;
     }
     vec4 finalColor = texture(Sampler0, texCoord);
+#ifdef PER_FACE_LIGHTING
+    vec4 faceVertexColor = gl_FrontFacing ? vertexPerFaceColorFront : vertexPerFaceColorBack;
+#else
+    vec4 faceVertexColor = vertexColor;
+#endif
+
+#ifndef DISSOLVE
     if (equipment3dMode != 0) {
         finalColor = equipment3dShade(finalColor);
     } else {
 #ifndef EMISSIVE
         finalColor *= lightColor;
 #endif
-#ifdef PER_FACE_LIGHTING
-        finalColor *= gl_FrontFacing ? vertexPerFaceColorFront : vertexPerFaceColorBack;
-#else
-        finalColor *= vertexColor;
-#endif
+        finalColor *= faceVertexColor;
         finalColor *= ColorModulator;
     }
+#endif
 
 #ifdef ALPHA_CUTOUT
     if (finalColor.a < ALPHA_CUTOUT) {
@@ -60,8 +67,19 @@ void main() {
     }
 #endif
 
+#ifdef DISSOLVE
+    if (faceVertexColor.a < texture(DissolveMaskSampler, texCoord).a) {
+        discard;
+    }
+    faceVertexColor.a = 1.0;
+    finalColor *= faceVertexColor * ColorModulator;
+#endif
+
 #ifndef NO_OVERLAY
     finalColor.rgb = mix(overlayColor.rgb, finalColor.rgb, overlayColor.a);
+#endif
+#if defined(DISSOLVE) && !defined(EMISSIVE)
+    finalColor *= lightColor;
 #endif
 
     fragColor = apply_fog(
