@@ -48,7 +48,7 @@ public final class WorldSettingsCommand extends BukkitCommandFeature {
                             this.handleFailure(context, COMMAND_WORLD_SETTINGS_SAVE_FAILURE, Component.text(world.getName()));
                             return;
                         }
-                        handleFeedback(context, COMMAND_WORLD_SETTINGS_SET_SUCCESS, Component.text(setting), Component.text(value.name().toLowerCase(Locale.ROOT)));
+                        this.handleSuccess(context, COMMAND_WORLD_SETTINGS_SET_SUCCESS, Component.text(setting), Component.text(value.name().toLowerCase(Locale.ROOT)));
                     } else {
                         Tristate state = ceWorld.settings.get(setting);
                         if (state != null) {

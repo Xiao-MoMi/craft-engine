@@ -45,7 +45,7 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature {
                         } else if (!changed) {
                             this.handleFeedback(source, MessageConstants.COMMAND_PACK_PREFERENCE_UNCHANGED, Component.text(pack));
                         } else {
-                            this.handleFeedback(source, switch (action) {
+                            this.handleSuccess(context, switch (action) {
                                 case ENABLE -> MessageConstants.COMMAND_PACK_PREFERENCE_ENABLED;
                                 case DISABLE -> MessageConstants.COMMAND_PACK_PREFERENCE_DISABLED;
                                 case RESET -> MessageConstants.COMMAND_PACK_PREFERENCE_RESET;

@@ -102,7 +102,7 @@ public final class CreateResourceCommand extends BukkitCommandFeature {
                         this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_UNKNOWN, Component.text(packFolder), Component.text(e.getMessage()));
                         return;
                     }
-                    handleFeedback(context, MessageConstants.COMMAND_RESOURCE_CREATE_SUCCESS, Component.text(packFolder));
+                    this.handleSuccess(context, MessageConstants.COMMAND_RESOURCE_CREATE_SUCCESS, Component.text(packFolder));
                 }));
     }
 

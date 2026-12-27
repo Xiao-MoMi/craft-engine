@@ -77,6 +77,8 @@ command.furniture.place_failed: '<red>Das Möbelstück <arg:0> konnte nicht plat
 command.furniture.unknown_variant: '<red>Das Möbelstück <arg:0> hat keine Variante namens <arg:1></red>'
 command.item.ambiguous: '<red>Der Gegenstandsname <arg:0> ist mehrdeutig. Verwende eine vollständige ID aus dieser Liste — <arg:1></red>'
 command.item.browser.missing_element: <red>Item-Browser kann aufgrund eines fehlenden GUI-Elements '<arg:0>' nicht geöffnet werden</red><gray><i><newline>Falls du nicht weißt, was diesen Fehler verursacht hat, klicke bitte <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Plugin-interne Assets freigeben'>HIER</hover></click></u></b></red>, um die internen Assets des Plugins freizugeben</i></gray>
+command.item.browser.success.multiple: <white>Item-Browser für <arg:0> Spieler geöffnet</white>
+command.item.browser.success.single: <white>Item-Browser für <arg:0> geöffnet</white>
 command.item.clear.failed.multiple: <red>Keine Items auf <arg:0> Spielern gefunden</red>
 command.item.clear.failed.single: <red>Keine Items auf Spieler <arg:0> gefunden</red>
 command.item.clear.success.multiple: <white><arg:0> Item(s) von <arg:1> Spielern entfernt</white>
@@ -144,8 +146,12 @@ command.resource.search.resource.not_found: '<red>Keine Ressource mit der ID ''<
 command.resource.search.success: '<white>Der Pfad von ''<arg:0>'' ist <arg:1></white>'
 command.search_recipe.no_item: <red>Bitte halte ein Item, bevor du diesen Befehl ausführst</red>
 command.search_recipe.not_found: <red>Kein Rezept für dieses Item gefunden</red>
+command.search_recipe.success.multiple: <white><arg:0> Spielern die Rezepte für <arg:1> angezeigt</white>
+command.search_recipe.success.single: <white><arg:0> die Rezepte für <arg:1> angezeigt</white>
 command.search_usage.no_item: <red>Bitte halte ein Item, bevor du diesen Befehl ausführst</red>
 command.search_usage.not_found: <red>Keine Verwendung für dieses Item gefunden</red>
+command.search_usage.success.multiple: <white><arg:0> Spielern die Verwendungsmöglichkeiten von <arg:1> angezeigt</white>
+command.search_usage.success.single: <white><arg:0> die Verwendungsmöglichkeiten von <arg:1> angezeigt</white>
 command.send_resource_pack.success.multiple: <white>Resource Packs an <arg:0> Spieler gesendet</white>
 command.send_resource_pack.success.single: <white>Resource Pack an <arg:0> gesendet.</white>
 command.targets.incomplete: '<yellow><arg:0> erfolgreich, <arg:1> fehlgeschlagen, <arg:2> übersprungen</yellow>'

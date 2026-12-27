@@ -85,7 +85,8 @@ public final class ClearItemCommand extends TargetCommand {
                         TranslatableComponent message = amount == 0
                                 ? (single ? MessageConstants.COMMAND_ITEM_CLEAR_TEST_SINGLE : MessageConstants.COMMAND_ITEM_CLEAR_TEST_MULTIPLE)
                                 : (single ? MessageConstants.COMMAND_ITEM_CLEAR_SUCCESS_SINGLE : MessageConstants.COMMAND_ITEM_CLEAR_SUCCESS_MULTIPLE);
-                        return Outcome.success(message.arguments(Component.text(total), single ? target : Component.text(size)));
+                        TranslatableComponent result = message.arguments(Component.text(total), single ? target : Component.text(size));
+                        return amount == 0 ? Outcome.success(result) : Outcome.changed(result);
                     });
                 });
     }

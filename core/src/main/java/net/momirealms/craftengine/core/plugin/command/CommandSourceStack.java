@@ -41,6 +41,9 @@ public interface CommandSourceStack {
 
     void sendMessage(Component message);
 
+    default void broadcastToAdmins(Component message) {
+    }
+
     default void sendMessage(String message) {
         this.sendMessage(Component.text(message));
     }

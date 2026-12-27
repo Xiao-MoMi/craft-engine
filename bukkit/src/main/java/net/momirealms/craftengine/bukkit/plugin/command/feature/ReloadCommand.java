@@ -62,7 +62,7 @@ public final class ReloadCommand extends BukkitCommandFeature {
             this.handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_FAILURE);
             return;
         }
-        this.handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_SUCCESS, Component.text(result.asyncTime() + result.syncTime()), Component.text(result.asyncTime()), Component.text(result.syncTime()));
+        this.handleSuccess(context, MessageConstants.COMMAND_RELOAD_CONFIG_SUCCESS, Component.text(result.asyncTime() + result.syncTime()), Component.text(result.asyncTime()), Component.text(result.syncTime()));
         if (result.issues() != 0 && context.source().isPlayerSource()) {
             this.handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_ISSUES, Component.text(result.issues()));
         }
@@ -74,7 +74,7 @@ public final class ReloadCommand extends BukkitCommandFeature {
                 Timestamp timestamp = new Timestamp();
                 this.plugin().packManager().triggerWorkflows(PackWorkflowSequence.RELOAD_PACK);
                 long elapsed = timestamp.deltaMillis();
-                this.runForSender(context.source(), () -> this.handleFeedback(context, MessageConstants.COMMAND_RELOAD_PACK_SUCCESS, Component.text(elapsed)));
+                this.runForSender(context.source(), () -> this.handleSuccess(context, MessageConstants.COMMAND_RELOAD_PACK_SUCCESS, Component.text(elapsed)));
             } catch (ResourceOperationCoordinator.BusyException e) {
                 this.runForSender(context.source(), () -> this.handleFeedback(context, MessageConstants.COMMAND_RESOURCE_BUSY));
             } catch (Exception e) {

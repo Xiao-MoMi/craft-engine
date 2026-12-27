@@ -77,6 +77,8 @@ command.furniture.place_failed: '<red>無法放置家具「<arg:0>」</red>'
 command.furniture.unknown_variant: '<red>家具「<arg:0>」沒有名為「<arg:1>」的變體</red>'
 command.item.ambiguous: '<red>物品簡稱「<arg:0>」對應多個物品，請指定完整 ID（<arg:1>）</red>'
 command.item.browser.missing_element: '<red>缺少介面元素''<arg:0>''，無法開啟物品瀏覽器</red><gray><i><newline><click:run_command:''/ce resource save-default /internal''><underlined>點擊此處還原內部資源</underlined></click></i></gray>'
+command.item.browser.success.multiple: <white>已為 <arg:0> 名玩家開啟物品瀏覽器</white>
+command.item.browser.success.single: <white>已為 <arg:0> 開啟物品瀏覽器</white>
 command.item.clear.failed.multiple: <red><arg:0> 個玩家身上並無任何物品</red>
 command.item.clear.failed.single: <red>玩家 <arg:0> 身上並無任何物品</red>
 command.item.clear.success.multiple: <white>已刪除 <arg:1> 個玩家的 <arg:0> 個物品</white>
@@ -144,8 +146,12 @@ command.resource.search.resource.not_found: '<red>找不到ID為''<arg:0>''的�
 command.resource.search.success: '<white>''<arg:0>''的路徑為<arg:1></white>'
 command.search_recipe.no_item: <red>請手持物品後再執行此命令</red>
 command.search_recipe.not_found: <red>找不到此物品的配方</red>
+command.search_recipe.success.multiple: <white>已為 <arg:0> 名玩家開啟 <arg:1> 的配方頁面</white>
+command.search_recipe.success.single: <white>已為 <arg:0> 開啟 <arg:1> 的配方頁面</white>
 command.search_usage.no_item: <red>請手持物品後再執行此命令</red>
 command.search_usage.not_found: <red>找不到此物品的用途</red>
+command.search_usage.success.multiple: <white>已為 <arg:0> 名玩家開啟 <arg:1> 的用途頁面</white>
+command.search_usage.success.single: <white>已為 <arg:0> 開啟 <arg:1> 的用途頁面</white>
 command.send_resource_pack.success.multiple: <white>已將資源包傳送給 <arg:0> 個玩家</white>
 command.send_resource_pack.success.single: <white>已將資源包傳送給 <arg:0></white>
 command.targets.incomplete: '<yellow>成功 <arg:0> 個，失敗 <arg:1> 個，跳過 <arg:2> 個</yellow>'

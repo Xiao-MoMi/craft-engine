@@ -19,9 +19,9 @@ public final class DebugClearCooldownCommand extends PlayerTargetCommand {
                 .required("player", SelectorParser.PLAYER)
                 .handler(context -> {
                     Player player = context.get("player");
-                    this.applyToPlayer(context, player, serverPlayer -> {
+                    this.runForPlayer(context, player, serverPlayer -> {
                         serverPlayer.cooldown().clearCooldowns();
-                        return DebugCommandOutput.success("Cleared cooldowns for " + serverPlayer.name());
+                        return Outcome.success(DebugCommandOutput.success("Cleared cooldowns for " + serverPlayer.name()));
                     });
                 });
     }

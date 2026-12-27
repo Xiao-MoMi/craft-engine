@@ -57,6 +57,7 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
                 .permission(config.getString("permission"))
                 .usages(config.getStringList("usage"))
                 .enable(config.getBoolean("enable", false))
+                .broadcastToAdmins(config.getBoolean("broadcast-to-admins"))
                 .build();
     }
 

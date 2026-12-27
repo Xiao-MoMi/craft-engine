@@ -73,7 +73,7 @@ public final class ItemComponentCommand extends BukkitCommandFeature {
                 case REMOVE -> itemInHand.removeComponent(componentType);
                 case RESET -> itemInHand.resetComponent(componentType);
             }
-            handleFeedback(context, this.action.feedback, Component.text(component));
+            this.handleSuccess(context, this.action.feedback, Component.text(component));
         });
     }
 

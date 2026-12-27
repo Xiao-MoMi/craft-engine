@@ -36,10 +36,10 @@ public final class DebugItemModelObfuscationCommand extends PlayerTargetCommand 
                         return;
                     }
                     State state = context.getOrDefault("state", null);
-                    this.applyToPlayer(context, target, player -> {
+                    this.runForPlayer(context, target, player -> {
                         boolean enabled = state == null ? !player.itemModelObfuscationEnabled() : state == State.ON;
                         player.setItemModelObfuscationEnabled(enabled);
-                        return (enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF).arguments(Component.text(player.name()));
+                        return Outcome.success((enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF).arguments(Component.text(player.name())));
                     });
                 });
     }

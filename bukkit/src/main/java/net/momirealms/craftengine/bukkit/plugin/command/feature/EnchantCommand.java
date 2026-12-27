@@ -85,8 +85,8 @@ public final class EnchantCommand extends TargetCommand {
                         }
                         itemStack.addUnsafeEnchantment(enchantment, level);
                         equipment.setItem(slot, itemStack);
-                        return CompletableFuture.completedFuture(single ? Outcome.success(MessageConstants.COMMAND_ENCHANT_SUCCESS_SINGLE.arguments(enchantmentName, Component.text(entity.getName()))) : Outcome.SUCCESS);
-                    }, (size, count) -> Outcome.success(MessageConstants.COMMAND_ENCHANT_SUCCESS_MULTIPLE.arguments(enchantmentName, Component.text(size))));
+                        return CompletableFuture.completedFuture(single ? Outcome.changed(MessageConstants.COMMAND_ENCHANT_SUCCESS_SINGLE.arguments(enchantmentName, Component.text(entity.getName()))) : Outcome.SUCCESS);
+                    }, (size, count) -> Outcome.changed(MessageConstants.COMMAND_ENCHANT_SUCCESS_MULTIPLE.arguments(enchantmentName, Component.text(size))));
                 });
     }
 

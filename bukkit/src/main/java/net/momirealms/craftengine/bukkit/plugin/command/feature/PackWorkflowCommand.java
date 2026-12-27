@@ -37,7 +37,7 @@ public final class PackWorkflowCommand extends BukkitCommandFeature {
                         try {
                             plugin().packManager().runWorkflow(name);
                             long elapsed = timestamp.deltaMillis();
-                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(elapsed)));
+                            this.runForSender(source, () -> this.handleSuccess(context, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(elapsed)));
                         } catch (ResourceOperationCoordinator.BusyException e) {
                             this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_RESOURCE_BUSY));
                         } catch (Exception e) {

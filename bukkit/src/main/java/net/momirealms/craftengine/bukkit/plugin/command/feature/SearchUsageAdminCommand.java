@@ -1,5 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
@@ -7,6 +9,7 @@ import net.momirealms.craftengine.core.item.recipe.Recipe;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.entity.Player;
@@ -23,6 +26,7 @@ public final class SearchUsageAdminCommand extends PlayerTargetCommand {
     @Override
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
+                .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)
                 .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().itemManager().cachedCustomItemSuggestions())
                 .handler(context -> {
@@ -33,6 +37,7 @@ public final class SearchUsageAdminCommand extends PlayerTargetCommand {
                         this.handleFailure(context, MessageConstants.COMMAND_SEARCH_USAGE_NOT_FOUND);
                         return;
                     }
+                    TranslatableComponent message = players.size() == 1 ? MessageConstants.COMMAND_SEARCH_USAGE_SUCCESS_SINGLE : MessageConstants.COMMAND_SEARCH_USAGE_SUCCESS_MULTIPLE;
                     this.openMenus(context, players, player -> this.plugin().itemBrowserManager().openRecipePage(
                             player,
                             null,
@@ -40,7 +45,7 @@ public final class SearchUsageAdminCommand extends PlayerTargetCommand {
                             0,
                             0,
                             false
-                    ));
+                    ), target -> message.arguments(target, Component.text(itemId.asString())));
                 });
     }
 

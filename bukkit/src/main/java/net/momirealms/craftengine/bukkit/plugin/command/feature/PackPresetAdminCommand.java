@@ -55,7 +55,7 @@ public final class PackPresetAdminCommand extends BukkitCommandFeature {
                             handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PRESET_UNCHANGED_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PRESET_UNCHANGED_MULTIPLE,
                                     single ? Component.text(singleName) : Component.text(result.unchanged()), Component.text(preset));
                         } else {
-                            handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_MULTIPLE,
+                            this.handleSuccess(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_MULTIPLE,
                                     single ? Component.text(singleName) : Component.text(result.updated()), Component.text(preset));
                         }
                     }));

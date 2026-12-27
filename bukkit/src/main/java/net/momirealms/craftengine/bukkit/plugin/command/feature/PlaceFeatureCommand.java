@@ -76,7 +76,7 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature {
                     Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(ServerLevelProxy.INSTANCE.getChunkSource(level));
                     Object randomSource = LevelAccessorProxy.INSTANCE.getRandom(level);
                     if (ConfiguredFeatureProxy.INSTANCE.place(configuredFeature, level, chunkGenerator, randomSource, LocationUtils.toBlockPos(pos))) {
-                        this.handleFeedback(
+                        this.handleSuccess(
                                 context,
                                 MessageConstants.COMMAND_PLACE_FEATURE_SUCCESS,
                                 Component.text(id.asString()),

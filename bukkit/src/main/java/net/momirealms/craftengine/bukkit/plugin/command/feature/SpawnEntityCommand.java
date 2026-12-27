@@ -38,7 +38,7 @@ public final class SpawnEntityCommand extends TargetCommand {
                         return;
                     }
                     this.runAt(context, location, () -> entities.spawn(definition, location)
-                            ? Outcome.success(MessageConstants.COMMAND_ENTITY_SPAWN_SUCCESS.arguments(Component.text(id.asString())))
+                            ? Outcome.changed(MessageConstants.COMMAND_ENTITY_SPAWN_SUCCESS.arguments(Component.text(id.asString())))
                             : Outcome.failure(MessageConstants.COMMAND_ENTITY_SPAWN_FAILED.arguments(Component.text(id.asString()))));
                 });
     }

@@ -36,7 +36,7 @@ public final class DisableResourceCommand extends BukkitCommandFeature {
                         this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
                         return;
                     }
-                    handleFeedback(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packFolder));
+                    this.handleSuccess(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packFolder));
                 }));
     }
 

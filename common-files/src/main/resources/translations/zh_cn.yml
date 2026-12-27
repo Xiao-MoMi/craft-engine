@@ -77,6 +77,8 @@ command.furniture.place_failed: '<red>无法放置家具“<arg:0>”</red>'
 command.furniture.unknown_variant: '<red>家具“<arg:0>”没有名为“<arg:1>”的变体</red>'
 command.item.ambiguous: '<red>物品短名“<arg:0>”对应多个物品，请指定完整 ID（<arg:1>）</red>'
 command.item.browser.missing_element: <red>由于缺少GUI元素“<arg:0>”，无法打开物品浏览器</red><gray><i><newline>如果你不清楚自己做了什么导致了此错误，请点击<red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'释放插件内部资源'>这里</hover></click></u></b></red>释放插件的内部资源</i></gray>
+command.item.browser.success.multiple: <white>已为<arg:0>名玩家打开物品浏览器</white>
+command.item.browser.success.single: <white>已为<arg:0>打开物品浏览器</white>
 command.item.clear.failed.multiple: <red>未能从<arg:0>名玩家找到任何物品</red>
 command.item.clear.failed.single: <red>未能从玩家<arg:0>找到任何物品</red>
 command.item.clear.success.multiple: <white>已移除<arg:1>名玩家的<arg:0>个物品</white>
@@ -144,8 +146,12 @@ command.resource.search.resource.not_found: <red>没有ID为“<arg:0>”的资�
 command.resource.search.success: <white>ID为“<arg:0>”的资源定义文件路径为：<arg:1></white>
 command.search_recipe.no_item: <red>请手持物品后再执行此命令</red>
 command.search_recipe.not_found: <red>找不到此物品的配方</red>
+command.search_recipe.success.multiple: <white>已为<arg:0>名玩家打开<arg:1>的配方页面</white>
+command.search_recipe.success.single: <white>已为<arg:0>打开<arg:1>的配方页面</white>
 command.search_usage.no_item: <red>请手持物品后再执行此命令</red>
 command.search_usage.not_found: <red>找不到此物品的用途</red>
+command.search_usage.success.multiple: <white>已为<arg:0>名玩家打开<arg:1>的用途页面</white>
+command.search_usage.success.single: <white>已为<arg:0>打开<arg:1>的用途页面</white>
 command.send_resource_pack.success.multiple: <white>已将资源包发送给<arg:0>名玩家</white>
 command.send_resource_pack.success.single: <white>已将资源包发送给<arg:0></white>
 command.toast.failure.item_not_exist: <red>未知的物品“<arg:0>”</red>

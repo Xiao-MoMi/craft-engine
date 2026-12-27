@@ -46,7 +46,7 @@ public final class PackPresetPlayerCommand extends BukkitCommandFeature {
                         } else if (!changed) {
                             this.handleFeedback(source, MessageConstants.COMMAND_PACK_PRESET_UNCHANGED, Component.text(preset));
                         } else {
-                            this.handleFeedback(source, MessageConstants.COMMAND_PACK_PRESET_SUCCESS, Component.text(preset));
+                            this.handleSuccess(context, MessageConstants.COMMAND_PACK_PRESET_SUCCESS, Component.text(preset));
                         }
                     }));
                 });

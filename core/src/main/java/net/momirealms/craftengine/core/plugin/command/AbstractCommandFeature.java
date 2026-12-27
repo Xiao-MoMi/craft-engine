@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.plugin.command;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.core.plugin.Plugin;
+import net.momirealms.craftengine.core.util.AdventureHelper;
 
 public abstract class AbstractCommandFeature implements CommandFeature {
     protected final CraftEngineCommandManager commandManager;
@@ -37,6 +38,21 @@ public abstract class AbstractCommandFeature implements CommandFeature {
             return;
         }
         this.commandManager.handleCommandFeedback(context.source(), key, args);
+    }
+
+    protected final void handleSuccess(CommandContext context, TranslatableComponent key, Component... args) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
+            return;
+        }
+        CommandSourceStack source = context.source();
+        this.handleSuccess(source, key.key(), this.plugin.translationManager().render(key.arguments(args), source.locale()));
+    }
+
+    protected final void handleSuccess(CommandSourceStack source, String key, Component rendered) {
+        this.commandManager.handleCommandFeedback(source, key, rendered);
+        if (this.commandConfig.broadcastToAdmins() && !rendered.equals(Component.empty())) {
+            source.broadcastToAdmins(AdventureHelper.stripStyles(rendered));
+        }
     }
 
     protected final void handleFailure(CommandContext context, TranslatableComponent key, Component... args) {

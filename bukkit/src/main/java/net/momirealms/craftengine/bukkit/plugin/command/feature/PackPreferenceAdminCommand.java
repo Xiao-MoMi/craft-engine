@@ -54,7 +54,7 @@ public final class PackPreferenceAdminCommand extends BukkitCommandFeature {
                             handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_UNCHANGED_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_UNCHANGED_MULTIPLE,
                                     single ? Component.text(singleName) : Component.text(result.unchanged()), Component.text(pack));
                         } else {
-                            handleFeedback(context, switch (action) {
+                            this.handleSuccess(context, switch (action) {
                                 case ENABLE ->
                                         single ? MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_ENABLED_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_ENABLED_MULTIPLE;
                                 case DISABLE ->

@@ -62,8 +62,14 @@ public interface MessageConstants {
     TranslatableComponent COMMAND_ITEM_COMPONENT_UNKNOWN = Component.translatable("command.item.component.unknown");
     TranslatableComponent COMMAND_ITEM_COMPONENT_INVALID_VALUE = Component.translatable("command.item.component.invalid_value");
     TranslatableComponent COMMAND_ITEM_BROWSER_MISSING_ELEMENT = Component.translatable("command.item.browser.missing_element");
+    TranslatableComponent COMMAND_ITEM_BROWSER_SUCCESS_SINGLE = Component.translatable("command.item.browser.success.single");
+    TranslatableComponent COMMAND_ITEM_BROWSER_SUCCESS_MULTIPLE = Component.translatable("command.item.browser.success.multiple");
+    TranslatableComponent COMMAND_SEARCH_RECIPE_SUCCESS_SINGLE = Component.translatable("command.search_recipe.success.single");
+    TranslatableComponent COMMAND_SEARCH_RECIPE_SUCCESS_MULTIPLE = Component.translatable("command.search_recipe.success.multiple");
     TranslatableComponent COMMAND_SEARCH_RECIPE_NOT_FOUND = Component.translatable("command.search_recipe.not_found");
     TranslatableComponent COMMAND_SEARCH_RECIPE_NO_ITEM = Component.translatable("command.search_recipe.no_item");
+    TranslatableComponent COMMAND_SEARCH_USAGE_SUCCESS_SINGLE = Component.translatable("command.search_usage.success.single");
+    TranslatableComponent COMMAND_SEARCH_USAGE_SUCCESS_MULTIPLE = Component.translatable("command.search_usage.success.multiple");
     TranslatableComponent COMMAND_SEARCH_USAGE_NOT_FOUND = Component.translatable("command.search_usage.not_found");
     TranslatableComponent COMMAND_SEARCH_USAGE_NO_ITEM = Component.translatable("command.search_usage.no_item");
     TranslatableComponent COMMAND_TOTEM_NOT_TOTEM = Component.translatable("command.totem_animation.failure.not_totem");

@@ -90,24 +90,22 @@ public abstract class TargetCommand extends BukkitCommandFeature {
                 }
             }
             int succeeded = results.size() - failed - skipped;
-            if (succeeded > 0 && succeeded == results.size()) {
-                Outcome result = success.apply(succeeded, count);
-                if (synchronous || result.message != null) {
-                    return result;
-                }
+            Outcome result = succeeded > 0 ? success.apply(succeeded, count) : null;
+            if (result != null && succeeded == results.size() && (synchronous || result.message != null)) {
+                return result;
             }
             if (failed == results.size() && commonFailure != null) {
                 return Outcome.failure(commonFailure);
             }
             TranslatableComponent summary = MessageConstants.COMMAND_TARGETS_INCOMPLETE.arguments(Component.text(succeeded), Component.text(failed), Component.text(skipped));
-            if (succeeded == 0) {
+            if (result == null) {
                 return Outcome.failure(summary);
             }
+            // 部分成功只发送一次汇总，保留成功操作的广播标记。
             if (count > 0) {
-                Outcome detail = success.apply(succeeded, count);
-                return new Outcome(Status.SUCCESS, count, detail.message, summary);
+                return new Outcome(Status.SUCCESS, count, result.message, summary, result.changed);
             }
-            return Outcome.success(summary);
+            return new Outcome(Status.SUCCESS, 0, summary, null, result.changed);
         });
     }
 
@@ -144,6 +142,8 @@ public abstract class TargetCommand extends BukkitCommandFeature {
             }
             if (failure) {
                 context.fail(rendered);
+            } else if (outcome.changed) {
+                this.handleSuccess(context.source(), key.key(), rendered);
             } else {
                 this.commandManager.handleCommandFeedback(context.source(), key.key(), rendered);
             }
@@ -158,21 +158,25 @@ public abstract class TargetCommand extends BukkitCommandFeature {
         SUCCESS, FAILED, SKIPPED
     }
 
-    protected record Outcome(Status status, int count, @Nullable Component message, @Nullable TranslatableComponent summary) {
-        public static final Outcome SUCCESS = new Outcome(Status.SUCCESS, 0, null, null);
-        public static final Outcome FAILED = new Outcome(Status.FAILED, 0, null, null);
-        public static final Outcome SKIPPED = new Outcome(Status.SKIPPED, 0, null, null);
+    protected record Outcome(Status status, int count, @Nullable Component message, @Nullable TranslatableComponent summary, boolean changed) {
+        public static final Outcome SUCCESS = new Outcome(Status.SUCCESS, 0, null, null, false);
+        public static final Outcome FAILED = new Outcome(Status.FAILED, 0, null, null, false);
+        public static final Outcome SKIPPED = new Outcome(Status.SKIPPED, 0, null, null, false);
 
         public static Outcome success(Component message) {
-            return new Outcome(Status.SUCCESS, 0, message, null);
+            return new Outcome(Status.SUCCESS, 0, message, null, false);
+        }
+
+        public static Outcome changed(Component message) {
+            return new Outcome(Status.SUCCESS, 0, message, null, true);
         }
 
         public static Outcome counted(int count) {
-            return new Outcome(Status.SUCCESS, count, null, null);
+            return new Outcome(Status.SUCCESS, count, null, null, false);
         }
 
         public static Outcome failure(Component message) {
-            return new Outcome(Status.FAILED, 0, message, null);
+            return new Outcome(Status.FAILED, 0, message, null, false);
         }
     }
 }

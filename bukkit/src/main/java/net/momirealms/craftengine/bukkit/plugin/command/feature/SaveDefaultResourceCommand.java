@@ -44,7 +44,7 @@ public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
                         this.plugin().logger().warn("Failed to save default configs", e);
                         return;
                     }
-                    handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_SUCCESS, Component.text("resources" + finalPath));
+                    this.handleSuccess(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_SUCCESS, Component.text("resources" + finalPath));
                 }));
     }
 

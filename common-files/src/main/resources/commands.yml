@@ -8,6 +8,7 @@ ___version___: "${config_version}"
 # https://xiao-momi.github.io/craft-engine-wiki/reference/commands
 reload:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.reload
   usage:
     - /craftengine reload
@@ -15,6 +16,7 @@ reload:
 
 pack_workflow:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.pack_workflow
   usage:
   - /craftengine workflow
@@ -22,6 +24,7 @@ pack_workflow:
 
 send_resource_pack:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.send_resource_pack
   usage:
     - /craftengine feature send-pack
@@ -29,6 +32,7 @@ send_resource_pack:
 
 spawn_entity:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.spawn_entity
   usage:
     - /craftengine entity spawn
@@ -36,6 +40,7 @@ spawn_entity:
 
 get_item:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.get_item
   usage:
     - /craftengine item get
@@ -43,6 +48,7 @@ get_item:
 
 give_item:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.give_item
   usage:
     - /craftengine item give
@@ -50,6 +56,7 @@ give_item:
 
 clear_item:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.clear_item
   usage:
     - /craftengine item clear
@@ -63,6 +70,7 @@ item_browser_player:
 
 item_browser_admin:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.item_browser
   usage:
     - /craftengine item browser
@@ -70,6 +78,7 @@ item_browser_admin:
 
 pack_preference_admin:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.pack_preference
   usage:
     - /craftengine feature pack-preference
@@ -77,6 +86,7 @@ pack_preference_admin:
 
 pack_preset_admin:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.pack_preset
   usage:
     - /craftengine feature pack-preset
@@ -84,12 +94,14 @@ pack_preset_admin:
 
 pack_preference_player:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.player.pack_preference
   usage:
     - /pack
 
 pack_preset_player:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.player.pack_preset
   usage:
     - /pack preset
@@ -108,6 +120,7 @@ search_recipe_player:
 
 search_usage_admin:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.search_usage
   usage:
     - /craftengine item search-usage
@@ -115,6 +128,7 @@ search_usage_admin:
 
 search_recipe_admin:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.search_recipe
   usage:
     - /craftengine item search-recipe
@@ -122,6 +136,7 @@ search_recipe_admin:
 
 totem_animation:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.totem_animation
   usage:
     - /craftengine feature totem-animation
@@ -129,6 +144,7 @@ totem_animation:
 
 enchant:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.enchant
   usage:
     - /craftengine feature enchant
@@ -136,6 +152,7 @@ enchant:
 
 toast:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.toast
   usage:
     - /craftengine feature toast
@@ -143,6 +160,7 @@ toast:
 
 enable_resource:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.resource
   usage:
     - /craftengine resource enable
@@ -150,6 +168,7 @@ enable_resource:
 
 disable_resource:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.resource
   usage:
     - /craftengine resource disable
@@ -164,6 +183,7 @@ list_resource:
 
 create_resource:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.resource
   usage:
     - /craftengine resource create
@@ -171,6 +191,7 @@ create_resource:
 
 save_default_resource:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.resource
   usage:
     - /craftengine resource save-default
@@ -185,6 +206,7 @@ search_resource:
 
 set_locale:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.set_locale
   usage:
     - /craftengine feature locale set
@@ -192,6 +214,7 @@ set_locale:
 
 unset_locale:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.unset_locale
   usage:
     - /craftengine feature locale unset
@@ -206,6 +229,7 @@ clean_cache:
 
 set_display_entity_view_distance_scale:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.set_display_entity_view_distance_scale
   usage:
     - /craftengine feature display-entity-view-distance-scale set
@@ -213,6 +237,7 @@ set_display_entity_view_distance_scale:
 
 set_entity_culling_distance_scale:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.set_entity_culling_distance_scale
   usage:
     - /craftengine feature entity-culling-distance-scale set
@@ -220,6 +245,7 @@ set_entity_culling_distance_scale:
 
 toggle_entity_culling:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.toggle_entity_culling
   usage:
     - /craftengine feature toggle-entity-culling
@@ -227,6 +253,7 @@ toggle_entity_culling:
 
 set_damage_visibility:
   enable: true
+  broadcast-to-admins: false
   permission: ce.command.admin.set_damage_visibility
   usage:
     - /craftengine feature damage-visibility set
@@ -234,6 +261,7 @@ set_damage_visibility:
 
 loot:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.loot
   usage:
     - /craftengine feature loot
@@ -241,6 +269,7 @@ loot:
 
 place_feature:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.place_feature
   usage:
     - /craftengine feature place-feature
@@ -248,6 +277,7 @@ place_feature:
 
 item_component_add:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.item.component.add
   usage:
     - /craftengine item component add
@@ -255,6 +285,7 @@ item_component_add:
 
 item_component_remove:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.item.component.remove
   usage:
     - /craftengine item component remove
@@ -262,6 +293,7 @@ item_component_remove:
 
 item_component_reset:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.item.component.reset
   usage:
     - /craftengine item component reset
@@ -283,6 +315,7 @@ clear_world_storage:
 
 world_settings:
   enable: true
+  broadcast-to-admins: true
   permission: ce.command.admin.world_settings
   usage:
     - /craftengine feature world-settings

@@ -6,11 +6,14 @@ import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.impl.AbstractBukkitExecutor;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
+import net.momirealms.craftengine.bukkit.util.ComponentUtils;
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.command.VanillaCommandWrapperProxy;
+import net.momirealms.craftengine.proxy.minecraft.commands.CommandSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.CommandSourceStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.arguments.EntityAnchorArgumentProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
@@ -156,5 +159,23 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
             this.feedback = BukkitCraftEngine.instance().senderFactory().wrap(this.sender);
         }
         this.feedback.sendMessage(message, true);
+    }
+
+    @Override
+    public void broadcastToAdmins(Component message) {
+        CommandSourceStackProxy stack = CommandSourceStackProxy.INSTANCE;
+        if (stack.isSilent(this.handle) || message.equals(Component.empty())) {
+            return;
+        }
+        Object source = stack.getSource(this.handle);
+        if (!CommandSourceProxy.INSTANCE.shouldInformAdmins(source)) {
+            return;
+        }
+        Object component = ComponentUtils.adventureToMinecraft(message);
+        if (VersionHelper.isOrAbove26_4) {
+            stack.broadcastToAdmins(this.handle, stack.getServer(this.handle), source, stack.getDisplayName(this.handle), component);
+        } else {
+            stack.broadcastToAdmins(this.handle, component);
+        }
     }
 }

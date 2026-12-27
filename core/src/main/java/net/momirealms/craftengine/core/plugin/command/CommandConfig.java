@@ -5,6 +5,7 @@ import java.util.List;
 
 public class CommandConfig {
     private boolean enable = false;
+    private boolean broadcastToAdmins;
     private List<String> usages = new ArrayList<>();
     private String permission = null;
 
@@ -19,6 +20,10 @@ public class CommandConfig {
 
     public boolean isEnable() {
         return enable;
+    }
+
+    public boolean broadcastToAdmins() {
+        return this.broadcastToAdmins;
     }
 
     public List<String> getUsages() {
@@ -48,6 +53,11 @@ public class CommandConfig {
 
         public Builder enable(boolean enable) {
             config.enable = enable;
+            return this;
+        }
+
+        public Builder broadcastToAdmins(boolean broadcastToAdmins) {
+            this.config.broadcastToAdmins = broadcastToAdmins;
             return this;
         }
 

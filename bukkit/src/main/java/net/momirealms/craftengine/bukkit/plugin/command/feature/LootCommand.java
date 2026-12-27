@@ -118,7 +118,10 @@ public final class LootCommand extends TargetCommand {
             }
         }
         Component message = MessageConstants.COMMAND_LOOT_INSERTED.arguments(Component.text(insertedStacks));
-        return insertedStacks == 0 && !drops.isEmpty() ? Outcome.failure(message) : Outcome.success(message);
+        if (insertedStacks > 0) {
+            return Outcome.changed(message);
+        }
+        return drops.isEmpty() ? Outcome.success(message) : Outcome.failure(message);
     }
 
     @Override

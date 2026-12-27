@@ -77,6 +77,8 @@ command.furniture.place_failed: '<red>Could not place furniture <arg:0></red>'
 command.furniture.unknown_variant: '<red>Furniture <arg:0> has no variant named <arg:1></red>'
 command.item.ambiguous: '<red>The item name <arg:0> is ambiguous. Use one of these full IDs instead — <arg:1></red>'
 command.item.browser.missing_element: <red>Cannot open item browser due to missing gui element '<arg:0>'</red><gray><i><newline>If you don't know what you did that caused this error, please click <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Release plugin internal assets'>HERE</hover></click></u></b></red> to release the plugin's internal assets</i></gray>
+command.item.browser.success.multiple: <white>Opened the item browser for <arg:0> players</white>
+command.item.browser.success.single: <white>Opened the item browser for <arg:0></white>
 command.item.clear.failed.multiple: <red>No items were found on <arg:0> players</red>
 command.item.clear.failed.single: <red>No items were found on player <arg:0></red>
 command.item.clear.success.multiple: <white>Removed <arg:0> item(s) from <arg:1> players</white>
@@ -144,8 +146,12 @@ command.resource.search.resource.not_found: <red>Cannot found any resource with 
 command.resource.search.success: <white>The path of '<arg:0>' is <arg:1></white>
 command.search_recipe.no_item: <red>Please hold an item before running this command</red>
 command.search_recipe.not_found: <red>No recipe found for this item</red>
+command.search_recipe.success.multiple: <white>Showed <arg:0> players the recipes for <arg:1></white>
+command.search_recipe.success.single: <white>Showed <arg:0> the recipes for <arg:1></white>
 command.search_usage.no_item: <red>Please hold an item before running this command</red>
 command.search_usage.not_found: <red>No usage found for this item</red>
+command.search_usage.success.multiple: <white>Showed <arg:0> players the uses of <arg:1></white>
+command.search_usage.success.single: <white>Showed <arg:0> the uses of <arg:1></white>
 command.send_resource_pack.success.multiple: <white>Send resource packs to <arg:0> players</white>
 command.send_resource_pack.success.single: <white>Sent resource pack to <arg:0>.</white>
 command.targets.incomplete: <yellow>Successful <arg:0>, failed <arg:1>, skipped <arg:2></yellow>

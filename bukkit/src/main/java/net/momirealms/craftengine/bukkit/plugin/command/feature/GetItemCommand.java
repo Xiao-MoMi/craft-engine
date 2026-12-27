@@ -40,7 +40,7 @@ public final class GetItemCommand extends BukkitCommandFeature {
                         return;
                     }
                     PlayerUtils.giveItem(serverPlayer, amount, item, true);
-                    this.handleFeedback(context, MessageConstants.COMMAND_ITEM_GET_SUCCESS, Component.text(amount), Component.text(definition.id().asString()));
+                    this.handleSuccess(context, MessageConstants.COMMAND_ITEM_GET_SUCCESS, Component.text(amount), Component.text(definition.id().asString()));
                 });
     }
 
