@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
+import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
 import net.momirealms.craftengine.bukkit.font.BukkitFontManager;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -27,6 +28,7 @@ import java.util.*;
 import java.util.stream.Stream;
 
 public final class CleanCacheCommand extends BukkitCommandFeature {
+    private static final List<Suggestion> TYPES = List.of("custom_model_data", "custom_block_states", "visual_block_states", "font", "all").stream().map(Suggestion::suggestion).toList();
 
     public CleanCacheCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -35,11 +37,11 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
     @Override
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .optional("type", StringParser.SINGLE, (context, input) -> List.of(Suggestion.suggestion("custom_model_data"), Suggestion.suggestion("custom_block_states"), Suggestion.suggestion("visual_block_states"), Suggestion.suggestion("font"), Suggestion.suggestion("all")))
+                .optional("type", StringParser.SINGLE, (context, input) -> TYPES)
                 .handler(context -> {
                     CommandSourceStack source = context.source();
                     if (this.plugin().isReloading()) {
-                        source.sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        context.fail(Component.text("The plugin is reloading. Please wait until the process is complete."));
                         return;
                     }
                     String type = context.getOrDefault("type", "all");

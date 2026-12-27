@@ -2,8 +2,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -13,10 +11,9 @@ import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.parser.BooleanParser;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.entity.Player;
 
 
-public final class ToggleEntityCullingCommand extends BukkitCommandFeature {
+public final class ToggleEntityCullingCommand extends PlayerTargetCommand {
 
     public ToggleEntityCullingCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -30,14 +27,13 @@ public final class ToggleEntityCullingCommand extends BukkitCommandFeature {
                 .optional("state", BooleanParser.INSTANCE)
                 .handler(context -> {
                     if (!Config.enableEntityCulling()) {
-                        if (!context.flags().hasFlag(FlagKeys.SILENT)) {
-                            context.source().sendMessage(Component.text("Entity culling is not enabled on this server").color(NamedTextColor.RED));
-                        }
+                        context.fail(Component.text("Entity culling is not enabled on this server").color(NamedTextColor.RED));
                         return;
                     }
-                    Player player = context.get("player");
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                    if (serverPlayer == null) return;
+                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
+                    if (serverPlayer == null) {
+                        return;
+                    }
                     Boolean state = context.getOrDefault("state", null);
                     boolean isEnabled = serverPlayer.enableEntityCulling();
                     if (state != null) {

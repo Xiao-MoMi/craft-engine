@@ -28,7 +28,7 @@ public final class ReloadCommand extends BukkitCommandFeature {
                 .optional("content", EnumParser.enumParser(ReloadArgument.class))
                 .handler(context -> {
                     if (plugin().resourceOperations().isBusy()) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_BUSY);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_BUSY);
                         return;
                     }
                     ReloadArgument argument = context.getOrDefault("content", ReloadArgument.CONFIG);

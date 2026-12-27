@@ -25,7 +25,8 @@ public final class EnumParser<E extends Enum<E>> implements ArgumentParser<E> {
     }
 
     @Override
-    public E parse(CommandContext context, String input) {
+    public E parse(CommandContext context, Object argument) {
+        String input = (String) argument;
         for (E value : this.values) {
             if (value.name().equalsIgnoreCase(input)) {
                 return value;

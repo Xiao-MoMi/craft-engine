@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.proxy.minecraft.commands;
 
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
+import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 import org.bukkit.command.CommandSender;
@@ -10,8 +11,15 @@ import org.jetbrains.annotations.Nullable;
 public interface CommandSourceStackProxy {
     CommandSourceStackProxy INSTANCE = ASMProxyFactory.create(CommandSourceStackProxy.class);
 
+    @Nullable
     @MethodInvoker(name = "getBukkitSender")
     CommandSender getBukkitSender(Object target);
+
+    @FieldGetter(name = "silent")
+    boolean isSilent(Object target);
+
+    @MethodInvoker(name = "getTextName")
+    String getTextName(Object target);
 
     @Nullable
     @MethodInvoker(name = "getEntity")

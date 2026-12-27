@@ -22,7 +22,8 @@ public final class DebugClearCooldownCommand extends BukkitCommandFeature {
                 .handler(context -> {
                     Player player = context.get("player");
                     BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                    if (serverPlayer == null) {
+                    if (serverPlayer == null || !serverPlayer.isOnline()) {
+                        context.fail(DebugCommandOutput.error("Player '" + player.getName() + "' is unavailable"));
                         return;
                     }
                     serverPlayer.cooldown().clearCooldowns();

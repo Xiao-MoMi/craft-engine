@@ -28,7 +28,7 @@ public interface CraftEngineCommandManager {
 
     Collection<Command.Builder> buildCommandBuilders(CommandConfig config);
 
-    void handleCommandFeedback(CommandSourceStack source, TranslatableComponent.Builder key, Component... args);
+    void handleCommandFeedback(CommandSourceStack source, TranslatableComponent key, Component... args);
 
     void handleCommandFeedback(CommandSourceStack source, String node, Component component);
 }

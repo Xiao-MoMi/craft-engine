@@ -1,8 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
@@ -12,11 +10,10 @@ import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.entity.Player;
 
 import java.util.Locale;
 
-public final class SetDamageVisibilityCommand extends BukkitCommandFeature {
+public final class SetDamageVisibilityCommand extends PlayerTargetCommand {
 
     public SetDamageVisibilityCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -29,9 +26,10 @@ public final class SetDamageVisibilityCommand extends BukkitCommandFeature {
                 .required("player", SelectorParser.PLAYER)
                 .required("state", EnumParser.enumParser(DamageVisibility.class))
                 .handler(context -> {
-                    Player selected = context.get("player");
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(selected);
-                    if (serverPlayer == null) return;
+                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
+                    if (serverPlayer == null) {
+                        return;
+                    }
                     DamageVisibility state = context.get("state");
                     serverPlayer.setDamageVisibility(state);
                     handleFeedback(context, MessageConstants.COMMAND_SET_DAMAGE_VISIBILITY_SUCCESS,

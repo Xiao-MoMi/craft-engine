@@ -25,7 +25,7 @@ public final class DebugItemIdCommand extends BukkitCommandFeature {
                     Item item = player.getItemInHand(InteractionHand.MAIN_HAND);
                     CommandSourceStack source = context.source();
                     if (item.isEmpty()) {
-                        source.sendMessage(DebugCommandOutput.error("The main hand is empty"));
+                        context.fail(DebugCommandOutput.error("The main hand is empty"));
                         return;
                     }
 

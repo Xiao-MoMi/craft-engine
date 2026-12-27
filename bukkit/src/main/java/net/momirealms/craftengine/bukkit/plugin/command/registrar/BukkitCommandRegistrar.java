@@ -33,12 +33,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandleProxies;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -59,6 +61,9 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
 
     @Override
     public void register() {
+        if (!this.commands.isEmpty()) {
+            return;
+        }
         CommandTree tree = this.manager.commandTree();
         NativeCommandCompiler<Object> compiler = VersionHelper.isOrAbove26_4 ? this.modernCompiler() : new NativeCommandCompiler<>(this.manager);
         Object commands = VersionHelper.isOrAbove26_4 ? null : CommandsProxy.INSTANCE.newInstance();
@@ -69,14 +74,32 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
         if (VersionHelper.isOrAbove26_4) {
             // 26.4 在构造 Commands 时生成独立的解析树和补全树，必须先添加所有节点。
             commands = CommandsProxy.INSTANCE.newInstance(nativeDispatcher);
+        } else if (VersionHelper.hasPaperPatch && !VersionHelper.isOrAbove1_20_5) {
+            // 旧 Paper 仅为原生节点保留 Brigadier 的报错。在私有调度器中同步根节点，避免直接执行时丢失译文。
+            CommandsProxy.INSTANCE.vanillaCommandNodes(commands).addAll(nativeDispatcher.getRoot().getChildren());
         }
         // CraftServer.syncCommands 会将 VanillaCommandWrapper 的节点直接装入服务器命令树。
-        for (CommandNode<Object> node : nativeDispatcher.getRoot().getChildren()) {
+        for (CommandTree.Node root : tree.roots()) {
+            CommandNode<Object> node = nativeDispatcher.getRoot().getChild(root.component().name());
             Command command = VanillaCommandWrapperProxy.INSTANCE.newInstance(commands, node);
-            command.setPermission(null);
+            command.setPermission(rootPermission(root));
             this.commandMap.register(NAMESPACE, command);
             this.commands.add(command);
         }
+    }
+
+    @Nullable
+    private static String rootPermission(CommandTree.Node root) {
+        // Bukkit 的帮助和命令列表按分号分隔的权限取并集，执行时仍由原生树逐层鉴权。
+        Set<String> permissions = new HashSet<>();
+        for (net.momirealms.craftengine.core.plugin.command.Command command : root.commands()) {
+            String permission = command.permission();
+            if (permission == null || permission.isEmpty() || permission.indexOf(';') >= 0) {
+                return null;
+            }
+            permissions.add(permission);
+        }
+        return String.join(";", permissions);
     }
 
     @Override
@@ -148,10 +171,8 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
             protected SuggestionProvider<Object> wrapSuggestions(SuggestionProvider<Object> provider) {
                 return ModernSuggestions.wrap((context, builder) -> {
                     CommandSender sender = PermissionSetSupplierProxy.INSTANCE.getBukkitSender(context.getSource());
-                    if (sender == null) {
-                        return Suggestions.empty();
-                    }
-                    return provider.getSuggestions(context.copyFor(VanillaCommandWrapperProxy.INSTANCE.getListener(sender)), builder);
+                    Object source = sender == null ? null : BukkitCommandSourceStack.nativeSource(sender);
+                    return source == null ? Suggestions.empty() : provider.getSuggestions(context.copyFor(source), builder);
                 });
             }
         };
@@ -167,7 +188,7 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
 
         @Override
         public boolean testPermissionSilent(@NotNull CommandSender sender) {
-            return BukkitCommandRegistrar.this.manager.canAccess(BukkitCommandSourceStack.fromSender(sender), this.node);
+            return BukkitCommandRegistrar.this.manager.canAccess(sender::hasPermission, this.node);
         }
 
         @Override

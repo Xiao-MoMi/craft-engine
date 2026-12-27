@@ -24,7 +24,7 @@ public final class DebugGetBlockStateRegistryIdCommand extends BukkitCommandFeat
                     BlockStateWrapper blockState = this.plugin().blockManager().createVanillaBlockState(state);
                     CommandSourceStack source = context.source();
                     if (blockState == null) {
-                        source.sendMessage(DebugCommandOutput.error("Could not parse block state '" + state + "'"));
+                        context.fail(DebugCommandOutput.error("Could not parse block state '" + state + "'"));
                         return;
                     }
                     String minecraftState = blockState.isCustom() ? BlockStateUtils.getBlockOwnerIdFromState(blockState.minecraftState()).asString() : blockState.getAsString();

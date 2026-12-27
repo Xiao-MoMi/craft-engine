@@ -37,7 +37,7 @@ public final class WorldSettingsCommand extends BukkitCommandFeature {
                     World world = context.get("world");
                     String setting = context.get("setting");
                     if (!SETTINGS.contains(setting)) {
-                        handleFeedback(context, COMMAND_WORLD_SETTINGS_FAILURE, Component.text(setting));
+                        this.handleFailure(context, COMMAND_WORLD_SETTINGS_FAILURE, Component.text(setting));
                         return;
                     }
                     CEWorld ceWorld = BukkitAdaptor.adapt(world).storageWorld();

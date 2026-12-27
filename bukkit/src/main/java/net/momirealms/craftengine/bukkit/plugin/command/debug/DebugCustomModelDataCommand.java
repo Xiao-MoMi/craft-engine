@@ -45,10 +45,14 @@ public final class DebugCustomModelDataCommand extends BukkitCommandFeature {
             Key itemId = KeyUtils.namespacedKeyToKey(namespacedKey);
             ItemDefinition itemDefinition = CraftEngineItems.byId(itemId);
             if (itemDefinition == null) {
-                source.sendMessage(DebugCommandOutput.error("Unknown custom item '" + itemId + "'"));
+                context.fail(DebugCommandOutput.error("Unknown custom item '" + itemId + "'"));
                 return;
             }
             Item item = itemDefinition.buildItem(player);
+            if (item == null || item.isEmpty()) {
+                context.fail(DebugCommandOutput.error("Could not build custom item '" + itemId + "'"));
+                return;
+            }
             this.sendMessage(source, item, player);
             return;
         }
@@ -56,12 +60,12 @@ public final class DebugCustomModelDataCommand extends BukkitCommandFeature {
         if (player != null) {
             Item item = player.getItemInHand(InteractionHand.MAIN_HAND).copyWithCount(1);
             if (item.isEmpty()) {
-                source.sendMessage(DebugCommandOutput.error("The main hand is empty"));
+                context.fail(DebugCommandOutput.error("The main hand is empty"));
                 return;
             }
             this.sendMessage(source, item, player);
         } else {
-            source.sendMessage(DebugCommandOutput.error("An item ID is required from the console"));
+            context.fail(DebugCommandOutput.error("An item ID is required from the console"));
         }
     }
 

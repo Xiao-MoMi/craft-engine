@@ -1,5 +1,7 @@
 package net.momirealms.craftengine.core.plugin.command;
 
+import com.mojang.brigadier.context.StringRange;
+import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -8,14 +10,16 @@ import java.util.Map;
 public final class CommandContext {
     private final CommandSourceStack source;
     private final Command command;
-    private final Map<String, String> arguments;
-    private final Map<String, Object> values = new HashMap<>();
+    private final String input;
+    private final Map<String, Argument> arguments = new HashMap<>();
     private final CommandFlags flags = new CommandFlags();
+    private String flagInput;
+    private Component failure;
 
-    CommandContext(CommandSourceStack source, Command command, Map<String, String> arguments) {
+    CommandContext(CommandSourceStack source, Command command, String input) {
         this.source = source;
         this.command = command;
-        this.arguments = arguments;
+        this.input = input;
     }
 
     public CommandSourceStack source() {
@@ -30,18 +34,39 @@ public final class CommandContext {
         return this.arguments.containsKey(name);
     }
 
+    public String rawInput(String name) {
+        return this.argument(name).range.get(this.input);
+    }
+
     @SuppressWarnings("unchecked")
     public <T> T get(String name) {
-        Object value = this.values.get(name);
-        if (value == null) {
-            value = this.parse(name);
-            this.values.put(name, value);
+        Argument argument = this.argument(name);
+        if (!argument.resolved) {
+            argument.value = this.command.argument(name).parser().parse(this, argument.value);
+            argument.resolved = true;
         }
-        return (T) value;
+        return (T) argument.value;
     }
 
     public <T> T getOrDefault(String name, @Nullable T defaultValue) {
         return this.contains(name) ? this.get(name) : defaultValue;
+    }
+
+    public void fail() {
+        this.failure = Component.empty();
+    }
+
+    public void fail(Component message) {
+        this.failure = this.flags.hasFlag(FlagKeys.SILENT) ? Component.empty() : message;
+    }
+
+    @Nullable
+    Component failure() {
+        return this.failure;
+    }
+
+    void put(String name, StringRange range, Object value) {
+        this.arguments.put(name, new Argument(range, value));
     }
 
     void parseAll() {
@@ -50,22 +75,36 @@ public final class CommandContext {
                 this.get(component.name());
             }
         }
-        String flagInput = this.flagInput();
-        if (flagInput != null) {
-            this.flags.parse(this.command.flags(), this, flagInput);
+        if (this.flagInput != null) {
+            this.flags.parse(this.command.flags(), this, this.flagInput);
         }
     }
 
     @Nullable
     String flagInput() {
-        return this.arguments.get(CommandFlags.ARGUMENT_NAME);
+        return this.flagInput;
     }
 
-    private Object parse(String name) {
-        String input = this.arguments.get(name);
-        if (input != null) {
-            return this.command.argument(name).parser().parse(this, input);
+    void setFlagInput(String input) {
+        this.flagInput = input;
+    }
+
+    private Argument argument(String name) {
+        Argument argument = this.arguments.get(name);
+        if (argument == null) {
+            throw new IllegalArgumentException("No argument named '" + name + "' in this command");
         }
-        throw new IllegalArgumentException("No argument named '" + name + "' in this command");
+        return argument;
+    }
+
+    private static final class Argument {
+        private final StringRange range;
+        private Object value;
+        private boolean resolved;
+
+        private Argument(StringRange range, Object value) {
+            this.range = range;
+            this.value = value;
+        }
     }
 }

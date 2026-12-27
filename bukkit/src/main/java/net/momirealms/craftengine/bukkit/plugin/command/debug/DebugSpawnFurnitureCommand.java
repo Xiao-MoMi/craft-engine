@@ -32,7 +32,7 @@ public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature {
         return builder
                 .required("location", LocationParser.INSTANCE)
                 .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().furnitureManager().cachedSuggestions())
-                .optional("variant", StringParser.SINGLE, (context, input) -> {
+                .optional("variant", StringParser.QUOTED, (context, input) -> {
                     NamespacedKey namespacedKey = context.get("id");
                     Key id = KeyUtils.namespacedKeyToKey(namespacedKey);
                     BukkitFurnitureManager furnitureManager = BukkitFurnitureManager.instance();
@@ -46,17 +46,15 @@ public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature {
                     BukkitFurnitureManager furnitureManager = BukkitFurnitureManager.instance();
                     Optional<FurnitureDefinition> optionalCustomFurniture = furnitureManager.furnitureById(id);
                     if (optionalCustomFurniture.isEmpty()) {
-                        if (!context.flags().hasFlag("silent")) {
-                            context.source().sendMessage(DebugCommandOutput.error("Unknown furniture '" + id + "'"));
-                        }
+                        context.fail(DebugCommandOutput.error("Unknown furniture '" + id + "'"));
                         return;
                     }
                     Location location = context.get("location");
                     FurnitureDefinition furnitureDefinition = optionalCustomFurniture.get();
                     String variant = context.contains("variant") ? context.get("variant") : furnitureDefinition.anyVariantName();
-                    boolean playSound = context.flags().hasFlag("silent");
-                    CraftEngineFurniture.place(location, furnitureDefinition, variant, playSound);
-                    if (!context.flags().hasFlag("silent")) {
+                    boolean silent = context.flags().hasFlag(FlagKeys.SILENT);
+                    CraftEngineFurniture.place(location, furnitureDefinition, variant, !silent);
+                    if (!silent) {
                         CommandSourceStack source = context.source();
                         source.sendMessage(DebugCommandOutput.success("Spawned debug furniture"));
                         source.sendMessage(DebugCommandOutput.value("Furniture", id));

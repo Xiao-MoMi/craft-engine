@@ -28,11 +28,12 @@ public final class DisableResourceCommand extends BukkitCommandFeature {
                     String packFolder = context.get("pack");
                     try {
                         if (!plugin().packManager().setPackEnabled(packFolder, false)) {
-                            handleFeedback(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
+                            this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
                             return;
                         }
                     } catch (IOException e) {
                         plugin().logger().warn("Could not update pack.yml for resource " + packFolder, e);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packFolder));

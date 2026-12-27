@@ -30,7 +30,7 @@ public final class PackPreferenceAdminCommand extends BukkitCommandFeature {
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)
                 .required("action", EnumParser.enumParser(PackPreferencePlayerCommand.Action.class))
-                .required("pack", StringParser.SINGLE, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream().map(Suggestion::suggestion).toList())
+                .required("pack", StringParser.QUOTED, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     String pack = context.get("pack");
                     PackPreferencePlayerCommand.Action action = context.get("action");

@@ -25,7 +25,7 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature {
         return builder
                 .playerOnly()
                 .required("action", EnumParser.enumParser(Action.class))
-                .required("pack", StringParser.SINGLE, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream()
+                .required("pack", StringParser.GREEDY, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream()
                                 .filter(id -> context.source().hasPermission(PACK_PERMISSION_PREFIX + id))
                                 .map(Suggestion::suggestion).toList())
                 .handler(context -> {
@@ -33,7 +33,7 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature {
                     String pack = context.get("pack");
                     Action action = context.get("action");
                     if (!source.hasPermission(PACK_PERMISSION_PREFIX + pack)) {
-                        handleFeedback(context, MessageConstants.COMMAND_PACK_PREFERENCE_NO_PERMISSION, Component.text(pack));
+                        this.handleFailure(context, MessageConstants.COMMAND_PACK_PREFERENCE_NO_PERMISSION, Component.text(pack));
                         return;
                     }
                     BukkitServerPlayer player = this.requirePlayer(context);

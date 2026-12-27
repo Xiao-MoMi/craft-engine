@@ -46,14 +46,14 @@ public final class ItemComponentCommand extends BukkitCommandFeature {
             BukkitServerPlayer serverPlayer = this.requirePlayer(context);
             Item itemInHand = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND);
             if (itemInHand.isEmpty()) {
-                handleFeedback(context, MessageConstants.COMMAND_PLAYER_ITEMLESS, Component.text(serverPlayer.name()));
+                this.handleFailure(context, MessageConstants.COMMAND_PLAYER_ITEMLESS, Component.text(serverPlayer.name()));
                 return;
             }
 
             String component = context.get("component").toString();
             Object componentType = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.DATA_COMPONENT_TYPE, KeyUtils.toIdentifier(component));
             if (componentType == null) {
-                handleFeedback(context, MessageConstants.COMMAND_ITEM_COMPONENT_UNKNOWN, Component.text(component));
+                this.handleFailure(context, MessageConstants.COMMAND_ITEM_COMPONENT_UNKNOWN, Component.text(component));
                 return;
             }
 
@@ -66,8 +66,7 @@ public final class ItemComponentCommand extends BukkitCommandFeature {
                         while (cause.getCause() != null) {
                             cause = cause.getCause();
                         }
-                        handleFeedback(context, MessageConstants.COMMAND_ITEM_COMPONENT_INVALID_VALUE,
-                                Component.text(component), Component.text(String.valueOf(cause.getMessage())));
+                        this.handleFailure(context, MessageConstants.COMMAND_ITEM_COMPONENT_INVALID_VALUE, Component.text(component), Component.text(String.valueOf(cause.getMessage())));
                         return;
                     }
                 }
@@ -101,9 +100,9 @@ public final class ItemComponentCommand extends BukkitCommandFeature {
         RESET("item_component_reset", MessageConstants.COMMAND_ITEM_COMPONENT_RESET);
 
         private final String featureId;
-        private final TranslatableComponent.Builder feedback;
+        private final TranslatableComponent feedback;
 
-        Action(String featureId, TranslatableComponent.Builder feedback) {
+        Action(String featureId, TranslatableComponent feedback) {
             this.featureId = featureId;
             this.feedback = feedback;
         }

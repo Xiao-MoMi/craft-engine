@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface ArgumentParser<T> {
 
-    T parse(CommandContext context, String input);
+    T parse(CommandContext context, Object argument);
 
     default int findEnd(String input, int start) {
         return tokenEnd(input, start);

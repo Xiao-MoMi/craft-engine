@@ -14,9 +14,9 @@ public interface CommandFeature {
 
     void unregisterRelatedFunctions();
 
-    void handleFeedback(CommandContext context, TranslatableComponent.Builder key, Component... args);
+    void handleFeedback(CommandContext context, TranslatableComponent key, Component... args);
 
-    void handleFeedback(CommandSourceStack source, TranslatableComponent.Builder key, Component... args);
+    void handleFeedback(CommandSourceStack source, TranslatableComponent key, Component... args);
 
     CraftEngineCommandManager commandManager();
 

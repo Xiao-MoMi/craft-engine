@@ -19,15 +19,15 @@ public final class PackWorkflowCommand extends BukkitCommandFeature {
 
     @Override
     public Command.Builder assembleCommand(Command.Builder builder) {
-        return builder.required("name", StringParser.SINGLE, (context, input) -> plugin().packManager().workflowNames().stream().map(Suggestion::suggestion).toList())
+        return builder.required("name", StringParser.GREEDY, (context, input) -> plugin().packManager().workflowNames().stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     if (plugin().resourceOperations().isBusy()) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_BUSY);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_BUSY);
                         return;
                     }
                     String name = context.get("name");
                     if (!plugin().packManager().workflowNames().contains(name)) {
-                        handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_UNKNOWN, Component.text(name));
+                        this.handleFailure(context, MessageConstants.COMMAND_WORKFLOW_UNKNOWN, Component.text(name));
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_STARTED, Component.text(name));

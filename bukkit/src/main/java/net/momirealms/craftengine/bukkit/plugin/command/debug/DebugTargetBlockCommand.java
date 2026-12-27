@@ -60,7 +60,7 @@ public final class DebugTargetBlockCommand extends BukkitCommandFeature {
                         RayTraceResult result = location.getWorld().rayTraceBlocks(location, location.getDirection(), 10);
                         block = result == null ? null : result.getHitBlock();
                         if (block == null) {
-                            source.sendMessage(DebugCommandOutput.error("No block found within 10 blocks"));
+                            context.fail(DebugCommandOutput.error("No block found within 10 blocks"));
                             return;
                         }
                     }

@@ -22,7 +22,7 @@ public final class DebugIsChunkPersistentLoadedCommand extends BukkitCommandFeat
                 .handler(context -> {
                     CommandSourceStack source = context.source();
                     if (VersionHelper.hasFoliaPatch) {
-                        source.sendMessage(DebugCommandOutput.error("Persistent chunk state is unavailable on Folia"));
+                        context.fail(DebugCommandOutput.error("Persistent chunk state is unavailable on Folia"));
                         return;
                     }
                     Chunk chunk = LocationUtils.toLocation(source.position()).getChunk();

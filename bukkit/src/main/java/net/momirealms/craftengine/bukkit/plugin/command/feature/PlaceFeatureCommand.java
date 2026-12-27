@@ -47,7 +47,7 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature {
                     Key id = KeyUtils.namespacedKeyToKey(context.get("feature"));
                     Object feature = BukkitWorldManager.instance().configuredFeatureHolderById(id);
                     if (feature == null) {
-                        this.handleFeedback(context, MessageConstants.COMMAND_PLACE_FEATURE_INVALID, Component.text(id.asString()));
+                        this.handleFailure(context, MessageConstants.COMMAND_PLACE_FEATURE_INVALID, Component.text(id.asString()));
                         return;
                     }
                     WorldPosition origin = context.source().position();
@@ -63,7 +63,7 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature {
                         int targetX = chunkX + offset[0];
                         int targetZ = chunkZ + offset[1];
                         if (!LevelProxy.INSTANCE.isLoaded(level, BlockPosProxy.INSTANCE.newInstance(targetX << 4, 0, targetZ << 4))) {
-                            this.handleFeedback(context, MessageConstants.COMMAND_CHUNK_NOT_LOADED);
+                            this.handleFailure(context, MessageConstants.COMMAND_CHUNK_NOT_LOADED);
                             return;
                         }
                     }
@@ -79,7 +79,7 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature {
                                 Component.text(pos.z)
                         );
                     } else {
-                        this.handleFeedback(context, MessageConstants.COMMAND_PLACE_FEATURE_FAILED);
+                        this.handleFailure(context, MessageConstants.COMMAND_PLACE_FEATURE_FAILED);
                     }
                 });
     }

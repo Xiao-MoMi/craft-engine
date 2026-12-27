@@ -30,15 +30,19 @@ public final class DebugSetBlockCommand extends BukkitCommandFeature {
                     String data = context.get("id");
                     ImmutableBlockState state = BlockStateParser.deserialize(data);
                     if (state == null) {
-                        context.source().sendMessage(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
+                        context.fail(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
                         return;
                     }
                     Location location = context.get("location");
                     boolean placed = CraftEngineBlocks.place(location, state, UpdateFlags.UPDATE_ALL, false);
+                    if (!placed) {
+                        context.fail(DebugCommandOutput.error("Failed to place debug block")
+                                .appendNewline().append(DebugCommandOutput.value("Location", formatLocation(location)))
+                                .appendNewline().append(DebugCommandOutput.value("State", state)));
+                        return;
+                    }
                     CommandSourceStack source = context.source();
-                    source.sendMessage(placed
-                            ? DebugCommandOutput.success("Placed debug block")
-                            : DebugCommandOutput.error("Failed to place debug block"));
+                    source.sendMessage(DebugCommandOutput.success("Placed debug block"));
                     source.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
                     source.sendMessage(DebugCommandOutput.value("State", state));
                 });

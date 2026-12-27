@@ -2,10 +2,7 @@ package net.momirealms.craftengine.core.plugin.command;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.momirealms.craftengine.core.plugin.Plugin;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
@@ -14,14 +11,14 @@ import net.momirealms.craftengine.core.util.YamlUtils;
 import net.momirealms.sparrow.yaml.YamlDocument;
 import net.momirealms.sparrow.yaml.node.SectionNode;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -65,10 +62,11 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
     public Collection<Command.Builder> buildCommandBuilders(CommandConfig config) {
         ArrayList<Command.Builder> list = new ArrayList<>();
         for (String usage : config.getUsages()) {
-            if (!usage.startsWith("/")) {
-                continue;
+            String path = usage.trim();
+            if (!path.startsWith("/") || path.substring(1).isBlank()) {
+                throw new IllegalArgumentException("Invalid command usage '" + usage + "'");
             }
-            String[] split = usage.substring(1).trim().split(" ");
+            String[] split = path.substring(1).trim().split("\\s+");
             Command.Builder builder = Command.builder(split[0]);
             for (int i = 1; i < split.length; i++) {
                 builder.literal(split[i]);
@@ -83,12 +81,18 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
         if (!config.isEnable()) {
             throw new IllegalArgumentException("Registering a disabled command feature is not allowed");
         }
-        for (Command.Builder builder : this.buildCommandBuilders(config)) {
-            this.commandTree.insert(feature.createCommand(builder));
+        try {
+            for (Command.Builder builder : this.buildCommandBuilders(config)) {
+                this.commandTree.insert(feature.createCommand(builder));
+            }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new IllegalArgumentException("Invalid commands.yml feature '" + feature.getFeatureID() + "' " + config.getUsages() + " - " + e.getMessage(), e);
         }
         feature.registerRelatedFunctions();
         this.registeredFeatures.add(feature);
-        ((AbstractCommandFeature) feature).setCommandConfig(config);
+        if (feature instanceof AbstractCommandFeature commandFeature) {
+            commandFeature.setCommandConfig(config);
+        }
     }
 
     @Override
@@ -120,45 +124,56 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
     }
 
     public boolean canAccess(CommandSourceStack source, CommandTree.Node node) {
+        return this.canAccess(source::hasPermission, node);
+    }
+
+    public boolean canAccess(Predicate<String> permission, CommandTree.Node node) {
         for (Command command : node.commands()) {
-            if (this.canUse(source, command)) {
+            if (command.permission() == null || permission.test(command.permission())) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean canUse(CommandSourceStack source, Command command) {
+    boolean canUse(CommandSourceStack source, Command command) {
         return command.permission() == null || source.hasPermission(command.permission());
     }
 
-    void execute(Command command, CommandContext context) {
+    @Nullable
+    Component execute(Command command, CommandContext context) {
         CommandSourceStack source = context.source();
-        if (command.playerOnly() && source.player() == null) {
-            this.sendError(source, "exception.invalid_sender", Component.text(source.executorName(), NamedTextColor.GRAY), Component.text("Player", NamedTextColor.GRAY));
-            return;
-        }
         if (!this.canUse(source, command)) {
-            this.sendError(source, "exception.no_permission");
-            return;
+            return this.renderError(source, "exception.no_permission");
         }
-        try {
-            context.parseAll();
-        } catch (CommandParseException e) {
-            this.sendError(source, "exception.invalid_argument", this.renderIfKnown(source, e.component()).colorIfAbsent(NamedTextColor.GRAY));
-            return;
+        if (command.playerOnly() && source.player() == null) {
+            return this.renderError(source, "exception.invalid_sender", Component.text(source.executorName(), NamedTextColor.GRAY), Component.text("Player", NamedTextColor.GRAY));
         }
-        try {
-            command.handler().accept(context);
-        } catch (Throwable t) {
-            this.plugin.logger().error("An error occurred while executing command: " + command.syntax(), t);
-            this.sendUnexpectedError(source, t);
+        context.parseAll();
+        command.handler().accept(context);
+        return context.failure();
+    }
+
+    Component invalidArgument(CommandSourceStack source, CommandParseException exception) {
+        Component error = exception.component();
+        if (error instanceof TranslatableComponent message && message.key().equals("exception.invalid_syntax")) {
+            return this.renderIfKnown(source, message);
         }
+        return this.renderError(source, "exception.invalid_argument", this.renderIfKnown(source, error).colorIfAbsent(NamedTextColor.GRAY));
+    }
+
+    Component unexpectedError(CommandSourceStack source, Command command, Throwable cause) {
+        this.plugin.logger().error("An error occurred while executing command: " + command.syntax(), cause);
+        return this.renderError(source, "exception.unexpected");
+    }
+
+    void logSuggestionError(Command command, Throwable cause) {
+        this.plugin.logger().error("An error occurred while suggesting arguments for command: " + command.syntax(), cause);
     }
 
     // Brigadier 无法匹配输入时调用，沿着字面量节点找到最接近的命令并给出对应提示
     public void handleSyntaxError(CommandSourceStack source, String input) {
-        String[] tokens = input.trim().split(" ");
+        String[] tokens = input.trim().split("\\s+");
         CommandTree.Node node = this.commandTree.root(tokens[0].substring(tokens[0].indexOf(':') + 1));
         if (node == null) {
             this.sendError(source, "exception.no_such_command");
@@ -182,29 +197,15 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
         if (usable.size() == 1) {
             syntax = usable.getFirst().syntax();
         } else {
-            syntax = path.append(' ').append(node.children().stream()
-                    .filter(child -> child.component().isLiteral() && this.canAccess(source, child))
-                    .map(child -> child.component().name())
-                    .collect(Collectors.joining("|"))).toString();
+            String prefix = path.toString();
+            syntax = prefix + " " + node.children().stream()
+                    .filter(child -> this.canAccess(source, child))
+                    .map(child -> child.component().isLiteral() ? child.component().name() : child.owner().syntax().substring(prefix.length() + 1))
+                    .collect(Collectors.joining("|"));
         }
         Component highlighted = Component.text("/" + syntax, NamedTextColor.GRAY)
                 .replaceText(builder -> builder.match(SYNTAX_SYMBOLS).replacement(match -> match.color(NamedTextColor.WHITE)));
         this.sendError(source, "exception.invalid_syntax", highlighted);
-    }
-
-    private void sendUnexpectedError(CommandSourceStack source, Throwable throwable) {
-        StringWriter writer = new StringWriter();
-        throwable.printStackTrace(new PrintWriter(writer));
-        String stackTrace = writer.toString().replace("\t", "    ");
-        Component hover = Component.text(String.valueOf(throwable.getMessage()))
-                .appendNewline()
-                .append(Component.text(stackTrace))
-                .appendNewline()
-                .append(Component.text("    Click to copy", NamedTextColor.GRAY, TextDecoration.ITALIC));
-        String key = "exception.unexpected";
-        this.handleCommandFeedback(source, key, this.renderError(source, key)
-                .hoverEvent(HoverEvent.showText(hover))
-                .clickEvent(ClickEvent.copyToClipboard(stackTrace)));
     }
 
     private void sendError(CommandSourceStack source, String key, Component... arguments) {
@@ -226,8 +227,8 @@ public abstract class AbstractCommandManager implements CraftEngineCommandManage
     }
 
     @Override
-    public void handleCommandFeedback(CommandSourceStack source, TranslatableComponent.Builder key, Component... args) {
-        TranslatableComponent component = key.arguments(args).build();
+    public void handleCommandFeedback(CommandSourceStack source, TranslatableComponent key, Component... args) {
+        TranslatableComponent component = key.arguments(args);
         this.feedbackConsumer.accept(source, component.key(), this.plugin.translationManager().render(component, source.locale()));
     }
 

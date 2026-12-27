@@ -70,9 +70,9 @@ public final class ClearItemCommand extends BukkitCommandFeature {
                     }
                     if (totalCount == 0) {
                         if (players.size() == 1) {
-                            handleFeedback(context, MessageConstants.COMMAND_ITEM_CLEAR_FAILED_SINGLE, Component.text(players.iterator().next().getName()));
+                            this.handleFailure(context, MessageConstants.COMMAND_ITEM_CLEAR_FAILED_SINGLE, Component.text(players.iterator().next().getName()));
                         } else {
-                            handleFeedback(context, MessageConstants.COMMAND_ITEM_CLEAR_FAILED_MULTIPLE, Component.text(players.size()));
+                            this.handleFailure(context, MessageConstants.COMMAND_ITEM_CLEAR_FAILED_MULTIPLE, Component.text(players.size()));
                         }
                     } else {
                         if (amount == 0) {

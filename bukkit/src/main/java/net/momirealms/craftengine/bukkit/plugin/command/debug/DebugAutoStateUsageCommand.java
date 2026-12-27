@@ -34,7 +34,7 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature {
                 .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> this.suggestGroups())
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
-                        context.source().sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        context.fail(Component.text("The plugin is reloading. Please wait until the process is complete."));
                         return;
                     }
                     String group = context.get("id");
@@ -43,7 +43,7 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature {
                     AutoStateGroup stateGroup = allocator.groupById(group);
                     CommandSourceStack source = context.source();
                     if (stateGroup == null) {
-                        source.sendMessage(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
+                        context.fail(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
                         return;
                     }
                     List<BlockStateCandidate> candidates = allocator.candidates(stateGroup);

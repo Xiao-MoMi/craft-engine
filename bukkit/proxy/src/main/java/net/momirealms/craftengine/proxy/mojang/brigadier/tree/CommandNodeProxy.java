@@ -5,7 +5,7 @@ import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 
-@ReflectionProxy(clazz = CommandNode.class, activeIf = "!has_patch=paper || max_version=1.20.5")
+@ReflectionProxy(clazz = CommandNode.class)
 public interface CommandNodeProxy {
     CommandNodeProxy INSTANCE = ASMProxyFactory.create(CommandNodeProxy.class);
 

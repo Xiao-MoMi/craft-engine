@@ -12,7 +12,6 @@ import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.command.VanillaCommandWrapperProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.CommandSourceStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.arguments.EntityAnchorArgumentProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec2Proxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
@@ -24,20 +23,38 @@ import java.util.Locale;
 
 public final class BukkitCommandSourceStack implements CommandSourceStack {
     private final Object handle;
-    private final CommandSender sender;
+    private final @Nullable CommandSender sender;
     private Sender feedback;
 
-    private BukkitCommandSourceStack(Object handle, CommandSender sender) {
+    private BukkitCommandSourceStack(Object handle, @Nullable CommandSender sender) {
         this.handle = handle;
         this.sender = sender;
     }
 
     public static BukkitCommandSourceStack fromNative(Object handle) {
-        return new BukkitCommandSourceStack(handle, CommandSourceStackProxy.INSTANCE.getBukkitSender(handle));
+        CommandSender sender;
+        try {
+            sender = CommandSourceStackProxy.INSTANCE.getBukkitSender(handle);
+        } catch (UnsupportedOperationException e) {
+            // 早期版本的空命令源及 debug function 的追踪器不提供 Bukkit 发送者。
+            sender = null;
+        }
+        return new BukkitCommandSourceStack(handle, sender);
     }
 
+    @Nullable
     public static BukkitCommandSourceStack fromSender(CommandSender sender) {
-        return new BukkitCommandSourceStack(VanillaCommandWrapperProxy.INSTANCE.getListener(sender), sender);
+        Object handle = nativeSource(sender);
+        return handle == null ? null : new BukkitCommandSourceStack(handle, sender);
+    }
+
+    @Nullable
+    public static Object nativeSource(CommandSender sender) {
+        try {
+            return VanillaCommandWrapperProxy.INSTANCE.getListener(sender);
+        } catch (IllegalArgumentException | ClassCastException | UnsupportedOperationException e) {
+            return null;
+        }
     }
 
     @Override
@@ -60,8 +77,7 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
 
     @Override
     public String executorName() {
-        Object entity = CommandSourceStackProxy.INSTANCE.getEntity(this.handle);
-        return entity == null ? this.sender.getName() : EntityProxy.INSTANCE.getBukkitEntity(entity).getName();
+        return CommandSourceStackProxy.INSTANCE.getTextName(this.handle);
     }
 
     @Override
@@ -94,12 +110,12 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
     }
 
     public boolean canSee(Player target) {
-        return !(this.sender instanceof Player viewer) || viewer.canSee(target);
+        return this.sender != null && (!(this.sender instanceof Player viewer) || viewer.canSee(target));
     }
 
     @Override
     public boolean hasPermission(String permission) {
-        return this.sender.hasPermission(permission);
+        return this.sender != null && this.sender.hasPermission(permission);
     }
 
     @Nullable
@@ -114,6 +130,9 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
 
     @Override
     public void sendMessage(Component message) {
+        if (this.sender == null || CommandSourceStackProxy.INSTANCE.isSilent(this.handle)) {
+            return;
+        }
         if (this.feedback == null) {
             this.feedback = BukkitCraftEngine.instance().senderFactory().wrap(this.sender);
         }

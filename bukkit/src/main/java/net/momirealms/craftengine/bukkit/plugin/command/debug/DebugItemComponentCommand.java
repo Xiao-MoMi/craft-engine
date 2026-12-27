@@ -11,7 +11,6 @@ import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
-import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
@@ -38,25 +37,25 @@ public final class DebugItemComponentCommand extends BukkitCommandFeature {
 
                     Item itemInHand = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND);
                     if (itemInHand.isEmpty()) {
-                        sendError(context, "The main hand is empty");
+                        context.fail(DebugCommandOutput.error("The main hand is empty"));
                         return;
                     }
 
                     NamespacedKey componentKey = context.get("component");
                     Object componentType = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.DATA_COMPONENT_TYPE, KeyUtils.toIdentifier(KeyUtils.namespacedKeyToKey(componentKey)));
                     if (componentType == null) {
-                        sendError(context, "Unknown data component type '" + componentKey + "'");
+                        context.fail(DebugCommandOutput.error("Unknown data component type '" + componentKey + "'"));
                         return;
                     }
                     if (itemInHand.getExactComponent(componentType) == null) {
-                        sendError(context, "The held item does not have component '" + componentKey + "'");
+                        context.fail(DebugCommandOutput.error("The held item does not have component '" + componentKey + "'"));
                         return;
                     }
 
                     OutputFormat format = context.get("format");
                     String serialized = format.serialize(itemInHand, componentType);
                     if (serialized == null) {
-                        sendError(context, "Failed to serialize component '" + componentKey + "' as " + format.name());
+                        context.fail(DebugCommandOutput.error("Failed to serialize component '" + componentKey + "' as " + format.name()));
                         return;
                     }
 
@@ -67,10 +66,6 @@ public final class DebugItemComponentCommand extends BukkitCommandFeature {
                     source.sendMessage(DebugCommandOutput.value("Format", format.name()));
                     source.sendMessage(DebugCommandOutput.value("Value", DebugCommandOutput.copyable(serialized, value)));
                 });
-    }
-
-    private void sendError(CommandContext context, String message) {
-        context.source().sendMessage(DebugCommandOutput.error(message));
     }
 
     @Override

@@ -33,7 +33,7 @@ public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature
                     } else if (context.source().player() instanceof BukkitServerPlayer self) {
                         target = self.platformPlayer();
                     } else {
-                        this.handleFeedback(context, MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_TARGET_REQUIRED);
+                        this.handleFailure(context, MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_TARGET_REQUIRED);
                         return;
                     }
                     State state = context.getOrDefault("state", null);
@@ -42,8 +42,7 @@ public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature
                         if (player != null) {
                             boolean enabled = state == null ? !player.itemModelObfuscationEnabled() : state == State.ON;
                             player.setItemModelObfuscationEnabled(enabled);
-                            this.handleFeedback(context, enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON
-                                    : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF, Component.text(target.getName()));
+                            this.handleFeedback(context, enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF, Component.text(target.getName()));
                         }
                     }, null, target);
                 });

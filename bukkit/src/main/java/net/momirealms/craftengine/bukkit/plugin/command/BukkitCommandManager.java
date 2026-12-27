@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.command.debug.*;
 import net.momirealms.craftengine.bukkit.plugin.command.feature.*;
 import net.momirealms.craftengine.core.plugin.command.AbstractCommandManager;
+import net.momirealms.craftengine.core.plugin.command.CommandConfig;
 import net.momirealms.craftengine.core.plugin.command.CommandFeature;
 import net.momirealms.craftengine.core.plugin.command.CommandTree;
 
@@ -19,11 +20,39 @@ public final class BukkitCommandManager extends AbstractCommandManager {
     }
 
     public CommandTree commandTree() {
-        if (!this.initialized) {
-            this.registerDefaultFeatures();
-            this.initialized = true;
-        }
+        this.registerDefaultFeatures();
         return super.commandTree;
+    }
+
+    @Override
+    public synchronized void registerDefaultFeatures() {
+        if (this.initialized) {
+            return;
+        }
+        try {
+            super.registerDefaultFeatures();
+            this.initialized = true;
+        } catch (RuntimeException e) {
+            this.unregisterFeatures();
+            throw e;
+        }
+    }
+
+    @Override
+    public synchronized void registerFeature(CommandFeature feature, CommandConfig config) {
+        if (this.initialized) {
+            throw new IllegalStateException("Command features must be registered before the command tree is compiled");
+        }
+        if (feature.commandManager() != this) {
+            throw new IllegalArgumentException("Command feature belongs to another command manager");
+        }
+        super.registerFeature(feature, config);
+    }
+
+    @Override
+    public synchronized void unregisterFeatures() {
+        this.initialized = false;
+        super.unregisterFeatures();
     }
 
     @Override

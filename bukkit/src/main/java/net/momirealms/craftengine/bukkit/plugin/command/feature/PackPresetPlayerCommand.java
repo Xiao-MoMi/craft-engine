@@ -22,19 +22,19 @@ public final class PackPresetPlayerCommand extends BukkitCommandFeature {
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .playerOnly()
-                .required("preset", StringParser.SINGLE, (context, input) -> plugin().packManager().packPresets().keySet().stream()
+                .required("preset", StringParser.GREEDY, (context, input) -> plugin().packManager().packPresets().keySet().stream()
                                 .filter(name -> context.source().hasPermission(PRESET_PERMISSION_PREFIX + name))
                                 .map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     CommandSourceStack source = context.source();
                     String preset = context.get("preset");
                     if (!plugin().packManager().packPresets().containsKey(preset)) {
-                        handleFeedback(context, MessageConstants.COMMAND_PACK_PRESET_UNKNOWN, Component.text(preset));
+                        this.handleFailure(context, MessageConstants.COMMAND_PACK_PRESET_UNKNOWN, Component.text(preset));
                         return;
                     }
                     // 预设权限授权整个组合，避免一键切换受每个单包权限的组合影响。
                     if (!source.hasPermission(PRESET_PERMISSION_PREFIX + preset)) {
-                        handleFeedback(context, MessageConstants.COMMAND_PACK_PRESET_NO_PERMISSION, Component.text(preset));
+                        this.handleFailure(context, MessageConstants.COMMAND_PACK_PRESET_NO_PERMISSION, Component.text(preset));
                         return;
                     }
                     BukkitServerPlayer player = this.requirePlayer(context);

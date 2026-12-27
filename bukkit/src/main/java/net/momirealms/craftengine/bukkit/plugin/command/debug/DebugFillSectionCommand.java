@@ -35,7 +35,7 @@ public final class DebugFillSectionCommand extends BukkitCommandFeature {
                     int baseY = MiscUtils.floor(position.y()) & ~15;
                     int baseZ = MiscUtils.floor(position.z()) & ~15;
                     if (world.worldHeight().isOutsideBuildHeight(baseY) || world.worldHeight().isOutsideBuildHeight(baseY + 15)) {
-                        source.sendMessage(DebugCommandOutput.error("The current section is outside the world build height"));
+                        context.fail(DebugCommandOutput.error("The current section is outside the world build height"));
                         return;
                     }
 

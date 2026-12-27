@@ -13,6 +13,12 @@ import java.util.List;
 public interface EntitySelectorProxy {
     EntitySelectorProxy INSTANCE = ASMProxyFactory.create(EntitySelectorProxy.class);
 
+    @MethodInvoker(name = "findSinglePlayer")
+    Object findSinglePlayer(Object target, @Type(clazz = CommandSourceStackProxy.class) Object source) throws CommandSyntaxException;
+
+    @MethodInvoker(name = "findPlayers")
+    List<?> findPlayers(Object target, @Type(clazz = CommandSourceStackProxy.class) Object source) throws CommandSyntaxException;
+
     @MethodInvoker(name = "findEntities")
     List<?> findEntities(Object target, @Type(clazz = CommandSourceStackProxy.class) Object source) throws CommandSyntaxException;
 }

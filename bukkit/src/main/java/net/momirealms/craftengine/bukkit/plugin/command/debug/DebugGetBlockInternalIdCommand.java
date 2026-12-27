@@ -26,7 +26,10 @@ public final class DebugGetBlockInternalIdCommand extends BukkitCommandFeature {
                     String data = context.get("id");
                     ImmutableBlockState state = BlockStateParser.deserialize(data);
                     if (state == null) {
-                        context.source().sendMessage(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
+                        context.fail(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
+                        return;
+                    }
+                    if (context.flags().hasFlag(FlagKeys.SILENT)) {
                         return;
                     }
                     String id = BlockStateUtils.getBlockOwnerIdFromState(state.customBlockState().minecraftState()).toString();

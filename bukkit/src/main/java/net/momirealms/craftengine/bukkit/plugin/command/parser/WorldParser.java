@@ -18,7 +18,8 @@ public final class WorldParser implements ArgumentParser<World> {
     private WorldParser() {}
 
     @Override
-    public World parse(CommandContext context, String input) {
+    public World parse(CommandContext context, Object argument) {
+        String input = (String) argument;
         World world = Bukkit.getWorld(input);
         if (world == null) {
             throw new CommandParseException("argument.parse.failure.world", Component.text(input));

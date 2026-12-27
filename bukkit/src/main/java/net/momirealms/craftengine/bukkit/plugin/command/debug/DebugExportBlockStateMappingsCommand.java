@@ -56,8 +56,8 @@ public final class DebugExportBlockStateMappingsCommand extends BukkitCommandFea
                         }
                     } catch (IOException e) {
                         plugin().logger().warn("Failed to export block state mappings", e);
-                        source.sendMessage(DebugCommandOutput.error("Failed to export block state mappings"));
-                        source.sendMessage(DebugCommandOutput.value("Output", output));
+                        context.fail(DebugCommandOutput.error("Failed to export block state mappings")
+                                .appendNewline().append(DebugCommandOutput.value("Output", output)));
                         return;
                     }
                     source.sendMessage(DebugCommandOutput.success("Exported block state mappings"));

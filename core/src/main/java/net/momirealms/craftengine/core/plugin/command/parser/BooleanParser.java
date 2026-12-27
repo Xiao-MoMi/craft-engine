@@ -15,7 +15,8 @@ public final class BooleanParser implements ArgumentParser<Boolean> {
     private BooleanParser() {}
 
     @Override
-    public Boolean parse(CommandContext context, String input) {
+    public Boolean parse(CommandContext context, Object argument) {
+        String input = (String) argument;
         if ("true".equalsIgnoreCase(input)) {
             return Boolean.TRUE;
         }

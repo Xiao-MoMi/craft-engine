@@ -28,11 +28,11 @@ public final class PackPresetAdminCommand extends BukkitCommandFeature {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)
-                .required("preset", StringParser.SINGLE, (context, input) -> plugin().packManager().packPresets().keySet().stream().map(Suggestion::suggestion).toList())
+                .required("preset", StringParser.QUOTED, (context, input) -> plugin().packManager().packPresets().keySet().stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     String preset = context.get("preset");
                     if (!plugin().packManager().packPresets().containsKey(preset)) {
-                        handleFeedback(context, MessageConstants.COMMAND_PACK_PRESET_UNKNOWN, Component.text(preset));
+                        this.handleFailure(context, MessageConstants.COMMAND_PACK_PRESET_UNKNOWN, Component.text(preset));
                         return;
                     }
                     List<Player> players = List.copyOf(context.<Collection<Player>>get("player"));

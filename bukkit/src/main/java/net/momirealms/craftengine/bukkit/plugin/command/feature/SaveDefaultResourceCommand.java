@@ -14,6 +14,14 @@ import java.io.IOException;
 import java.util.List;
 
 public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
+    private static final List<Suggestion> PATHS = List.of(
+            Suggestion.suggestion("/default_assets"),
+            Suggestion.suggestion("/default_feature_populator"),
+            Suggestion.suggestion("/default_templates"),
+            Suggestion.suggestion("/internal"),
+            Suggestion.suggestion("/legacy_armor"),
+            Suggestion.suggestion("/remove_shulker_head")
+    );
 
     public SaveDefaultResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -22,21 +30,14 @@ public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
     @Override
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .optional("path", StringParser.GREEDY, (context, input) -> List.of(
-                        Suggestion.suggestion("/default_assets"),
-                        Suggestion.suggestion("/default_feature_populator"),
-                        Suggestion.suggestion("/default_templates"),
-                        Suggestion.suggestion("/internal"),
-                        Suggestion.suggestion("/legacy_armor"),
-                        Suggestion.suggestion("/remove_shulker_head")
-                ))
+                .optional("path", StringParser.GREEDY, (context, input) -> PATHS)
                 .handler(context -> {
                     AbstractPackManager packManager = (AbstractPackManager) CraftEngine.instance().packManager();
                     String finalPath = context.getOrDefault("path", "");
                     try {
                         packManager.saveDefaultConfigs(finalPath);
                     } catch (IOException e) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_FAILURE);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_FAILURE);
                         this.plugin().logger().warn("Failed to save default configs", e);
                         return;
                     }

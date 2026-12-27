@@ -1,11 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
-import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -15,7 +10,7 @@ import org.bukkit.entity.Player;
 
 import java.util.Collection;
 
-public final class SendResourcePackCommand extends BukkitCommandFeature {
+public final class SendResourcePackCommand extends PlayerTargetCommand {
 
     public SendResourcePackCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -28,18 +23,10 @@ public final class SendResourcePackCommand extends BukkitCommandFeature {
                 .required("player", SelectorParser.PLAYERS)
                 .handler(context -> {
                     Collection<Player> players = context.get("player");
-                    for (Player player : players) {
-                        BukkitServerPlayer bukkitServerPlayer = BukkitAdaptor.adapt(player);
-                        if (bukkitServerPlayer == null) continue;
-                        BukkitCraftEngine.instance().packManager().sendResourcePack(bukkitServerPlayer);
-                    }
-                    int size = players.size();
-                    if (size == 1) {
-                        String name = players.iterator().next().getName();
-                        handleFeedback(context, MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_SINGLE, Component.text(name));
-                    } else {
-                        handleFeedback(context, MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_MULTIPLE, Component.text(size));
-                    }
+                    this.applyToPlayers(context, players, player -> this.plugin().packManager().sendPreparedResourcePacks(player)
+                            .thenApply(sent -> sent ? Outcome.SUCCESS : Outcome.SKIPPED), target -> {
+                        this.handleFeedback(context, players.size() == 1 ? MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_SINGLE : MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_MULTIPLE, target);
+                    });
                 });
     }
 

@@ -32,15 +32,23 @@ public abstract class AbstractCommandFeature implements CommandFeature {
     }
 
     @Override
-    public void handleFeedback(CommandContext context, TranslatableComponent.Builder key, Component... args) {
+    public void handleFeedback(CommandContext context, TranslatableComponent key, Component... args) {
         if (context.flags().hasFlag(FlagKeys.SILENT)) {
             return;
         }
         this.commandManager.handleCommandFeedback(context.source(), key, args);
     }
 
+    protected final void handleFailure(CommandContext context, TranslatableComponent key, Component... args) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
+            context.fail();
+            return;
+        }
+        context.fail(this.plugin.translationManager().render(key.arguments(args), context.source().locale()));
+    }
+
     @Override
-    public void handleFeedback(CommandSourceStack source, TranslatableComponent.Builder key, Component... args) {
+    public void handleFeedback(CommandSourceStack source, TranslatableComponent key, Component... args) {
         this.commandManager.handleCommandFeedback(source, key, args);
     }
 

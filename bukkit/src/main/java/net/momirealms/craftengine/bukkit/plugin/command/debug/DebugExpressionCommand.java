@@ -30,7 +30,7 @@ public final class DebugExpressionCommand extends BukkitCommandFeature {
                         double value = Expressions.evaluate(resolved);
                         source.sendMessage(DebugCommandOutput.value("Result", Double.toString(value)));
                     } catch (RuntimeException e) {
-                        source.sendMessage(DebugCommandOutput.error("Invalid expression: " + String.valueOf(e.getMessage())));
+                        context.fail(DebugCommandOutput.error("Invalid expression: " + String.valueOf(e.getMessage())));
                     }
                 });
     }

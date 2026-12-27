@@ -36,7 +36,7 @@ public final class DebugImageCommand extends BukkitCommandFeature {
                     CommandSourceStack source = context.source();
                     Image image = plugin().fontManager().imageById(imageId).orElse(null);
                     if (image == null) {
-                        source.sendMessage(DebugCommandOutput.error("Unknown image '" + imageId + "'"));
+                        context.fail(DebugCommandOutput.error("Unknown image '" + imageId + "'"));
                         return;
                     }
                     if (image instanceof ReferenceImage referenceImage) {
@@ -54,7 +54,7 @@ public final class DebugImageCommand extends BukkitCommandFeature {
                                     column
                             );
                         } else {
-                            source.sendMessage(DebugCommandOutput.error("Referenced image is not a bitmap"));
+                            context.fail(DebugCommandOutput.error("Referenced image is not a bitmap"));
                         }
                     } else if (image instanceof BitmapImage bitmapImage) {
                         int row = context.getOrDefault("row", 0);
@@ -71,7 +71,7 @@ public final class DebugImageCommand extends BukkitCommandFeature {
                                 column
                         );
                     } else {
-                        source.sendMessage(DebugCommandOutput.error("Image type is not supported by this command"));
+                        context.fail(DebugCommandOutput.error("Image type is not supported by this command"));
                     }
                 });
     }

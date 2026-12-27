@@ -24,7 +24,7 @@ public final class DebugInternalBlockStateCommand extends BukkitCommandFeature {
                     CommandSourceStack source = context.source();
                     JsonElement json = plugin().blockManager().modBlockStates().get(id);
                     if (json == null) {
-                        source.sendMessage(DebugCommandOutput.error("No custom block state is mapped to craftengine:custom_" + id));
+                        context.fail(DebugCommandOutput.error("No custom block state is mapped to craftengine:custom_" + id));
                         return;
                     }
                     int registryId = id + plugin().blockManager().vanillaBlockStateCount();

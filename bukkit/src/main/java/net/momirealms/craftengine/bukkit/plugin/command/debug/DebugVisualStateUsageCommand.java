@@ -37,7 +37,7 @@ public final class DebugVisualStateUsageCommand extends BukkitCommandFeature {
                     List<BlockStateWrapper> appearances = blockManager.blockStateArranger().get(baseBlockId);
                     CommandSourceStack source = context.source();
                     if (appearances == null) {
-                        source.sendMessage(DebugCommandOutput.error("Unknown visual-state group '" + baseBlockId + "'"));
+                        context.fail(DebugCommandOutput.error("Unknown visual-state group '" + baseBlockId + "'"));
                         return;
                     }
                     int i = 0;

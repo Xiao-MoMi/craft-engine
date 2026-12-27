@@ -60,14 +60,14 @@ public final class SearchResourceCommand extends BukkitCommandFeature {
                             .orElse(null);
                     // Parser 不存在
                     if (parser == null) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SEARCH_PARSER_NOT_FOUND, Component.text(parserKey.toString()));
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_SEARCH_PARSER_NOT_FOUND, Component.text(parserKey.toString()));
                         return;
                     }
                     // Resource 不存在
                     NamespacedKey resourceKey = context.get("resource");
                     Path path = parser.pathById(KeyUtils.namespacedKeyToKey(resourceKey));
                     if (path == null) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SEARCH_RESOURCE_NOT_FOUND, Component.text(resourceKey.toString()));
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_SEARCH_RESOURCE_NOT_FOUND, Component.text(resourceKey.toString()));
                         return;
                     }
 

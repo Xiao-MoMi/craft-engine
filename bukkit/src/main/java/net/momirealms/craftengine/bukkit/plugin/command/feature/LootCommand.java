@@ -59,7 +59,7 @@ public final class LootCommand extends BukkitCommandFeature {
         Key id = KeyUtils.namespacedKeyToKey(context.get("table"));
         Object table = DatapackLootTable.resolve(id);
         if (table == LootTableProxy.EMPTY) {
-            this.handleFeedback(context, MessageConstants.COMMAND_LOOT_UNKNOWN_TABLE, Component.text(id.asString()));
+            this.handleFailure(context, MessageConstants.COMMAND_LOOT_UNKNOWN_TABLE, Component.text(id.asString()));
             return;
         }
         World world = target.getWorld();

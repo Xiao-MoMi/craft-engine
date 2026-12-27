@@ -1,10 +1,14 @@
 package net.momirealms.craftengine.proxy.minecraft.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.CommandNode;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.ConstructorInvoker;
+import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
+
+import java.util.List;
 
 @ReflectionProxy(name = "net.minecraft.commands.Commands", activeIf = "!has_patch=paper || max_version=1.20.5")
 public interface CommandsProxy {
@@ -18,6 +22,9 @@ public interface CommandsProxy {
 
     @MethodInvoker(name = "getDispatcher", activeIf = "max_version=26.3")
     CommandDispatcher<Object> getDispatcher(Object target);
+
+    @FieldGetter(name = "vanillaCommandNodes", activeIf = "has_patch=paper && max_version=1.20.4")
+    List<CommandNode<Object>> vanillaCommandNodes(Object target);
 
     @MethodInvoker(name = "parseBox", activeIf = "min_version=26.4")
     Object parseBox(Object target);

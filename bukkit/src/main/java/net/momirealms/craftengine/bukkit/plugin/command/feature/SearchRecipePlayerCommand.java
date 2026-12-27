@@ -28,7 +28,7 @@ public final class SearchRecipePlayerCommand extends BukkitCommandFeature {
                     BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     Item item = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND);
                     if (ItemUtils.isEmpty(item)) {
-                        handleFeedback(context, MessageConstants.COMMAND_SEARCH_RECIPE_NO_ITEM);
+                        this.handleFailure(context, MessageConstants.COMMAND_SEARCH_RECIPE_NO_ITEM);
                         return;
                     }
                     Key itemId = item.id();
@@ -36,7 +36,7 @@ public final class SearchRecipePlayerCommand extends BukkitCommandFeature {
                     if (!inRecipes.isEmpty()) {
                         plugin().itemBrowserManager().openRecipePage(serverPlayer, null, inRecipes, 0, 0, false);
                     } else {
-                        handleFeedback(context, MessageConstants.COMMAND_SEARCH_RECIPE_NOT_FOUND);
+                        this.handleFailure(context, MessageConstants.COMMAND_SEARCH_RECIPE_NOT_FOUND);
                     }
                 });
     }

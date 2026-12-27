@@ -31,7 +31,7 @@ public final class DebugPackStatesCommand extends BukkitCommandFeature {
                     org.bukkit.entity.Player selected = context.getOrDefault("player", null);
                     Player player = selected != null ? BukkitAdaptor.adapt(selected) : source.player();
                     if (player == null) {
-                        source.sendMessage(DebugCommandOutput.error("A player is required from the console"));
+                        context.fail(DebugCommandOutput.error("A player is required from the console"));
                         return;
                     }
                     source.sendMessage(DebugCommandOutput.title("Pack States"));

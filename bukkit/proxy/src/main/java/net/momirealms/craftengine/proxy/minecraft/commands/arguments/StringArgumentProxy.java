@@ -12,6 +12,9 @@ public interface StringArgumentProxy {
     @MethodInvoker(name = "word", isStatic = true)
     ArgumentType<String> word();
 
+    @MethodInvoker(name = "string", isStatic = true)
+    ArgumentType<String> string();
+
     @MethodInvoker(name = "greedyString", isStatic = true)
     ArgumentType<String> greedyString();
 }

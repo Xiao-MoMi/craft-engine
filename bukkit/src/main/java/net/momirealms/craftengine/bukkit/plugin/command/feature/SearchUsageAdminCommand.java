@@ -10,8 +10,8 @@ import net.momirealms.craftengine.core.item.recipe.Recipe;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -30,14 +30,23 @@ public final class SearchUsageAdminCommand extends BukkitCommandFeature {
                 .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().itemManager().cachedCustomItemSuggestions())
                 .handler(context -> {
                     Collection<Player> players = context.get("player");
-                    NamespacedKey namespacedKey = context.get("id");
+                    Key itemId = KeyUtils.namespacedKeyToKey(context.get("id"));
+                    List<Recipe> recipes = this.plugin().recipeManager().recipeByIngredient(itemId);
+                    if (recipes.isEmpty()) {
+                        this.handleFailure(context, MessageConstants.COMMAND_SEARCH_USAGE_NOT_FOUND);
+                        return;
+                    }
                     for (Player player : players) {
                         BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                        if (serverPlayer == null) continue;
-                        Key itemId = KeyUtils.namespacedKeyToKey(namespacedKey);
-                        List<Recipe> inRecipes = plugin().recipeManager().recipeByIngredient(itemId);
-                        if (!inRecipes.isEmpty()) {
-                            plugin().itemBrowserManager().openRecipePage(serverPlayer, null, inRecipes, 0, 0, false);
+                        if (serverPlayer != null) {
+                            this.plugin().itemBrowserManager().openRecipePage(
+                                    serverPlayer,
+                                    null,
+                                    recipes,
+                                    0,
+                                    0,
+                                    false
+                            );
                         }
                     }
                 });

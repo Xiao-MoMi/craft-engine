@@ -2,14 +2,13 @@ package net.momirealms.craftengine.core.plugin.command;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
+import net.momirealms.craftengine.core.util.StringUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public final class CommandFlags {
     public static final String ARGUMENT_NAME = "flags";
@@ -28,35 +27,20 @@ public final class CommandFlags {
         return (T) this.values.getOrDefault(name, defaultValue);
     }
 
-    // 形如 -s 或 --silent 才是标志，"->" 之类的普通文本不是
-    public static boolean isFlag(String input, int start, int end) {
-        if (end - start < 2 || input.charAt(start) != '-' || (end - start > 2 && input.charAt(start + 1) != '-')) {
-            return false;
-        }
-        for (int i = start + 1; i < end; i++) {
-            char c = input.charAt(i);
-            if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '_' && c != '-') {
-                return false;
-            }
-        }
-        return true;
-    }
-
     static boolean startsWithFlag(List<CommandFlag<?>> flags, String input, int start) {
         if (flags.isEmpty() || !input.startsWith("-", start)) {
             return false;
         }
         int end = ArgumentParser.tokenEnd(input, start);
         if (input.startsWith("--", start)) {
-            return isFlag(input, start, end);
+            return end == start + 2 || StringUtils.isAsciiIdentifier(input.substring(start + 2, end));
         }
-        String token = input.substring(start, end);
-        for (int i = 1; i < token.length(); i++) {
-            if (byAlias(flags, token.substring(i, i + 1)) == null) {
+        for (int i = start + 1; i < end; i++) {
+            if (byAlias(flags, input, i) == null) {
                 return false;
             }
         }
-        return token.length() > 1;
+        return end > start + 1;
     }
 
     static int findAfterText(List<CommandFlag<?>> flags, String input, int start) {
@@ -69,120 +53,115 @@ public final class CommandFlags {
     }
 
     void parse(List<CommandFlag<?>> flags, CommandContext context, String input) {
-        int cursor = 0;
-        while (cursor < input.length()) {
-            if (input.charAt(cursor) == ' ') {
-                cursor++;
-                continue;
-            }
-            int end = ArgumentParser.tokenEnd(input, cursor);
-            String token = input.substring(cursor, end);
-            if (!token.startsWith("-")) {
-                throw new CommandParseException("argument.parse.failure.flag.no_flag_started", Component.text(token));
-            }
-            if (!token.startsWith("--") && token.length() > 2) {
-                this.parseCombined(flags, token);
-                cursor = end;
-                continue;
-            }
-            CommandFlag<?> flag = byToken(flags, token);
-            if (flag == null) {
-                throw new CommandParseException("argument.parse.failure.flag.unknown", Component.text(token));
-            }
-            if (this.values.containsKey(flag.name())) {
-                throw new CommandParseException("argument.parse.failure.flag.duplicate_flag", Component.text(token));
-            }
-            if (flag.parser() == null) {
-                this.values.put(flag.name(), Boolean.TRUE);
-                cursor = end;
-                continue;
-            }
-            int valueStart = end + 1;
-            if (valueStart >= input.length()) {
-                throw new CommandParseException("argument.parse.failure.flag.missing_argument", Component.text(flag.name()));
-            }
-            int valueEnd = flag.parser().findEnd(input, valueStart);
-            this.values.put(flag.name(), flag.parser().parse(context, input.substring(valueStart, valueEnd)));
-            cursor = valueEnd;
-        }
-    }
-
-    private void parseCombined(List<CommandFlag<?>> flags, String token) {
-        for (int i = 1; i < token.length(); i++) {
-            CommandFlag<?> flag = byAlias(flags, token.substring(i, i + 1));
-            if (flag == null || flag.parser() != null) {
-                throw new CommandParseException("argument.parse.failure.flag.unknown", Component.text(token));
-            }
-            if (this.values.put(flag.name(), Boolean.TRUE) != null) {
-                throw new CommandParseException("argument.parse.failure.flag.duplicate_flag", Component.text(token));
-            }
-        }
+        this.read(flags, context, input, false);
     }
 
     static List<Suggestion> suggest(List<CommandFlag<?>> flags, CommandContext context, String input) {
-        int lastStart = input.lastIndexOf(' ') + 1;
-        String current = input.substring(lastStart);
-        Set<CommandFlag<?>> used = new HashSet<>();
-        CommandFlag<?> pending = null;
-        for (String token : input.substring(0, lastStart).split(" ")) {
-            if (pending != null) {
-                pending = null;
+        try {
+            return new CommandFlags().read(flags, context, input, true);
+        } catch (CommandParseException ignored) {
+            return List.of();
+        }
+    }
+
+    private List<Suggestion> read(List<CommandFlag<?>> flags, CommandContext context, String input, boolean suggesting) {
+        int cursor = skipSpaces(input, 0);
+        while (cursor < input.length()) {
+            int end = ArgumentParser.tokenEnd(input, cursor);
+            String token = input.substring(cursor, end);
+            // 解析与补全共用已完成的标志和参数，只有光标所在的最后一项交给补全器。
+            if (suggesting && end == input.length()) {
+                return this.complete(flags, token);
+            }
+            if (!token.startsWith("-")) {
+                throw new CommandParseException("argument.parse.failure.flag.no_flag_started", Component.text(token));
+            }
+            cursor = skipSpaces(input, end);
+            boolean primary = token.startsWith("--");
+            if (!primary && token.length() > 2) {
+                this.readCombined(flags, token);
                 continue;
             }
-            CommandFlag<?> flag = byToken(flags, token);
-            if (flag != null) {
-                used.add(flag);
-                pending = flag.parser() == null ? null : flag;
-            } else if (token.startsWith("-") && !token.startsWith("--")) {
-                markCombined(flags, token, used);
+            CommandFlag<?> flag = primary ? byName(flags, token) : byAlias(flags, token, 1);
+            if (flag == null) {
+                throw new CommandParseException("argument.parse.failure.flag.unknown", Component.text(token));
+            }
+            if (this.hasFlag(flag)) {
+                throw new CommandParseException("argument.parse.failure.flag.duplicate_flag", Component.text(token));
+            }
+            ArgumentParser<?> parser = flag.parser();
+            if (parser == null) {
+                this.values.put(flag.name(), Boolean.TRUE);
+                continue;
+            }
+            if (cursor == input.length() || startsWithFlag(flags, input, cursor)) {
+                if (suggesting && cursor == input.length()) {
+                    return List.copyOf(parser.suggest(context, ""));
+                }
+                throw new CommandParseException("argument.parse.failure.flag.missing_argument", Component.text(flag.name()));
+            }
+            int valueEnd = parser.findEnd(input, cursor);
+            String value = input.substring(cursor, valueEnd);
+            if (suggesting && valueEnd == input.length()) {
+                return List.copyOf(parser.suggest(context, value));
+            }
+            this.values.put(flag.name(), parser.parse(context, value));
+            cursor = skipSpaces(input, valueEnd);
+        }
+        return suggesting ? this.complete(flags, "") : List.of();
+    }
+
+    private static int skipSpaces(String input, int cursor) {
+        while (cursor < input.length() && input.charAt(cursor) == ' ') {
+            cursor++;
+        }
+        return cursor;
+    }
+
+    private void readCombined(List<CommandFlag<?>> flags, String token) {
+        for (int i = 1; i < token.length(); i++) {
+            CommandFlag<?> flag = byAlias(flags, token, i);
+            if (flag == null || flag.parser() != null) {
+                throw new CommandParseException("argument.parse.failure.flag.unknown", Component.text(token));
+            }
+            if (this.values.putIfAbsent(flag.name(), Boolean.TRUE) != null) {
+                throw new CommandParseException("argument.parse.failure.flag.duplicate_flag", Component.text(token));
             }
         }
-        if (pending != null) {
-            return List.copyOf(pending.parser().suggest(context, current));
-        }
+    }
+
+    private List<Suggestion> complete(List<CommandFlag<?>> flags, String current) {
         boolean combining = current.length() > 1 && current.startsWith("-") && !current.startsWith("--");
         if (combining) {
-            markCombined(flags, current, used);
+            this.readCombined(flags, current);
         }
         List<Suggestion> suggestions = new ArrayList<>();
         for (CommandFlag<?> flag : flags) {
-            if (used.contains(flag)) {
+            if (flag.hidden() || this.hasFlag(flag)) {
                 continue;
             }
             suggestions.add(Suggestion.suggestion("--" + flag.name()));
-            if (flag.alias() != null) {
+            if (flag.alias() != null && (!combining || flag.parser() == null)) {
                 suggestions.add(Suggestion.suggestion((combining ? current : "-") + flag.alias()));
             }
         }
         return suggestions;
     }
 
-    private static void markCombined(List<CommandFlag<?>> flags, String token, Set<CommandFlag<?>> used) {
-        for (int i = 1; i < token.length(); i++) {
-            CommandFlag<?> flag = byAlias(flags, token.substring(i, i + 1));
-            if (flag != null) {
-                used.add(flag);
-            }
-        }
-    }
-
     @Nullable
-    private static CommandFlag<?> byToken(List<CommandFlag<?>> flags, String token) {
-        if (token.startsWith("--")) {
-            for (CommandFlag<?> flag : flags) {
-                if (token.regionMatches(true, 2, flag.name(), 0, Math.max(flag.name().length(), token.length() - 2))) {
-                    return flag;
-                }
-            }
-            return null;
-        }
-        return token.startsWith("-") ? byAlias(flags, token.substring(1)) : null;
-    }
-
-    @Nullable
-    private static CommandFlag<?> byAlias(List<CommandFlag<?>> flags, String alias) {
+    private static CommandFlag<?> byName(List<CommandFlag<?>> flags, String token) {
         for (CommandFlag<?> flag : flags) {
-            if (alias.equalsIgnoreCase(flag.alias())) {
+            if (flag.name().length() == token.length() - 2 && token.regionMatches(true, 2, flag.name(), 0, flag.name().length())) {
+                return flag;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static CommandFlag<?> byAlias(List<CommandFlag<?>> flags, String input, int index) {
+        for (CommandFlag<?> flag : flags) {
+            if (flag.alias() != null && input.regionMatches(true, index, flag.alias(), 0, 1)) {
                 return flag;
             }
         }

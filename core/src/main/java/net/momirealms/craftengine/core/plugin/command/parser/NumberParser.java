@@ -53,8 +53,13 @@ public final class NumberParser<N extends Number & Comparable<N>> implements Arg
         return this.max;
     }
 
+    @SuppressWarnings("unchecked")
     @Override
-    public N parse(CommandContext context, String input) {
+    public N parse(CommandContext context, Object argument) {
+        if (this.min.getClass().isInstance(argument)) {
+            return (N) argument;
+        }
+        String input = (String) argument;
         try {
             N value = this.reader.apply(input);
             if (value.compareTo(this.min) >= 0 && value.compareTo(this.max) <= 0) {

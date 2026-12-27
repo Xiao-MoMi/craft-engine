@@ -58,6 +58,7 @@ public final class DebugItemDataCommand extends BukkitCommandFeature {
                     BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     Item itemInHand = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND).copy();
                     if (itemInHand.isEmpty()) {
+                        context.fail(DebugCommandOutput.error("The main hand is empty"));
                         return;
                     }
                     boolean toClientSide = context.flags().hasFlag(FlagKeys.CLIENT_SIDE_FLAG);

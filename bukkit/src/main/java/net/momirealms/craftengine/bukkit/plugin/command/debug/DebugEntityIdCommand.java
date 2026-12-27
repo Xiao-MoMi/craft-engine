@@ -31,9 +31,9 @@ public final class DebugEntityIdCommand extends BukkitCommandFeature {
                     Object entity = EntityLookupProxy.INSTANCE.get(entityLookup, entityId);
                     CommandSourceStack source = context.source();
                     if (entity == null) {
-                        source.sendMessage(DebugCommandOutput.error("Entity was not found"));
-                        source.sendMessage(DebugCommandOutput.value("World", world.getName()));
-                        source.sendMessage(DebugCommandOutput.value("Entity ID", entityId));
+                        context.fail(DebugCommandOutput.error("Entity was not found")
+                                .appendNewline().append(DebugCommandOutput.value("World", world.getName()))
+                                .appendNewline().append(DebugCommandOutput.value("Entity ID", entityId)));
                         return;
                     }
                     source.sendMessage(DebugCommandOutput.title("Entity Lookup"));

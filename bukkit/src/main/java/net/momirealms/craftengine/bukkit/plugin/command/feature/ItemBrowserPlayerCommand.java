@@ -25,7 +25,7 @@ public final class ItemBrowserPlayerCommand extends BukkitCommandFeature {
                     try {
                         plugin().itemBrowserManager().open(serverPlayer);
                     } catch (GuiElementMissingException e) {
-                        handleFeedback(context, COMMAND_ITEM_BROWSER_MISSING_ELEMENT, Component.text(e.getElement().asString()));
+                        this.handleFailure(context, COMMAND_ITEM_BROWSER_MISSING_ELEMENT, Component.text(e.getElement().asString()));
                     }
                 });
     }
