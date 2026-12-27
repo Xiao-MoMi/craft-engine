@@ -72,11 +72,31 @@ public final class TreeGrowthUtils {
         return fallback;
     }
 
+    public static void runWithoutBlockCapture(Object level, Runnable generate) {
+        Object data = captureData(level);
+        boolean captureTree = isCapturingTreeGeneration(data);
+        boolean captureBlocks = VersionHelper.hasFoliaPatch
+                ? RegionizedWorldDataProxy.INSTANCE.isCapturingBlockStates(data)
+                : LevelProxy.INSTANCE.isCapturingBlockStates(data);
+        if (!captureTree && !captureBlocks) {
+            generate.run();
+            return;
+        }
+
+        // Bone meal can enable both captures. Templates need live block entities while placing their blocks.
+        try {
+            setCaptureTreeGeneration(data, false);
+            setCaptureBlockStates(data, false);
+            generate.run();
+        } finally {
+            setCaptureBlockStates(data, captureBlocks);
+            setCaptureTreeGeneration(data, captureTree);
+        }
+    }
+
     public static void growTree(Object level, Object pos, TreeType type, boolean bonemeal, BooleanSupplier generate) {
-        Object data = VersionHelper.hasFoliaPatch ? LevelProxy.INSTANCE.getCurrentWorldData(level) : level;
-        boolean outerCapture = VersionHelper.hasFoliaPatch
-                ? RegionizedWorldDataProxy.INSTANCE.isCapturingTreeGeneration(data)
-                : LevelProxy.INSTANCE.isCapturingTreeGeneration(data);
+        Object data = captureData(level);
+        boolean outerCapture = isCapturingTreeGeneration(data);
         Map<Object, Object> captured = VersionHelper.hasFoliaPatch
                 ? RegionizedWorldDataProxy.INSTANCE.getCapturedBlockStates(data)
                 : LevelProxy.INSTANCE.getCapturedBlockStates(data);
@@ -88,7 +108,7 @@ public final class TreeGrowthUtils {
             captured.clear();
         }
         if (!outerCapture) {
-            setCapture(data, true);
+            setCaptureTreeGeneration(data, true);
         }
         StructureGrowEvent event;
         boolean keepCaptured = false;
@@ -111,7 +131,7 @@ public final class TreeGrowthUtils {
             event = createEvent(level, pos, type, bonemeal, captured);
         } finally {
             if (!outerCapture) {
-                setCapture(data, false);
+                setCaptureTreeGeneration(data, false);
             }
             if (!keepCaptured) {
                 captured.clear();
@@ -135,7 +155,25 @@ public final class TreeGrowthUtils {
         return new StructureGrowEvent(location, type, bonemeal, null, (List) new ArrayList<>(captured.values()));
     }
 
-    private static void setCapture(Object data, boolean capture) {
+    private static Object captureData(Object level) {
+        return VersionHelper.hasFoliaPatch ? LevelProxy.INSTANCE.getCurrentWorldData(level) : level;
+    }
+
+    private static boolean isCapturingTreeGeneration(Object data) {
+        return VersionHelper.hasFoliaPatch
+                ? RegionizedWorldDataProxy.INSTANCE.isCapturingTreeGeneration(data)
+                : LevelProxy.INSTANCE.isCapturingTreeGeneration(data);
+    }
+
+    private static void setCaptureBlockStates(Object data, boolean capture) {
+        if (VersionHelper.hasFoliaPatch) {
+            RegionizedWorldDataProxy.INSTANCE.setCaptureBlockStates(data, capture);
+        } else {
+            LevelProxy.INSTANCE.setCaptureBlockStates(data, capture);
+        }
+    }
+
+    private static void setCaptureTreeGeneration(Object data, boolean capture) {
         if (VersionHelper.hasFoliaPatch) {
             RegionizedWorldDataProxy.INSTANCE.setCaptureTreeGeneration(data, capture);
         } else {

@@ -11,6 +11,12 @@ import java.util.Map;
 public interface RegionizedWorldDataProxy {
     RegionizedWorldDataProxy INSTANCE = ASMProxyFactory.create(RegionizedWorldDataProxy.class);
 
+    @FieldGetter(name = "captureBlockStates")
+    boolean isCapturingBlockStates(Object target);
+
+    @FieldSetter(name = "captureBlockStates")
+    void setCaptureBlockStates(Object target, boolean capture);
+
     @FieldGetter(name = "captureTreeGeneration")
     boolean isCapturingTreeGeneration(Object target);
 

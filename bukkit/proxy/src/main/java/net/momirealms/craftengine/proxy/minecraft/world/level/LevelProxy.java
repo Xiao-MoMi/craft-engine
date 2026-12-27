@@ -26,6 +26,12 @@ public interface LevelProxy extends LevelAccessorProxy {
     @MethodInvoker(name = "getCurrentWorldData", activeIf = "has_patch=folia")
     Object getCurrentWorldData(Object target);
 
+    @FieldGetter(name = "captureBlockStates", activeIf = "!has_patch=folia")
+    boolean isCapturingBlockStates(Object target);
+
+    @FieldSetter(name = "captureBlockStates", activeIf = "!has_patch=folia")
+    void setCaptureBlockStates(Object target, boolean capture);
+
     @FieldGetter(name = "captureTreeGeneration", activeIf = "!has_patch=folia")
     boolean isCapturingTreeGeneration(Object target);
 
