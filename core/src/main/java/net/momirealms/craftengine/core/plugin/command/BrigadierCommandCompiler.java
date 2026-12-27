@@ -87,7 +87,8 @@ public abstract class BrigadierCommandCompiler<S> {
     private CommandContext createContext(Command command, com.mojang.brigadier.context.CommandContext<S> context, int end) {
         String input = context.getInput();
         Map<String, String> arguments = new HashMap<>();
-        for (ParsedCommandNode<S> parsed : context.getNodes()) {
+        // 旧版 Brigadier 补全时传入最外层上下文，只读取最后一次重定向后的参数。
+        for (ParsedCommandNode<S> parsed : context.getLastChild().getNodes()) {
             if (!(parsed.getNode() instanceof ArgumentCommandNode<?, ?>) || parsed.getRange().getEnd() > end) {
                 continue;
             }

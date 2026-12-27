@@ -137,7 +137,7 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
     }
 
     private NativeCommandCompiler<Object> modernCompiler() {
-        // Spigot 26.4 只接受可转换到解析树和补全树的原生权限谓词及补全提供者。
+        // Spigot 26.4 只接受可转换到解析树和补全树的原生权限谓词及补全提供者
         return new NativeCommandCompiler<>(this.manager) {
             @Override
             protected Predicate<Object> requirement(CommandTree.Node node) {
