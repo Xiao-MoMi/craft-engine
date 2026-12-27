@@ -4,28 +4,21 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.font.BitmapImage;
 import net.momirealms.craftengine.core.font.Image;
 import net.momirealms.craftengine.core.font.ReferenceImage;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.FormatUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.IntegerParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 public final class DebugImageCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -34,16 +27,11 @@ public final class DebugImageCommand extends BukkitCommandFeature<CommandSender>
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("id", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(plugin().fontManager().cachedImagesSuggestions());
-                    }
-                }))
-                .optional("row", IntegerParser.integerParser(0))
-                .optional("column", IntegerParser.integerParser(0))
+                .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().fontManager().cachedImagesSuggestions())
+                .optional("row", NumberParser.integerParser(0))
+                .optional("column", NumberParser.integerParser(0))
                 .handler(context -> {
                     Key imageId = KeyUtils.namespacedKeyToKey(context.get("id"));
                     Sender sender = plugin().senderFactory().wrap(context.sender());

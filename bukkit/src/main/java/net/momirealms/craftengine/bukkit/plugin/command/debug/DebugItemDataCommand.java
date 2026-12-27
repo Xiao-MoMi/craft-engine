@@ -17,6 +17,8 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
 import net.momirealms.craftengine.core.item.network.encrypt.ItemCrypto;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandFlag;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.util.AdventureHelper;
@@ -28,7 +30,6 @@ import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.Tag;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,12 +49,12 @@ public final class DebugItemDataCommand extends BukkitCommandFeature<CommandSend
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
                 .senderType(Player.class)
                 .flag(FlagKeys.CLIENT_SIDE_FLAG)
-                .flag(manager.flagBuilder(FULL_FLAG).build())
-                .flag(manager.flagBuilder(FORCE_CHAT_FLAG).build())
+                .flag(CommandFlag.of(FULL_FLAG))
+                .flag(CommandFlag.of(FORCE_CHAT_FLAG))
                 .handler(context -> {
                     BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(context.sender());
                     if (serverPlayer == null) return;

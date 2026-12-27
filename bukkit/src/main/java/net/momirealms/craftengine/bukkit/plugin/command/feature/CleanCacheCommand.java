@@ -12,23 +12,19 @@ import net.momirealms.craftengine.core.item.ItemDefinition;
 import net.momirealms.craftengine.core.pack.allocator.IdAllocator;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender> {
@@ -38,14 +34,9 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .optional("type", StringParser.stringComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(List.of(Suggestion.suggestion("custom_model_data"), Suggestion.suggestion("custom_block_states"), Suggestion.suggestion("visual_block_states"), Suggestion.suggestion("font"), Suggestion.suggestion("all")));
-                    }
-                }))
+                .optional("type", StringParser.SINGLE, (context, input) -> List.of(Suggestion.suggestion("custom_model_data"), Suggestion.suggestion("custom_block_states"), Suggestion.suggestion("visual_block_states"), Suggestion.suggestion("font"), Suggestion.suggestion("all")))
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
                         context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");

@@ -4,12 +4,11 @@ import com.google.gson.JsonElement;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.parser.standard.IntegerParser;
 
 public final class DebugInternalBlockStateCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -18,9 +17,9 @@ public final class DebugInternalBlockStateCommand extends BukkitCommandFeature<C
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("id", IntegerParser.integerParser(0))
+                .required("id", NumberParser.integerParser(0))
                 .handler(context -> {
                     int id = context.get("id");
                     Sender sender = plugin().senderFactory().wrap(context.sender());

@@ -3,13 +3,13 @@ package net.momirealms.craftengine.bukkit.plugin.command.debug;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import org.bukkit.Bukkit;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.parser.standard.StringParser;
 
 public final class DebugGetBlockStateRegistryIdCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -18,9 +18,9 @@ public final class DebugGetBlockStateRegistryIdCommand extends BukkitCommandFeat
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("state", StringParser.greedyStringParser())
+                .required("state", StringParser.GREEDY)
                 .handler(context -> {
                     String state = context.get("state");
                     BlockData blockData = Bukkit.createBlockData(state);

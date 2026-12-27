@@ -65,10 +65,10 @@ fun DependencyHandlerScope.compression(
     configuration: String = JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME
 ) = addBundle(project, "compression", configuration)
 
-fun DependencyHandlerScope.cloud(
+fun DependencyHandlerScope.brigadier(
     project: Project,
     configuration: String = JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME
-) = addBundle(project, "cloud", configuration)
+) = addLibrary(project, "brigadier", configuration)
 
 fun DependencyHandlerScope.paperServer(
     project: Project,

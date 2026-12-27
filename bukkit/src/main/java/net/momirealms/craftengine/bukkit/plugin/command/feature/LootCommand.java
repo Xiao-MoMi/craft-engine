@@ -4,11 +4,15 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.block.entity.SimpleStorageBlockEntityController;
 import net.momirealms.craftengine.bukkit.loot.DatapackLootTable;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.LocationParser;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
 import net.momirealms.craftengine.core.block.entity.BlockEntity;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
@@ -32,11 +36,6 @@ import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.inventory.Inventory;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.bukkit.parser.location.LocationParser;
-import org.incendo.cloud.context.CommandContext;
 
 import java.util.List;
 
@@ -47,11 +46,11 @@ public final class LootCommand extends BukkitCommandFeature<CommandSender> {
     }
 
     @Override
-    public Command.Builder<CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder.literal("insert")
-                .required("location", LocationParser.locationParser())
+                .required("location", LocationParser.INSTANCE)
                 .literal("loot")
-                .required("table", NamespacedKeyParser.namespacedKeyParser())
+                .required("table", NamespacedKeyParser.INSTANCE)
                 .flag(FlagKeys.SILENT_FLAG)
                 .handler(this::execute);
     }

@@ -10,23 +10,18 @@ import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.allocator.BlockStateCandidate;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -35,24 +30,21 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("id", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING).suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        if (plugin().isReloading()) {
-                            return CompletableFuture.completedFuture(List.of());
-                        }
-                        List<String> suggestions = new ArrayList<>();
-                        VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
-                        for (AutoStateGroup stateGroup : allocator.groups()) {
-                            if (!allocator.candidates(stateGroup).isEmpty()) {
-                                suggestions.addAll(stateGroup.ids());
-                            }
-                        }
-                        return CompletableFuture.completedFuture(suggestions.stream().map(Suggestion::suggestion).toList());
+                .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> {
+                    if (plugin().isReloading()) {
+                        return List.of();
                     }
-                }))
+                    List<String> suggestions = new ArrayList<>();
+                    VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
+                    for (AutoStateGroup stateGroup : allocator.groups()) {
+                        if (!allocator.candidates(stateGroup).isEmpty()) {
+                            suggestions.addAll(stateGroup.ids());
+                        }
+                    }
+                    return suggestions.stream().map(Suggestion::suggestion).toList();
+                })
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
                         context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");

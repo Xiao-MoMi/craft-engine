@@ -2,11 +2,11 @@ package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.plugin.compatibility.ItemSource;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
 
 import java.util.List;
 
@@ -17,7 +17,7 @@ public final class DebugItemSourcesCommand extends BukkitCommandFeature<CommandS
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder.handler(context -> {
             Sender sender = plugin().senderFactory().wrap(context.sender());
             List<ItemSource> itemSources = plugin().compatibilityManager().itemSources();

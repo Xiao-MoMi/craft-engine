@@ -3,11 +3,14 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.LocationParser;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
@@ -24,17 +27,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.feature.C
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.bukkit.parser.location.LocationParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
-
-import java.util.concurrent.CompletableFuture;
 
 public final class PlaceFeatureCommand extends BukkitCommandFeature<CommandSender> {
     private static final int[][] CHUNK_OFFSETS = {
@@ -48,17 +40,12 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature<CommandSende
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
                 .senderType(Player.class)
                 .flag(FlagKeys.SILENT_FLAG)
-                .required("feature", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(BukkitWorldManager.instance().cachedConfiguredFeaturesSuggestion());
-                    }
-                }))
-                .optional("location", LocationParser.locationParser())
+                .required("feature", NamespacedKeyParser.INSTANCE, (context, input) -> BukkitWorldManager.instance().cachedConfiguredFeaturesSuggestion())
+                .optional("location", LocationParser.INSTANCE)
                 .handler(context -> {
                     Key id = KeyUtils.namespacedKeyToKey(context.get("feature"));
                     Object feature = BukkitWorldManager.instance().configuredFeatureHolderById(id);

@@ -4,13 +4,14 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandFlag;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.FlagKeys;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.FileUtils;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.parser.standard.StringParser;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 import org.snakeyaml.engine.v2.common.FlowStyle;
@@ -29,14 +30,14 @@ public final class CreateResourceCommand extends BukkitCommandFeature<CommandSen
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .flag(manager.flagBuilder("silent").withAliases("s"))
-                .flag(manager.flagBuilder("full").withAliases("f"))
-                .required("pack", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("namespace", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("author", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("description", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING))
+                .flag(FlagKeys.SILENT_FLAG)
+                .flag(CommandFlag.of("full", "f"))
+                .required("pack", StringParser.SINGLE)
+                .optional("namespace", StringParser.SINGLE)
+                .optional("author", StringParser.SINGLE)
+                .optional("description", StringParser.GREEDY_FLAG_YIELDING)
                 .handler(context -> {
                     String packFolder = context.get("pack");
                     Path packPath = plugin().dataFolderPath().resolve("resources").resolve(packFolder);

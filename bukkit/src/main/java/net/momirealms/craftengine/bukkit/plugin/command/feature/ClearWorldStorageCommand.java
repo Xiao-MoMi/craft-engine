@@ -1,10 +1,14 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
 import net.momirealms.craftengine.bukkit.util.LevelUtils;
 import net.momirealms.craftengine.bukkit.world.chunk.storage.PersistentDataContainerStorage;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.ChunkPos;
@@ -18,15 +22,6 @@ import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.WorldParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.EnumParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -50,21 +45,17 @@ public final class ClearWorldStorageCommand extends BukkitCommandFeature<Command
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
-        return builder.required("world", WorldParser.worldParser())
-                .required("type", EnumParser.enumComponent(StorageType.class)
-                        .suggestionProvider(new SuggestionProvider<>() {
-                            @Override
-                            public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext context, @NonNull CommandInput input) {
-                                List<Suggestion> suggestions = new ArrayList<>(2);
-                                for (StorageType type : StorageType.values()) {
-                                    if (type != Config.chunkStorageType() && type != StorageType.NONE) {
-                                        suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
-                                    }
-                                }
-                                return CompletableFuture.completedFuture(suggestions);
-                            }
-                        }))
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+        return builder.required("world", WorldParser.INSTANCE)
+                .required("type", EnumParser.enumParser(StorageType.class), (context, input) -> {
+                    List<Suggestion> suggestions = new ArrayList<>(2);
+                    for (StorageType type : StorageType.values()) {
+                        if (type != Config.chunkStorageType() && type != StorageType.NONE) {
+                            suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
+                        }
+                    }
+                    return suggestions;
+                })
                 .handler(context -> {
                     if (!VersionHelper.hasPaperPatch) {
                         context.sender().sendMessage("Spigot is not supported");

@@ -5,7 +5,6 @@ import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.util.Index;
 import net.momirealms.craftengine.core.util.TriConsumer;
 import net.momirealms.sparrow.yaml.YamlDocument;
-import org.incendo.cloud.Command;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
@@ -28,8 +27,6 @@ public interface CraftEngineCommandManager<C> {
     CommandConfig<C> getCommandConfig(YamlDocument document, String featureID);
 
     Collection<Command.Builder<C>> buildCommandBuilders(CommandConfig<C> config);
-
-    org.incendo.cloud.CommandManager<C> getCommandManager();
 
     void handleCommandFeedback(C sender, TranslatableComponent.Builder key, Component... args);
 

@@ -5,15 +5,14 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.bukkit.data.SinglePlayerSelector;
-import org.incendo.cloud.bukkit.parser.selector.SinglePlayerSelectorParser;
 
 import java.util.Map;
 import java.util.Set;
@@ -26,15 +25,15 @@ public final class DebugPackStatesCommand extends BukkitCommandFeature<CommandSe
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .optional("player", SinglePlayerSelectorParser.singlePlayerSelectorParser())
+                .optional("player", SelectorParser.PLAYER)
                 .handler(context -> {
                     Sender sender = plugin().senderFactory().wrap(context.sender());
-                    SinglePlayerSelector selector = context.getOrDefault("player", null);
+                    Player selected = context.getOrDefault("player", null);
                     Player target;
-                    if (selector != null) {
-                        target = selector.single();
+                    if (selected != null) {
+                        target = selected;
                     } else if (context.sender() instanceof Player self) {
                         target = self;
                     } else {

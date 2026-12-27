@@ -1,17 +1,16 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
 import net.momirealms.craftengine.bukkit.util.LevelUtils;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.CraftWorldProxy;
 import net.momirealms.craftengine.proxy.paper.chunk.system.entity.EntityLookupProxy;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.WorldParser;
-import org.incendo.cloud.parser.standard.IntegerParser;
 
 public final class DebugEntityIdCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -20,10 +19,10 @@ public final class DebugEntityIdCommand extends BukkitCommandFeature<CommandSend
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("world", WorldParser.worldParser())
-                .required("entityId", IntegerParser.integerParser())
+                .required("world", WorldParser.INSTANCE)
+                .required("entityId", NumberParser.integerParser())
                 .handler(context -> {
                     World world = context.get("world");
                     int entityId = context.get("entityId");

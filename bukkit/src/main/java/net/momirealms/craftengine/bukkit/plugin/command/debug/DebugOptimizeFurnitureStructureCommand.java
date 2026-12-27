@@ -1,8 +1,13 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.NBTUtils;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -12,15 +17,6 @@ import net.momirealms.sparrow.nbt.Tag;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.bukkit.parser.WorldParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.DoubleParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -43,29 +38,26 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("world", WorldParser.worldParser())
-                .required("file", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        World world = context.get("world");
-                        Path generated = world.getWorldFolder().toPath().resolve("generated");
-                        if (!Files.exists(generated)) {
-                            return CompletableFuture.completedFuture(Collections.emptyList());
-                        }
-                        try {
-                            return CompletableFuture.completedFuture(findStructures(generated).stream().map(Suggestion::suggestion).collect(Collectors.toList()));
-                        } catch (IOException e) {
-                            return CompletableFuture.completedFuture(Collections.emptyList());
-                        }
+                .required("world", WorldParser.INSTANCE)
+                .required("file", NamespacedKeyParser.INSTANCE, (context, input) -> {
+                    World world = context.get("world");
+                    Path generated = world.getWorldFolder().toPath().resolve("generated");
+                    if (!Files.exists(generated)) {
+                        return Collections.emptyList();
                     }
-                }))
-                .optional("y-offset", DoubleParser.doubleParser())
+                    try {
+                        return findStructures(generated).stream().map(Suggestion::suggestion).collect(Collectors.toList());
+                    } catch (IOException e) {
+                        return Collections.emptyList();
+                    }
+                })
+                .optional("y-offset", NumberParser.doubleParser())
                 .handler(context -> {
                     World world = context.get("world");
                     NamespacedKey file = context.get("file");
-                    double offset = (double) context.optional("y-offset").orElse(0d);
+                    double offset = context.getOrDefault("y-offset", 0d);
                     Path filePath = world.getWorldFolder().toPath().resolve("generated").resolve(file.getNamespace()).resolve("structures").resolve(file.getKey() + ".nbt");
                     Sender sender = plugin().senderFactory().wrap(context.sender());
                     sender.sendMessage(DebugCommandOutput.title("Optimize Furniture Structure"));

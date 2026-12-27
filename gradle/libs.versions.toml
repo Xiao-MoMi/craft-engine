@@ -10,8 +10,6 @@ gson = "2.14.0"
 asm = "9.10.1"
 jar-relocator = "1.7"
 adventure = "5.2.0"
-cloud-core = "2.1.0"
-cloud-platform = "2.0.1"
 bstats = "3.2.1"
 caffeine = "3.3.0"
 placeholder-api = "2.12.3"
@@ -127,9 +125,6 @@ netty-codec-http = { module = "io.netty:netty-codec-http", version.ref = "netty"
 zstd = { module = "com.github.luben:zstd-jni", version.ref = "zstd" }
 lz4 = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 brigadier = { module = "com.mojang:brigadier", version.ref = "brigadier" }
-cloud-core = { module = "org.incendo:cloud-core", version.ref = "cloud-core" }
-cloud-minecraft-extras = { module = "org.incendo:cloud-minecraft-extras", version.ref = "cloud-platform" }
-cloud-paper = { module = "org.incendo:cloud-paper", version.ref = "cloud-platform" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 byte-buddy = { module = "net.bytebuddy:byte-buddy", version.ref = "byte-buddy" }
 byte-buddy-agent = { module = "net.bytebuddy:byte-buddy-agent", version.ref = "byte-buddy" }
@@ -200,7 +195,6 @@ nbt = ["sparrow-nbt", "sparrow-nbt-adventure", "sparrow-nbt-codec", "sparrow-nbt
 common = ["sparrow-yaml", "guava", "gson", "fastutil", "joml", "snakeyaml", "slf4j", "log4j", "caffeine", "commons-io", "datafixerupper", "authlib", "ahocorasick", "bucket4j", "jimfs", "graaljs", "nashorn"]
 netty = ["netty-all", "netty-codec-http"]
 compression = ["zstd", "lz4"]
-cloud = ["brigadier", "cloud-core", "cloud-minecraft-extras", "cloud-paper"]
 asm = ["asm", "byte-buddy", "byte-buddy-agent"]
 adventure = ["adventure-api", "adventure-json-legacy", "adventure-legacy"]
 

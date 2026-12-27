@@ -244,8 +244,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     protected List<Dependency> platformDependencies() {
         return List.of(
                 Dependencies.CRAFT_ENGINE_BUKKIT_PROXY,
-                Dependencies.BSTATS_BUKKIT,
-                Dependencies.CLOUD_BUKKIT, Dependencies.CLOUD_PAPER, Dependencies.CLOUD_BRIGADIER, Dependencies.CLOUD_MINECRAFT_EXTRAS
+                Dependencies.BSTATS_BUKKIT
         );
     }
 

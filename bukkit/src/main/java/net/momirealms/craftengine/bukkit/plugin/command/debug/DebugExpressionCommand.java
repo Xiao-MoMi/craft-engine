@@ -4,15 +4,15 @@ import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.plugin.context.expression.Expressions;
 import net.momirealms.craftengine.core.plugin.context.text.TextProviders;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.parser.standard.StringParser;
 
 public final class DebugExpressionCommand extends BukkitCommandFeature<CommandSender> {
 
@@ -21,9 +21,9 @@ public final class DebugExpressionCommand extends BukkitCommandFeature<CommandSe
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("expression", StringParser.greedyStringParser())
+                .required("expression", StringParser.GREEDY)
                 .handler(context -> {
                     CommandSender sender = context.sender();
                     BukkitServerPlayer serverPlayer = sender instanceof Player player ? BukkitAdaptor.adapt(player) : null;

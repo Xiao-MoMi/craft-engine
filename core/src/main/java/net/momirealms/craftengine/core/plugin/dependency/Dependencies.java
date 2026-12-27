@@ -32,58 +32,6 @@ public final class Dependencies {
             )
             .build();
 
-    public static final Dependency CLOUD_CORE = Dependency.of("cloud-core", "org{}incendo", "cloud-core")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref")
-            )
-            .build();
-
-    public static final Dependency CLOUD_SERVICES = Dependency.of("cloud-services", "org{}incendo", "cloud-services")
-            .versionKey("cloud-core")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref")
-            )
-            .build();
-
-    public static final Dependency CLOUD_BRIGADIER = Dependency.of("cloud-brigadier", "org{}incendo", "cloud-brigadier")
-            .versionKey("cloud-platform")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref")
-            )
-            .build();
-
-    public static final Dependency CLOUD_BUKKIT = Dependency.of("cloud-bukkit", "org{}incendo", "cloud-bukkit")
-            .versionKey("cloud-platform")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref"),
-                    Relocation.of("adventure", "net{}kyori{}adventure")
-            )
-            .build();
-
-    public static final Dependency CLOUD_PAPER = Dependency.of("cloud-paper", "org{}incendo", "cloud-paper")
-            .versionKey("cloud-platform")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref"),
-                    Relocation.of("adventure", "net{}kyori{}adventure"),
-                    Relocation.of("option", "net{}kyori{}option")
-            )
-            .build();
-
-    public static final Dependency CLOUD_MINECRAFT_EXTRAS = Dependency.of("cloud-minecraft-extras", "org{}incendo", "cloud-minecraft-extras")
-            .versionKey("cloud-platform")
-            .relocations(
-                    Relocation.of("cloud", "org{}incendo{}cloud"),
-                    Relocation.of("geantyref", "io{}leangen{}geantyref"),
-                    Relocation.of("adventure", "net{}kyori{}adventure"),
-                    Relocation.of("option", "net{}kyori{}option")
-            )
-            .build();
-
     public static final Dependency BSTATS_BASE = Dependency.of("bstats-base", "org{}bstats", "bstats-base")
             .relocations(
                     Relocation.of("bstats", "org{}bstats")

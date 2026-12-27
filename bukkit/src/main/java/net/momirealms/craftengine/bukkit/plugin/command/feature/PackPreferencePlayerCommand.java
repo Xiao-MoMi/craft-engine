@@ -3,17 +3,15 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Tristate;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.parser.standard.EnumParser;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-
-import java.util.concurrent.CompletableFuture;
 
 public final class PackPreferencePlayerCommand extends BukkitCommandFeature<CommandSender> {
     public static final String PACK_PERMISSION_PREFIX = "ce.resourcepack.pack.";
@@ -23,14 +21,13 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature<Comm
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
                 .senderType(Player.class)
                 .required("action", EnumParser.enumParser(Action.class))
-                .required("pack", StringParser.stringParser(), (context, input) -> CompletableFuture.completedFuture(
-                        plugin().packManager().resourcePackHosts().keySet().stream()
+                .required("pack", StringParser.SINGLE, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream()
                                 .filter(id -> context.sender().hasPermission(PACK_PERMISSION_PREFIX + id))
-                                .map(Suggestion::suggestion).toList()))
+                                .map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     String pack = context.get("pack");
                     Action action = context.get("action");

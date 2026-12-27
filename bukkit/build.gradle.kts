@@ -25,7 +25,7 @@ dependencies {
     netty(project)
     asm(project)
     paperServer(project)
-    cloud(project)
+    brigadier(project)
     adventure(project)
     // Anti Grief
     implementation(libs.anti.grief)

@@ -4,13 +4,17 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.RegistryUtils;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.TagParser;
 import net.momirealms.craftengine.core.util.VersionHelper;
@@ -18,22 +22,12 @@ import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 public final class ItemComponentCommand extends BukkitCommandFeature<CommandSender> {
     private final Action action;
-    private final List<@NonNull Suggestion> componentSuggestions;
+    private final List<Suggestion> componentSuggestions;
 
     public ItemComponentCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin, Action action) {
         super(commandManager, plugin);
@@ -47,17 +41,12 @@ public final class ItemComponentCommand extends BukkitCommandFeature<CommandSend
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         Command.Builder<Player> command = builder
                 .senderType(Player.class)
-                .required("component", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(ItemComponentCommand.this.componentSuggestions);
-                    }
-                }));
+                .required("component", NamespacedKeyParser.INSTANCE, (context, input) -> ItemComponentCommand.this.componentSuggestions);
         if (this.action == Action.ADD) {
-            command = command.required("snbt", StringParser.greedyStringParser());
+            command = command.required("snbt", StringParser.GREEDY);
         }
         return command.handler(context -> {
             BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(context.sender());

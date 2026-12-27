@@ -5,17 +5,16 @@ import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.command.debug.*;
 import net.momirealms.craftengine.bukkit.plugin.command.feature.*;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.BukkitCommandRegistrar;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.CommandRegistrar;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.PaperCommandRegistrar;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.command.AbstractCommandManager;
 import net.momirealms.craftengine.core.plugin.command.CommandFeature;
 import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.SenderMapper;
-import org.incendo.cloud.bukkit.CloudBukkitCapabilities;
-import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.paper.LegacyPaperCommandManager;
-import org.incendo.cloud.setting.ManagerSetting;
 
 import java.util.List;
 import java.util.Locale;
@@ -23,13 +22,10 @@ import java.util.Locale;
 public final class BukkitCommandManager extends AbstractCommandManager<CommandSender> {
     private final BukkitCraftEngine plugin;
     private final Index<String, CommandFeature<CommandSender>> index;
+    private final CommandRegistrar registrar;
 
     public BukkitCommandManager(BukkitCraftEngine plugin) {
-        super(plugin, new LegacyPaperCommandManager<>(
-                plugin.javaPlugin(),
-                ExecutionCoordinator.simpleCoordinator(),
-                SenderMapper.identity()
-        ));
+        super(plugin);
         this.plugin = plugin;
         this.index = Index.create(CommandFeature::getFeatureID, List.of(
                 new ReloadCommand(this, plugin),
@@ -103,18 +99,24 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
                 new WorldSettingsCommand(this, plugin),
                 new SetDamageVisibilityCommand(this, plugin)
         ));
-        final LegacyPaperCommandManager<CommandSender> manager = (LegacyPaperCommandManager<CommandSender>) getCommandManager();
-        manager.settings().set(ManagerSetting.ALLOW_UNSAFE_REGISTRATION, true);
-        try {
-            if (manager.hasCapability(CloudBukkitCapabilities.NATIVE_BRIGADIER)) {
-                manager.registerBrigadier();
-                manager.brigadierManager().setNativeNumberSuggestions(true);
-            } else if (manager.hasCapability(CloudBukkitCapabilities.ASYNCHRONOUS_COMPLETION)) {
-                manager.registerAsynchronousCompletions();
-            }
-        } catch (LinkageError e) {
-            plugin.logger().warn("Failed to register Brigadier commands. This issue is caused by the cloud command library and requires an upstream fix.", e);
-        }
+        this.registrar = VersionHelper.hasPaperPatch && VersionHelper.isOrAbove1_20_6
+                ? new PaperCommandRegistrar(plugin.javaPlugin(), this)
+                : new BukkitCommandRegistrar(this);
+    }
+
+    @Override
+    protected void registerPlatformCommands() {
+        this.registrar.register(this.commandTree);
+    }
+
+    @Override
+    protected void unregisterPlatformCommands() {
+        this.registrar.unregister();
+    }
+
+    @Override
+    protected boolean hasPermission(CommandSender sender, String permission) {
+        return sender.hasPermission(permission);
     }
 
     @Override

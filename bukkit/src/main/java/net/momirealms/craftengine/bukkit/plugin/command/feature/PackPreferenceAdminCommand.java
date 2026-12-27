@@ -2,20 +2,20 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.bukkit.data.MultiplePlayerSelector;
-import org.incendo.cloud.bukkit.parser.selector.MultiplePlayerSelectorParser;
-import org.incendo.cloud.parser.standard.EnumParser;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -26,18 +26,16 @@ public final class PackPreferenceAdminCommand extends BukkitCommandFeature<Comma
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
-                .required("player", MultiplePlayerSelectorParser.multiplePlayerSelectorParser(false))
+                .required("player", SelectorParser.PLAYERS)
                 .required("action", EnumParser.enumParser(PackPreferencePlayerCommand.Action.class))
-                .required("pack", StringParser.stringParser(), (context, input) -> CompletableFuture.completedFuture(
-                        plugin().packManager().resourcePackHosts().keySet().stream().map(Suggestion::suggestion).toList()))
+                .required("pack", StringParser.SINGLE, (context, input) -> plugin().packManager().resourcePackHosts().keySet().stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
-                    MultiplePlayerSelector selector = context.get("player");
                     String pack = context.get("pack");
                     PackPreferencePlayerCommand.Action action = context.get("action");
-                    List<Player> players = List.copyOf(selector.values());
+                    List<Player> players = List.copyOf(context.<Collection<Player>>get("player"));
                     String singleName = players.size() == 1 ? players.getFirst().getName() : null;
                     List<CompletableFuture<Boolean>> operations = new ArrayList<>(players.size());
                     for (Player player : players) {

@@ -3,8 +3,6 @@ package net.momirealms.craftengine.core.plugin.command;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.core.plugin.Plugin;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
 
 public abstract class AbstractCommandFeature<C> implements CommandFeature<C> {
     protected final CraftEngineCommandManager<C> commandManager;
@@ -16,14 +14,12 @@ public abstract class AbstractCommandFeature<C> implements CommandFeature<C> {
         this.plugin = plugin;
     }
 
-    public abstract Command.Builder<? extends C> assembleCommand(org.incendo.cloud.CommandManager<C> manager, Command.Builder<C> builder);
+    public abstract Command.Builder<? extends C> assembleCommand(Command.Builder<C> builder);
 
     @Override
     @SuppressWarnings("unchecked")
-    public Command<C> registerCommand(org.incendo.cloud.CommandManager<C> manager, Command.Builder<C> builder) {
-        Command<C> command = (Command<C>) assembleCommand(manager, builder).build();
-        manager.command(command);
-        return command;
+    public Command<C> createCommand(Command.Builder<C> builder) {
+        return (Command<C>) assembleCommand(builder).build();
     }
 
     @Override
@@ -39,7 +35,7 @@ public abstract class AbstractCommandFeature<C> implements CommandFeature<C> {
     @Override
     @SuppressWarnings("unchecked")
     public void handleFeedback(CommandContext<?> context, TranslatableComponent.Builder key, Component... args) {
-        if (context.flags().hasFlag("silent")) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
             return;
         }
         commandManager.handleCommandFeedback((C) context.sender(), key, args);
