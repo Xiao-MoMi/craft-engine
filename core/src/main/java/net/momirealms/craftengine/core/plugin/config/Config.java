@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.item.network.encrypt.AESGCM;
 import net.momirealms.craftengine.core.item.network.encrypt.ChaCha20;
 import net.momirealms.craftengine.core.item.network.encrypt.ItemCrypto;
 import net.momirealms.craftengine.core.item.network.encrypt.Xor;
+import net.momirealms.craftengine.core.item.setting.value.EquipmentFallback;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
 import net.momirealms.craftengine.core.pack.bedrock.font.GuiGlyphSelector;
@@ -305,6 +306,7 @@ public final class Config {
     private Key equipment$sacrificed_vanilla_armor$humanoid;
     private Key equipment$sacrificed_vanilla_armor$humanoid_leggings;
     private boolean equipment$lod$enable;
+    private double equipment$lod$distance;
     private Equipment3DOptions equipment$3d;
 
     private boolean emoji$contexts$chat;
@@ -681,7 +683,8 @@ public final class Config {
         boolean generateShaders = config.getBoolean("equipment.3d.generate-core-shaders", true) && !this.resource_pack$exclude_core_shaders;
         boolean reducedDrawCalls = config.getBoolean("equipment.3d.reduced-draw-calls", true);
         boolean emfEtf = config.getBoolean("equipment.3d.emf-etf", true);
-        this.equipment$3d = new Equipment3DOptions(generateShaders, reducedDrawCalls, emfEtf);
+        boolean exportHelmetAsArmor = config.getBoolean("equipment.3d.export-helmet-as-armor", false);
+        this.equipment$3d = new Equipment3DOptions(generateShaders, reducedDrawCalls, emfEtf, exportHelmetAsArmor);
         this.equipment$sacrificed_vanilla_armor$type = config.getString("equipment.sacrificed-vanilla-armor.type", "chainmail").toLowerCase(Locale.ENGLISH);
         if (!AbstractPackManager.ALLOWED_VANILLA_EQUIPMENT.contains(this.equipment$sacrificed_vanilla_armor$type)) {
             config.error("equipment.sacrificed-vanilla-armor.type", "resource.equipment.invalid_sacrificed_armor", this.equipment$sacrificed_vanilla_armor$type);
@@ -694,6 +697,7 @@ public final class Config {
         if (this.firstTime) {
             this.equipment$lod$enable = config.getBoolean("equipment.lod.enable", true);
         }
+        this.equipment$lod$distance = config.getDouble("equipment.lod.distance", EquipmentFallback.DEFAULT_DISTANCE);
 
         // item
         this.item$client_bound_model = config.getBoolean("item.client-bound-model", true) && VersionHelper.PREMIUM;
@@ -2048,6 +2052,10 @@ public final class Config {
 
     public static boolean enableEquipmentLod() {
         return instance.equipment$lod$enable;
+    }
+
+    public static double equipmentLodDistance() {
+        return instance.equipment$lod$distance;
     }
 
     public static boolean enableEntityCulling() {

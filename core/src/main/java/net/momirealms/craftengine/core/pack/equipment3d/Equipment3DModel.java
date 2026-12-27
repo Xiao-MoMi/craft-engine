@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DProfile.Piece;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -27,11 +28,26 @@ record Equipment3DModel(
         return this.profile.type();
     }
 
-    Baked bake(boolean sharedHelmet) {
-        Baker baker = new Baker(sharedHelmet);
+    Baked bake(boolean helmetAsArmor) {
+        Baker baker = new Baker(helmetAsArmor, null);
         baker.walk(this.outliner, null, -1, false);
         baker.bounds.values().forEach(Bounds::center);
         return new Baked(baker.faces, baker.headCubes, this.headPivot, baker.headRotatedAncestor);
+    }
+
+    boolean hasFallbackFace(Piece piece) {
+        Baker baker = new Baker(true, piece);
+        baker.walk(this.outliner, null, -1, false);
+        if (baker.foundFallbackFace) {
+            return true;
+        }
+        baker.bounds.values().forEach(Bounds::center);
+        for (double[][] positions : baker.pendingFaces) {
+            if (Equipment3DAtlas.hasArea(positions)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     record Texture(
@@ -128,14 +144,20 @@ record Equipment3DModel(
         };
         private final boolean humanoid = Equipment3DModel.this.type().equals("humanoid");
         private final boolean baby = Equipment3DModel.this.type().equals("humanoid_baby");
-        private final boolean sharedHelmet;
+        private final boolean helmetAsArmor;
+        @Nullable
+        private final Piece previewPiece;
+        private final List<double[][]> pendingFaces;
         private final List<Face> faces = new ArrayList<>();
         private final List<Cube> headCubes = new ArrayList<>();
         private final Map<Integer, Bounds> bounds = new HashMap<>();
         private boolean headRotatedAncestor;
+        private boolean foundFallbackFace;
 
-        private Baker(boolean sharedHelmet) {
-            this.sharedHelmet = sharedHelmet;
+        private Baker(boolean helmetAsArmor, @Nullable Piece previewPiece) {
+            this.helmetAsArmor = helmetAsArmor;
+            this.previewPiece = previewPiece;
+            this.pendingFaces = previewPiece == null ? List.of() : new ArrayList<>();
         }
 
         private void walk(List<Node> nodes, @Nullable Pose parent, int part, boolean rotated) {
@@ -144,11 +166,14 @@ record Equipment3DModel(
                     double[] rotation = group.restPose ? null : rotationMatrix(group.rotation);
                     Pose pose = new Pose(group, rotation, parent);
                     this.walk(group.children, pose, group.part < 0 ? part : group.part, rotated || rotation != null);
-                } else if (this.humanoid && part == 1 && !this.sharedHelmet) {
+                } else if (this.humanoid && part == 1 && !this.helmetAsArmor) {
                     this.headCubes.add((Cube) node);
                     this.headRotatedAncestor |= rotated;
                 } else {
                     this.bakeCube((Cube) node, parent, part);
+                }
+                if (this.foundFallbackFace) {
+                    return;
                 }
             }
         }
@@ -157,8 +182,11 @@ record Equipment3DModel(
             boolean waist = (this.humanoid || this.baby) && rawPart == 8;
             int part = waist ? 0 : rawPart;
             int reference = this.baby && waist ? 8 : part;
+            if (this.previewPiece != null && !Equipment3DLayer.allows(this.previewPiece, part)) {
+                return;
+            }
             double[] pivot = Equipment3DModel.this.pivots.get(reference);
-            boolean outline = cube.name.toLowerCase(Locale.ROOT).contains("cube_outline");
+            boolean outline = this.previewPiece == null && cube.name.toLowerCase(Locale.ROOT).contains("cube_outline");
             double[][] corners = new double[8][];
             double[] matrix = rotationMatrix(cube.rotation);
             for (int i = 0; i < DIRECTIONS.length; i++) {
@@ -181,14 +209,31 @@ record Equipment3DModel(
                     }
                     positions[j] = corners[corner];
                 }
-                this.faces.add(new Face(
-                        part,
-                        waist,
-                        outline,
-                        face.texture,
-                        positions,
-                        face.coordinates(Equipment3DModel.this.textures.get(face.texture))
-                ));
+                Texture texture = Equipment3DModel.this.textures.get(face.texture);
+                if (this.previewPiece == null) {
+                    this.faces.add(new Face(
+                            part,
+                            waist,
+                            outline,
+                            face.texture,
+                            positions,
+                            face.coordinates(texture)
+                    ));
+                    continue;
+                }
+                // The waist and body can share the same inferred pivot. Filter faces only after collecting the bounds.
+                if (part == 0 && waist != this.previewPiece.waistBody()) {
+                    continue;
+                }
+                if (texture.source == null || !Equipment3DTextures.isBase(texture.name)) {
+                    continue;
+                }
+                if (pivot == null || !this.pendingFaces.isEmpty()) {
+                    this.pendingFaces.add(positions);
+                } else if (Equipment3DAtlas.hasArea(positions)) {
+                    this.foundFallbackFace = true;
+                    return;
+                }
             }
         }
     }

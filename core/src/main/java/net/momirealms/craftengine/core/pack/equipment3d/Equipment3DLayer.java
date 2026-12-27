@@ -48,7 +48,7 @@ final class Equipment3DLayer {
         }
     }
 
-    private static boolean allows(Piece piece, int part) {
+    static boolean allows(Piece piece, int part) {
         for (int allowed : piece.allowed()) {
             if (allowed == part) {
                 return true;

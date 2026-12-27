@@ -113,13 +113,49 @@ public final class Equipment3DPackGenerator {
         return this.root.resolve(overlay.directory());
     }
 
-    private boolean generateSet(ModelBasedEquipment equipment, Equipment3DCemWriter.Variants variants, Equipment3DLayerWriter writer) throws IOException {
-        JsonObject source = GsonHelper.readJsonObjectFromFile(equipment.blueprint());
+    private static List<Equipment3DModel> readModels(Path blueprint) throws IOException {
+        JsonObject source = GsonHelper.readJsonObjectFromFile(blueprint);
         if (source == null) {
             throw new IllegalArgumentException(TranslationManager.message("resource_pack.equipment3d.invalid_project"));
         }
-        List<Equipment3DModel> models = Equipment3DModel.parse(source);
-        boolean sharedHelmet = models.stream().anyMatch(model -> model.type().equals("humanoid_baby"));
+        return Equipment3DModel.parse(source);
+    }
+
+    private static boolean helmetAsArmor(List<Equipment3DModel> models, boolean exportHelmetAsArmor) {
+        return exportHelmetAsArmor || models.stream().anyMatch(model -> model.type().equals("humanoid_baby"));
+    }
+
+    public static Set<EquipmentSlot> fallbackSlots(Path blueprint, MinecraftVersion maximum, boolean exportHelmetAsArmor) {
+        if (maximum.isBelow(MinecraftVersion.V1_21_6)) {
+            return Set.of();
+        }
+        try {
+            // Servers may use an externally generated pack. Inspect the blueprint once without decoding any PNGs.
+            List<Equipment3DModel> models = readModels(blueprint);
+            boolean helmetAsArmor = helmetAsArmor(models, exportHelmetAsArmor);
+            Map<String, Integer> indices = Equipment3DTextures.indexTextures(models.getFirst().textures());
+            Set<EquipmentSlot> slots = EnumSet.noneOf(EquipmentSlot.class);
+            for (Equipment3DModel model : models) {
+                for (Equipment3DProfile.Piece piece : model.profile().pieces(helmetAsArmor)) {
+                    EquipmentSlot slot = slot(piece.pieceKey());
+                    if (slots.contains(slot) || minimum(piece.layer()).isAbove(maximum) || Equipment3DTextures.fallbackIndex(indices, piece.layer()) < 0) {
+                        continue;
+                    }
+                    if (model.hasFallbackFace(piece)) {
+                        slots.add(slot);
+                    }
+                }
+            }
+            return slots;
+        } catch (IOException | RuntimeException e) {
+            // Pack generation reports invalid projects. A failed preview must not replace the original equipment.
+            return Set.of();
+        }
+    }
+
+    private boolean generateSet(ModelBasedEquipment equipment, Equipment3DCemWriter.Variants variants, Equipment3DLayerWriter writer) throws IOException {
+        List<Equipment3DModel> models = readModels(equipment.blueprint());
+        boolean helmetAsArmor = helmetAsArmor(models, equipment.exportHelmetAsArmor());
         Key id = equipment.assetId();
         Map<Key, List<Layers>> assets = new LinkedHashMap<>();
         Equipment3DTextures textures = new Equipment3DTextures(id, models.getFirst().textures());
@@ -131,7 +167,7 @@ public final class Equipment3DPackGenerator {
             if (model.skippedNonCube() != 0) {
                 textures.warn("resource_pack.equipment3d.skipped_elements", Integer.toString(model.skippedNonCube()));
             }
-            Equipment3DModel.Baked baked = model.bake(sharedHelmet);
+            Equipment3DModel.Baked baked = model.bake(helmetAsArmor);
             boolean hasHead = !baked.headCubes().isEmpty() && Equipment3DHeadWriter.write(this.overlay(MinecraftVersion.V1_21_6), model, baked, equipment.assetForSlot(EquipmentSlot.HEAD), textures);
             if (baked.faces().isEmpty()) {
                 if (!hasHead) {
@@ -142,7 +178,7 @@ public final class Equipment3DPackGenerator {
             Equipment3DAtlas atlas = new Equipment3DAtlas(textures, baked.faces());
             Map<String, Key> pieceIds = new LinkedHashMap<>();
             Map<String, Integer> counts = new LinkedHashMap<>();
-            for (Equipment3DProfile.Piece piece : model.profile().pieces(sharedHelmet)) {
+            for (Equipment3DProfile.Piece piece : model.profile().pieces(helmetAsArmor)) {
                 Key asset = equipment.assetForSlot(slot(piece.pieceKey()));
                 Equipment3DLayer layer = new Equipment3DLayer(piece, atlas, this.options.reducedDrawCalls());
                 Layers output = this.writeLayers(
@@ -241,7 +277,7 @@ public final class Equipment3DPackGenerator {
 
     private void writeEquipment(Key asset, List<Layers> layers) throws IOException {
         ComponentBasedEquipment packed = new ComponentBasedEquipment(asset);
-        ComponentBasedEquipment flat = new ComponentBasedEquipment(asset.withSameNamespace(asset.value() + "_2d"));
+        ComponentBasedEquipment flat = new ComponentBasedEquipment(ModelBasedEquipment.flatAsset(asset));
         boolean fallback = layers.stream().anyMatch(layer -> layer.flat != null);
         // Unknown layer names invalidate the whole equipment asset. Each revision extends the previous JSON.
         for (MinecraftVersion version : LAYER_VERSIONS) {

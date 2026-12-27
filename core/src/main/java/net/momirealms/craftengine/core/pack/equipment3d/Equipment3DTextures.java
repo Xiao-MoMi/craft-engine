@@ -21,12 +21,13 @@ final class Equipment3DTextures {
     private final Equipment3DImage[] images;
     private final Equipment3DImage[] snapshots;
     private final Animation[] animations;
-    private final Map<String, Integer> indices = new LinkedHashMap<>();
+    private final Map<String, Integer> indices;
 
     Equipment3DTextures(Key id, List<Equipment3DModel.Texture> textures) throws IOException {
         this.id = id;
         this.fallbackId = id.withSameNamespace(id.value() + "_fallback");
         this.textures = textures;
+        this.indices = indexTextures(textures);
         this.images = new Equipment3DImage[textures.size()];
         this.animations = new Animation[textures.size()];
         for (int i = 0; i < textures.size(); i++) {
@@ -37,10 +38,19 @@ final class Equipment3DTextures {
                 } catch (IOException | IllegalArgumentException e) {
                     throw new IOException(TranslationManager.message("resource_pack.equipment3d.texture.decode", texture.name()), e);
                 }
-                this.indices.putIfAbsent(stripPng(texture.name()).toLowerCase(Locale.ROOT), i);
             }
         }
         this.snapshots = this.images.clone();
+    }
+
+    static Map<String, Integer> indexTextures(List<Equipment3DModel.Texture> textures) {
+        Map<String, Integer> indices = new LinkedHashMap<>();
+        for (Equipment3DModel.Texture texture : textures) {
+            if (texture.source() != null && !texture.source().isBlank()) {
+                indices.putIfAbsent(stripPng(texture.name()).toLowerCase(Locale.ROOT), texture.index());
+            }
+        }
+        return indices;
     }
 
     void warn(String key, String... arguments) {
@@ -90,12 +100,7 @@ final class Equipment3DTextures {
 
     @Nullable
     Key writeFallback(Path folder, String layer) throws IOException {
-        int index = this.findLayer(layer);
-        if (index == -1 && layer.equals("humanoid")) {
-            index = this.findLayer("layer_1");
-        } else if (index == -1 && layer.equals("humanoid_leggings")) {
-            index = this.findLayer("layer_2");
-        }
+        int index = fallbackIndex(this.indices, layer);
         if (this.fallbackLayers.add(layer)) {
             if (index < 0) {
                 this.warn("resource_pack.equipment3d.texture.no_fallback", layer);
@@ -110,14 +115,26 @@ final class Equipment3DTextures {
         return index == -1 ? null : this.fallbackId;
     }
 
-    private int findLayer(String layer) {
+    static int fallbackIndex(Map<String, Integer> indices, String layer) {
+        int index = findLayer(indices, layer);
+        if (index != -1) {
+            return index;
+        }
+        return switch (layer) {
+            case "humanoid" -> findLayer(indices, "layer_1");
+            case "humanoid_leggings" -> findLayer(indices, "layer_2");
+            default -> -1;
+        };
+    }
+
+    private static int findLayer(Map<String, Integer> indices, String layer) {
         String suffix = "_" + layer;
-        for (Map.Entry<String, Integer> entry : this.indices.entrySet()) {
+        for (Map.Entry<String, Integer> entry : indices.entrySet()) {
             if (entry.getKey().endsWith(suffix)) {
                 return entry.getValue();
             }
         }
-        return this.indices.getOrDefault(layer, -1);
+        return indices.getOrDefault(layer, -1);
     }
 
     BitSet prepare(List<Equipment3DModel.Face> faces) {

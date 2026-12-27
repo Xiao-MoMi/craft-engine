@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.core.item.setting;
 
+import net.momirealms.craftengine.core.entity.EquipmentSlot;
 import net.momirealms.craftengine.core.entity.projectile.ProjectileMeta;
+import net.momirealms.craftengine.core.item.equipment.ModelBasedEquipment;
 import net.momirealms.craftengine.core.item.processor.EquippableProcessor;
 import net.momirealms.craftengine.core.item.processor.FoodProcessor;
 import net.momirealms.craftengine.core.item.processor.ItemProcessor;
@@ -46,6 +48,8 @@ public final class ItemSettings {
     List<Key> ingredientSubstitutes = List.of();
     ItemEquipment equipment;
     EquipmentFallback equipmentFallback;
+    Double equipmentLodDistance;
+    Map<EquipmentSlot, EquipmentFallback> automaticFallbacks;
     Color dyeColor;
     Color fireworkColor;
     float keepOnDeathChance = 0f;
@@ -163,6 +167,8 @@ public final class ItemSettings {
         newSettings.tags = settings.tags;
         newSettings.equipment = settings.equipment;
         newSettings.equipmentFallback = settings.equipmentFallback;
+        newSettings.equipmentLodDistance = settings.equipmentLodDistance;
+        newSettings.automaticFallbacks = settings.automaticFallbacks;
         newSettings.repairable = settings.repairable;
         newSettings.anvilRepairItems = settings.anvilRepairItems;
         newSettings.anvilRepairMaterials = settings.anvilRepairMaterials;
@@ -325,7 +331,43 @@ public final class ItemSettings {
 
     public ItemSettings equipmentFallback(EquipmentFallback fallback) {
         this.equipmentFallback = fallback;
+        this.equipmentLodDistance = null;
+        this.updateAutomaticFallbacks();
         return this;
+    }
+
+    public ItemSettings equipmentLod(boolean enabled) {
+        return this.equipmentLodDistance(enabled ? null : 0d);
+    }
+
+    public ItemSettings equipmentLodDistance(@Nullable Double distance) {
+        this.equipmentFallback = null;
+        this.equipmentLodDistance = distance;
+        this.updateAutomaticFallbacks();
+        return this;
+    }
+
+    private void updateAutomaticFallbacks() {
+        this.automaticFallbacks = this.equipmentFallback == null && this.equipment != null && this.equipment.equipment() instanceof ModelBasedEquipment model
+                ? model.fallbacks(this.equipmentLodDistance) : null;
+    }
+
+    public boolean hasEquipmentLod() {
+        return this.equipmentFallback != null || (this.automaticFallbacks != null && !this.automaticFallbacks.isEmpty());
+    }
+
+    @Nullable
+    public EquipmentFallback resolveEquipmentFallback(EquipmentData data) {
+        if (data.assetId() == null) {
+            return null;
+        }
+        if (this.equipmentFallback != null) {
+            return this.equipmentFallback;
+        }
+        if (this.automaticFallbacks != null && this.equipment.equipment() instanceof ModelBasedEquipment model && data.assetId().equals(model.assetForSlot(data.slot()))) {
+            return this.automaticFallbacks.get(data.slot());
+        }
+        return null;
     }
 
     @Nullable
@@ -508,6 +550,7 @@ public final class ItemSettings {
 
     public ItemSettings equipment(ItemEquipment equipment) {
         this.equipment = equipment;
+        this.updateAutomaticFallbacks();
         return this;
     }
 

@@ -108,7 +108,7 @@ final class Equipment3DAtlas {
         return new Frame(mask);
     }
 
-    private static boolean hasArea(double[][] corners) {
+    static boolean hasArea(double[][] corners) {
         double[] second = null;
         boolean valid = false;
         for (double[] corner : corners) {

@@ -180,6 +180,17 @@ public final class ItemSettingsModifiers {
         }
     }));
     public static final ItemSettingsModifierType<ItemSettingsModifier> EQUIPMENT_LOD = register(Key.ce("equipment_lod"), (value -> {
+        if (value.is(Number.class)) {
+            double distance = value.getAsDouble(0);
+            if (!Double.isFinite(distance)) {
+                throw new KnownResourceException(ConfigConstants.PARSE_DOUBLE_FAILED, value.path(), value.value().toString());
+            }
+            return settings -> settings.equipmentLodDistance(distance);
+        }
+        if (value.is(Boolean.class) || value.is(String.class)) {
+            boolean enabled = value.getAsBoolean();
+            return settings -> settings.equipmentLod(enabled);
+        }
         EquipmentFallback fallback = EquipmentFallback.fromConfig(value.getAsSection());
         return settings -> settings.equipmentFallback(fallback);
     }));

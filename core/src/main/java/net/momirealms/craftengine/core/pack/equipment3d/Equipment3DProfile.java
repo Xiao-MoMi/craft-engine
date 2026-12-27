@@ -29,8 +29,8 @@ record Equipment3DProfile(String type, Map<String, Integer> aliases, List<Piece>
         return this.aliases.getOrDefault(normalize(name), -1);
     }
 
-    List<Piece> pieces(boolean sharedHelmet) {
-        if (!sharedHelmet && this.type.equals("humanoid")) {
+    List<Piece> pieces(boolean helmetAsArmor) {
+        if (!helmetAsArmor && this.type.equals("humanoid")) {
             return this.pieces.subList(1, this.pieces.size());
         }
         return this.pieces;
