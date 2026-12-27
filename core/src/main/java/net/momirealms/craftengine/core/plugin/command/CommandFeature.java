@@ -4,9 +4,9 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.core.plugin.Plugin;
 
-public interface CommandFeature<C> {
+public interface CommandFeature {
 
-    Command<C> createCommand(Command.Builder<C> builder);
+    Command createCommand(Command.Builder builder);
 
     String getFeatureID();
 
@@ -14,13 +14,13 @@ public interface CommandFeature<C> {
 
     void unregisterRelatedFunctions();
 
-    void handleFeedback(CommandContext<?> context, TranslatableComponent.Builder key, Component... args);
+    void handleFeedback(CommandContext context, TranslatableComponent.Builder key, Component... args);
 
-    void handleFeedback(C sender, TranslatableComponent.Builder key, Component... args);
+    void handleFeedback(CommandSourceStack source, TranslatableComponent.Builder key, Component... args);
 
-    CraftEngineCommandManager<C> commandManager();
+    CraftEngineCommandManager commandManager();
 
-    CommandConfig<C> commandConfig();
+    CommandConfig commandConfig();
 
     Plugin plugin();
 

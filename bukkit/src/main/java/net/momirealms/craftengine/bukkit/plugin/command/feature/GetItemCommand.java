@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
@@ -19,26 +18,22 @@ import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class GetItemCommand extends BukkitCommandFeature<CommandSender> {
+public final class GetItemCommand extends BukkitCommandFeature {
 
-    public GetItemCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public GetItemCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().itemManager().cachedCustomItemSuggestions())
                 .optional("amount", NumberParser.integerParser(1, 9999))
                 .handler(context -> {
-                    Player player = context.sender();
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                    if (serverPlayer == null) return;
+                    BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     int amount = context.getOrDefault("amount", 1);
                     NamespacedKey namespacedKey = context.get("id");
                     Key itemId = KeyUtils.namespacedKeyToKey(namespacedKey);

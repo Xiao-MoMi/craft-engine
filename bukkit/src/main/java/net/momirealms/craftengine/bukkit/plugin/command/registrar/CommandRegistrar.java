@@ -1,11 +1,13 @@
 package net.momirealms.craftengine.bukkit.plugin.command.registrar;
 
-import net.momirealms.craftengine.core.plugin.command.CommandTree;
-import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
 
 public interface CommandRegistrar {
 
-    void register(CommandTree<CommandSender> tree);
+    void register();
+
+    default void enable(JavaPlugin plugin) {
+    }
 
     void unregister();
 }

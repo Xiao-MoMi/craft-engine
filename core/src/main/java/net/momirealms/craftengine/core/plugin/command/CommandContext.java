@@ -5,21 +5,21 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
-public final class CommandContext<C> {
-    private final C sender;
-    private final Command<C> command;
+public final class CommandContext {
+    private final CommandSourceStack source;
+    private final Command command;
     private final Map<String, String> arguments;
     private final Map<String, Object> values = new HashMap<>();
     private final CommandFlags flags = new CommandFlags();
 
-    CommandContext(C sender, Command<C> command, Map<String, String> arguments) {
-        this.sender = sender;
+    CommandContext(CommandSourceStack source, Command command, Map<String, String> arguments) {
+        this.source = source;
         this.command = command;
         this.arguments = arguments;
     }
 
-    public C sender() {
-        return this.sender;
+    public CommandSourceStack source() {
+        return this.source;
     }
 
     public CommandFlags flags() {
@@ -45,25 +45,26 @@ public final class CommandContext<C> {
     }
 
     void parseAll() {
-        for (CommandComponent<C> component : this.command.components()) {
+        for (CommandComponent component : this.command.components()) {
             if (!component.isLiteral() && this.contains(component.name())) {
                 this.get(component.name());
             }
         }
-        String flagInput = this.arguments.get(CommandFlags.ARGUMENT_NAME);
+        String flagInput = this.flagInput();
         if (flagInput != null) {
             this.flags.parse(this.command.flags(), this, flagInput);
         }
     }
 
+    @Nullable
+    String flagInput() {
+        return this.arguments.get(CommandFlags.ARGUMENT_NAME);
+    }
+
     private Object parse(String name) {
         String input = this.arguments.get(name);
         if (input != null) {
-            for (CommandComponent<C> component : this.command.components()) {
-                if (!component.isLiteral() && component.name().equals(name)) {
-                    return component.parser().parse(this, input);
-                }
-            }
+            return this.command.argument(name).parser().parse(this, input);
         }
         throw new IllegalArgumentException("No argument named '" + name + "' in this command");
     }

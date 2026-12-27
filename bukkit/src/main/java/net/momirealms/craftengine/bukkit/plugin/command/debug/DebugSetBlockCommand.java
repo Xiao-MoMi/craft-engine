@@ -8,21 +8,21 @@ import net.momirealms.craftengine.core.block.UpdateFlags;
 import net.momirealms.craftengine.core.block.parser.BlockStateParser;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import org.bukkit.Location;
-import org.bukkit.command.CommandSender;
 
 
-public final class DebugSetBlockCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugSetBlockCommand extends BukkitCommandFeature {
 
-    public DebugSetBlockCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugSetBlockCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("location", LocationParser.INSTANCE)
                 .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> BlockStateParser.fillSuggestions(input).stream().map(Suggestion::suggestion).toList())
@@ -30,18 +30,17 @@ public final class DebugSetBlockCommand extends BukkitCommandFeature<CommandSend
                     String data = context.get("id");
                     ImmutableBlockState state = BlockStateParser.deserialize(data);
                     if (state == null) {
-                        plugin().senderFactory().wrap(context.sender()).sendMessage(
-                                DebugCommandOutput.error("Could not parse block state '" + data + "'"));
+                        context.source().sendMessage(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
                         return;
                     }
                     Location location = context.get("location");
                     boolean placed = CraftEngineBlocks.place(location, state, UpdateFlags.UPDATE_ALL, false);
-                    var sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(placed
+                    CommandSourceStack source = context.source();
+                    source.sendMessage(placed
                             ? DebugCommandOutput.success("Placed debug block")
                             : DebugCommandOutput.error("Failed to place debug block"));
-                    sender.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
-                    sender.sendMessage(DebugCommandOutput.value("State", state));
+                    source.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
+                    source.sendMessage(DebugCommandOutput.value("State", state));
                 });
     }
 

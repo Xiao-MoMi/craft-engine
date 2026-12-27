@@ -9,26 +9,25 @@ import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.command.CommandSender;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class DebugVisualStateUsageCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugVisualStateUsageCommand extends BukkitCommandFeature {
 
-    public DebugVisualStateUsageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugVisualStateUsageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> plugin().blockManager().blockStateArranger().keySet().stream().map(it -> Suggestion.suggestion(it.toString())).toList())
                 .handler(context -> {
@@ -36,16 +35,16 @@ public final class DebugVisualStateUsageCommand extends BukkitCommandFeature<Com
                     BukkitBlockManager blockManager = plugin().blockManager();
                     Key baseBlockId = Key.of(data);
                     List<BlockStateWrapper> appearances = blockManager.blockStateArranger().get(baseBlockId);
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     if (appearances == null) {
-                        sender.sendMessage(DebugCommandOutput.error("Unknown visual-state group '" + baseBlockId + "'"));
+                        source.sendMessage(DebugCommandOutput.error("Unknown visual-state group '" + baseBlockId + "'"));
                         return;
                     }
                     int i = 0;
-                    sender.sendMessage(DebugCommandOutput.title("Visual State Usage"));
-                    sender.sendMessage(DebugCommandOutput.value("Base block", baseBlockId));
-                    sender.sendMessage(DebugCommandOutput.value("Appearances", appearances.size()));
-                    sender.sendMessage(DebugCommandOutput.stateLegend());
+                    source.sendMessage(DebugCommandOutput.title("Visual State Usage"));
+                    source.sendMessage(DebugCommandOutput.value("Base block", baseBlockId));
+                    source.sendMessage(DebugCommandOutput.value("Appearances", appearances.size()));
+                    source.sendMessage(DebugCommandOutput.stateLegend());
                     VisualBlockStateAllocator allocator = blockManager.visualBlockStateAllocator();
                     Map<String, BlockStateWrapper> cachedStates = allocator.cachedBlockStates();
                     Map<BlockStateWrapper, String> reversed = new HashMap<>(cachedStates.size());
@@ -83,12 +82,12 @@ public final class DebugVisualStateUsageCommand extends BukkitCommandFeature<Com
                         batch.add(text);
                         i++;
                         if (batch.size() == 100) {
-                            sender.sendMessage(Component.text("  ").children(batch));
+                            source.sendMessage(Component.text("  ").children(batch));
                             batch.clear();
                         }
                     }
                     if (!batch.isEmpty()) {
-                        sender.sendMessage(Component.text("  ").children(batch));
+                        source.sendMessage(Component.text("  ").children(batch));
                         batch.clear();
                     }
                 });

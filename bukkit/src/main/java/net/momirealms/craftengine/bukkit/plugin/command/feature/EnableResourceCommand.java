@@ -9,21 +9,20 @@ import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 
 import java.io.IOException;
 
-public final class EnableResourceCommand extends BukkitCommandFeature<CommandSender> {
+public final class EnableResourceCommand extends BukkitCommandFeature {
 
-    public EnableResourceCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public EnableResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
-                .required("pack", StringParser.GREEDY, (context, input) -> plugin().packManager().loadedPacks().stream().filter(pack -> !pack.enabled()).map(pack -> Suggestion.suggestion(pack.name())).toList())
+                .required("pack", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> plugin().packManager().loadedPacks().stream().filter(pack -> !pack.enabled()).map(pack -> Suggestion.suggestion(pack.name())).toList())
                 .handler(context -> {
                     String packFolder = context.get("pack");
                     try {

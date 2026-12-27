@@ -9,15 +9,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-public final class CommandTree<C> {
-    private final Map<String, Node<C>> roots = new LinkedHashMap<>();
+public final class CommandTree {
+    private final Map<String, Node> roots = new LinkedHashMap<>();
 
-    public Collection<Node<C>> roots() {
+    public Collection<Node> roots() {
         return this.roots.values();
     }
 
     @Nullable
-    public Node<C> root(String name) {
+    public Node root(String name) {
         return this.roots.get(name);
     }
 
@@ -25,16 +25,16 @@ public final class CommandTree<C> {
         this.roots.clear();
     }
 
-    void insert(Command<C> command) {
-        Node<C> node = null;
-        for (CommandComponent<C> component : command.components()) {
+    void insert(Command command) {
+        Node node = null;
+        for (CommandComponent component : command.components()) {
             if (component.type() == CommandComponent.Type.OPTIONAL) {
                 node.setCommand(command);
             }
-            Map<String, Node<C>> siblings = node == null ? this.roots : node.children;
-            Node<C> next = siblings.get(component.name());
+            Map<String, Node> siblings = node == null ? this.roots : node.children;
+            Node next = siblings.get(component.name());
             if (next == null) {
-                next = new Node<>(component, command);
+                next = new Node(component, command);
                 siblings.put(component.name(), next);
             } else if (!component.isLiteral() || !next.component.isLiteral()) {
                 throw new IllegalStateException("Conflicting commands: '" + command.syntax() + "' and '" + next.owner.syntax() + "'");
@@ -45,48 +45,48 @@ public final class CommandTree<C> {
         node.setCommand(command);
     }
 
-    public static final class Node<C> {
-        private final CommandComponent<C> component;
-        private final Command<C> owner;
-        private final Map<String, Node<C>> children = new TreeMap<>();
-        private final Set<Command<C>> commands = new HashSet<>();
-        private Command<C> command;
+    public static final class Node {
+        private final CommandComponent component;
+        private final Command owner;
+        private final Map<String, Node> children = new TreeMap<>();
+        private final Set<Command> commands = new HashSet<>();
+        private Command command;
 
-        private Node(CommandComponent<C> component, Command<C> owner) {
+        private Node(CommandComponent component, Command owner) {
             this.component = component;
             this.owner = owner;
         }
 
-        private void setCommand(Command<C> command) {
+        private void setCommand(Command command) {
             if (this.command != null && this.command != command) {
                 throw new IllegalStateException("Conflicting commands: '" + command.syntax() + "' and '" + this.command.syntax() + "'");
             }
             this.command = command;
         }
 
-        public CommandComponent<C> component() {
+        public CommandComponent component() {
             return this.component;
         }
 
-        public Command<C> owner() {
+        public Command owner() {
             return this.owner;
         }
 
-        public Collection<Node<C>> children() {
+        public Collection<Node> children() {
             return this.children.values();
         }
 
         @Nullable
-        public Node<C> child(String name) {
+        public Node child(String name) {
             return this.children.get(name);
         }
 
-        public Set<Command<C>> commands() {
+        public Set<Command> commands() {
             return this.commands;
         }
 
         @Nullable
-        public Command<C> command() {
+        public Command command() {
             return this.command;
         }
     }

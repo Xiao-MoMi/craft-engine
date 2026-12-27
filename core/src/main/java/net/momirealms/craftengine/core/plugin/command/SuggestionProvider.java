@@ -3,7 +3,7 @@ package net.momirealms.craftengine.core.plugin.command;
 import java.util.Collection;
 
 @FunctionalInterface
-public interface SuggestionProvider<C> {
+public interface SuggestionProvider {
 
-    Collection<Suggestion> suggest(CommandContext<C> context, String input);
+    Collection<Suggestion> suggest(CommandContext context, String input);
 }

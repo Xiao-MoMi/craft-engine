@@ -10,7 +10,6 @@ import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -19,13 +18,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-public final class PackPresetAdminCommand extends BukkitCommandFeature<CommandSender> {
-    public PackPresetAdminCommand(CraftEngineCommandManager<CommandSender> manager, CraftEngine plugin) {
+public final class PackPresetAdminCommand extends BukkitCommandFeature {
+    public PackPresetAdminCommand(CraftEngineCommandManager manager, CraftEngine plugin) {
         super(manager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)

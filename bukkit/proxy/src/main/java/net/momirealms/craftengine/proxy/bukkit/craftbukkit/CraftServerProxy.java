@@ -14,4 +14,7 @@ public interface CraftServerProxy {
 
     @MethodInvoker(name = "getCommandMap")
     Object getCommandMap(Object target);
+
+    @MethodInvoker(name = "syncCommands", activeIf = "!has_patch=paper || max_version=1.20.5")
+    void syncCommands(Object target);
 }

@@ -20,19 +20,18 @@ import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
 
-public final class GiveItemCommand extends BukkitCommandFeature<CommandSender> {
+public final class GiveItemCommand extends BukkitCommandFeature {
 
-    public GiveItemCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public GiveItemCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)

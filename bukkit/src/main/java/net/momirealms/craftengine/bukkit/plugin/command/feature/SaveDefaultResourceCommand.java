@@ -9,19 +9,18 @@ import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 
 import java.io.IOException;
 import java.util.List;
 
-public final class SaveDefaultResourceCommand extends BukkitCommandFeature<CommandSender> {
+public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
 
-    public SaveDefaultResourceCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public SaveDefaultResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .optional("path", StringParser.GREEDY, (context, input) -> List.of(
                         Suggestion.suggestion("/default_assets"),

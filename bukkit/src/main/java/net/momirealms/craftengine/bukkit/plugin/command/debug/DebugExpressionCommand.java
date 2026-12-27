@@ -1,42 +1,36 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.plugin.context.expression.Expressions;
 import net.momirealms.craftengine.core.plugin.context.text.TextProviders;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class DebugExpressionCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugExpressionCommand extends BukkitCommandFeature {
 
-    public DebugExpressionCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugExpressionCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("expression", StringParser.GREEDY)
                 .handler(context -> {
-                    CommandSender sender = context.sender();
-                    BukkitServerPlayer serverPlayer = sender instanceof Player player ? BukkitAdaptor.adapt(player) : null;
-                    PlayerOptionalContext ctx = PlayerOptionalContext.of(serverPlayer);
+                    CommandSourceStack source = context.source();
+                    PlayerOptionalContext ctx = PlayerOptionalContext.of(source.player());
                     String resolved = TextProviders.fromString(context.<String>get("expression")).get(ctx).replace("\\<", "<"); // 与 ExpressionCondition 保持一致
-                    Sender ceSender = plugin().senderFactory().wrap(sender);
-                    ceSender.sendMessage(DebugCommandOutput.title("Expression"));
-                    ceSender.sendMessage(DebugCommandOutput.value("Resolved input", resolved));
+                    source.sendMessage(DebugCommandOutput.title("Expression"));
+                    source.sendMessage(DebugCommandOutput.value("Resolved input", resolved));
                     try {
                         double value = Expressions.evaluate(resolved);
-                        ceSender.sendMessage(DebugCommandOutput.value("Result", Double.toString(value)));
+                        source.sendMessage(DebugCommandOutput.value("Result", Double.toString(value)));
                     } catch (RuntimeException e) {
-                        ceSender.sendMessage(DebugCommandOutput.error("Invalid expression: " + String.valueOf(e.getMessage())));
+                        source.sendMessage(DebugCommandOutput.error("Invalid expression: " + String.valueOf(e.getMessage())));
                     }
                 });
     }

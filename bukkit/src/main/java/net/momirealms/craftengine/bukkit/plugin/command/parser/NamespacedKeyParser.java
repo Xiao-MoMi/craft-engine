@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.bukkit.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
@@ -22,7 +20,7 @@ public final class NamespacedKeyParser implements ArgumentParser<NamespacedKey> 
     private NamespacedKeyParser() {}
 
     @Override
-    public NamespacedKey parse(CommandContext<?> context, String input) {
+    public NamespacedKey parse(CommandContext context, String input) {
         int separator = input.indexOf(':');
         String namespace = separator == -1 ? NamespacedKey.MINECRAFT : input.substring(0, separator);
         String key = input.substring(separator + 1);
@@ -36,12 +34,7 @@ public final class NamespacedKeyParser implements ArgumentParser<NamespacedKey> 
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return ArgumentTypes.namespacedKey();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         return SUGGESTIONS;
     }
 }

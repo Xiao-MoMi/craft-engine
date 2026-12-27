@@ -1,33 +1,42 @@
 package net.momirealms.craftengine.bukkit.plugin.command;
 
 import net.kyori.adventure.util.Index;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.command.debug.*;
 import net.momirealms.craftengine.bukkit.plugin.command.feature.*;
-import net.momirealms.craftengine.bukkit.plugin.command.registrar.BukkitCommandRegistrar;
-import net.momirealms.craftengine.bukkit.plugin.command.registrar.CommandRegistrar;
-import net.momirealms.craftengine.bukkit.plugin.command.registrar.PaperCommandRegistrar;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.command.AbstractCommandManager;
 import net.momirealms.craftengine.core.plugin.command.CommandFeature;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
-import net.momirealms.craftengine.core.util.VersionHelper;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
+import net.momirealms.craftengine.core.plugin.command.CommandTree;
 
 import java.util.List;
-import java.util.Locale;
 
-public final class BukkitCommandManager extends AbstractCommandManager<CommandSender> {
-    private final BukkitCraftEngine plugin;
-    private final Index<String, CommandFeature<CommandSender>> index;
-    private final CommandRegistrar registrar;
+public final class BukkitCommandManager extends AbstractCommandManager {
+    private Index<String, CommandFeature> index;
+    private boolean initialized;
 
     public BukkitCommandManager(BukkitCraftEngine plugin) {
         super(plugin);
-        this.plugin = plugin;
-        this.index = Index.create(CommandFeature::getFeatureID, List.of(
+    }
+
+    public CommandTree commandTree() {
+        if (!this.initialized) {
+            this.registerDefaultFeatures();
+            this.initialized = true;
+        }
+        return super.commandTree;
+    }
+
+    @Override
+    public Index<String, CommandFeature> features() {
+        if (this.index == null) {
+            this.index = this.createFeatures();
+        }
+        return this.index;
+    }
+
+    private Index<String, CommandFeature> createFeatures() {
+        BukkitCraftEngine plugin = (BukkitCraftEngine) super.plugin;
+        return Index.create(CommandFeature::getFeatureID, List.of(
                 new ReloadCommand(this, plugin),
                 new GetItemCommand(this, plugin),
                 new GiveItemCommand(this, plugin),
@@ -99,43 +108,5 @@ public final class BukkitCommandManager extends AbstractCommandManager<CommandSe
                 new WorldSettingsCommand(this, plugin),
                 new SetDamageVisibilityCommand(this, plugin)
         ));
-        this.registrar = VersionHelper.hasPaperPatch && VersionHelper.isOrAbove1_20_6
-                ? new PaperCommandRegistrar(plugin.javaPlugin(), this)
-                : new BukkitCommandRegistrar(this);
-    }
-
-    @Override
-    protected void registerPlatformCommands() {
-        this.registrar.register(this.commandTree);
-    }
-
-    @Override
-    protected void unregisterPlatformCommands() {
-        this.registrar.unregister();
-    }
-
-    @Override
-    protected boolean hasPermission(CommandSender sender, String permission) {
-        return sender.hasPermission(permission);
-    }
-
-    @Override
-    protected Locale getLocale(CommandSender sender) {
-        if (sender instanceof Player player) {
-            BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-            if (serverPlayer == null) return null;
-            return serverPlayer.selectedLocale();
-        }
-        return null;
-    }
-
-    @Override
-    protected Sender wrapSender(CommandSender sender) {
-        return this.plugin.senderFactory().wrap(sender);
-    }
-
-    @Override
-    public Index<String, CommandFeature<CommandSender>> features() {
-        return this.index;
     }
 }

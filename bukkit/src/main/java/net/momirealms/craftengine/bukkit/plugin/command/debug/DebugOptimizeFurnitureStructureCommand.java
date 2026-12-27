@@ -5,10 +5,10 @@ import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyPars
 import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.NBTUtils;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.DoubleTag;
@@ -16,7 +16,6 @@ import net.momirealms.sparrow.nbt.ListTag;
 import net.momirealms.sparrow.nbt.Tag;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.command.CommandSender;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,14 +30,14 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandFeature {
 
-    public DebugOptimizeFurnitureStructureCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugOptimizeFurnitureStructureCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("world", WorldParser.INSTANCE)
                 .required("file", NamespacedKeyParser.INSTANCE, (context, input) -> {
@@ -59,20 +58,20 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
                     NamespacedKey file = context.get("file");
                     double offset = context.getOrDefault("y-offset", 0d);
                     Path filePath = world.getWorldFolder().toPath().resolve("generated").resolve(file.getNamespace()).resolve("structures").resolve(file.getKey() + ".nbt");
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(DebugCommandOutput.title("Optimize Furniture Structure"));
-                    sender.sendMessage(DebugCommandOutput.value("Structure", file));
-                    sender.sendMessage(DebugCommandOutput.value("Y offset", offset));
+                    CommandSourceStack source = context.source();
+                    source.sendMessage(DebugCommandOutput.title("Optimize Furniture Structure"));
+                    source.sendMessage(DebugCommandOutput.value("Structure", file));
+                    source.sendMessage(DebugCommandOutput.value("Y offset", offset));
                     if (!Files.exists(filePath)) {
-                        sender.sendMessage(DebugCommandOutput.error("Structure file not found"));
-                        sender.sendMessage(DebugCommandOutput.value("Path", filePath));
+                        source.sendMessage(DebugCommandOutput.error("Structure file not found"));
+                        source.sendMessage(DebugCommandOutput.value("Path", filePath));
                         return;
                     }
                     try (InputStream is = Files.newInputStream(filePath)) {
                         CompoundTag structureTag = NBTUtils.readCompressed(is);
                         ListTag entitiesTag = structureTag.getList("entities");
                         if (entitiesTag == null) {
-                            sender.sendMessage(DebugCommandOutput.error("Structure has no entity list"));
+                            source.sendMessage(DebugCommandOutput.error("Structure has no entity list"));
                             return;
                         }
                         int count = 0;
@@ -101,21 +100,21 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
                             toSave.add(entityTag);
                         }
                         if (count == 0) {
-                            sender.sendMessage(DebugCommandOutput.info("No furniture entities required changes"));
+                            source.sendMessage(DebugCommandOutput.info("No furniture entities required changes"));
                         } else {
                             structureTag.put("entities", toSave);
                             try (OutputStream os = Files.newOutputStream(filePath)) {
                                 NBTUtils.writeCompressed(structureTag, os);
                             } catch (IOException e) {
-                                sender.sendMessage(DebugCommandOutput.error("Could not write the structure file; see console"));
+                                source.sendMessage(DebugCommandOutput.error("Could not write the structure file; see console"));
                                 plugin().logger().error("Cannot write structure NBT file", e);
                                 return;
                             }
-                            sender.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
-                            sender.sendMessage(DebugCommandOutput.value("Modified entities", count));
+                            source.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
+                            source.sendMessage(DebugCommandOutput.value("Modified entities", count));
                         }
                     } catch (IOException e) {
-                        sender.sendMessage(DebugCommandOutput.error("Could not read the structure file; see console"));
+                        source.sendMessage(DebugCommandOutput.error("Could not read the structure file; see console"));
                         plugin().logger().error("Cannot read structure NBT file", e);
                     }
                 });

@@ -1,39 +1,36 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class DebugItemIdCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugItemIdCommand extends BukkitCommandFeature {
 
-    public DebugItemIdCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugItemIdCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    BukkitServerPlayer player = BukkitAdaptor.adapt(context.sender());
-                    if (player == null) return;
+                    BukkitServerPlayer player = this.requirePlayer(context);
 
                     Item item = player.getItemInHand(InteractionHand.MAIN_HAND);
-                    var sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     if (item.isEmpty()) {
-                        sender.sendMessage(DebugCommandOutput.error("The main hand is empty"));
+                        source.sendMessage(DebugCommandOutput.error("The main hand is empty"));
                         return;
                     }
 
-                    sender.sendMessage(DebugCommandOutput.title("Item ID"));
-                    sender.sendMessage(DebugCommandOutput.value("ID", item.id()));
+                    source.sendMessage(DebugCommandOutput.title("Item ID"));
+                    source.sendMessage(DebugCommandOutput.value("ID", item.id()));
                 });
     }
 

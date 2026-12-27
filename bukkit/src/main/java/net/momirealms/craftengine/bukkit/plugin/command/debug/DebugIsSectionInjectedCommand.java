@@ -3,36 +3,34 @@ package net.momirealms.craftengine.bukkit.plugin.command.debug;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.injector.WorldStorageInjector;
 import net.momirealms.craftengine.bukkit.util.LevelUtils;
+import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkAccessProxy;
 import org.bukkit.Chunk;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class DebugIsSectionInjectedCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugIsSectionInjectedCommand extends BukkitCommandFeature {
 
-    public DebugIsSectionInjectedCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugIsSectionInjectedCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    Player player = context.sender();
-                    Chunk chunk = player.getLocation().getChunk();
+                    CommandSourceStack source = context.source();
+                    Chunk chunk = LocationUtils.toLocation(source.position()).getChunk();
                     Object levelChunk = LevelUtils.getMinecraftChunk(chunk);
                     Object[] sections = ChunkAccessProxy.INSTANCE.getSections(levelChunk);
                     int i = 0;
-                    Sender sender = plugin().senderFactory().wrap(player);
-                    sender.sendMessage(DebugCommandOutput.title("Injected Chunk Sections"));
-                    sender.sendMessage(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
+                    source.sendMessage(DebugCommandOutput.title("Injected Chunk Sections"));
+                    source.sendMessage(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
                     for (Object section : sections) {
-                        sender.sendMessage(DebugCommandOutput.status("Section #" + i, WorldStorageInjector.isSectionInjected(section)));
+                        source.sendMessage(DebugCommandOutput.status("Section #" + i, WorldStorageInjector.isSectionInjected(section)));
                         i++;
                     }
                 });

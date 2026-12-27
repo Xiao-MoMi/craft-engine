@@ -1,11 +1,9 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.LocationParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
@@ -17,6 +15,7 @@ import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.world.BlockPos;
+import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerChunkCacheProxy;
@@ -25,45 +24,38 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.LevelAccessorProxy
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.feature.ConfiguredFeatureProxy;
 import org.bukkit.Location;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class PlaceFeatureCommand extends BukkitCommandFeature<CommandSender> {
+public final class PlaceFeatureCommand extends BukkitCommandFeature {
     private static final int[][] CHUNK_OFFSETS = {
             {-1, -1}, {0, -1}, {1, -1},
             {-1, 0},  {0, 0},  {1, 0},
             {-1, 1},  {0, 1},  {1, 1}
     };
 
-    public PlaceFeatureCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public PlaceFeatureCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("feature", NamespacedKeyParser.INSTANCE, (context, input) -> BukkitWorldManager.instance().cachedConfiguredFeaturesSuggestion())
                 .optional("location", LocationParser.INSTANCE)
                 .handler(context -> {
                     Key id = KeyUtils.namespacedKeyToKey(context.get("feature"));
                     Object feature = BukkitWorldManager.instance().configuredFeatureHolderById(id);
-                    Player sender = context.sender();
                     if (feature == null) {
-                        handleFeedback(sender, MessageConstants.COMMAND_PLACE_FEATURE_INVALID, Component.text(id.asString()));
+                        this.handleFeedback(context, MessageConstants.COMMAND_PLACE_FEATURE_INVALID, Component.text(id.asString()));
                         return;
                     }
-                    BukkitServerPlayer player = BukkitAdaptor.adapt(sender);
-                    if (player == null) return;
-                    BlockPos pos;
-                    if (context.contains("location")) {
-                        Location location = context.get("location");
-                        pos = new BlockPos(location.getBlockX(), location.getBlockY(), location.getBlockZ());
-                    } else {
-                        pos = new BlockPos(MiscUtils.floor(player.x()), MiscUtils.floor(player.y()), MiscUtils.floor(player.z()));
-                    }
-                    Object level = player.world().minecraftWorld();
+                    WorldPosition origin = context.source().position();
+                    Location location = context.getOrDefault("location", null);
+                    BlockPos pos = location == null
+                            ? new BlockPos(MiscUtils.floor(origin.x()), MiscUtils.floor(origin.y()), MiscUtils.floor(origin.z()))
+                            : LocationUtils.toBlockPos(location);
+                    Object level = origin.world().minecraftWorld();
                     Object configuredFeature = HolderProxy.INSTANCE.value(feature);
                     int chunkX = pos.x >> 4;
                     int chunkZ = pos.z >> 4;
@@ -71,16 +63,23 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature<CommandSende
                         int targetX = chunkX + offset[0];
                         int targetZ = chunkZ + offset[1];
                         if (!LevelProxy.INSTANCE.isLoaded(level, BlockPosProxy.INSTANCE.newInstance(targetX << 4, 0, targetZ << 4))) {
-                            handleFeedback(sender, MessageConstants.COMMAND_CHUNK_NOT_LOADED);
+                            this.handleFeedback(context, MessageConstants.COMMAND_CHUNK_NOT_LOADED);
                             return;
                         }
                     }
                     Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(ServerLevelProxy.INSTANCE.getChunkSource(level));
                     Object randomSource = LevelAccessorProxy.INSTANCE.getRandom(level);
                     if (ConfiguredFeatureProxy.INSTANCE.place(configuredFeature, level, chunkGenerator, randomSource, LocationUtils.toBlockPos(pos))) {
-                        handleFeedback(sender, MessageConstants.COMMAND_PLACE_FEATURE_SUCCESS, Component.text(id.asString()), Component.text(pos.x), Component.text(pos.y), Component.text(pos.z));
+                        this.handleFeedback(
+                                context,
+                                MessageConstants.COMMAND_PLACE_FEATURE_SUCCESS,
+                                Component.text(id.asString()),
+                                Component.text(pos.x),
+                                Component.text(pos.y),
+                                Component.text(pos.z)
+                        );
                     } else {
-                        handleFeedback(sender, MessageConstants.COMMAND_PLACE_FEATURE_FAILED);
+                        this.handleFeedback(context, MessageConstants.COMMAND_PLACE_FEATURE_FAILED);
                     }
                 });
     }

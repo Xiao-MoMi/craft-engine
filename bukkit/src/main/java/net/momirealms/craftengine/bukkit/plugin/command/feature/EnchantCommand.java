@@ -20,7 +20,6 @@ import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Pair;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
-import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -30,15 +29,15 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.Collection;
 
-public final class EnchantCommand extends BukkitCommandFeature<CommandSender> {
+public final class EnchantCommand extends BukkitCommandFeature {
 
-    public EnchantCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public EnchantCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @SuppressWarnings("deprecation")
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("entity", SelectorParser.ENTITIES)
                 .required("enchantment", NamespacedKeyParser.INSTANCE, (context, input) -> Registry.ENCHANTMENT.stream()

@@ -13,18 +13,16 @@ import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.Timestamp;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
 
-public final class ReloadCommand extends BukkitCommandFeature<CommandSender> {
-    public ReloadCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+public final class ReloadCommand extends BukkitCommandFeature {
+    public ReloadCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @SuppressWarnings("DuplicatedCode")
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .optional("content", EnumParser.enumParser(ReloadArgument.class))
@@ -42,7 +40,7 @@ public final class ReloadCommand extends BukkitCommandFeature<CommandSender> {
                                         Component.text(reloadResult.asyncTime()),
                                         Component.text(reloadResult.syncTime())
                                 );
-                                if (reloadResult.issues() != 0 && context.sender() instanceof Player) {
+                                if (reloadResult.issues() != 0 && context.source().isPlayerSource()) {
                                     handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_ISSUES, Component.text(reloadResult.issues()));
                                 }
                             } else {
@@ -70,7 +68,7 @@ public final class ReloadCommand extends BukkitCommandFeature<CommandSender> {
                                         Component.text(reloadResult.asyncTime()),
                                         Component.text(reloadResult.syncTime())
                                 );
-                                if (reloadResult.issues() != 0 && context.sender() instanceof Player) {
+                                if (reloadResult.issues() != 0 && context.source().isPlayerSource()) {
                                     handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_ISSUES, Component.text(reloadResult.issues()));
                                 }
                             } else {
@@ -85,7 +83,7 @@ public final class ReloadCommand extends BukkitCommandFeature<CommandSender> {
                                         Component.text(reloadResult.asyncTime()),
                                         Component.text(reloadResult.syncTime())
                                 );
-                                if (reloadResult.issues() != 0 && context.sender() instanceof Player) {
+                                if (reloadResult.issues() != 0 && context.source().isPlayerSource()) {
                                     handleFeedback(context, MessageConstants.COMMAND_RELOAD_CONFIG_ISSUES, Component.text(reloadResult.issues()));
                                 }
                                 try {

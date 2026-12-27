@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.core.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.BoolArgumentType;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
@@ -17,7 +15,7 @@ public final class BooleanParser implements ArgumentParser<Boolean> {
     private BooleanParser() {}
 
     @Override
-    public Boolean parse(CommandContext<?> context, String input) {
+    public Boolean parse(CommandContext context, String input) {
         if ("true".equalsIgnoreCase(input)) {
             return Boolean.TRUE;
         }
@@ -34,17 +32,7 @@ public final class BooleanParser implements ArgumentParser<Boolean> {
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return BoolArgumentType.bool();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         return SUGGESTIONS;
-    }
-
-    @Override
-    public boolean hasClientSuggestions() {
-        return true;
     }
 }

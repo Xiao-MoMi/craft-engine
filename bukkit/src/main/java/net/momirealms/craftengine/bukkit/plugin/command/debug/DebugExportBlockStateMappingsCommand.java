@@ -6,26 +6,25 @@ import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.BlockRegistryMirror;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.plugin.network.NetworkManager;
-import org.bukkit.command.CommandSender;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public final class DebugExportBlockStateMappingsCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugExportBlockStateMappingsCommand extends BukkitCommandFeature {
 
-    public DebugExportBlockStateMappingsCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugExportBlockStateMappingsCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .handler(context -> {
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     int vanillaStates = plugin().blockManager().vanillaBlockStateCount();
                     int totalStates = BlockRegistryMirror.size();
                     int exportedVanillaStates = 0;
@@ -40,11 +39,13 @@ public final class DebugExportBlockStateMappingsCommand extends BukkitCommandFea
                             for (int stateId = 0; stateId < totalStates; stateId++) {
                                 // 只导出实际发给原版客户端的非恒等映射。
                                 int targetId = networkManager.remapBlockState(stateId, false);
-                                if (targetId == stateId) continue;
-                                String source = stateId < vanillaStates
+                                if (targetId == stateId) {
+                                    continue;
+                                }
+                                String sourceState = stateId < vanillaStates
                                         ? BlockRegistryMirror.byId(stateId).getAsString()
                                         : BlockManager.createCustomBlockKey(stateId - vanillaStates).asString();
-                                writer.name(source).value(BlockRegistryMirror.byId(targetId).getAsString());
+                                writer.name(sourceState).value(BlockRegistryMirror.byId(targetId).getAsString());
                                 if (stateId < vanillaStates) {
                                     exportedVanillaStates++;
                                 } else {
@@ -55,14 +56,14 @@ public final class DebugExportBlockStateMappingsCommand extends BukkitCommandFea
                         }
                     } catch (IOException e) {
                         plugin().logger().warn("Failed to export block state mappings", e);
-                        sender.sendMessage(DebugCommandOutput.error("Failed to export block state mappings"));
-                        sender.sendMessage(DebugCommandOutput.value("Output", output));
+                        source.sendMessage(DebugCommandOutput.error("Failed to export block state mappings"));
+                        source.sendMessage(DebugCommandOutput.value("Output", output));
                         return;
                     }
-                    sender.sendMessage(DebugCommandOutput.success("Exported block state mappings"));
-                    sender.sendMessage(DebugCommandOutput.value("Vanilla States", exportedVanillaStates));
-                    sender.sendMessage(DebugCommandOutput.value("Custom States", exportedCustomStates));
-                    sender.sendMessage(DebugCommandOutput.value("Output", output));
+                    source.sendMessage(DebugCommandOutput.success("Exported block state mappings"));
+                    source.sendMessage(DebugCommandOutput.value("Vanilla States", exportedVanillaStates));
+                    source.sendMessage(DebugCommandOutput.value("Custom States", exportedCustomStates));
+                    source.sendMessage(DebugCommandOutput.value("Output", output));
                 });
     }
 

@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.core.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
@@ -27,7 +25,7 @@ public final class EnumParser<E extends Enum<E>> implements ArgumentParser<E> {
     }
 
     @Override
-    public E parse(CommandContext<?> context, String input) {
+    public E parse(CommandContext context, String input) {
         for (E value : this.values) {
             if (value.name().equalsIgnoreCase(input)) {
                 return value;
@@ -38,12 +36,7 @@ public final class EnumParser<E extends Enum<E>> implements ArgumentParser<E> {
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return StringArgumentType.word();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         return this.suggestions;
     }
 }

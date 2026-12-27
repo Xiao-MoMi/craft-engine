@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.core.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandFlags;
 
@@ -11,13 +9,8 @@ public enum StringParser implements ArgumentParser<String> {
     GREEDY_FLAG_YIELDING;
 
     @Override
-    public String parse(CommandContext<?> context, String input) {
+    public String parse(CommandContext context, String input) {
         return input;
-    }
-
-    @Override
-    public ArgumentType<?> clientType() {
-        return this == SINGLE ? StringArgumentType.word() : StringArgumentType.greedyString();
     }
 
     @Override

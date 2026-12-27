@@ -27,21 +27,26 @@ import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.Clientbo
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundEventsProxy;
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundSourceProxy;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.*;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-public final class TotemAnimationCommand extends BukkitCommandFeature<CommandSender> {
-    public static final Object FIX_TOTEM_SOUND_PACKET = ClientboundSoundPacketProxy.INSTANCE.newInstance(HolderProxy.INSTANCE.direct(SoundEventsProxy.TOTEM_USE), SoundSourceProxy.MUSIC, 0, Integer.MIN_VALUE, 0, 0, 0, 0);
+public final class TotemAnimationCommand extends BukkitCommandFeature {
 
-    public TotemAnimationCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public TotemAnimationCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
+    public static Object fixTotemSoundPacket() {
+        return TotemSoundPacketHolder.PACKET;
+    }
+
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .flag(CommandFlag.of("no-sound"))
@@ -113,5 +118,18 @@ public final class TotemAnimationCommand extends BukkitCommandFeature<CommandSen
     @Override
     public String getFeatureID() {
         return "totem_animation";
+    }
+
+    private static final class TotemSoundPacketHolder {
+        private static final Object PACKET = ClientboundSoundPacketProxy.INSTANCE.newInstance(
+                HolderProxy.INSTANCE.direct(SoundEventsProxy.TOTEM_USE),
+                SoundSourceProxy.MUSIC,
+                0,
+                Integer.MIN_VALUE,
+                0,
+                0,
+                0,
+                0
+        );
     }
 }

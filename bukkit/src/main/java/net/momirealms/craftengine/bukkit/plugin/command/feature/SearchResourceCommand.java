@@ -17,21 +17,20 @@ import net.momirealms.craftengine.core.registry.BuiltInRegistries;
 import net.momirealms.craftengine.core.registry.Holder;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-public final class SearchResourceCommand extends BukkitCommandFeature<CommandSender> {
+public final class SearchResourceCommand extends BukkitCommandFeature {
 
-    public SearchResourceCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public SearchResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("type", NamespacedKeyParser.INSTANCE, (context, input) -> BuiltInRegistries.CONFIG_PARSER.entrySet().stream()
                         .map(Map.Entry::getValue)

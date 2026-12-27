@@ -1,43 +1,39 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
-import net.momirealms.craftengine.bukkit.world.BukkitWorld;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.Key;
+import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
-public final class DebugDimensionCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugDimensionCommand extends BukkitCommandFeature {
 
-    public DebugDimensionCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugDimensionCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    Player player = context.sender();
-                    BukkitWorld world = BukkitAdaptor.adapt(player.getWorld());
+                    CommandSourceStack source = context.source();
+                    World world = source.position().world();
                     Key dimension = world.dimension();
                     Object dimensionTypeHolder = LevelProxy.INSTANCE.getDimensionTypeRegistration(world.minecraftWorld());
                     String dimensionType = HolderProxy.ReferenceProxy.CLASS.isInstance(dimensionTypeHolder)
                             ? KeyUtils.unwrapHolder(dimensionTypeHolder).asString()
                             : "<unregistered>";
 
-                    Sender sender = plugin().senderFactory().wrap(player);
-                    sender.sendMessage(DebugCommandOutput.title("Dimension"));
-                    sender.sendMessage(DebugCommandOutput.value("Bukkit world", world.name()));
-                    sender.sendMessage(DebugCommandOutput.value("Dimension", dimension.asString()));
-                    sender.sendMessage(DebugCommandOutput.value("Dimension type", dimensionType));
+                    source.sendMessage(DebugCommandOutput.title("Dimension"));
+                    source.sendMessage(DebugCommandOutput.value("Bukkit world", world.name()));
+                    source.sendMessage(DebugCommandOutput.value("Dimension", dimension.asString()));
+                    source.sendMessage(DebugCommandOutput.value("Dimension type", dimensionType));
                 });
     }
 

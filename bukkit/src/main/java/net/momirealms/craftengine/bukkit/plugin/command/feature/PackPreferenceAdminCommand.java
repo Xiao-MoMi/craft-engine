@@ -11,7 +11,6 @@ import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -20,13 +19,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-public final class PackPreferenceAdminCommand extends BukkitCommandFeature<CommandSender> {
-    public PackPreferenceAdminCommand(CraftEngineCommandManager<CommandSender> manager, CraftEngine plugin) {
+public final class PackPreferenceAdminCommand extends BukkitCommandFeature {
+    public PackPreferenceAdminCommand(CraftEngineCommandManager manager, CraftEngine plugin) {
         super(manager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYERS)

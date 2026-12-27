@@ -11,52 +11,51 @@ import net.momirealms.craftengine.core.pack.allocator.BlockStateCandidate;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.command.CommandSender;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugAutoStateUsageCommand extends BukkitCommandFeature {
 
-    public DebugAutoStateUsageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugAutoStateUsageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> this.suggestGroups())
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
-                        context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        context.source().sendMessage("The plugin is reloading. Please wait until the process is complete.");
                         return;
                     }
                     String group = context.get("id");
                     BukkitBlockManager blockManager = plugin().blockManager();
                     VisualBlockStateAllocator allocator = blockManager.visualBlockStateAllocator();
                     AutoStateGroup stateGroup = allocator.groupById(group);
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     if (stateGroup == null) {
-                        sender.sendMessage(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
+                        source.sendMessage(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
                         return;
                     }
                     List<BlockStateCandidate> candidates = allocator.candidates(stateGroup);
                     if (candidates.isEmpty()) {
-                        sender.sendMessage(DebugCommandOutput.warning("Auto-state group '" + group + "' has no candidates"));
+                        source.sendMessage(DebugCommandOutput.warning("Auto-state group '" + group + "' has no candidates"));
                         return;
                     }
                     int i = 0;
-                    sender.sendMessage(DebugCommandOutput.title("Auto State Usage"));
-                    sender.sendMessage(DebugCommandOutput.value("Group", stateGroup.id()));
-                    sender.sendMessage(DebugCommandOutput.value("Candidates", candidates.size()));
-                    sender.sendMessage(DebugCommandOutput.stateLegend());
+                    source.sendMessage(DebugCommandOutput.title("Auto State Usage"));
+                    source.sendMessage(DebugCommandOutput.value("Group", stateGroup.id()));
+                    source.sendMessage(DebugCommandOutput.value("Candidates", candidates.size()));
+                    source.sendMessage(DebugCommandOutput.stateLegend());
                     Map<String, BlockStateWrapper> cachedStates = allocator.cachedBlockStates();
                     Map<BlockStateWrapper, String> reversed = new HashMap<>(cachedStates.size());
                     for (Map.Entry<String, BlockStateWrapper> entry : cachedStates.entrySet()) {
@@ -95,12 +94,12 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                         batch.add(text);
                         i++;
                         if (batch.size() == 100) {
-                            sender.sendMessage(Component.text("  ").children(batch));
+                            source.sendMessage(Component.text("  ").children(batch));
                             batch.clear();
                         }
                     }
                     if (!batch.isEmpty()) {
-                        sender.sendMessage(Component.text("  ").children(batch));
+                        source.sendMessage(Component.text("  ").children(batch));
                         batch.clear();
                     }
                 });

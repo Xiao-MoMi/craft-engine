@@ -13,25 +13,26 @@ import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.parser.BooleanParser;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 
-public final class ToggleEntityCullingCommand extends BukkitCommandFeature<CommandSender> {
+public final class ToggleEntityCullingCommand extends BukkitCommandFeature {
 
-    public ToggleEntityCullingCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public ToggleEntityCullingCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYER)
                 .optional("state", BooleanParser.INSTANCE)
                 .handler(context -> {
                     if (!Config.enableEntityCulling()) {
-                        plugin().senderFactory().wrap(context.sender()).sendMessage(Component.text("Entity culling is not enabled on this server").color(NamedTextColor.RED));
+                        if (!context.flags().hasFlag(FlagKeys.SILENT)) {
+                            context.source().sendMessage(Component.text("Entity culling is not enabled on this server").color(NamedTextColor.RED));
+                        }
                         return;
                     }
                     Player player = context.get("player");

@@ -2,7 +2,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
@@ -20,37 +19,31 @@ import net.momirealms.craftengine.core.util.TagParser;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 
 import java.util.List;
 
-public final class ItemComponentCommand extends BukkitCommandFeature<CommandSender> {
+public final class ItemComponentCommand extends BukkitCommandFeature {
     private final Action action;
-    private final List<Suggestion> componentSuggestions;
 
-    public ItemComponentCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin, Action action) {
+    public ItemComponentCommand(CraftEngineCommandManager commandManager, CraftEngine plugin, Action action) {
         super(commandManager, plugin);
         this.action = action;
-        this.componentSuggestions = VersionHelper.COMPONENT_RELEASE
-                ? RegistryProxy.INSTANCE.keySet(BuiltInRegistriesProxy.DATA_COMPONENT_TYPE).stream()
-                  .map(Object::toString)
-                  .map(Suggestion::suggestion)
-                  .toList()
-                : List.of();
+    }
+
+    public static List<Suggestion> componentSuggestions() {
+        return VersionHelper.COMPONENT_RELEASE ? ComponentSuggestions.VALUES : List.of();
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
-        Command.Builder<Player> command = builder
-                .senderType(Player.class)
-                .required("component", NamespacedKeyParser.INSTANCE, (context, input) -> ItemComponentCommand.this.componentSuggestions);
+    public Command.Builder assembleCommand(Command.Builder builder) {
+        Command.Builder command = builder
+                .playerOnly()
+                .required("component", NamespacedKeyParser.INSTANCE, (context, input) -> componentSuggestions());
         if (this.action == Action.ADD) {
             command = command.required("snbt", StringParser.GREEDY);
         }
         return command.handler(context -> {
-            BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(context.sender());
-            if (serverPlayer == null) return;
+            BukkitServerPlayer serverPlayer = this.requirePlayer(context);
             Item itemInHand = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND);
             if (itemInHand.isEmpty()) {
                 handleFeedback(context, MessageConstants.COMMAND_PLAYER_ITEMLESS, Component.text(serverPlayer.name()));
@@ -93,6 +86,13 @@ public final class ItemComponentCommand extends BukkitCommandFeature<CommandSend
     @Override
     public boolean isAvailable() {
         return VersionHelper.COMPONENT_RELEASE;
+    }
+
+    private static final class ComponentSuggestions {
+        private static final List<Suggestion> VALUES = RegistryProxy.INSTANCE.keySet(BuiltInRegistriesProxy.DATA_COMPONENT_TYPE).stream()
+                .map(Object::toString)
+                .map(Suggestion::suggestion)
+                .toList();
     }
 
     public enum Action {

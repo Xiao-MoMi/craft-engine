@@ -8,6 +8,7 @@ import net.momirealms.craftengine.bukkit.world.BukkitWorld;
 import net.momirealms.craftengine.bukkit.world.chunk.storage.PersistentDataContainerStorage;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
@@ -17,7 +18,6 @@ import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.chunk.storage.*;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import org.bukkit.World;
-import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -31,12 +31,12 @@ import java.util.Locale;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public final class MigrateWorldStorageCommand extends BukkitCommandFeature<CommandSender> {
+public final class MigrateWorldStorageCommand extends BukkitCommandFeature {
     private static final int CHUNKS_PER_REGION = 32;
     private static final int PROGRESS_INTERVAL = 100;
     private static volatile boolean migrationInProgress = false;
 
-    public MigrateWorldStorageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public MigrateWorldStorageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
@@ -73,37 +73,37 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder.required("world", WorldParser.INSTANCE)
                 .required("direction", EnumParser.enumParser(Direction.class))
                 .required("type", EnumParser.enumParser(StorageType.class), (context, input) -> suggestStorageTypes())
                 .handler(context -> {
+                    CommandSourceStack source = context.source();
                     if (!VersionHelper.hasPaperPatch) {
-                        context.sender().sendMessage("Spigot is not supported");
+                        source.sendMessage("Spigot is not supported");
                         return;
                     }
 
                     if (migrationInProgress) {
-                        context.sender().sendMessage("Another migration is already in progress. Please wait until it finishes.");
+                        source.sendMessage("Another migration is already in progress. Please wait until it finishes.");
                         return;
                     }
 
                     migrationInProgress = true;
 
-                    CommandSender sender = context.sender();
                     World world = context.get("world");
                     Direction direction = context.get("direction");
                     StorageType specifiedType = context.get("type");
                     StorageType configType = Config.chunkStorageType();
 
                     if (specifiedType != StorageType.MCA && specifiedType != StorageType.PDC && specifiedType != StorageType.LINEAR) {
-                        sender.sendMessage("You can only migrate worlds from/to MCA, PDC or LINEAR.");
+                        source.sendMessage("You can only migrate worlds from/to MCA, PDC or LINEAR.");
                         migrationInProgress = false;
                         return;
                     }
 
                     if (specifiedType == configType) {
-                        sender.sendMessage("Specified storage type is the same as current storage type: " + specifiedType + ".");
+                        source.sendMessage("Specified storage type is the same as current storage type: " + specifiedType + ".");
                         migrationInProgress = false;
                         return;
                     }
@@ -114,14 +114,14 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
 
                     Path regionFolder = getRegionFolder(world, sourceType);
                     if (!Files.isDirectory(regionFolder)) {
-                        sender.sendMessage("Cannot find region folder: " + regionFolder);
+                        source.sendMessage("Cannot find region folder: " + regionFolder);
                         migrationInProgress = false;
                         return;
                     }
 
                     List<ChunkPos> regions = getRegionPositions(regionFolder, sourceType);
                     if (regions.isEmpty()) {
-                        sender.sendMessage("Cannot find any region file in: " + regionFolder);
+                        source.sendMessage("Cannot find any region file in: " + regionFolder);
                         migrationInProgress = false;
                         return;
                     }
@@ -140,12 +140,22 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
 
                     ExecutorService executor = newMigrationExecutor(world.getName());
 
-                    sender.sendMessage("Starting storage migration for world: " + world.getName() +
+                    source.sendMessage("Starting storage migration for world: " + world.getName() +
                             ". Source: " + sourceType + ", target: " + targetType +
                             ", regions: " + regions.size() +
                             ", chunks to check: " + stats.total);
 
-                    migrateChunks(sender, regions, world, targetStorage, sourceStorage, stats, executor, createdStorage, direction == Direction.TO ? targetType : null);
+                    this.migrateChunks(
+                            source,
+                            regions,
+                            world,
+                            targetStorage,
+                            sourceStorage,
+                            stats,
+                            executor,
+                            createdStorage,
+                            direction == Direction.TO ? targetType : null
+                    );
                 });
     }
 
@@ -178,10 +188,17 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
         return Executors.newFixedThreadPool(migrationThreads(), threadFactory);
     }
 
-    private void migrateChunks(CommandSender sender, List<ChunkPos> regions, World world,
-                               WorldDataStorage targetStorage, WorldDataStorage sourceStorage,
-                               MigrationStats stats, ExecutorService executor,
-                               WorldDataStorage createdStorage, @Nullable StorageType restartHintType) {
+    private void migrateChunks(
+            CommandSourceStack source,
+            List<ChunkPos> regions,
+            World world,
+            WorldDataStorage targetStorage,
+            WorldDataStorage sourceStorage,
+            MigrationStats stats,
+            ExecutorService executor,
+            WorldDataStorage createdStorage,
+            @Nullable StorageType restartHintType
+    ) {
         // PDC 数据存在 vanilla 区块上，涉及 PDC 时必须先拿到区块本体；
         // MCA/LINEAR 的源存储可以直接回答区块是否存在，无需把区块加载进服务器
         boolean requiresWorldChunk = sourceStorage instanceof PersistentDataContainerStorage
@@ -212,7 +229,14 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                finishMigration(sender, world, createdStorage, stats, executor, restartHintType);
+                this.finishMigration(
+                        source,
+                        world,
+                        createdStorage,
+                        stats,
+                        executor,
+                        restartHintType
+                );
             }
         }, "craftengine-storage-migration-producer-" + world.getName());
         producer.setDaemon(true);
@@ -250,8 +274,14 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
         }
     }
 
-    private void finishMigration(CommandSender sender, World world, WorldDataStorage createdStorage, MigrationStats stats,
-                                 ExecutorService executor, @Nullable StorageType restartHintType) {
+    private void finishMigration(
+            CommandSourceStack source,
+            World world,
+            WorldDataStorage createdStorage,
+            MigrationStats stats,
+            ExecutorService executor,
+            @Nullable StorageType restartHintType
+    ) {
         try {
             createdStorage.close();
         } catch (Exception e) {
@@ -269,9 +299,9 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
                 ", failed: " + stats.failed.get();
 
         this.plugin().logger().info(message);
-        sender.sendMessage(message);
+        source.sendMessage(message);
         if (restartHintType != null) {
-            sender.sendMessage("Now switch chunk-system.storage-type to '" + restartHintType.name().toLowerCase(Locale.ROOT) +
+            source.sendMessage("Now switch chunk-system.storage-type to '" + restartHintType.name().toLowerCase(Locale.ROOT) +
                     "' in the configuration, then restart the server.");
         }
     }

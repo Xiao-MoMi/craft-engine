@@ -11,17 +11,16 @@ import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature {
 
-    public DebugItemModelObfuscationCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugItemModelObfuscationCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .optional("state", EnumParser.enumParser(State.class))
@@ -31,8 +30,8 @@ public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature
                     Player target;
                     if (selected != null) {
                         target = selected;
-                    } else if (context.sender() instanceof Player self) {
-                        target = self;
+                    } else if (context.source().player() instanceof BukkitServerPlayer self) {
+                        target = self.platformPlayer();
                     } else {
                         this.handleFeedback(context, MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_TARGET_REQUIRED);
                         return;

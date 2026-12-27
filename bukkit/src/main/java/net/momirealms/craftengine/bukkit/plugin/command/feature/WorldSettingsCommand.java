@@ -13,7 +13,6 @@ import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.util.Tristate;
 import net.momirealms.craftengine.core.world.CEWorld;
 import org.bukkit.World;
-import org.bukkit.command.CommandSender;
 
 import java.util.List;
 import java.util.Locale;
@@ -21,15 +20,15 @@ import java.util.Locale;
 import static net.momirealms.craftengine.core.plugin.locale.MessageConstants.*;
 import static net.momirealms.craftengine.core.world.WorldSettings.SETTINGS;
 
-public final class WorldSettingsCommand extends BukkitCommandFeature<CommandSender> {
+public final class WorldSettingsCommand extends BukkitCommandFeature {
     private static final List<Suggestion> SUGGESTIONS = SETTINGS.stream().map(Suggestion::suggestion).toList();
 
-    public WorldSettingsCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public WorldSettingsCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("world", WorldParser.INSTANCE)
                 .required("setting", StringParser.SINGLE, (context, input) -> SUGGESTIONS)

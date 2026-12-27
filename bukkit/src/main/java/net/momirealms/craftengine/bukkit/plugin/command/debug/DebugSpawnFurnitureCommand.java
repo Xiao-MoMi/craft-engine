@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.entity.furniture.FurnitureDefinition;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
@@ -16,19 +17,18 @@ import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 
 import java.util.List;
 import java.util.Optional;
 
-public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature {
 
-    public DebugSpawnFurnitureCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugSpawnFurnitureCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .required("location", LocationParser.INSTANCE)
                 .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().furnitureManager().cachedSuggestions())
@@ -47,8 +47,7 @@ public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature<Comma
                     Optional<FurnitureDefinition> optionalCustomFurniture = furnitureManager.furnitureById(id);
                     if (optionalCustomFurniture.isEmpty()) {
                         if (!context.flags().hasFlag("silent")) {
-                            plugin().senderFactory().wrap(context.sender()).sendMessage(
-                                    DebugCommandOutput.error("Unknown furniture '" + id + "'"));
+                            context.source().sendMessage(DebugCommandOutput.error("Unknown furniture '" + id + "'"));
                         }
                         return;
                     }
@@ -58,11 +57,11 @@ public final class DebugSpawnFurnitureCommand extends BukkitCommandFeature<Comma
                     boolean playSound = context.flags().hasFlag("silent");
                     CraftEngineFurniture.place(location, furnitureDefinition, variant, playSound);
                     if (!context.flags().hasFlag("silent")) {
-                        var sender = plugin().senderFactory().wrap(context.sender());
-                        sender.sendMessage(DebugCommandOutput.success("Spawned debug furniture"));
-                        sender.sendMessage(DebugCommandOutput.value("Furniture", id));
-                        sender.sendMessage(DebugCommandOutput.value("Variant", variant));
-                        sender.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
+                        CommandSourceStack source = context.source();
+                        source.sendMessage(DebugCommandOutput.success("Spawned debug furniture"));
+                        source.sendMessage(DebugCommandOutput.value("Furniture", id));
+                        source.sendMessage(DebugCommandOutput.value("Variant", variant));
+                        source.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
                     }
                 });
     }

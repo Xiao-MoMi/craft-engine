@@ -1,15 +1,17 @@
 package net.momirealms.craftengine.bukkit.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
+import net.momirealms.craftengine.proxy.minecraft.commands.arguments.selector.EntitySelectorParserProxy;
+import net.momirealms.craftengine.proxy.minecraft.commands.arguments.selector.EntitySelectorProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
@@ -17,21 +19,18 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 public final class SelectorParser<T> implements ArgumentParser<T> {
-    public static final SelectorParser<Player> PLAYER = new SelectorParser<>(true, entities -> (Player) entities.getFirst(), ArgumentTypes::player);
-    public static final SelectorParser<Collection<Player>> PLAYERS = new SelectorParser<>(true, SelectorParser::toPlayers, ArgumentTypes::players);
-    public static final SelectorParser<Collection<Entity>> ENTITIES = new SelectorParser<>(false, entities -> entities, ArgumentTypes::entities);
+    public static final SelectorParser<Player> PLAYER = new SelectorParser<>(true, entities -> (Player) entities.getFirst());
+    public static final SelectorParser<Collection<Player>> PLAYERS = new SelectorParser<>(true, SelectorParser::toPlayers);
+    public static final SelectorParser<Collection<Entity>> ENTITIES = new SelectorParser<>(false, entities -> entities);
 
     private final boolean playersOnly;
     private final Function<List<Entity>, T> mapper;
-    private final Supplier<ArgumentType<?>> clientType;
 
-    private SelectorParser(boolean playersOnly, Function<List<Entity>, T> mapper, Supplier<ArgumentType<?>> clientType) {
+    private SelectorParser(boolean playersOnly, Function<List<Entity>, T> mapper) {
         this.playersOnly = playersOnly;
         this.mapper = mapper;
-        this.clientType = clientType;
     }
 
     private static Collection<Player> toPlayers(List<Entity> entities) {
@@ -43,23 +42,29 @@ public final class SelectorParser<T> implements ArgumentParser<T> {
     }
 
     @Override
-    public T parse(CommandContext<?> context, String input) {
-        List<Entity> entities;
+    public T parse(CommandContext context, String input) {
+        StringReader reader = new StringReader(input);
+        List<?> selected;
         try {
-            entities = Bukkit.selectEntities((CommandSender) context.sender(), input);
-        } catch (IllegalArgumentException e) {
-            String message = e.getCause() instanceof CommandSyntaxException syntaxException ? syntaxException.getRawMessage().getString() : e.getMessage();
-            throw new CommandParseException(Component.text(message));
+            Object parser = EntitySelectorParserProxy.INSTANCE.newInstance(reader, true);
+            Object selector = EntitySelectorParserProxy.INSTANCE.parse(parser, true);
+            if (reader.canRead()) {
+                throw new CommandParseException(Component.text("Spurious trailing data in selector: " + input));
+            }
+            selected = EntitySelectorProxy.INSTANCE.findEntities(selector, context.source().minecraftSource());
+        } catch (CommandSyntaxException e) {
+            throw new CommandParseException(Component.text(e.getRawMessage().getString()));
         }
-        if (entities.isEmpty()) {
+        if (selected.isEmpty()) {
             throw new CommandParseException(this.playersOnly ? "argument.entity.notfound.player" : "argument.entity.notfound.entity");
         }
-        if (this.playersOnly) {
-            for (Entity entity : entities) {
-                if (!(entity instanceof Player)) {
-                    throw new CommandParseException(Component.translatable("argument.player.entities", "Only players may be affected by this command, but the provided selector includes entities"));
-                }
+        List<Entity> entities = new ArrayList<>(selected.size());
+        for (Object handle : selected) {
+            Entity entity = EntityProxy.INSTANCE.getBukkitEntity(handle);
+            if (this.playersOnly && !(entity instanceof Player)) {
+                throw new CommandParseException(Component.translatable("argument.player.entities", "Only players may be affected by this command, but the provided selector includes entities"));
             }
+            entities.add(entity);
         }
         if (this == PLAYER && entities.size() > 1) {
             throw new CommandParseException(Component.translatable("argument.player.toomany", "Only one player is allowed, but the provided selector allows more than one"));
@@ -94,15 +99,11 @@ public final class SelectorParser<T> implements ArgumentParser<T> {
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return this.clientType.get();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         List<Suggestion> suggestions = new ArrayList<>();
+        BukkitCommandSourceStack source = (BukkitCommandSourceStack) context.source();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!(context.sender() instanceof Player sender) || sender.canSee(player)) {
+            if (source.canSee(player)) {
                 suggestions.add(Suggestion.suggestion(player.getName()));
             }
         }
@@ -114,10 +115,5 @@ public final class SelectorParser<T> implements ArgumentParser<T> {
             suggestions.add(Suggestion.suggestion("@e"));
         }
         return suggestions;
-    }
-
-    @Override
-    public boolean hasClientSuggestions() {
-        return true;
     }
 }

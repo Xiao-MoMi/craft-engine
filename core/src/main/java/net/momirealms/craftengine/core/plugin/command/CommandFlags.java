@@ -59,7 +59,16 @@ public final class CommandFlags {
         return token.length() > 1;
     }
 
-    void parse(List<CommandFlag<?>> flags, CommandContext<?> context, String input) {
+    static int findAfterText(List<CommandFlag<?>> flags, String input, int start) {
+        for (int space = input.indexOf(" -", start); space != -1; space = input.indexOf(" -", space + 2)) {
+            if (startsWithFlag(flags, input, space + 1)) {
+                return space + 1;
+            }
+        }
+        return -1;
+    }
+
+    void parse(List<CommandFlag<?>> flags, CommandContext context, String input) {
         int cursor = 0;
         while (cursor < input.length()) {
             if (input.charAt(cursor) == ' ') {
@@ -110,7 +119,7 @@ public final class CommandFlags {
         }
     }
 
-    static List<Suggestion> suggest(List<CommandFlag<?>> flags, CommandContext<?> context, String input) {
+    static List<Suggestion> suggest(List<CommandFlag<?>> flags, CommandContext context, String input) {
         int lastStart = input.lastIndexOf(' ') + 1;
         String current = input.substring(lastStart);
         Set<CommandFlag<?>> used = new HashSet<>();

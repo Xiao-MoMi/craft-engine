@@ -1,17 +1,12 @@
 package net.momirealms.craftengine.bukkit.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
-import net.momirealms.craftengine.core.util.VersionHelper;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.command.BlockCommandSender;
-import org.bukkit.entity.Entity;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -25,7 +20,7 @@ public final class LocationParser implements ArgumentParser<Location> {
     private LocationParser() {}
 
     @Override
-    public Location parse(CommandContext<?> context, String input) {
+    public Location parse(CommandContext context, String input) {
         String[] tokens = input.split(" ");
         if (tokens.length != AXES) {
             throw new CommandParseException(
@@ -47,10 +42,10 @@ public final class LocationParser implements ArgumentParser<Location> {
         if (locals != 0 && locals != AXES) {
             throw new CommandParseException("argument.parse.failure.location.mixed_local_absolute");
         }
-        Location origin = origin(context.sender());
         if (locals == AXES) {
-            return addLocal(origin, values);
+            return addLocal(LocationUtils.toLocation(context.source().anchoredPosition()), values);
         }
+        Location origin = LocationUtils.toLocation(context.source().position());
         origin.setX(tokens[0].startsWith("~") ? origin.getX() + values[0] : values[0]);
         origin.setY(tokens[1].startsWith("~") ? origin.getY() + values[1] : values[1]);
         origin.setZ(tokens[2].startsWith("~") ? origin.getZ() + values[2] : values[2]);
@@ -77,17 +72,6 @@ public final class LocationParser implements ArgumentParser<Location> {
         );
     }
 
-    private static Location origin(Object sender) {
-        if (sender instanceof BlockCommandSender blockSender) {
-            return blockSender.getBlock().getLocation();
-        }
-        if (sender instanceof Entity entity) {
-            return entity.getLocation();
-        }
-        return new Location(Bukkit.getWorlds().getFirst(), 0, 0, 0);
-    }
-
-    // 局部坐标 ^left ^up ^forward，以发送者朝向建立坐标系
     private static Location addLocal(Location origin, double[] values) {
         double yaw = Math.toRadians(origin.getYaw() + 90);
         double pitch = Math.toRadians(-origin.getPitch());
@@ -108,12 +92,7 @@ public final class LocationParser implements ArgumentParser<Location> {
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return VersionHelper.isOrAbove1_21 ? ArgumentTypes.finePosition() : ArgumentTypes.blockPosition();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         if (!input.isEmpty() && !input.endsWith(" ")) {
             return List.of();
         }
@@ -125,10 +104,5 @@ public final class LocationParser implements ArgumentParser<Location> {
             suggestions.add(Suggestion.suggestion(builder.toString()));
         }
         return suggestions;
-    }
-
-    @Override
-    public boolean hasClientSuggestions() {
-        return true;
     }
 }

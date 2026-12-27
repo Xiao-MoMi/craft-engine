@@ -1,7 +1,5 @@
 package net.momirealms.craftengine.bukkit.plugin.command.parser;
 
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
@@ -20,7 +18,7 @@ public final class WorldParser implements ArgumentParser<World> {
     private WorldParser() {}
 
     @Override
-    public World parse(CommandContext<?> context, String input) {
+    public World parse(CommandContext context, String input) {
         World world = Bukkit.getWorld(input);
         if (world == null) {
             throw new CommandParseException("argument.parse.failure.world", Component.text(input));
@@ -29,12 +27,7 @@ public final class WorldParser implements ArgumentParser<World> {
     }
 
     @Override
-    public ArgumentType<?> clientType() {
-        return StringArgumentType.word();
-    }
-
-    @Override
-    public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
+    public Collection<Suggestion> suggest(CommandContext context, String input) {
         List<World> worlds = Bukkit.getWorlds();
         List<Suggestion> suggestions = new ArrayList<>(worlds.size());
         for (World world : worlds) {

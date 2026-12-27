@@ -8,35 +8,44 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-public final class Command<C> {
-    private final List<CommandComponent<C>> components;
+public final class Command {
+    private final List<CommandComponent> components;
     private final List<CommandFlag<?>> flags;
-    private final Class<?> senderType;
+    private final boolean playerOnly;
     private final String permission;
-    private final Consumer<CommandContext<C>> handler;
+    private final Consumer<CommandContext> handler;
 
-    private Command(Builder<C> builder) {
+    private Command(Builder builder) {
         this.components = List.copyOf(builder.components);
         this.flags = List.copyOf(builder.flags);
-        this.senderType = builder.senderType;
+        this.playerOnly = builder.playerOnly;
         this.permission = builder.permission;
         this.handler = Objects.requireNonNull(builder.handler, "handler");
     }
 
-    public static <C> Builder<C> builder(String root) {
-        return new Builder<C>().literal(root);
+    public static Builder builder(String root) {
+        return new Builder().literal(root);
     }
 
-    public List<CommandComponent<C>> components() {
+    public List<CommandComponent> components() {
         return this.components;
+    }
+
+    CommandComponent argument(String name) {
+        for (CommandComponent component : this.components) {
+            if (!component.isLiteral() && component.name().equals(name)) {
+                return component;
+            }
+        }
+        throw new IllegalArgumentException("No argument named '" + name + "' in this command");
     }
 
     public List<CommandFlag<?>> flags() {
         return this.flags;
     }
 
-    public Class<?> senderType() {
-        return this.senderType;
+    public boolean playerOnly() {
+        return this.playerOnly;
     }
 
     @Nullable
@@ -44,13 +53,13 @@ public final class Command<C> {
         return this.permission;
     }
 
-    public Consumer<CommandContext<C>> handler() {
+    public Consumer<CommandContext> handler() {
         return this.handler;
     }
 
     public String syntax() {
         StringBuilder builder = new StringBuilder();
-        for (CommandComponent<C> component : this.components) {
+        for (CommandComponent component : this.components) {
             if (!builder.isEmpty()) {
                 builder.append(' ');
             }
@@ -74,63 +83,62 @@ public final class Command<C> {
         return builder.append(']').toString();
     }
 
-    public static final class Builder<C> {
-        private final List<CommandComponent<C>> components = new ArrayList<>();
+    public static final class Builder {
+        private final List<CommandComponent> components = new ArrayList<>();
         private final List<CommandFlag<?>> flags = new ArrayList<>();
-        private Class<?> senderType = Object.class;
+        private boolean playerOnly;
         private String permission;
-        private Consumer<CommandContext<C>> handler;
+        private Consumer<CommandContext> handler;
 
         private Builder() {}
 
-        public Builder<C> literal(String name) {
+        public Builder literal(String name) {
             return this.component(name, CommandComponent.Type.LITERAL, null, null);
         }
 
-        public Builder<C> required(String name, ArgumentParser<?> parser) {
+        public Builder required(String name, ArgumentParser<?> parser) {
             return this.component(name, CommandComponent.Type.REQUIRED, parser, null);
         }
 
-        public Builder<C> required(String name, ArgumentParser<?> parser, SuggestionProvider<C> suggestions) {
+        public Builder required(String name, ArgumentParser<?> parser, SuggestionProvider suggestions) {
             return this.component(name, CommandComponent.Type.REQUIRED, parser, suggestions);
         }
 
-        public Builder<C> optional(String name, ArgumentParser<?> parser) {
+        public Builder optional(String name, ArgumentParser<?> parser) {
             return this.component(name, CommandComponent.Type.OPTIONAL, parser, null);
         }
 
-        public Builder<C> optional(String name, ArgumentParser<?> parser, SuggestionProvider<C> suggestions) {
+        public Builder optional(String name, ArgumentParser<?> parser, SuggestionProvider suggestions) {
             return this.component(name, CommandComponent.Type.OPTIONAL, parser, suggestions);
         }
 
-        private Builder<C> component(String name, CommandComponent.Type type, ArgumentParser<?> parser, SuggestionProvider<C> suggestions) {
-            this.components.add(new CommandComponent<>(name, type, parser, suggestions));
+        private Builder component(String name, CommandComponent.Type type, ArgumentParser<?> parser, SuggestionProvider suggestions) {
+            this.components.add(new CommandComponent(name, type, parser, suggestions));
             return this;
         }
 
-        public Builder<C> flag(CommandFlag<?> flag) {
+        public Builder flag(CommandFlag<?> flag) {
             this.flags.add(flag);
             return this;
         }
 
-        public Builder<C> permission(@Nullable String permission) {
+        public Builder permission(@Nullable String permission) {
             this.permission = permission == null || permission.isEmpty() ? null : permission;
             return this;
         }
 
-        @SuppressWarnings("unchecked")
-        public <N extends C> Builder<N> senderType(Class<N> senderType) {
-            this.senderType = senderType;
-            return (Builder<N>) this;
+        public Builder playerOnly() {
+            this.playerOnly = true;
+            return this;
         }
 
-        public Builder<C> handler(Consumer<CommandContext<C>> handler) {
+        public Builder handler(Consumer<CommandContext> handler) {
             this.handler = handler;
             return this;
         }
 
-        public Command<C> build() {
-            return new Command<>(this);
+        public Command build() {
+            return new Command(this);
         }
     }
 }
