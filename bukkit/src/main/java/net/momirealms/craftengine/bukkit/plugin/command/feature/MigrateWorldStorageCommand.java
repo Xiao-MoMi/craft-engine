@@ -62,19 +62,21 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
         return Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
     }
 
+    private static List<Suggestion> suggestStorageTypes() {
+        List<Suggestion> suggestions = new ArrayList<>(2);
+        for (StorageType type : StorageType.values()) {
+            if (type != Config.chunkStorageType() && type != StorageType.NONE) {
+                suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
+            }
+        }
+        return suggestions;
+    }
+
     @Override
     public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder.required("world", WorldParser.INSTANCE)
                 .required("direction", EnumParser.enumParser(Direction.class))
-                .required("type", EnumParser.enumParser(StorageType.class), (context, input) -> {
-                    List<Suggestion> suggestions = new ArrayList<>(2);
-                    for (StorageType type : StorageType.values()) {
-                        if (type != Config.chunkStorageType() && type != StorageType.NONE) {
-                            suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
-                        }
-                    }
-                    return suggestions;
-                })
+                .required("type", EnumParser.enumParser(StorageType.class), (context, input) -> suggestStorageTypes())
                 .handler(context -> {
                     if (!VersionHelper.hasPaperPatch) {
                         context.sender().sendMessage("Spigot is not supported");

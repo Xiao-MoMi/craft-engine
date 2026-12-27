@@ -32,19 +32,7 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
     @Override
     public Command.Builder<? extends CommandSender> assembleCommand(Command.Builder<CommandSender> builder) {
         return builder
-                .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> {
-                    if (plugin().isReloading()) {
-                        return List.of();
-                    }
-                    List<String> suggestions = new ArrayList<>();
-                    VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
-                    for (AutoStateGroup stateGroup : allocator.groups()) {
-                        if (!allocator.candidates(stateGroup).isEmpty()) {
-                            suggestions.addAll(stateGroup.ids());
-                        }
-                    }
-                    return suggestions.stream().map(Suggestion::suggestion).toList();
-                })
+                .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> this.suggestGroups())
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
                         context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");
@@ -116,6 +104,20 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                         batch.clear();
                     }
                 });
+    }
+
+    private List<Suggestion> suggestGroups() {
+        if (plugin().isReloading()) {
+            return List.of();
+        }
+        List<String> suggestions = new ArrayList<>();
+        VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
+        for (AutoStateGroup stateGroup : allocator.groups()) {
+            if (!allocator.candidates(stateGroup).isEmpty()) {
+                suggestions.addAll(stateGroup.ids());
+            }
+        }
+        return suggestions.stream().map(Suggestion::suggestion).toList();
     }
 
     @Override
