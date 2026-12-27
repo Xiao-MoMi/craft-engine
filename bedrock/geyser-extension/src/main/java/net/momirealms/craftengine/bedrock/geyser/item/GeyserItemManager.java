@@ -124,7 +124,6 @@ public final class GeyserItemManager {
                 definition = variant.head();
                 this.registerDefinition(item, definition, registration, inventory, headElytra);
                 registration.headIdentifiers.put(primaryId, definition.bedrockIdentifier().toString());
-                registration.patches.put(primaryId, GeyserItemComponentPatches.withoutWearable(item.componentPatch()));
             }
         } catch (RuntimeException exception) {
             registration.failed++;
