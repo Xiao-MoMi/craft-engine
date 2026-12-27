@@ -86,19 +86,19 @@ public abstract class BrigadierCommandCompiler<S> {
             }
             result = argument.requires(requirement).executes(executor).build();
         }
-        boolean suggestsFlags = false;
+        CommandComponent optional = null;
         for (CommandTree.Node child : node.children()) {
             CommandComponent next = child.component();
-            if (next.type() == CommandComponent.Type.OPTIONAL && this.hasSuggestions(next)) {
-                suggestsFlags = true;
+            if (next.type() == CommandComponent.Type.OPTIONAL) {
+                optional = next;
             }
             result.addChild(this.compileNode(child));
         }
         if (command != null && !command.flags().isEmpty() && component.parser() != StringParser.GREEDY_FLAG_YIELDING && component.parser() != StringParser.GREEDY) {
             RequiredArgumentBuilder<S, ?> flags = RequiredArgumentBuilder.argument(CommandFlags.ARGUMENT_NAME, this.argumentType(StringParser.GREEDY));
-            // 同层可选参数已经提供标志时，只向服务端请求一次补全。
-            if (!suggestsFlags) {
-                flags.suggests(this.wrapSuggestions(this.suggestions(null, command)));
+            // 原生补全的可选参数由同层 flags 节点处理标志，仍需保留当前位置的参数信息。
+            if (optional == null || !this.hasSuggestions(optional)) {
+                flags.suggests(this.wrapSuggestions(this.suggestions(optional, command)));
             }
             result.addChild(flags.requires(requirement).executes(executor).build());
         }
@@ -347,7 +347,7 @@ public abstract class BrigadierCommandCompiler<S> {
                     }
                     input = input.substring(start < 0 ? input.lastIndexOf(' ') + 1 : start);
                 }
-            } else if (!optional || (input.contains(" ") && !input.startsWith("-"))) {
+            } else if (!optional || !input.startsWith("-")) {
                 return;
             }
         }
