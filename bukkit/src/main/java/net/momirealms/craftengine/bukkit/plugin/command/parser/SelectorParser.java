@@ -19,17 +19,10 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-@SuppressWarnings("UnstableApiUsage")
 public final class SelectorParser<T> implements ArgumentParser<T> {
-    public static final SelectorParser<Player> PLAYER = new SelectorParser<>(
-            true, entities -> (Player) entities.getFirst(), () -> ArgumentTypes.player()
-    );
-    public static final SelectorParser<Collection<Player>> PLAYERS = new SelectorParser<>(
-            true, SelectorParser::toPlayers, () -> ArgumentTypes.players()
-    );
-    public static final SelectorParser<Collection<Entity>> ENTITIES = new SelectorParser<>(
-            false, entities -> entities, () -> ArgumentTypes.entities()
-    );
+    public static final SelectorParser<Player> PLAYER = new SelectorParser<>(true, entities -> (Player) entities.getFirst(), ArgumentTypes::player);
+    public static final SelectorParser<Collection<Player>> PLAYERS = new SelectorParser<>(true, SelectorParser::toPlayers, ArgumentTypes::players);
+    public static final SelectorParser<Collection<Entity>> ENTITIES = new SelectorParser<>(false, entities -> entities, ArgumentTypes::entities);
 
     private final boolean playersOnly;
     private final Function<List<Entity>, T> mapper;

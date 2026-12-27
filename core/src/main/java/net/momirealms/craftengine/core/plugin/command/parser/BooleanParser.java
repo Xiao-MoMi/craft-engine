@@ -24,6 +24,12 @@ public final class BooleanParser implements ArgumentParser<Boolean> {
         if ("false".equalsIgnoreCase(input)) {
             return Boolean.FALSE;
         }
+        if (input.equals("1")) {
+            return Boolean.TRUE;
+        }
+        if (input.equals("0")) {
+            return Boolean.FALSE;
+        }
         throw new CommandParseException("argument.parse.failure.boolean", Component.text(input));
     }
 

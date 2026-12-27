@@ -20,12 +20,12 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.command.UnknownCommandEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
 import java.util.Set;
 
 // 适用于 1.20.6+ 的 Paper，COMMANDS 事件会在数据包重载后再次触发，因此每次都重新编译命令树
-@SuppressWarnings("UnstableApiUsage")
 public final class PaperCommandRegistrar implements CommandRegistrar, Listener {
     private final JavaPlugin plugin;
     private final BukkitCommandManager manager;
@@ -74,12 +74,14 @@ public final class PaperCommandRegistrar implements CommandRegistrar, Listener {
 
     private record PaperArgumentType(RawArgumentType type) implements CustomArgumentType<String, Object> {
 
+        @NotNull
         @Override
-        public String parse(StringReader reader) throws CommandSyntaxException {
+        public String parse(@NotNull StringReader reader) throws CommandSyntaxException {
             return this.type.parse(reader);
         }
 
         @SuppressWarnings("unchecked")
+        @NotNull
         @Override
         public ArgumentType<Object> getNativeType() {
             return (ArgumentType<Object>) this.type.clientType();

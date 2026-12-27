@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-@SuppressWarnings("UnstableApiUsage")
 public final class LocationParser implements ArgumentParser<Location> {
     public static final LocationParser INSTANCE = new LocationParser();
     private static final int AXES = 3;
@@ -29,8 +28,13 @@ public final class LocationParser implements ArgumentParser<Location> {
     public Location parse(CommandContext<?> context, String input) {
         String[] tokens = input.split(" ");
         if (tokens.length != AXES) {
-            throw new CommandParseException("argument.parse.failure.location.invalid_format",
-                    Component.text(input), Component.text("x"), Component.text("y"), Component.text("z"));
+            throw new CommandParseException(
+                    "argument.parse.failure.location.invalid_format",
+                    Component.text(input),
+                    Component.text("x"),
+                    Component.text("y"),
+                    Component.text("z")
+            );
         }
         int locals = 0;
         double[] values = new double[AXES];
@@ -65,8 +69,12 @@ public final class LocationParser implements ArgumentParser<Location> {
             }
         } catch (NumberFormatException ignored) {
         }
-        throw new CommandParseException("argument.parse.failure.number",
-                Component.text(token), Component.text(String.valueOf(-Double.MAX_VALUE)), Component.text(String.valueOf(Double.MAX_VALUE)));
+        throw new CommandParseException(
+                "argument.parse.failure.number",
+                Component.text(token),
+                Component.text(String.valueOf(-Double.MAX_VALUE)),
+                Component.text(String.valueOf(Double.MAX_VALUE))
+        );
     }
 
     private static Location origin(Object sender) {

@@ -79,8 +79,7 @@ public final class BukkitCommandRegistrar implements CommandRegistrar {
             String input = this.input(args);
             int offset = input.lastIndexOf(' ') + 1;
             List<String> completions = new ArrayList<>();
-            for (Suggestion suggestion : BukkitCommandRegistrar.this.dispatcher
-                    .getCompletionSuggestions(BukkitCommandRegistrar.this.dispatcher.parse(input, sender)).join().getList()) {
+            for (Suggestion suggestion : BukkitCommandRegistrar.this.dispatcher.getCompletionSuggestions(BukkitCommandRegistrar.this.dispatcher.parse(input, sender)).join().getList()) {
                 String applied = suggestion.apply(input);
                 if (applied.toLowerCase(Locale.ROOT).startsWith(input.substring(0, offset).toLowerCase(Locale.ROOT))) {
                     completions.add(applied.substring(offset));

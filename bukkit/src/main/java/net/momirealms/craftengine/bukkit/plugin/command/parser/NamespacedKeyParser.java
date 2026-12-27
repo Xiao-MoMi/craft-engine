@@ -13,7 +13,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.regex.Pattern;
 
-@SuppressWarnings("UnstableApiUsage")
 public final class NamespacedKeyParser implements ArgumentParser<NamespacedKey> {
     public static final NamespacedKeyParser INSTANCE = new NamespacedKeyParser();
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9._-]+");

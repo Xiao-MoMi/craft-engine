@@ -10,7 +10,9 @@ import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 public final class WorldParser implements ArgumentParser<World> {
     public static final WorldParser INSTANCE = new WorldParser();
@@ -33,6 +35,11 @@ public final class WorldParser implements ArgumentParser<World> {
 
     @Override
     public Collection<Suggestion> suggest(CommandContext<?> context, String input) {
-        return Bukkit.getWorlds().stream().map(world -> Suggestion.suggestion(world.getName())).toList();
+        List<World> worlds = Bukkit.getWorlds();
+        List<Suggestion> suggestions = new ArrayList<>(worlds.size());
+        for (World world : worlds) {
+            suggestions.add(Suggestion.suggestion(world.getName()));
+        }
+        return suggestions;
     }
 }

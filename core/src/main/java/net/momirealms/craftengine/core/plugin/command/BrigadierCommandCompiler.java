@@ -11,6 +11,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.core.util.StringUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
@@ -39,7 +40,6 @@ public final class BrigadierCommandCompiler<S, C> {
         this.clientSuggestions = clientSuggestions;
     }
 
-    @SuppressWarnings("unchecked")
     public LiteralCommandNode<S> compile(CommandTree.Node<C> root) {
         return (LiteralCommandNode<S>) this.compileNode(root).build();
     }
@@ -124,7 +124,7 @@ public final class BrigadierCommandCompiler<S, C> {
     private void addSuggestions(SuggestionsBuilder builder, Collection<Suggestion> suggestions) {
         String remaining = builder.getRemaining();
         for (Suggestion suggestion : suggestions) {
-            if (!suggestion.text().regionMatches(true, 0, remaining, 0, remaining.length())) {
+            if (!StringUtils.containsIgnoreCase(suggestion.text(), remaining)) {
                 continue;
             }
             if (suggestion.tooltip() == null) {
