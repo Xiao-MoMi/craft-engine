@@ -38,16 +38,8 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
     }
 
     private static final Class<?> clazz$PluginProviderContext = PluginProviderContext.class;
-    private static final Class<?> clazz$ComponentLogger = Objects.requireNonNull(
-            ReflectionUtils.getClazz(
-                    "net{}kyori{}adventure{}text{}logger{}slf4j{}ComponentLogger".replace("{}", ".")
-            )
-    );
-    private static final Method method$PluginProviderContext$getLogger = Objects.requireNonNull(
-            ReflectionUtils.getMethod(
-                    clazz$PluginProviderContext, clazz$ComponentLogger, new String[]{"getLogger"}
-            )
-    );
+    private static final Class<?> clazz$ComponentLogger = Objects.requireNonNull(ReflectionUtils.getClazz("net{}kyori{}adventure{}text{}logger{}slf4j{}ComponentLogger".replace("{}", ".")));
+    private static final Method method$PluginProviderContext$getLogger = Objects.requireNonNull(ReflectionUtils.getMethod(clazz$PluginProviderContext, clazz$ComponentLogger, new String[]{"getLogger"}));
 
     BukkitCraftEngine plugin;
 
@@ -66,12 +58,7 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
             // 混合端(如Mohist/Youer)上Bukkit位于TransformingClassLoader而非URLClassLoader，共享追加不可用时回退到插件私有类加载器
             sharedClassPathAppender = new PaperPluginClassPathAppender(this.getClass().getClassLoader());
         }
-        this.plugin = new BukkitCraftEngine(
-                logger,
-                context.getDataDirectory(),
-                sharedClassPathAppender,
-                new PaperPluginClassPathAppender(this.getClass().getClassLoader())
-        );
+        this.plugin = new BukkitCraftEngine(logger, context.getDataDirectory(), sharedClassPathAppender, new PaperPluginClassPathAppender(this.getClass().getClassLoader()));
         this.plugin.applyDependencies();
         this.plugin.setupProxy();
         this.plugin.setUpConfigAndLocale();
@@ -97,7 +84,9 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
                 if (rootPath != null && Files.exists(rootPath)) {
                     try (DirectoryStream<Path> stream = Files.newDirectoryStream(rootPath, Files::isDirectory)) {
                         for (Path folder : stream) {
-                            if (NON_WORLD_FOLDERS.contains(folder.getFileName().toString())) continue;
+                            if (NON_WORLD_FOLDERS.contains(folder.getFileName().toString())) {
+                                continue;
+                            }
 
                             // 不是世界文件夹
                             Path levelDatFile = folder.resolve("level.dat");
@@ -203,7 +192,8 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
     }
 
     @Override
-    public @NotNull JavaPlugin createPlugin(@NotNull PluginProviderContext context) {
+    @NotNull
+    public JavaPlugin createPlugin(@NotNull PluginProviderContext context) {
         return new PaperCraftEnginePlugin(this);
     }
 

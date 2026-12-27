@@ -11,8 +11,7 @@ include(
     ":bukkit:compatibility",
     ":bukkit:compatibility:legacy",
     ":bukkit:loader",
-    ":bukkit:proxy",
-    ":bukkit:paper-loader"
+    ":bukkit:proxy"
 )
 
 pluginManagement {
