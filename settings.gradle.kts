@@ -4,6 +4,7 @@ include(
     ":bedrock:geyser-extension",
     ":core",
     ":core:adventure",
+    ":core:s3",
     ":common-files",
     ":bukkit",
     ":bukkit:legacy",

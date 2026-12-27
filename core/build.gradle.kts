@@ -14,6 +14,7 @@ repositories {
 
 dependencies {
     implementation(project(":bedrock"))
+    implementation(project(":core:s3"))
     nbt(project, JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME)
     netty(project)
     common(project)
@@ -23,8 +24,6 @@ dependencies {
     storage(project)
     implementation(libs.sparrow.expression)
     implementation(libs.sparrow.yaml)
-    // S3
-    implementation(libs.craft.engine.s3)
     // Util
     compileOnly(libs.sparrow.util)
     // Reflection
