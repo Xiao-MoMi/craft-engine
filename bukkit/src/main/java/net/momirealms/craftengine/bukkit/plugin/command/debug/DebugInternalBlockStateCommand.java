@@ -4,39 +4,37 @@ import com.google.gson.JsonElement;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
-import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.parser.standard.IntegerParser;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 
-public final class DebugInternalBlockStateCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugInternalBlockStateCommand extends BukkitCommandFeature {
 
-    public DebugInternalBlockStateCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugInternalBlockStateCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("id", IntegerParser.integerParser(0))
+                .required("id", NumberParser.integerParser(0))
                 .handler(context -> {
                     int id = context.get("id");
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     JsonElement json = plugin().blockManager().modBlockStates().get(id);
                     if (json == null) {
-                        sender.sendMessage(DebugCommandOutput.error("No custom block state is mapped to craftengine:custom_" + id));
+                        context.fail(DebugCommandOutput.error("No custom block state is mapped to craftengine:custom_" + id));
                         return;
                     }
                     int registryId = id + plugin().blockManager().vanillaBlockStateCount();
                     ImmutableBlockState state = plugin().blockManager().getImmutableBlockStateUnsafe(registryId);
-                    sender.sendMessage(DebugCommandOutput.title("Internal Block State"));
-                    sender.sendMessage(DebugCommandOutput.value("Internal ID", "craftengine:custom_" + id));
-                    sender.sendMessage(DebugCommandOutput.value("Registry ID", registryId));
-                    sender.sendMessage(DebugCommandOutput.value("Custom Block", state.owner().value().id().asString()));
-                    sender.sendMessage(DebugCommandOutput.value("Properties", state.getPropertiesAsString()));
-                    sender.sendMessage(DebugCommandOutput.value("Visual State", state.visualBlockState().getAsString()));
+                    source.sendMessage(DebugCommandOutput.title("Internal Block State"));
+                    source.sendMessage(DebugCommandOutput.value("Internal ID", "craftengine:custom_" + id));
+                    source.sendMessage(DebugCommandOutput.value("Registry ID", registryId));
+                    source.sendMessage(DebugCommandOutput.value("Custom Block", state.owner().value().id().asString()));
+                    source.sendMessage(DebugCommandOutput.value("Properties", state.getPropertiesAsString()));
+                    source.sendMessage(DebugCommandOutput.value("Visual State", state.visualBlockState().getAsString()));
                 });
     }
 

@@ -564,7 +564,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
                 this.plugin.scheduler().platform().runRepeating(user::tick, null, 1, 1, player);
             }
             // 发送修复图腾音效
-            user.sendPacket(TotemAnimationCommand.FIX_TOTEM_SOUND_PACKET, false);
+            user.sendPacket(TotemAnimationCommand.fixTotemSoundPacket(), false);
             // 发送颜色队伍
             for (ByteBuf packet : TeamManagerImpl.instance().addTeamsPackets()) {
                 user.sendByteBufPacket(packet.copy(), false);

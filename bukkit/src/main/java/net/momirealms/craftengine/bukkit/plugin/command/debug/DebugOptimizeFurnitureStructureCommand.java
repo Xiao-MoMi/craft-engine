@@ -1,9 +1,18 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
+import com.github.benmanes.caffeine.cache.AsyncLoadingCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
+import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
+import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.NBTUtils;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.DoubleTag;
@@ -11,76 +20,61 @@ import net.momirealms.sparrow.nbt.ListTag;
 import net.momirealms.sparrow.nbt.Tag;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.bukkit.parser.WorldParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.DoubleParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.FileVisitOption;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandFeature {
+    private final AsyncLoadingCache<Path, List<Suggestion>> structures;
 
-    public DebugOptimizeFurnitureStructureCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugOptimizeFurnitureStructureCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
+        this.structures = Caffeine.newBuilder()
+                .executor(plugin.scheduler().async())
+                .refreshAfterWrite(Duration.ofSeconds(10))
+                .expireAfterAccess(Duration.ofMinutes(5))
+                .buildAsync(DebugOptimizeFurnitureStructureCommand::snapshot);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("world", WorldParser.worldParser())
-                .required("file", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        World world = context.get("world");
-                        Path generated = world.getWorldFolder().toPath().resolve("generated");
-                        if (!Files.exists(generated)) {
-                            return CompletableFuture.completedFuture(Collections.emptyList());
-                        }
-                        try {
-                            return CompletableFuture.completedFuture(findStructures(generated).stream().map(Suggestion::suggestion).collect(Collectors.toList()));
-                        } catch (IOException e) {
-                            return CompletableFuture.completedFuture(Collections.emptyList());
-                        }
-                    }
-                }))
-                .optional("y-offset", DoubleParser.doubleParser())
+                .required("world", WorldParser.INSTANCE)
+                .required("file", NamespacedKeyParser.INSTANCE, (context, input) -> {
+                    World world = context.get("world");
+                    Path generated = world.getWorldFolder().toPath().resolve("generated");
+                    return this.structures.get(generated).getNow(List.of());
+                })
+                .optional("y-offset", NumberParser.doubleParser())
                 .handler(context -> {
                     World world = context.get("world");
                     NamespacedKey file = context.get("file");
-                    double offset = (double) context.optional("y-offset").orElse(0d);
-                    Path filePath = world.getWorldFolder().toPath().resolve("generated").resolve(file.getNamespace()).resolve("structures").resolve(file.getKey() + ".nbt");
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(DebugCommandOutput.title("Optimize Furniture Structure"));
-                    sender.sendMessage(DebugCommandOutput.value("Structure", file));
-                    sender.sendMessage(DebugCommandOutput.value("Y offset", offset));
-                    if (!Files.exists(filePath)) {
-                        sender.sendMessage(DebugCommandOutput.error("Structure file not found"));
-                        sender.sendMessage(DebugCommandOutput.value("Path", filePath));
+                    double offset = context.getOrDefault("y-offset", 0d);
+                    Path generated = world.getWorldFolder().toPath().resolve("generated");
+                    CommandSourceStack source = context.source();
+                    source.sendMessage(DebugCommandOutput.title("Optimize Furniture Structure"));
+                    source.sendMessage(DebugCommandOutput.value("Structure", file));
+                    source.sendMessage(DebugCommandOutput.value("Y offset", offset));
+                    Path filePath = resolveStructure(generated, file);
+                    if (filePath == null) {
+                        context.fail(DebugCommandOutput.error("Structure file not found"));
                         return;
                     }
-                    try (InputStream is = Files.newInputStream(filePath)) {
+                    try (InputStream is = Files.newInputStream(filePath, LinkOption.NOFOLLOW_LINKS)) {
                         CompoundTag structureTag = NBTUtils.readCompressed(is);
                         ListTag entitiesTag = structureTag.getList("entities");
                         if (entitiesTag == null) {
-                            sender.sendMessage(DebugCommandOutput.error("Structure has no entity list"));
+                            context.fail(DebugCommandOutput.error("Structure has no entity list"));
                             return;
                         }
                         int count = 0;
@@ -109,22 +103,22 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
                             toSave.add(entityTag);
                         }
                         if (count == 0) {
-                            sender.sendMessage(DebugCommandOutput.info("No furniture entities required changes"));
+                            source.sendMessage(DebugCommandOutput.info("No furniture entities required changes"));
                         } else {
                             structureTag.put("entities", toSave);
-                            try (OutputStream os = Files.newOutputStream(filePath)) {
+                            try (OutputStream os = Files.newOutputStream(filePath, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
                                 NBTUtils.writeCompressed(structureTag, os);
                             } catch (IOException e) {
-                                sender.sendMessage(DebugCommandOutput.error("Could not write the structure file; see console"));
-                                plugin().logger().error("Cannot write structure NBT file", e);
+                                context.fail(DebugCommandOutput.error("Could not write the structure file; see console"));
+                                this.plugin().logger().error("Cannot write structure NBT file", e);
                                 return;
                             }
-                            sender.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
-                            sender.sendMessage(DebugCommandOutput.value("Modified entities", count));
+                            source.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
+                            source.sendMessage(DebugCommandOutput.value("Modified entities", count));
                         }
                     } catch (IOException e) {
-                        sender.sendMessage(DebugCommandOutput.error("Could not read the structure file; see console"));
-                        plugin().logger().error("Cannot read structure NBT file", e);
+                        context.fail(DebugCommandOutput.error("Could not read the structure file; see console"));
+                        this.plugin().logger().error("Cannot read structure NBT file", e);
                     }
                 });
     }
@@ -134,45 +128,70 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
         return "debug_optimize_furniture_structure";
     }
 
-    public static List<String> findStructures(Path startPath) throws IOException {
-        // 并行遍历文件树，使用自定义的BiPredicate进行过滤
-        try (Stream<Path> stream = Files.walk(startPath, FileVisitOption.FOLLOW_LINKS)) {
-            return stream.filter(Files::isRegularFile)
-                    .filter(path -> {
-                        String filename = path.getFileName().toString();
-                        return filename.endsWith(".nbt") &&
-                                filename.length() > 4;  // 确保有文件名（不只是.nbt）
-                    })
-                    .map(path -> {
-                        try {
-                            return extractPair(startPath, path);
-                        } catch (Exception e) {
-                            return null;
-                        }
-                    })
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
+    private static List<Suggestion> snapshot(Path generated) {
+        try {
+            return findStructures(generated).stream().map(Suggestion::suggestion).toList();
+        } catch (IOException e) {
+            return List.of();
         }
     }
 
-    private static String extractPair(Path basePath, Path nbtFile) {
-        try {
-            Path relativePath = basePath.relativize(nbtFile);
-            List<String> parts = new ArrayList<>();
-            for (Path part : relativePath) {
-                parts.add(part.toString());
+    public static List<String> findStructures(Path generated) throws IOException {
+        List<String> structures = new ArrayList<>();
+        FileUtils.visitFiles(generated, false, (file, attrs) -> {
+            if (!attrs.isRegularFile() || attrs.isOther()) {
+                return;
             }
-            // 检查是否符合 xxx/structures/xxx.nbt 模式
-            if (parts.size() >= 3 && "structures".equals(parts.get(parts.size() - 2))) {
-                String firstXxx = parts.get(parts.size() - 3);
-                String fileName = parts.getLast();
-                if (fileName.endsWith(".nbt")) {
-                    String secondXxx = fileName.substring(0, fileName.length() - 4);
-                    return firstXxx + ":" + secondXxx;
-                }
+            String name = file.getFileName().toString();
+            if (!name.endsWith(".nbt") || name.length() == 4) {
+                return;
             }
-        } catch (Exception ignored) {
+            Path relative = generated.relativize(file);
+            if (relative.getNameCount() < 3 || !relative.getName(1).toString().equals("structures")) {
+                return;
+            }
+            String namespace = relative.getName(0).toString();
+            String path = relative.subpath(2, relative.getNameCount()).toString().replace(relative.getFileSystem().getSeparator(), "/");
+            String key = path.substring(0, path.length() - 4);
+            if (validPath(namespace, key)) {
+                structures.add(namespace + ":" + key);
+            }
+        });
+        return structures;
+    }
+
+    @Nullable
+    private static Path resolveStructure(Path generated, NamespacedKey file) {
+        if (!validPath(file.getNamespace(), file.getKey())) {
+            return null;
         }
-        return null;
+        Path relative = generated.getFileSystem().getPath(file.getNamespace(), "structures", file.getKey() + ".nbt");
+        // 执行时重新验证各级目录，拒绝快照更新后出现的符号链接和 Windows 目录联接。
+        try {
+            Path path = generated;
+            for (Path segment : relative) {
+                BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (!attrs.isDirectory() || attrs.isOther()) {
+                    return null;
+                }
+                path = path.resolve(segment);
+            }
+            BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attrs.isRegularFile() && !attrs.isOther() ? path : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static boolean validPath(String namespace, String key) {
+        if (!Identifier.isValidNamespace(namespace) || namespace.isEmpty() || namespace.equals(".") || namespace.equals("..") || !Identifier.isValidPath(key)) {
+            return false;
+        }
+        for (String segment : key.split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                return false;
+            }
+        }
+        return true;
     }
 }

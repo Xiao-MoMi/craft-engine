@@ -1,36 +1,31 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.gui.GuiElementMissingException;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
 
 import static net.momirealms.craftengine.core.plugin.locale.MessageConstants.COMMAND_ITEM_BROWSER_MISSING_ELEMENT;
 
-public final class ItemBrowserPlayerCommand extends BukkitCommandFeature<CommandSender> {
+public final class ItemBrowserPlayerCommand extends BukkitCommandFeature {
 
-    public ItemBrowserPlayerCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public ItemBrowserPlayerCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    Player player = context.sender();
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                    if (serverPlayer == null) return;
+                    BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     try {
                         plugin().itemBrowserManager().open(serverPlayer);
                     } catch (GuiElementMissingException e) {
-                        handleFeedback(context, COMMAND_ITEM_BROWSER_MISSING_ELEMENT, Component.text(e.getElement().asString()));
+                        this.handleFailure(context, COMMAND_ITEM_BROWSER_MISSING_ELEMENT, Component.text(e.getElement().asString()));
                     }
                 });
     }

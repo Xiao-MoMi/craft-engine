@@ -1,10 +1,15 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.WorldParser;
 import net.momirealms.craftengine.bukkit.util.LevelUtils;
 import net.momirealms.craftengine.bukkit.world.chunk.storage.PersistentDataContainerStorage;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.ChunkPos;
@@ -15,18 +20,8 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkAccessP
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.LevelChunkProxy;
 import org.bukkit.Chunk;
 import org.bukkit.World;
-import org.bukkit.command.CommandSender;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.WorldParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.EnumParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -40,66 +35,62 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public final class ClearWorldStorageCommand extends BukkitCommandFeature<CommandSender> {
+public final class ClearWorldStorageCommand extends BukkitCommandFeature {
     private static final int CHUNKS_PER_REGION = 32;
     private static final int PROGRESS_INTERVAL = 100;
     private static volatile boolean cleanupInProgress = false;
 
-    public ClearWorldStorageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public ClearWorldStorageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
-        return builder.required("world", WorldParser.worldParser())
-                .required("type", EnumParser.enumComponent(StorageType.class)
-                        .suggestionProvider(new SuggestionProvider<>() {
-                            @Override
-                            public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext context, @NonNull CommandInput input) {
-                                List<Suggestion> suggestions = new ArrayList<>(2);
-                                for (StorageType type : StorageType.values()) {
-                                    if (type != Config.chunkStorageType() && type != StorageType.NONE) {
-                                        suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
-                                    }
-                                }
-                                return CompletableFuture.completedFuture(suggestions);
-                            }
-                        }))
+    public Command.Builder assembleCommand(Command.Builder builder) {
+        return builder.required("world", WorldParser.INSTANCE)
+                .required("type", EnumParser.enumParser(StorageType.class), (context, input) -> {
+                    List<Suggestion> suggestions = new ArrayList<>(2);
+                    for (StorageType type : StorageType.values()) {
+                        if (type != Config.chunkStorageType() && type != StorageType.NONE) {
+                            suggestions.add(Suggestion.suggestion(type.name().toLowerCase(Locale.ROOT)));
+                        }
+                    }
+                    return suggestions;
+                })
                 .handler(context -> {
+                    CommandSourceStack source = context.source();
                     if (!VersionHelper.hasPaperPatch) {
-                        context.sender().sendMessage("Spigot is not supported");
+                        source.sendMessage("Spigot is not supported");
                         return;
                     }
 
                     if (cleanupInProgress) {
-                        context.sender().sendMessage("Another cleanup is already in progress. Please wait until it finishes.");
+                        source.sendMessage("Another cleanup is already in progress. Please wait until it finishes.");
                         return;
                     }
 
-                    CommandSender sender = context.sender();
                     World world = context.get("world");
                     StorageType type = context.get("type");
 
                     if (type != StorageType.MCA && type != StorageType.PDC && type != StorageType.LINEAR) {
-                        sender.sendMessage("You can only clear MCA, PDC or LINEAR storage data.");
+                        source.sendMessage("You can only clear MCA, PDC or LINEAR storage data.");
                         return;
                     }
 
                     if (type == Config.chunkStorageType()) {
-                        sender.sendMessage("Cannot clear the currently active storage type: " + type + ".");
+                        source.sendMessage("Cannot clear the currently active storage type: " + type + ".");
                         return;
                     }
 
                     cleanupInProgress = true;
                     if (type == StorageType.PDC) {
-                        clearPdcData(world, sender);
+                        clearPdcData(world, source);
                     } else {
-                        clearRegionFiles(world, type, sender);
+                        clearRegionFiles(world, type, source);
                     }
                 });
     }
 
-    private void clearRegionFiles(World world, StorageType type, CommandSender sender) {
+    private void clearRegionFiles(World world, StorageType type, CommandSourceStack source) {
         this.plugin().scheduler().async().execute(() -> {
             int deleted = 0;
             int failed = 0;
@@ -122,10 +113,10 @@ public final class ClearWorldStorageCommand extends BukkitCommandFeature<Command
                     }
                 }
                 if (toDelete.isEmpty()) {
-                    sender.sendMessage("No " + type + " storage files found in: " + folder);
+                    source.sendMessage("No " + type + " storage files found in: " + folder);
                     return;
                 }
-                sender.sendMessage("Deleting " + toDelete.size() + " " + type + " storage files for world: " + world.getName());
+                source.sendMessage("Deleting " + toDelete.size() + " " + type + " storage files for world: " + world.getName());
                 for (Path entry : toDelete) {
                     try {
                         Files.deleteIfExists(entry);
@@ -143,28 +134,28 @@ public final class ClearWorldStorageCommand extends BukkitCommandFeature<Command
             String message = "Storage cleanup finished for world: " + world.getName() +
                     ". Type: " + type + ", deleted: " + deleted + ", failed: " + failed;
             this.plugin().logger().info(message);
-            sender.sendMessage(message);
+            source.sendMessage(message);
         });
     }
 
-    private void clearPdcData(World world, CommandSender sender) {
+    private void clearPdcData(World world, CommandSourceStack source) {
         Path regionFolder = world.getWorldFolder().toPath().resolve("region");
         if (!Files.isDirectory(regionFolder)) {
-            sender.sendMessage("Cannot find region folder: " + regionFolder);
+            source.sendMessage("Cannot find region folder: " + regionFolder);
             cleanupInProgress = false;
             return;
         }
 
         List<ChunkPos> regions = getRegionPositions(regionFolder);
         if (regions.isEmpty()) {
-            sender.sendMessage("Cannot find any region file in: " + regionFolder);
+            source.sendMessage("Cannot find any region file in: " + regionFolder);
             cleanupInProgress = false;
             return;
         }
 
         CleanupStats stats = new CleanupStats(regions.size() * CHUNKS_PER_REGION * CHUNKS_PER_REGION);
 
-        sender.sendMessage("Starting PDC storage cleanup for world: " + world.getName() +
+        source.sendMessage("Starting PDC storage cleanup for world: " + world.getName() +
                 ". Regions: " + regions.size() + ", chunks to check: " + stats.total);
 
         Executor async = this.plugin().scheduler().async();
@@ -191,7 +182,7 @@ public final class ClearWorldStorageCommand extends BukkitCommandFeature<Command
                     ", skipped: " + stats.skipped.get() +
                     ", failed: " + stats.failed.get();
             this.plugin().logger().info(message);
-            sender.sendMessage(message);
+            source.sendMessage(message);
         });
     }
 

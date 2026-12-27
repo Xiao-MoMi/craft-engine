@@ -84,6 +84,7 @@ command.item.component.invalid_value: '<red>Invalid SNBT value for item componen
 command.item.component.remove: <white>Removed item component '<arg:0>'</white>
 command.item.component.reset: <white>Reset item component '<arg:0>' to its default value</white>
 command.item.component.unknown: <red>Unknown item component '<arg:0>'</red>
+command.item.get.failure.build: <red>Could not create item '<arg:0>'</red>
 command.item.get.failure.not_exist: <red>Unknown item '<arg:0>'</red>
 command.item.get.success: <white>Got <arg:0> <arg:1></white>
 command.item.give.failure.not_exist: <red>Unknown item '<arg:0>'</red>
@@ -138,6 +139,7 @@ command.search_usage.no_item: <red>Please hold an item before running this comma
 command.search_usage.not_found: <red>No usage found for this item</red>
 command.send_resource_pack.success.multiple: <white>Send resource packs to <arg:0> players</white>
 command.send_resource_pack.success.single: <white>Sent resource pack to <arg:0>.</white>
+command.targets.incomplete: <yellow>Successful <arg:0>, failed <arg:1>, skipped <arg:2></yellow>
 command.toast.failure.item_not_exist: <red>Item '<arg:0>' does not exist</red>
 command.toast.success.multiple: <white>Sent toast <arg:0> to <arg:1> players</white>
 command.toast.success.single: <white>Sent toast <arg:0> to <arg:1></white>

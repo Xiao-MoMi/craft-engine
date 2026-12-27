@@ -2,57 +2,51 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.item.recipe.Recipe;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.data.MultiplePlayerSelector;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.bukkit.parser.selector.MultiplePlayerSelectorParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
-public final class SearchRecipeAdminCommand extends BukkitCommandFeature<CommandSender> {
+public final class SearchRecipeAdminCommand extends BukkitCommandFeature {
 
-    public SearchRecipeAdminCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public SearchRecipeAdminCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("player", MultiplePlayerSelectorParser.multiplePlayerSelectorParser(false))
-                .required("id", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(plugin().itemManager().cachedCustomItemSuggestions());
-                    }
-                }))
+                .required("player", SelectorParser.PLAYERS)
+                .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().itemManager().cachedCustomItemSuggestions())
                 .handler(context -> {
-                    MultiplePlayerSelector selector = context.get("player");
-                    Collection<Player> players = selector.values();
-                    NamespacedKey namespacedKey = context.get("id");
+                    Collection<Player> players = context.get("player");
+                    Key itemId = KeyUtils.namespacedKeyToKey(context.get("id"));
+                    List<Recipe> recipes = this.plugin().recipeManager().recipeByResult(itemId);
+                    if (recipes.isEmpty()) {
+                        this.handleFailure(context, MessageConstants.COMMAND_SEARCH_RECIPE_NOT_FOUND);
+                        return;
+                    }
                     for (Player player : players) {
                         BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                        if (serverPlayer == null) continue;
-                        Key itemId = KeyUtils.namespacedKeyToKey(namespacedKey);
-                        List<Recipe> inRecipes = plugin().recipeManager().recipeByResult(itemId);
-                        if (!inRecipes.isEmpty()) {
-                            plugin().itemBrowserManager().openRecipePage(serverPlayer, null, inRecipes, 0, 0, false);
+                        if (serverPlayer != null) {
+                            this.plugin().itemBrowserManager().openRecipePage(
+                                    serverPlayer,
+                                    null,
+                                    recipes,
+                                    0,
+                                    0,
+                                    false
+                            );
                         }
                     }
                 });

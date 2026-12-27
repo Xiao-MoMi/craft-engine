@@ -4,52 +4,39 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.font.BitmapImage;
 import net.momirealms.craftengine.core.font.Image;
 import net.momirealms.craftengine.core.font.ReferenceImage;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.util.FormatUtils;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.bukkit.parser.NamespacedKeyParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.IntegerParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
-public final class DebugImageCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugImageCommand extends BukkitCommandFeature {
 
-    public DebugImageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugImageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("id", NamespacedKeyParser.namespacedKeyComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(plugin().fontManager().cachedImagesSuggestions());
-                    }
-                }))
-                .optional("row", IntegerParser.integerParser(0))
-                .optional("column", IntegerParser.integerParser(0))
+                .required("id", NamespacedKeyParser.INSTANCE, (context, input) -> plugin().fontManager().cachedImagesSuggestions())
+                .optional("row", NumberParser.integerParser(0))
+                .optional("column", NumberParser.integerParser(0))
                 .handler(context -> {
                     Key imageId = KeyUtils.namespacedKeyToKey(context.get("id"));
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     Image image = plugin().fontManager().imageById(imageId).orElse(null);
                     if (image == null) {
-                        sender.sendMessage(DebugCommandOutput.error("Unknown image '" + imageId + "'"));
+                        context.fail(DebugCommandOutput.error("Unknown image '" + imageId + "'"));
                         return;
                     }
                     if (image instanceof ReferenceImage referenceImage) {
@@ -58,9 +45,16 @@ public final class DebugImageCommand extends BukkitCommandFeature<CommandSender>
                         Image referenced = referenceImage.image();
                         if (referenced instanceof BitmapImage bitmapImage) {
                             String value = referenced.id().asString() + ((row != 0 || column != 0) ? ":" + row + ":" + column : "");
-                            sendResult(sender, image, bitmapImage, value, row, column);
+                            sendResult(
+                                    source,
+                                    image,
+                                    bitmapImage,
+                                    value,
+                                    row,
+                                    column
+                            );
                         } else {
-                            sender.sendMessage(DebugCommandOutput.error("Referenced image is not a bitmap"));
+                            context.fail(DebugCommandOutput.error("Referenced image is not a bitmap"));
                         }
                     } else if (image instanceof BitmapImage bitmapImage) {
                         int row = context.getOrDefault("row", 0);
@@ -68,9 +62,16 @@ public final class DebugImageCommand extends BukkitCommandFeature<CommandSender>
                         String value = bitmapImage.isValidCoordinate(row, column)
                                 ? imageId.asString() + ((row != 0 || column != 0) ? ":" + row + ":" + column : "") // 自动最小化
                                 : imageId.asString() + ":" + (row = 0) + ":" + (column = 0); // 因为是无效的所以说要强调告诉获取的是00
-                        sendResult(sender, image, bitmapImage, value, row, column);
+                        sendResult(
+                                source,
+                                image,
+                                bitmapImage,
+                                value,
+                                row,
+                                column
+                        );
                     } else {
-                        sender.sendMessage(DebugCommandOutput.error("Image type is not supported by this command"));
+                        context.fail(DebugCommandOutput.error("Image type is not supported by this command"));
                     }
                 });
     }
@@ -80,15 +81,22 @@ public final class DebugImageCommand extends BukkitCommandFeature<CommandSender>
         return "debug_image";
     }
 
-    private static void sendResult(Sender sender, Image image, BitmapImage bitmapImage, String value, int row, int column) {
+    private static void sendResult(
+            CommandSourceStack source,
+            Image image,
+            BitmapImage bitmapImage,
+            String value,
+            int row,
+            int column
+    ) {
         Component imageValue = Component.text(value, DebugCommandOutput.accentColor())
                 .hoverEvent(image.componentAt(row, column).color(DebugCommandOutput.textColor()))
                 .clickEvent(ClickEvent.suggestCommand(value));
-        sender.sendMessage(DebugCommandOutput.title("Bitmap Image"));
-        sender.sendMessage(DebugCommandOutput.value("Image", imageValue));
-        sender.sendMessage(DebugCommandOutput.value("Coordinates", row + ", " + column));
-        sender.sendMessage(DebugCommandOutput.section("Copy as"));
-        sender.sendMessage(getHelperInfo(bitmapImage, row, column));
+        source.sendMessage(DebugCommandOutput.title("Bitmap Image"));
+        source.sendMessage(DebugCommandOutput.value("Image", imageValue));
+        source.sendMessage(DebugCommandOutput.value("Coordinates", row + ", " + column));
+        source.sendMessage(DebugCommandOutput.section("Copy as"));
+        source.sendMessage(getHelperInfo(bitmapImage, row, column));
     }
 
     private static TextComponent getHelperInfo(BitmapImage image, int row, int column) {

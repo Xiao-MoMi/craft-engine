@@ -5,33 +5,30 @@ import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.util.Index;
 import net.momirealms.craftengine.core.util.TriConsumer;
 import net.momirealms.sparrow.yaml.YamlDocument;
-import org.incendo.cloud.Command;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
 
-public interface CraftEngineCommandManager<C> {
+public interface CraftEngineCommandManager {
     String commandsFile = "commands.yml";
 
     void unregisterFeatures();
 
-    void registerFeature(CommandFeature<C> feature, CommandConfig<C> config);
+    void registerFeature(CommandFeature feature, CommandConfig config);
 
     void registerDefaultFeatures();
 
-    Index<String, CommandFeature<C>> features();
+    Index<String, CommandFeature> features();
 
-    void setFeedbackConsumer(@NotNull TriConsumer<C, String, Component> feedbackConsumer);
+    void setFeedbackConsumer(@NotNull TriConsumer<CommandSourceStack, String, Component> feedbackConsumer);
 
-    TriConsumer<C, String, Component> defaultFeedbackConsumer();
+    TriConsumer<CommandSourceStack, String, Component> defaultFeedbackConsumer();
 
-    CommandConfig<C> getCommandConfig(YamlDocument document, String featureID);
+    CommandConfig getCommandConfig(YamlDocument document, String featureID);
 
-    Collection<Command.Builder<C>> buildCommandBuilders(CommandConfig<C> config);
+    Collection<Command.Builder> buildCommandBuilders(CommandConfig config);
 
-    org.incendo.cloud.CommandManager<C> getCommandManager();
+    void handleCommandFeedback(CommandSourceStack source, TranslatableComponent key, Component... args);
 
-    void handleCommandFeedback(C sender, TranslatableComponent.Builder key, Component... args);
-
-    void handleCommandFeedback(C sender, String node, Component component);
+    void handleCommandFeedback(CommandSourceStack source, String node, Component component);
 }

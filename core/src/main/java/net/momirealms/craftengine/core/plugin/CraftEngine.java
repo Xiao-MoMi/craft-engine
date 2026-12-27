@@ -100,7 +100,7 @@ public abstract class CraftEngine implements Plugin {
     protected TranslationManager translationManager;
     protected WorldManager worldManager;
     protected FurnitureManager furnitureManager;
-    protected CraftEngineCommandManager<?> commandManager;
+    protected CraftEngineCommandManager commandManager;
     protected SenderFactory<? extends Plugin, ?> senderFactory;
     protected TemplateManager templateManager;
     protected ItemBrowserManager itemBrowserManager;
@@ -434,8 +434,6 @@ public abstract class CraftEngine implements Plugin {
 
         // 注册网络相关的bukkit事件监听器
         this.networkManager.init();
-        // 注册指令
-        this.commandManager.registerDefaultFeatures();
         // 注册物品相关的事件监听器
         this.itemManager.delayedInit();
         // 注册方块相关的事件监听器
@@ -741,7 +739,6 @@ public abstract class CraftEngine implements Plugin {
                 Dependencies.BSTATS_BASE,
                 Dependencies.CAFFEINE,
                 Dependencies.GEANTY_REF,
-                Dependencies.CLOUD_CORE, Dependencies.CLOUD_SERVICES,
                 Dependencies.GSON,
                 Dependencies.COMMONS_IO, Dependencies.COMMONS_LANG3,
                 Dependencies.ZSTD,

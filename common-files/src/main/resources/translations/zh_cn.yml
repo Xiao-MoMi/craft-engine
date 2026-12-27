@@ -84,6 +84,7 @@ command.item.component.invalid_value: <red>物品组件“<arg:0>”的SNBT值�
 command.item.component.remove: <white>已将物品的“<arg:0>”组件移除</white>
 command.item.component.reset: <white>已将物品的“<arg:0>”组件恢复为默认值</white>
 command.item.component.unknown: <red>未知的物品组件“<arg:0>”</red>
+command.item.get.failure.build: <red>无法创建物品“<arg:0>”</red>
 command.item.get.failure.not_exist: <red>未知的物品“<arg:0>”</red>
 command.item.get.success: <white>获得<arg:0>个<arg:1></white>
 command.item.give.failure.not_exist: <red>未知的物品“<arg:0>”</red>
@@ -141,6 +142,7 @@ command.send_resource_pack.success.single: <white>已将资源包发送给<arg:0
 command.toast.failure.item_not_exist: <red>未知的物品“<arg:0>”</red>
 command.toast.success.multiple: <white>已将弹窗<arg:0>发送给<arg:1>名玩家</white>
 command.toast.success.single: <white>已将弹窗<arg:0>发送给<arg:1></white>
+command.targets.incomplete: <yellow>成功 <arg:0> 个，失败 <arg:1> 个，跳过 <arg:2> 个</yellow>
 command.totem_animation.failure.not_totem: <red>“<arg:0>”不是不死图腾或者找不到该物品</red>
 command.totem_animation.success.multiple: <white>已将图腾动画<arg:0>播放给<arg:1>名玩家</white>
 command.totem_animation.success.single: <white>已将图腾动画<arg:0>播放给<arg:1></white>

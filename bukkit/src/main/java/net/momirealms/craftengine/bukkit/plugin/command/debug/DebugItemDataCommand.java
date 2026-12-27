@@ -6,7 +6,6 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.item.DataComponentTypes;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
@@ -17,6 +16,9 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
 import net.momirealms.craftengine.core.item.network.encrypt.ItemCrypto;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandFlag;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.util.AdventureHelper;
@@ -26,9 +28,6 @@ import net.momirealms.craftengine.proxy.minecraft.nbt.CompoundTagProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemStackProxy;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.Tag;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,28 +36,29 @@ import java.util.Map;
 
 import static net.momirealms.craftengine.core.item.network.NetworkItemHandler.NETWORK_ITEM_TAG;
 
-public final class DebugItemDataCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugItemDataCommand extends BukkitCommandFeature {
     private static final String FULL_FLAG = "full";
     private static final String FORCE_CHAT_FLAG = "chat";
     private static final int MAX_CHAT_LINES = 10;
     private static final TextColor COLOR_TEXT = TextColor.color(0xF5F5F5);
 
-    public DebugItemDataCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugItemDataCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .flag(FlagKeys.CLIENT_SIDE_FLAG)
-                .flag(manager.flagBuilder(FULL_FLAG).build())
-                .flag(manager.flagBuilder(FORCE_CHAT_FLAG).build())
+                .flag(CommandFlag.of(FULL_FLAG))
+                .flag(CommandFlag.of(FORCE_CHAT_FLAG))
                 .handler(context -> {
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(context.sender());
-                    if (serverPlayer == null) return;
+                    CommandSourceStack source = context.source();
+                    BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     Item itemInHand = serverPlayer.getItemInHand(InteractionHand.MAIN_HAND).copy();
                     if (itemInHand.isEmpty()) {
+                        context.fail(DebugCommandOutput.error("The main hand is empty"));
                         return;
                     }
                     boolean toClientSide = context.flags().hasFlag(FlagKeys.CLIENT_SIDE_FLAG);
@@ -86,7 +86,7 @@ public final class DebugItemDataCommand extends BukkitCommandFeature<CommandSend
                     Map<String, Object> readableMap = toMap(itemInHand, full);
                     List<Component> readableComponents = mapToComponentList(readableMap, true);
                     Component finalMessage;
-                    if (!forceChat && readableComponents.size() > MAX_CHAT_LINES) {
+                    if (!forceChat && source.isPlayerSource() && readableComponents.size() > MAX_CHAT_LINES) {
                         Component hover = joinLines(mapToComponentList(readableMap, false));
                         Component summary = Component.text("[" + readableComponents.size() + " lines]", NamedTextColor.YELLOW)
                                 .hoverEvent(HoverEvent.showText(hover));
@@ -94,9 +94,8 @@ public final class DebugItemDataCommand extends BukkitCommandFeature<CommandSend
                     } else {
                         finalMessage = joinLines(readableComponents);
                     }
-                    var sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(DebugCommandOutput.title("Item Data"));
-                    sender.sendMessage(finalMessage);
+                    source.sendMessage(DebugCommandOutput.title("Item Data"));
+                    source.sendMessage(finalMessage);
                 });
     }
 

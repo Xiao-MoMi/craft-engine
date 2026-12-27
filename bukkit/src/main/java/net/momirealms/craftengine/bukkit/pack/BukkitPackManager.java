@@ -149,31 +149,35 @@ public final class BukkitPackManager extends AbstractPackManager implements List
 
     @Override
     public CompletableFuture<Void> sendResourcePackAsync(Player player) {
-        return sendPreparedResourcePacks(player);
+        return this.sendPreparedResourcePacks(player).thenApply(sent -> null);
     }
 
-    private CompletableFuture<Void> sendPreparedResourcePacks(Player player) {
-        if (!player.isOnline()) return CompletableFuture.completedFuture(null);
+    public CompletableFuture<Boolean> sendPreparedResourcePacks(Player player) {
+        if (!player.isOnline()) {
+            return CompletableFuture.completedFuture(false);
+        }
         CompletableFuture<List<ResourcePackDownloadData>> future = prepareResourcePacks(player);
-        return future.thenAccept(dataList -> {
-            if (player.isOnline()) {
-                player.unloadCurrentResourcePack();
-                if (dataList.isEmpty()) {
-                    return;
-                }
-                if (dataList.size() == 1 || !VersionHelper.isOrAbove1_20_3) { // 1.20~1.20.2 只支持一个服务器资源包
-                    ResourcePackDownloadData data = dataList.getFirst();
-                    player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
-                    player.addResourcePackUUID(data.uuid());
-                } else {
-                    List<Object> packets = new ArrayList<>();
-                    for (ResourcePackDownloadData data : dataList) {
-                        packets.add(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
-                        player.addResourcePackUUID(data.uuid());
-                    }
-                    player.sendPackets(packets, true);
-                }
+        return future.thenApply(dataList -> {
+            if (!player.isOnline()) {
+                return false;
             }
+            player.unloadCurrentResourcePack();
+            if (dataList.isEmpty()) {
+                return false;
+            }
+            if (dataList.size() == 1 || !VersionHelper.isOrAbove1_20_3) { // 1.20~1.20.2 只支持一个服务器资源包
+                ResourcePackDownloadData data = dataList.getFirst();
+                player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
+                player.addResourcePackUUID(data.uuid());
+            } else {
+                List<Object> packets = new ArrayList<>();
+                for (ResourcePackDownloadData data : dataList) {
+                    packets.add(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
+                    player.addResourcePackUUID(data.uuid());
+                }
+                player.sendPackets(packets, true);
+            }
+            return true;
         });
     }
 

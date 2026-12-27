@@ -29,6 +29,9 @@ import net.momirealms.craftengine.bukkit.painting.BukkitPaintingManager;
 import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandManager;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitSenderFactory;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.BukkitCommandRegistrar;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.CommandRegistrar;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.PaperCommandRegistrar;
 import net.momirealms.craftengine.bukkit.plugin.context.condition.TestFlagCondition;
 import net.momirealms.craftengine.bukkit.plugin.gui.BukkitGuiManager;
 import net.momirealms.craftengine.bukkit.plugin.injector.*;
@@ -73,6 +76,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -89,6 +93,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     private AntiGriefLib antiGrief;
     private JavaPlugin javaPlugin;
     private ServerEventListener serverEventListener;
+    private CommandRegistrar commandRegistrar;
 
     BukkitCraftEngine(JavaPlugin plugin) {
         this(new JavaPluginLogger(plugin.getLogger()), plugin.getDataFolder().toPath().toAbsolutePath(), new URLClassPathAppender(Bukkit.class.getClassLoader()), new ReflectionClassPathAppender(plugin.getClass().getClassLoader()));
@@ -167,6 +172,13 @@ public final class BukkitCraftEngine extends CraftEngine {
         }
     }
 
+    public void bootstrapCommands(Function<BukkitCommandManager, CommandRegistrar> factory) {
+        BukkitCommandManager manager = new BukkitCommandManager(this);
+        super.commandManager = manager;
+        this.commandRegistrar = factory.apply(manager);
+        this.commandRegistrar.register();
+    }
+
     @Override
     public void onPluginLoad() {
         // 普通bukkit插件会到这里才注册自定义方块
@@ -181,6 +193,13 @@ public final class BukkitCraftEngine extends CraftEngine {
         }
         // 初始化一些注册表
         super.onPluginLoad();
+        if (this.commandRegistrar == null) {
+            if (VersionHelper.hasPaperPatch && VersionHelper.isOrAbove1_20_6) {
+                this.bootstrapCommands(manager -> new PaperCommandRegistrar(manager, this.javaPlugin.getLifecycleManager()));
+            } else {
+                this.bootstrapCommands(BukkitCommandRegistrar::new);
+            }
+        }
         RuntimePatcher.checkChunkCacheAvailability(this);
         NBTComponentSerializer.setClickEventFactory(RelocatedClickEventProxy.INSTANCE::newInstance);
         BukkitBlockBehaviors.init();
@@ -244,8 +263,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     protected List<Dependency> platformDependencies() {
         return List.of(
                 Dependencies.CRAFT_ENGINE_BUKKIT_PROXY,
-                Dependencies.BSTATS_BUKKIT,
-                Dependencies.CLOUD_BUKKIT, Dependencies.CLOUD_PAPER, Dependencies.CLOUD_BRIGADIER, Dependencies.CLOUD_MINECRAFT_EXTRAS
+                Dependencies.BSTATS_BUKKIT
         );
     }
 
@@ -278,8 +296,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         }
         // 初始化指令发送者工厂
         super.senderFactory = new BukkitSenderFactory(this);
-        // 初始化指令管理器
-        super.commandManager = new BukkitCommandManager(this);
+        this.commandRegistrar.enable(this.javaPlugin);
         // 初始化代理消息管理器
         super.proxyMessageManager = new BukkitProxyMessageManager(this);
         try {
@@ -301,6 +318,9 @@ public final class BukkitCraftEngine extends CraftEngine {
         RuntimePatcher.clearEntityWorldCallbacks(this);
         RuntimePatcher.clearItemUseHook(this);
         RuntimePatcher.clearCustomEntityHook();
+        if (this.commandRegistrar != null) {
+            this.commandRegistrar.unregister();
+        }
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();

@@ -1,9 +1,9 @@
 package net.momirealms.craftengine.core.sound;
 
 import net.momirealms.craftengine.core.plugin.Manageable;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.config.ConfigParser;
 import net.momirealms.craftengine.core.util.Key;
-import org.incendo.cloud.suggestion.Suggestion;
 
 import java.util.List;
 import java.util.Map;

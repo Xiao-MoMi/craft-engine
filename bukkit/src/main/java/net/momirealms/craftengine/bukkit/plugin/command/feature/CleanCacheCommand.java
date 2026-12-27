@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
+import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
 import net.momirealms.craftengine.bukkit.font.BukkitFontManager;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -12,56 +13,48 @@ import net.momirealms.craftengine.core.item.ItemDefinition;
 import net.momirealms.craftengine.core.pack.allocator.IdAllocator;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender> {
+public final class CleanCacheCommand extends BukkitCommandFeature {
+    private static final List<Suggestion> TYPES = List.of("custom_model_data", "custom_block_states", "visual_block_states", "font", "all").stream().map(Suggestion::suggestion).toList();
 
-    public CleanCacheCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public CleanCacheCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .optional("type", StringParser.stringComponent().suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(List.of(Suggestion.suggestion("custom_model_data"), Suggestion.suggestion("custom_block_states"), Suggestion.suggestion("visual_block_states"), Suggestion.suggestion("font"), Suggestion.suggestion("all")));
-                    }
-                }))
+                .optional("type", StringParser.SINGLE, (context, input) -> TYPES)
                 .handler(context -> {
+                    CommandSourceStack source = context.source();
                     if (this.plugin().isReloading()) {
-                        context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        context.fail(Component.text("The plugin is reloading. Please wait until the process is complete."));
                         return;
                     }
                     String type = context.getOrDefault("type", "all");
                     switch (type) {
-                        case "custom_model_data" -> handleCustomModelData(context);
-                        case "font", "images" -> handleFont(context);
-                        case "custom_block_states" -> handleCustomBlockState(context);
-                        case "visual_block_states" -> handleVisualBlockState(context);
+                        case "custom_model_data" -> this.handleCustomModelData(source);
+                        case "font", "images" -> this.handleFont(source);
+                        case "custom_block_states" -> this.handleCustomBlockState(source);
+                        case "visual_block_states" -> this.handleVisualBlockState(source);
                         case "all" -> {
-                            handleCustomModelData(context);
-                            handleFont(context);
-                            handleCustomBlockState(context);
-                            handleVisualBlockState(context);
+                            this.handleCustomModelData(source);
+                            this.handleFont(source);
+                            this.handleCustomBlockState(source);
+                            this.handleVisualBlockState(source);
                         }
                     }
                 });
@@ -72,7 +65,7 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
         return "clean_cache";
     }
 
-    private void handleVisualBlockState(CommandContext<CommandSender> context) {
+    private void handleVisualBlockState(CommandSourceStack source) {
         BukkitBlockManager instance = BukkitBlockManager.instance();
         Set<BlockStateWrapper> ids = new HashSet<>();
         for (BlockDefinition blockDefinition : instance.loadedBlocks().values()) {
@@ -90,10 +83,10 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
         for (String id : removed) {
             this.plugin().logger().info("Cleaned unsued block appearance: " + id);
         }
-        context.sender().sendMessage("Cleaned " + removed.size() + " unused block state appearances");
+        source.sendMessage("Cleaned " + removed.size() + " unused block state appearances");
     }
 
-    private void handleCustomBlockState(CommandContext<CommandSender> context) {
+    private void handleCustomBlockState(CommandSourceStack source) {
         BukkitBlockManager instance = BukkitBlockManager.instance();
         Set<String> ids = new HashSet<>();
         for (BlockDefinition blockDefinition : instance.loadedBlocks().values()) {
@@ -111,10 +104,10 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
         for (String id : removed) {
             this.plugin().logger().info("Cleaned unsued block state: " + id);
         }
-        context.sender().sendMessage("Cleaned " + removed.size() + " unused custom block states");
+        source.sendMessage("Cleaned " + removed.size() + " unused custom block states");
     }
 
-    private void handleFont(CommandContext<CommandSender> context) {
+    private void handleFont(CommandSourceStack source) {
         BukkitFontManager instance = this.plugin().fontManager();
         Map<Key, Set<String>> idsMap = new HashMap<>();
         for (BitmapImage image : instance.loadedBitmapImages().values()) {
@@ -144,10 +137,10 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
             }
             total += removed.size();
         }
-        context.sender().sendMessage("Cleaned " + total + " unused codepoints");
+        source.sendMessage("Cleaned " + total + " unused codepoints");
     }
 
-    private void handleCustomModelData(CommandContext<CommandSender> context) {
+    private void handleCustomModelData(CommandSourceStack source) {
         BukkitItemManager instance = BukkitItemManager.instance();
         Map<Key, Set<String>> idsMap = new HashMap<>();
         for (ItemDefinition item : instance.loadedItems().values()) {
@@ -169,7 +162,7 @@ public final class CleanCacheCommand extends BukkitCommandFeature<CommandSender>
                 this.plugin().logger().info("Cleaned unsued item: " + id);
             }
         }
-        context.sender().sendMessage("Cleaned " + total + " unused custom model data");
+        source.sendMessage("Cleaned " + total + " unused custom model data");
     }
 
     public Map<Key, IdAllocator> getAllCachedCustomModelData() {

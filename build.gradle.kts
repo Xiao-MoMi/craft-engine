@@ -45,8 +45,6 @@ val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("lib
 val embeddedVersionAliases = mapOf(
     "asm_version" to "asm",
     "jar_relocator_version" to "jar-relocator",
-    "cloud_core_version" to "cloud-core",
-    "cloud_platform_version" to "cloud-platform",
     "bstats_version" to "bstats",
     "geantyref_version" to "geantyref",
     "gson_version" to "gson",

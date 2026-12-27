@@ -4,13 +4,13 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandFlag;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.FlagKeys;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.FileUtils;
-import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.CommandManager;
-import org.incendo.cloud.parser.standard.StringParser;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 import org.snakeyaml.engine.v2.common.FlowStyle;
@@ -22,26 +22,26 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-public final class CreateResourceCommand extends BukkitCommandFeature<CommandSender> {
+public final class CreateResourceCommand extends BukkitCommandFeature {
 
-    public CreateResourceCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public CreateResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .flag(manager.flagBuilder("silent").withAliases("s"))
-                .flag(manager.flagBuilder("full").withAliases("f"))
-                .required("pack", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("namespace", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("author", StringParser.stringComponent(StringParser.StringMode.SINGLE))
-                .optional("description", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING))
+                .flag(FlagKeys.SILENT_FLAG)
+                .flag(CommandFlag.hidden("full", "f"))
+                .required("pack", StringParser.SINGLE)
+                .optional("namespace", StringParser.SINGLE)
+                .optional("author", StringParser.QUOTED)
+                .optional("description", StringParser.GREEDY_FLAG_YIELDING)
                 .handler(context -> {
                     String packFolder = context.get("pack");
                     Path packPath = plugin().dataFolderPath().resolve("resources").resolve(packFolder);
                     if (Files.exists(packPath)) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_EXISTS, Component.text(packFolder));
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_EXISTS, Component.text(packFolder));
                         return;
                     }
                     Path configurationPath = packPath.resolve("configuration");
@@ -52,7 +52,7 @@ public final class CreateResourceCommand extends BukkitCommandFeature<CommandSen
                     Path packMetaPath = packPath.resolve("pack.yml");
                     String namespace = context.getOrDefault("namespace", packFolder);
                     if (!Identifier.isValidNamespace(namespace)) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_INVALID_NAMESPACE, Component.text(packFolder), Component.text(namespace));
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_INVALID_NAMESPACE, Component.text(packFolder), Component.text(namespace));
                         return;
                     }
                     String author = context.getOrDefault("author", "CraftEngine");
@@ -91,7 +91,7 @@ public final class CreateResourceCommand extends BukkitCommandFeature<CommandSen
                         String yamlOutput = dump.dumpToString(data);
                         Files.writeString(packMetaPath, yamlOutput);
                     } catch (IOException e) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_UNKNOWN, Component.text(packFolder), Component.text(e.getMessage()));
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_UNKNOWN, Component.text(packFolder), Component.text(e.getMessage()));
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_CREATE_SUCCESS, Component.text(packFolder));

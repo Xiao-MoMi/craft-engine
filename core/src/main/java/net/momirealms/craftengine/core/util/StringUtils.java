@@ -22,6 +22,17 @@ public final class StringUtils {
         return true;
     }
 
+    public static boolean containsIgnoreCase(String value, String input) {
+        int length = input.length();
+        int lastStart = value.length() - length;
+        for (int i = 0; i <= lastStart; i++) {
+            if (value.regionMatches(true, i, input, 0, length)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static String capitalize(String str, Locale locale) {
         if (str == null || str.isEmpty()) {
             return str;

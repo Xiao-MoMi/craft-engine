@@ -8,6 +8,7 @@ import io.papermc.paper.plugin.bootstrap.PluginProviderContext;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.bukkit.plugin.classpath.PaperPluginClassPathAppender;
+import net.momirealms.craftengine.bukkit.plugin.command.registrar.PaperCommandRegistrar;
 import net.momirealms.craftengine.core.plugin.classpath.ClassPathAppender;
 import net.momirealms.craftengine.core.plugin.classpath.URLClassPathAppender;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -74,6 +75,9 @@ public final class PaperCraftEngineBootstrap implements PluginBootstrap {
         this.plugin.applyDependencies();
         this.plugin.setupProxy();
         this.plugin.setUpConfigAndLocale();
+        if (VersionHelper.isOrAbove1_20_6) {
+            this.plugin.bootstrapCommands(manager -> new PaperCommandRegistrar(manager, context.getLifecycleManager()));
+        }
         if (RuntimePatcher.isDatapackDiscoveryAvailable()) {
             new ModernEventHandler(context, this.plugin).register();
         }
