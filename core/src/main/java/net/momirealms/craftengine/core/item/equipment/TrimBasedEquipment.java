@@ -6,6 +6,7 @@ import net.momirealms.craftengine.core.item.processor.NetworkItemProcessor;
 import net.momirealms.craftengine.core.item.processor.OverwritableEquippableAssetIdProcessor;
 import net.momirealms.craftengine.core.item.processor.TrimProcessor;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
+import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
@@ -13,6 +14,7 @@ import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.List;
 
 public final class TrimBasedEquipment extends AbstractEquipment {
@@ -57,7 +59,7 @@ public final class TrimBasedEquipment extends AbstractEquipment {
         private static final String[] HUMANOID_LEGGINGS = ConfigKeys.of("humanoid_leggings|layer1");
 
         @Override
-        public TrimBasedEquipment create(Key id, ConfigSection section) {
+        public TrimBasedEquipment create(Pack pack, Path path, Key id, ConfigSection section) {
             Key humanoidId = section.getIdentifier(HUMANOID);
             Key humanoidLeggingsId = section.getIdentifier(HUMANOID_LEGGINGS);
             return new TrimBasedEquipment(id, humanoidId, humanoidLeggingsId);

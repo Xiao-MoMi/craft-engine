@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.core.pack.model.bbmodel;
 
 import com.google.gson.*;
-import net.momirealms.craftengine.core.pack.Identifier;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.pack.model.ModelJsonKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigValue;
@@ -48,9 +47,6 @@ public final class BBModelConverter {
 
     public static Converted convert(ResolvedBlueprint blueprint, String namespace, String folder, String node) {
         String modelPath = folder + "/" + blueprint.relativePath();
-        if (!Identifier.isValidPath(modelPath)) {
-            throw new KnownResourceException("resource.model.bbmodel.invalid_name", node, blueprint.relativePath());
-        }
         return convert(blueprint.file(), Key.of(namespace, modelPath), node);
     }
 

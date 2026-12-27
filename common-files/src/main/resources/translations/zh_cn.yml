@@ -278,6 +278,7 @@ resource.entity.goal.unsupported_selector: "Goal“<arg:0>”不支持选择器�
 resource.entity.goal.unsupported_base: "Goal“<arg:0>”不支持基础实体“<arg:1>”"
 resource.equipment.invalid_sacrificed_armor: 无效的原版盔甲类型“<arg:0>”
 resource.equipment.unknown_type: 未知的装备类型“<arg:0>”
+resource.equipment.3d_version: "3D 装备需要 Minecraft 1.21.6 或更高版本"
 resource.equipment_set.invalid_slot_name: 无效的套装槽位名称“<arg:0>”
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: 在文件“<arg:0>”中发现<arg:1>个问题：
@@ -319,7 +320,6 @@ resource.lang.unknown_locale: 未知语言环境“<arg:0>”。（例如：en�
 resource.mapping.conflict: 无法将方块状态“<arg:0>”映射到方块状态“<arg:1>”，因为该状态已被映射到“<arg:2>”
 resource.missing_argument: 缺少必要的参数“<arg:0>”。预期参数为：“<arg:1>”
 resource.model.bbmodel.invalid_file: 无法读取或解析 bbmodel 文件“<arg:0>”
-resource.model.bbmodel.invalid_name: bbmodel 文件名“<arg:0>”不是有效的资源路径,请仅使用小写字母、数字、_、-、.、/ 重命名
 resource.model.generation.conflict: 无法为“<arg:0>”生成模型，因为有两个或多个配置试图使用相同的路径生成不同的json模型
 resource.pack_loaded: 已加载的包：<arg:0>。默认命名空间：<arg:1>
 resource.placed_feature.invalid_placement: 无效的放置修饰器。输入：“<arg:0>”。原因：“<arg:1>”
@@ -421,6 +421,26 @@ resource_pack.conflicting_dependencies: 资源包“<arg:0>”及其依赖中存
 resource_pack.cyclic_texture_reference: "模型“<arg:0>”在 <arg:1> 存在循环纹理引用：<arg:2>"
 resource_pack.duplicated_files: 发现重复文件。请通过config.yml文件中的“resource-pack.duplicated-files-handler”部分进行处理
 resource_pack.duplicated_sprite: 无法加载模型“<arg:0>”。图集“<arg:2>”中的精灵图“<arg:1>”重复，它已在图集“<arg:3>”中定义
+resource_pack.equipment3d.animation.clock_reset: "着色器时钟每 24000 刻重置一次，贴图“<arg:0>”的动画可能会在重置时跳帧"
+resource_pack.equipment3d.emf.duplicate_group: "多个组映射到了“<arg:0>”，EMF 只使用第一个组"
+resource_pack.equipment3d.emf.missing_group: "未找到与部位“<arg:0>”匹配的组，已跳过该部位的 EMF 模型生成"
+resource_pack.equipment3d.emf.parent_rotation: "EMF 会忽略“<arg:0>”的父组旋转"
+resource_pack.equipment3d.emf.stretch: "EMF 会忽略立方体“<arg:0>”的拉伸"
+resource_pack.equipment3d.emf.uv_rotation: "EMF 会忽略立方体“<arg:1>”的“<arg:0>”面的 UV 旋转"
+resource_pack.equipment3d.failed: "无法从蓝图“<arg:1>”生成 3D 装备“<arg:0>”：<arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "头部立方体没有使用贴图的面，已跳过头盔物品模型生成"
+resource_pack.equipment3d.helmet.parent_rotation: "头盔物品模型会忽略父组的旋转"
+resource_pack.equipment3d.helmet.rotation_version: "头盔绕多个轴旋转或旋转角度超过 45 度时，需要 Minecraft 1.21.11 或更高版本"
+resource_pack.equipment3d.helmet.stretch: "头盔物品模型会忽略立方体“<arg:0>”的拉伸"
+resource_pack.equipment3d.invalid_project: "Blockbench 工程必须是有效的 JSON 对象"
+resource_pack.equipment3d.no_bones: "没有使用贴图的面能与装备骨骼匹配"
+resource_pack.equipment3d.no_faces: "所有立方体的面都未使用贴图"
+resource_pack.equipment3d.skipped_elements: "已跳过 <arg:0> 个非立方体元素"
+resource_pack.equipment3d.texture.decode: "无法解码内嵌贴图“<arg:0>”"
+resource_pack.equipment3d.texture.mask_frames: "遮罩“<arg:0>”的帧数必须为 1 或 <arg:1>"
+resource_pack.equipment3d.texture.mask_size: "遮罩的尺寸必须与基础贴图一致"
+resource_pack.equipment3d.texture.no_base: "模型未引用任何内嵌的基础贴图"
+resource_pack.equipment3d.texture.no_fallback: "装备层“<arg:0>”缺少 2D 回退贴图（*_<arg:0>.png）。如果客户端既不支持 3D 着色器，也未启用 EMF，该层将不可见"
 resource_pack.export_finished: '已导出资源包到<arg:0>，耗时<arg:1>毫秒'
 resource_pack.generation_finished: 资源包生成完成，耗时<arg:0>毫秒
 resource_pack.generation_started: 正在生成资源包…

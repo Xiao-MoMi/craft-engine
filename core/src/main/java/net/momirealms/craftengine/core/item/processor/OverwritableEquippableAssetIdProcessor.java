@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.item.processor;
 
+import net.momirealms.craftengine.core.entity.EquipmentSlot;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemBuildContext;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
@@ -12,17 +13,25 @@ import net.momirealms.craftengine.core.util.MiscUtils;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 public final class OverwritableEquippableAssetIdProcessor implements NetworkItemProcessor {
     public static final ItemProcessorFactory<OverwritableEquippableAssetIdProcessor> FACTORY = new Factory();
     public static final Key DISABLE_ARMOR_RENDERING = Key.ce("disable_armor_rendering");
     private final Key assetId;
+    private final Function<EquipmentSlot, Key> slotAssets;
 
     public OverwritableEquippableAssetIdProcessor(Key assetsId) {
+        this(assetsId, null);
+    }
+
+    public OverwritableEquippableAssetIdProcessor(Key assetsId, @Nullable Function<EquipmentSlot, Key> slotAssets) {
         this.assetId = assetsId;
+        this.slotAssets = slotAssets;
     }
 
     public Key assetId() {
@@ -66,7 +75,8 @@ public final class OverwritableEquippableAssetIdProcessor implements NetworkItem
                     }
                 }
             }
-            if (!canSet) {
+            Key target = this.slotAssets == null ? this.assetId : this.slotAssets.apply(data.slot());
+            if (!canSet || target == null) {
                 return false;
             }
             if (networkData != null) {
@@ -74,7 +84,7 @@ public final class OverwritableEquippableAssetIdProcessor implements NetworkItem
             }
             item.equippable(new EquipmentData(
                     data.slot(),
-                    removeAssetId ? null : this.assetId,
+                    removeAssetId ? null : target,
                     data.dispensable(),
                     data.swappable(),
                     data.damageOnHurt(),
@@ -93,14 +103,20 @@ public final class OverwritableEquippableAssetIdProcessor implements NetworkItem
         }
         Map<String, Object> equippableData = MiscUtils.castToMap(optional.get());
         Key defaultAssetId = equippableData.containsKey("asset_id") ? Key.of((String) equippableData.get("asset_id")) : null;
-        if (Objects.equals(defaultAssetId, this.assetId)) {
+        Key target = this.assetId;
+        if (this.slotAssets != null) {
+            EquipmentSlot slot = EquipmentSlot.byId(String.valueOf(equippableData.get("slot")));
+            target = this.slotAssets.apply(slot);
+        }
+        if (target == null || Objects.equals(defaultAssetId, target)) {
             return false;
         }
         if (networkData != null) {
             networkData.saveComponent(DataComponentKeys.EQUIPPABLE);
         }
-        equippableData.put("asset_id", this.assetId.asString());
-        item.setJavaComponent(DataComponentKeys.EQUIPPABLE, equippableData);
+        Map<String, Object> updated = new HashMap<>(equippableData);
+        updated.put("asset_id", target.asString());
+        item.setJavaComponent(DataComponentKeys.EQUIPPABLE, updated);
         return true;
     }
 

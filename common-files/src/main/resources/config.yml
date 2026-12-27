@@ -416,6 +416,14 @@ equipment:
   # A restart is required to apply the changes.
   lod:
     enable: true
+  # 3D equipment implemented via core shaders — very demanding on client performance, so generally not recommended
+  3d:
+    # Disable to supply your own core shaders and equipment3d includes in resourcepack/.
+    generate-core-shaders: true
+    # Pack up to four side faces per carrier instead of two where supported.
+    reduced-draw-calls: true
+    # Generate alternative models for Entity Model Features and Entity Texture Features.
+    emf-etf: true
 
 block:
   # Number of server-side block states reserved for CraftEngine. Increase by 1,000 at a time only when needed.

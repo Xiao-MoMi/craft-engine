@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public final class Overlays {
@@ -43,5 +44,22 @@ public final class Overlays {
             return false;
         }
         return this.overlays.add(overlay);
+    }
+
+    public void addGenerated(List<Overlay> generated) {
+        // Insert missing revisions before the next known one. Moving a shared item directory to the end can override later user shaders.
+        List<Overlay> ordered = generated.stream().distinct().sorted(Comparator.comparing(Overlay::minVersion).thenComparing(Overlay::maxVersion)).toList();
+        int next = this.overlays.size();
+        for (Overlay overlay : ordered.reversed()) {
+            int index = this.overlays.indexOf(overlay);
+            if (index >= 0 && index < next) {
+                next = index;
+                continue;
+            }
+            if (index >= next) {
+                this.overlays.remove(index);
+            }
+            this.overlays.add(next, overlay);
+        }
     }
 }

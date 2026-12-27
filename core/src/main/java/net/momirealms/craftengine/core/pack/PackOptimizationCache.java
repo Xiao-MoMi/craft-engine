@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.hash.HashCode;
 import com.google.common.hash.Hashing;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -43,8 +44,23 @@ final class PackOptimizationCache {
     }
 
     byte[] optimize(Type type, int options, byte[] input, Optimizer optimizer) throws IOException {
-        if (this.maximumBytes == 0) return optimizer.optimize();
-        CacheKey key = new CacheKey(type, options, Hashing.sha256().hashBytes(input));
+        return this.optimize(type, options, input, null, optimizer);
+    }
+
+    byte[] optimize(Type type, int options, byte[] input, @Nullable HashCode generatedPng, Optimizer optimizer) throws IOException {
+        boolean verify = generatedPng != null && type == Type.PNG && options == 0;
+        if (this.maximumBytes == 0 && !verify) {
+            return optimizer.optimize();
+        }
+        HashCode hash = Hashing.sha256().hashBytes(input);
+        // A workflow may replace a generated file between generation and optimization.
+        if (verify && hash.equals(generatedPng)) {
+            return input;
+        }
+        if (this.maximumBytes == 0) {
+            return optimizer.optimize();
+        }
+        CacheKey key = new CacheKey(type, options, hash);
         try {
             Result result = this.results.get(key, ignored -> {
                 try {

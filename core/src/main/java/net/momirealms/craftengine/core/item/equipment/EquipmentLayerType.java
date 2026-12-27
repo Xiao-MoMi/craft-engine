@@ -21,6 +21,7 @@ public enum EquipmentLayerType {
     DONKEY_SADDLE("donkey_saddle"),
     MULE_SADDLE("mule_saddle"),
     NAUTILUS_BODY("nautilus_body"),
+    NAUTILUS_SADDLE("nautilus_saddle"),
     SKELETON_HORSE_SADDLE("skeleton_horse_saddle"),
     ZOMBIE_HORSE_SADDLE("zombie_horse_saddle"),
     HAPPY_GHAST_BODY("happy_ghast_body"),

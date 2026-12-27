@@ -1,0 +1,5 @@
+author: CraftEngine
+version: 1.0
+description: Editable core shaders for 3D equipment
+namespace: minecraft
+enable: false

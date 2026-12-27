@@ -270,6 +270,7 @@ resource.emoji.invalid_image_format: 無效的圖像格式 '<arg:0>'
 resource.emoji.unknown_image: 未知的圖像 '<arg:0>'
 resource.equipment.invalid_sacrificed_armor: 無效的原版盔甲類型 '<arg:0>'
 resource.equipment.unknown_type: 未知的裝備類型 '<arg:0>'
+resource.equipment.3d_version: "3D 裝備需要 Minecraft 1.21.6 或更新版本"
 resource.equipment_set.invalid_slot_name: 無效的套裝欄位名稱 '<arg:0>'
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: 在檔案 '<arg:0>' 中發現 <arg:1> 個問題：
@@ -311,7 +312,6 @@ resource.lang.unknown_locale: 未知語言環境 '<arg:0>'。（例如：en、zh
 resource.mapping.conflict: 無法將方塊狀態 '<arg:0>' 映射到方塊狀態 '<arg:1>'，因為該狀態已被映射到 '<arg:2>'
 resource.missing_argument: 缺少必要的引數 '<arg:0>'。預期引數為：'<arg:1>'
 resource.model.bbmodel.invalid_file: 無法讀取或解析 bbmodel 檔案 '<arg:0>'
-resource.model.bbmodel.invalid_name: bbmodel 檔名 '<arg:0>' 不是有效的資源路徑,請僅使用小寫字母、數字、_、-、.、/ 重新命名
 resource.model.generation.conflict: 無法為 '<arg:0>' 生成模型，因為有兩個或多個配置試圖使用相同的路徑生成不同的 json 模型
 resource.pack_loaded: 已載入的包：<arg:0>。預設命名空間：<arg:1>
 resource.placed_feature.invalid_placement: 無效的放置修飾器。輸入：'<arg:0>'。原因：'<arg:1>'
@@ -410,6 +410,26 @@ resource_pack.conflicting_dependencies: "資源包「<arg:0>」及其相依的�
 resource_pack.cyclic_texture_reference: "模型「<arg:0>」在 <arg:1> 存在循環紋理引用：<arg:2>"
 resource_pack.duplicated_files: 發現重複檔案。請通過 config.yml 檔案中的 'resource-pack.duplicated-files-handler' 部分進行處理
 resource_pack.duplicated_sprite: 無法載入模型 '<arg:0>'。圖集 '<arg:2>' 中的精靈圖 '<arg:1>' 重複，它已在圖集 '<arg:3>' 中定義
+resource_pack.equipment3d.animation.clock_reset: "著色器的計時器每 24000 個遊戲刻重設一次，屆時「<arg:0>」的動畫可能會跳格"
+resource_pack.equipment3d.emf.duplicate_group: "EMF 只會使用第一個對應到「<arg:0>」的群組"
+resource_pack.equipment3d.emf.missing_group: "找不到部位「<arg:0>」對應的群組，已略過該部位的 EMF 模型"
+resource_pack.equipment3d.emf.parent_rotation: "EMF 會忽略「<arg:0>」的上層群組所設定的旋轉角度"
+resource_pack.equipment3d.emf.stretch: "EMF 會忽略立方體「<arg:0>」的拉伸設定"
+resource_pack.equipment3d.emf.uv_rotation: "EMF 會忽略「<arg:0>」面的 UV 旋轉設定（立方體「<arg:1>」）"
+resource_pack.equipment3d.failed: "無法生成 3D 裝備「<arg:0>」（來源檔案「<arg:1>」）：<arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "頭部立方體的各個面都未套用紋理，已略過頭盔物品模型"
+resource_pack.equipment3d.helmet.parent_rotation: "頭盔物品模型會忽略上層群組的旋轉設定"
+resource_pack.equipment3d.helmet.rotation_version: "頭盔若要繞多個軸旋轉或旋轉超過 45 度，必須使用 Minecraft 1.21.11 以上版本"
+resource_pack.equipment3d.helmet.stretch: "頭盔物品模型會忽略立方體「<arg:0>」的拉伸設定"
+resource_pack.equipment3d.invalid_project: "Blockbench 專案必須是有效的 JSON 物件"
+resource_pack.equipment3d.no_bones: "沒有任何套用紋理的面可對應到裝備骨骼"
+resource_pack.equipment3d.no_faces: "所有立方體的面都未套用紋理"
+resource_pack.equipment3d.skipped_elements: "已略過 <arg:0> 個非立方體元素"
+resource_pack.equipment3d.texture.decode: "無法解碼內嵌紋理「<arg:0>」"
+resource_pack.equipment3d.texture.mask_frames: "遮罩「<arg:0>」必須包含 1 個或 <arg:1> 個影格"
+resource_pack.equipment3d.texture.mask_size: "遮罩的尺寸必須與對應的基礎紋理相同"
+resource_pack.equipment3d.texture.no_base: "模型未引用任何內嵌的基礎紋理"
+resource_pack.equipment3d.texture.no_fallback: "圖層「<arg:0>」缺少 2D 備用紋理（*_<arg:0>.png）。若用戶端既不支援 3D 著色器，也不支援 EMF，就無法顯示此圖層"
 resource_pack.export_finished: '已匯出資源包至<arg:0>，耗時<arg:1>毫秒'
 resource_pack.generation_finished: 資源包生成完成，耗時 <arg:0> 毫秒
 resource_pack.generation_started: 正在生成資源包...

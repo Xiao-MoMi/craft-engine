@@ -270,6 +270,7 @@ resource.emoji.invalid_image_format: Ungültiges Bildformat '<arg:0>'
 resource.emoji.unknown_image: Unbekanntes Bild '<arg:0>'
 resource.equipment.invalid_sacrificed_armor: Ungültiger Vanilla-Rüstungstyp '<arg:0>'
 resource.equipment.unknown_type: Unbekannter Equipment-Typ '<arg:0>'
+resource.equipment.3d_version: "3D-Ausrüstung erfordert Minecraft 1.21.6 oder höher"
 resource.equipment_set.invalid_slot_name: Ungültiger Equipment-Set-Slot-Name '<arg:0>'
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: '<arg:1> Problem(e) in Datei ''<arg:0>'' gefunden:'
@@ -311,7 +312,6 @@ resource.lang.unknown_locale: Unbekanntes Locale '<arg:0>'. (z.B. en, zh_cn)
 resource.mapping.conflict: Kann Block State '<arg:0>' nicht auf '<arg:1>' mappen, da der State bereits auf '<arg:2>' gemappt wurde
 resource.missing_argument: 'Erforderliches Argument ''<arg:0>'' fehlt. Erwartet: ''<arg:1>'''
 resource.model.bbmodel.invalid_file: bbmodel-Datei '<arg:0>' konnte nicht gelesen oder geparst werden
-resource.model.bbmodel.invalid_name: bbmodel-Dateiname '<arg:0>' ist kein gültiger Ressourcenpfad, bitte nur Kleinbuchstaben, Ziffern, '_', '-', '.', '/' verwenden
 resource.model.generation.conflict: Modell für '<arg:0>' konnte nicht generiert werden, da zwei oder mehr Konfigurationen versuchen, verschiedene JSON-Modelle mit demselben Pfad zu generieren
 resource.pack_loaded: 'Pack geladen: <arg:0>. Default Namespace: <arg:1>'
 resource.placed_feature.invalid_placement: 'Ungültiger Placement-Modifikator. Eingabe: ''<arg:0>''. Ursache: ''<arg:1>'''
@@ -410,6 +410,26 @@ resource_pack.conflicting_dependencies: "Das Ressourcenpaket „<arg:0>“ und s
 resource_pack.cyclic_texture_reference: "Modell '<arg:0>' enthält bei <arg:1> einen zyklischen Texturverweis: <arg:2>"
 resource_pack.duplicated_files: Doppelte Dateien gefunden. Bitte löse diese über die 'resource-pack.duplicated-files-handler' Sektion in der config.yml
 resource_pack.duplicated_sprite: "Modell '<arg:0>' kann nicht geladen werden. Doppeltes Sprite '<arg:1>' aus Atlas '<arg:2>', bereits definiert in Atlas '<arg:3>'"
+resource_pack.equipment3d.animation.clock_reset: "Die Animation von „<arg:0>“ kann springen, wenn die Shader-Uhr alle 24000 Ticks zurückgesetzt wird"
+resource_pack.equipment3d.emf.duplicate_group: "EMF verwendet nur die erste Gruppe, die „<arg:0>“ zugeordnet ist"
+resource_pack.equipment3d.emf.missing_group: "Für das Teil „<arg:0>“ wurde keine passende Gruppe gefunden. Das zugehörige EMF-Modell wurde übersprungen"
+resource_pack.equipment3d.emf.parent_rotation: "EMF ignoriert die Drehung der übergeordneten Gruppe von „<arg:0>“"
+resource_pack.equipment3d.emf.stretch: "EMF ignoriert die Streckung des Würfels „<arg:0>“"
+resource_pack.equipment3d.emf.uv_rotation: "EMF ignoriert die UV-Drehung der Fläche „<arg:0>“ des Würfels „<arg:1>“"
+resource_pack.equipment3d.failed: "Die 3D-Ausrüstung „<arg:0>“ konnte nicht aus „<arg:1>“ generiert werden: <arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "Das Item-Modell des Helms wurde übersprungen, da keiner der Würfel am Kopf eine texturierte Fläche hat"
+resource_pack.equipment3d.helmet.parent_rotation: "Das Item-Modell des Helms ignoriert Drehungen übergeordneter Gruppen"
+resource_pack.equipment3d.helmet.rotation_version: "Drehungen des Helms um mehrere Achsen oder um mehr als 45 Grad erfordern Minecraft 1.21.11 oder neuer"
+resource_pack.equipment3d.helmet.stretch: "Das Item-Modell des Helms ignoriert die Streckung des Würfels „<arg:0>“"
+resource_pack.equipment3d.invalid_project: "Das Blockbench-Projekt muss ein gültiges JSON-Objekt sein"
+resource_pack.equipment3d.no_bones: "Keine der texturierten Flächen konnte den Knochen der Ausrüstung zugeordnet werden"
+resource_pack.equipment3d.no_faces: "Keine Würfelfläche hat eine Textur"
+resource_pack.equipment3d.skipped_elements: "<arg:0> Elemente wurden übersprungen, weil sie keine Würfel sind"
+resource_pack.equipment3d.texture.decode: "Die eingebettete Textur „<arg:0>“ konnte nicht dekodiert werden"
+resource_pack.equipment3d.texture.mask_frames: "Die Maske „<arg:0>“ muss entweder ein Einzelbild oder <arg:1> Einzelbilder enthalten"
+resource_pack.equipment3d.texture.mask_size: "Die Maske muss dieselben Abmessungen wie ihre Basistextur haben"
+resource_pack.equipment3d.texture.no_base: "Das Modell verweist auf keine eingebettete Basistextur"
+resource_pack.equipment3d.texture.no_fallback: "Für die Ebene „<arg:0>“ fehlt eine 2D-Ersatztextur (*_<arg:0>.png). Auf Clients, die weder 3D-Shader noch EMF unterstützen, bleibt diese Ebene unsichtbar"
 resource_pack.export_finished: 'Ressourcenpaket in <arg:1>ms nach <arg:0> exportiert'
 resource_pack.generation_finished: Resource Pack in <arg:0>ms generiert
 resource_pack.generation_started: Generiere Resource Pack...

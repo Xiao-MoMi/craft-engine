@@ -270,6 +270,7 @@ resource.emoji.invalid_image_format: Formato de imagen no válido '<arg:0>'
 resource.emoji.unknown_image: Imagen desconocida '<arg:0>'
 resource.equipment.invalid_sacrificed_armor: Tipo de armadura vanilla no válido '<arg:0>'
 resource.equipment.unknown_type: Tipo de equipamiento desconocido '<arg:0>'
+resource.equipment.3d_version: "El equipamiento 3D requiere Minecraft 1.21.6 o posterior"
 resource.equipment_set.invalid_slot_name: Nombre de casilla del conjunto de equipamiento no válido '<arg:0>'
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: 'Se encontraron <arg:1> problema(s) en el archivo ''<arg:0>'':'
@@ -311,7 +312,6 @@ resource.lang.unknown_locale: Idioma desconocido '<arg:0>'. (ej., en, zh_cn)
 resource.mapping.conflict: No se puede mapear el estado de bloque '<arg:0>' al estado de bloque '<arg:1>' porque el estado ya ha sido mapeado a '<arg:2>'
 resource.missing_argument: 'Falta el argumento requerido ''<arg:0>''. Se esperaba: ''<arg:1>'''
 resource.model.bbmodel.invalid_file: Error al leer o interpretar el archivo bbmodel '<arg:0>'
-resource.model.bbmodel.invalid_name: El nombre de archivo bbmodel '<arg:0>' no es una ruta de recurso válida, por favor renómbralo usando solo letras minúsculas, dígitos, '_', '-', '.', '/'
 resource.model.generation.conflict: Error al generar el modelo para '<arg:0>' ya que dos o más configuraciones intentan generar diferentes modelos json con la misma ruta
 resource.pack_loaded: 'Paquete cargado: <arg:0>. Espacio de nombres predeterminado: <arg:1>'
 resource.placed_feature.invalid_placement: 'Modificador de ubicación no válido. Entrada: ''<arg:0>''. Causa: ''<arg:1>'''
@@ -410,6 +410,26 @@ resource_pack.conflicting_dependencies: "Hay paquetes incompatibles entre sí en
 resource_pack.cyclic_texture_reference: "El modelo '<arg:0>' tiene una referencia circular de textura en <arg:1>: <arg:2>"
 resource_pack.duplicated_files: Se encontraron archivos duplicados. Por favor, resuélvelos mediante la sección 'resource-pack.duplicated-files-handler' de config.yml
 resource_pack.duplicated_sprite: "No se puede cargar el modelo '<arg:0>'. Sprite duplicado '<arg:1>' del atlas '<arg:2>', ya definido en el atlas '<arg:3>'"
+resource_pack.equipment3d.animation.clock_reset: "La animación de «<arg:0>» puede dar un salto cuando el reloj del shader se reinicia cada 24000 ticks"
+resource_pack.equipment3d.emf.duplicate_group: "EMF solo utiliza el primer grupo asignado a «<arg:0>»"
+resource_pack.equipment3d.emf.missing_group: "No se encontró ningún grupo para la pieza «<arg:0>», por lo que se omitió su modelo de EMF"
+resource_pack.equipment3d.emf.parent_rotation: "EMF ignora la rotación del grupo padre de «<arg:0>»"
+resource_pack.equipment3d.emf.stretch: "EMF ignora el estiramiento del cubo «<arg:0>»"
+resource_pack.equipment3d.emf.uv_rotation: "EMF ignora la rotación UV de la cara «<arg:0>» del cubo «<arg:1>»"
+resource_pack.equipment3d.failed: "No se pudo generar el equipamiento 3D «<arg:0>» a partir de «<arg:1>»: <arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "Se omitió el modelo del casco como objeto porque ninguno de los cubos de la cabeza tiene una cara con textura"
+resource_pack.equipment3d.helmet.parent_rotation: "El modelo del casco como objeto ignora las rotaciones de los grupos padre"
+resource_pack.equipment3d.helmet.rotation_version: "Las rotaciones del casco en varios ejes o de más de 45 grados requieren Minecraft 1.21.11 o posterior"
+resource_pack.equipment3d.helmet.stretch: "El modelo del casco como objeto ignora el estiramiento del cubo «<arg:0>»"
+resource_pack.equipment3d.invalid_project: "El proyecto de Blockbench debe ser un objeto JSON válido"
+resource_pack.equipment3d.no_bones: "No se pudo asociar ninguna cara con textura a los huesos del equipamiento"
+resource_pack.equipment3d.no_faces: "Ninguna cara de los cubos tiene textura"
+resource_pack.equipment3d.skipped_elements: "Se omitieron <arg:0> elementos porque no son cubos"
+resource_pack.equipment3d.texture.decode: "No se pudo decodificar la textura incrustada «<arg:0>»"
+resource_pack.equipment3d.texture.mask_frames: "La máscara «<arg:0>» debe contener un solo fotograma o <arg:1> fotogramas"
+resource_pack.equipment3d.texture.mask_size: "La máscara debe tener las mismas dimensiones que su textura base"
+resource_pack.equipment3d.texture.no_base: "El modelo no hace referencia a ninguna textura base incrustada"
+resource_pack.equipment3d.texture.no_fallback: "La capa «<arg:0>» no tiene una textura 2D alternativa (*_<arg:0>.png). Esta capa será invisible en los clientes que no admitan ni shaders 3D ni EMF"
 resource_pack.export_finished: 'Paquete de recursos exportado a <arg:0> en <arg:1>ms'
 resource_pack.generation_finished: Paquete de recursos generado en <arg:0>ms
 resource_pack.generation_started: Generando paquete de recursos...

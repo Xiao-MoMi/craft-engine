@@ -18,6 +18,7 @@ public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
             Suggestion.suggestion("/default_assets"),
             Suggestion.suggestion("/default_feature_populator"),
             Suggestion.suggestion("/default_templates"),
+            Suggestion.suggestion("/equipment3d"),
             Suggestion.suggestion("/internal"),
             Suggestion.suggestion("/legacy_armor"),
             Suggestion.suggestion("/remove_shulker_head")

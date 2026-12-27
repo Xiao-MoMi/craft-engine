@@ -21,6 +21,7 @@ import net.momirealms.craftengine.core.pack.bedrock.scoreboard.BedrockSidebarCon
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockFlipbookSettings;
 import net.momirealms.craftengine.core.pack.bedrock.texture.BedrockTextureRescaleSettings;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DOptions;
 import net.momirealms.craftengine.core.pack.host.HttpClientManager;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.PluginProperties;
@@ -304,6 +305,7 @@ public final class Config {
     private Key equipment$sacrificed_vanilla_armor$humanoid;
     private Key equipment$sacrificed_vanilla_armor$humanoid_leggings;
     private boolean equipment$lod$enable;
+    private Equipment3DOptions equipment$3d;
 
     private boolean emoji$contexts$chat;
     private boolean emoji$contexts$book;
@@ -676,7 +678,11 @@ public final class Config {
         }
 
         // equipment
-        this. equipment$sacrificed_vanilla_armor$type = config.getString("equipment.sacrificed-vanilla-armor.type", "chainmail").toLowerCase(Locale.ENGLISH);
+        boolean generateShaders = config.getBoolean("equipment.3d.generate-core-shaders", true) && !this.resource_pack$exclude_core_shaders;
+        boolean reducedDrawCalls = config.getBoolean("equipment.3d.reduced-draw-calls", true);
+        boolean emfEtf = config.getBoolean("equipment.3d.emf-etf", true);
+        this.equipment$3d = new Equipment3DOptions(generateShaders, reducedDrawCalls, emfEtf);
+        this.equipment$sacrificed_vanilla_armor$type = config.getString("equipment.sacrificed-vanilla-armor.type", "chainmail").toLowerCase(Locale.ENGLISH);
         if (!AbstractPackManager.ALLOWED_VANILLA_EQUIPMENT.contains(this.equipment$sacrificed_vanilla_armor$type)) {
             config.error("equipment.sacrificed-vanilla-armor.type", "resource.equipment.invalid_sacrificed_armor", this.equipment$sacrificed_vanilla_armor$type);
             this.equipment$sacrificed_vanilla_armor$type = "chainmail";
@@ -2034,6 +2040,10 @@ public final class Config {
 
     public static int itemDataFixerUpperFallbackVersion() {
         return instance.item$data_fixer_upper$fallback_version;
+    }
+
+    public static Equipment3DOptions equipment3DOptions() {
+        return instance.equipment$3d;
     }
 
     public static boolean enableEquipmentLod() {

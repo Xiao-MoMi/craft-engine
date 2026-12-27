@@ -1,0 +1,284 @@
+package net.momirealms.craftengine.core.pack.equipment3d;
+
+import com.google.gson.JsonObject;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+record Equipment3DModel(
+        Equipment3DProfile profile,
+        boolean grouped,
+        List<Texture> textures,
+        List<Node> outliner,
+        List<Cube> cubes,
+        Map<Integer, double[]> pivots,
+        double[] headPivot,
+        int skippedNonCube
+) {
+    static List<Equipment3DModel> parse(JsonObject root) {
+        return new Equipment3DModelParser(root).parse();
+    }
+
+    String type() {
+        return this.profile.type();
+    }
+
+    Baked bake(boolean sharedHelmet) {
+        Baker baker = new Baker(sharedHelmet);
+        baker.walk(this.outliner, null, -1, false);
+        baker.bounds.values().forEach(Bounds::center);
+        return new Baked(baker.faces, baker.headCubes, this.headPivot, baker.headRotatedAncestor);
+    }
+
+    record Texture(
+            int index,
+            String name,
+            @Nullable String source,
+            int uvWidth,
+            int uvHeight,
+            @Nullable JsonObject mcmeta
+    ) {
+    }
+
+    sealed interface Node permits Group, Cube {
+    }
+
+    record Group(
+            String name,
+            int part,
+            int taggedPart,
+            double[] origin,
+            double[] rotation,
+            boolean restPose,
+            Transform transform,
+            List<Node> children
+    ) implements Node {
+    }
+
+    record Transform(double[] scale, double[] offset) {
+        static final Transform IDENTITY = new Transform(new double[]{1, 1, 1}, new double[3]);
+
+        double[] point(double[] point) {
+            return this.delta(point, this.offset);
+        }
+
+        double[] delta(double[] point, double[] reference) {
+            return new double[]{
+                    (point[0] - reference[0]) / this.scale[0],
+                    (point[1] - reference[1]) / this.scale[1],
+                    (point[2] - reference[2]) / this.scale[2]
+            };
+        }
+    }
+
+    record Cube(
+            String name,
+            double[] from,
+            double[] to,
+            double[] origin,
+            double[] rotation,
+            double[] stretch,
+            double inflate,
+            Map<String, FaceDef> faces
+    ) implements Node {
+    }
+
+    record FaceDef(double[] uv, int texture, int rotation) {
+        double[][] coordinates(Texture texture) {
+            double u1 = this.uv[0] / texture.uvWidth;
+            double u2 = this.uv[2] / texture.uvWidth;
+            double v1 = 1 - this.uv[1] / texture.uvHeight;
+            double v2 = 1 - this.uv[3] / texture.uvHeight;
+            int offset = (Math.floorMod(this.rotation, 360) + 89) / 90;
+            double[][] coordinates = new double[4][];
+            coordinates[(3 - offset) & 3] = new double[]{u1, v1};
+            coordinates[(2 - offset) & 3] = new double[]{u2, v1};
+            coordinates[(1 - offset) & 3] = new double[]{u2, v2};
+            coordinates[(-offset) & 3] = new double[]{u1, v2};
+            return coordinates;
+        }
+    }
+
+    record Baked(List<Face> faces, List<Cube> headCubes, double[] headPivot, boolean headRotatedAncestor) {
+    }
+
+    record Face(
+            int part,
+            boolean waist,
+            boolean outline,
+            int texture,
+            double[][] pos,
+            double[][] uv
+    ) {
+    }
+
+    static boolean nonZero(double[] vector) {
+        return Math.abs(vector[0]) > 1e-9 || Math.abs(vector[1]) > 1e-9 || Math.abs(vector[2]) > 1e-9;
+    }
+
+    private final class Baker {
+        private static final String[] DIRECTIONS = {"north", "east", "south", "west", "up", "down"};
+        private static final int[][] WINDING = {
+                {3, 6, 4, 1}, {2, 3, 1, 0}, {7, 2, 0, 5},
+                {6, 7, 5, 4}, {5, 0, 1, 4}, {6, 3, 2, 7}
+        };
+        private final boolean humanoid = Equipment3DModel.this.type().equals("humanoid");
+        private final boolean baby = Equipment3DModel.this.type().equals("humanoid_baby");
+        private final boolean sharedHelmet;
+        private final List<Face> faces = new ArrayList<>();
+        private final List<Cube> headCubes = new ArrayList<>();
+        private final Map<Integer, Bounds> bounds = new HashMap<>();
+        private boolean headRotatedAncestor;
+
+        private Baker(boolean sharedHelmet) {
+            this.sharedHelmet = sharedHelmet;
+        }
+
+        private void walk(List<Node> nodes, @Nullable Pose parent, int part, boolean rotated) {
+            for (Node node : nodes) {
+                if (node instanceof Group group) {
+                    double[] rotation = group.restPose ? null : rotationMatrix(group.rotation);
+                    Pose pose = new Pose(group, rotation, parent);
+                    this.walk(group.children, pose, group.part < 0 ? part : group.part, rotated || rotation != null);
+                } else if (this.humanoid && part == 1 && !this.sharedHelmet) {
+                    this.headCubes.add((Cube) node);
+                    this.headRotatedAncestor |= rotated;
+                } else {
+                    this.bakeCube((Cube) node, parent, part);
+                }
+            }
+        }
+
+        private void bakeCube(Cube cube, @Nullable Pose parent, int rawPart) {
+            boolean waist = (this.humanoid || this.baby) && rawPart == 8;
+            int part = waist ? 0 : rawPart;
+            int reference = this.baby && waist ? 8 : part;
+            double[] pivot = Equipment3DModel.this.pivots.get(reference);
+            boolean outline = cube.name.toLowerCase(Locale.ROOT).contains("cube_outline");
+            double[][] corners = new double[8][];
+            double[] matrix = rotationMatrix(cube.rotation);
+            for (int i = 0; i < DIRECTIONS.length; i++) {
+                FaceDef face = cube.faces.get(DIRECTIONS[i]);
+                if (face == null) {
+                    continue;
+                }
+                double[][] positions = new double[4][];
+                // Adjacent faces share their corners. Only textured faces contribute to the fallback pivot.
+                for (int j = 0; j < 4; j++) {
+                    int corner = WINDING[i][j];
+                    if (corners[corner] == null) {
+                        double[] position = worldCorner(cube, corner, matrix, parent);
+                        if (pivot != null) {
+                            subtract(position, pivot);
+                        } else if (reference >= 0) {
+                            this.bounds.computeIfAbsent(reference, ignored -> new Bounds()).add(position);
+                        }
+                        corners[corner] = position;
+                    }
+                    positions[j] = corners[corner];
+                }
+                this.faces.add(new Face(
+                        part,
+                        waist,
+                        outline,
+                        face.texture,
+                        positions,
+                        face.coordinates(Equipment3DModel.this.textures.get(face.texture))
+                ));
+            }
+        }
+    }
+
+    private record Pose(Group group, @Nullable double[] matrix, @Nullable Pose parent) {
+    }
+
+    private static double[] worldCorner(Cube cube, int corner, @Nullable double[] matrix, @Nullable Pose parent) {
+        double[] point = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            double half = ((cube.to[axis] - cube.from[axis]) / 2 + cube.inflate) * cube.stretch[axis];
+            double center = (cube.from[axis] + cube.to[axis]) / 2;
+            boolean upper = switch (axis) {
+                case 0 -> corner < 4;
+                case 1 -> (corner & 2) == 0;
+                default -> (corner & 1) == (corner >> 2);
+            };
+            point[axis] = (upper ? center + half : center - half) - cube.origin[axis];
+        }
+
+        // Apply local rotations from the cube to the root, then undo the template's preview transform.
+        rotateAndTranslate(point, matrix, cube.origin, parent);
+        for (Pose pose = parent; pose != null; pose = pose.parent) {
+            rotateAndTranslate(point, pose.matrix, pose.group.origin, pose.parent);
+        }
+        Transform transform = parent == null ? Transform.IDENTITY : parent.group.transform;
+        for (int axis = 0; axis < 3; axis++) {
+            point[axis] = (point[axis] - transform.offset[axis]) / transform.scale[axis] / 16;
+        }
+        return point;
+    }
+
+    @Nullable
+    private static double[] rotationMatrix(double[] degrees) {
+        if (!nonZero(degrees)) {
+            return null;
+        }
+        double x = degrees[0] * Math.PI / 180;
+        double y = degrees[1] * Math.PI / 180;
+        double z = degrees[2] * Math.PI / 180;
+        double a = Math.cos(x);
+        double b = Math.sin(x);
+        double c = Math.cos(y);
+        double d = Math.sin(y);
+        double e = Math.cos(z);
+        double f = Math.sin(z);
+        return new double[]{
+                c * e, b * e * d - a * f, a * e * d + b * f,
+                c * f, b * f * d + a * e, a * f * d - b * e,
+                -d, b * c, a * c
+        };
+    }
+
+    private static void rotateAndTranslate(double[] point, @Nullable double[] matrix, double[] origin, @Nullable Pose parent) {
+        double x = point[0];
+        double y = point[1];
+        double z = point[2];
+        for (int i = 0; i < 3; i++) {
+            int row = 3 * i;
+            if (matrix != null) {
+                point[i] = matrix[row] * x + matrix[row + 1] * y + matrix[row + 2] * z;
+            }
+            point[i] += parent == null ? origin[i] : origin[i] - parent.group.origin[i];
+        }
+    }
+
+    private static void subtract(double[] point, double[] reference) {
+        for (int axis = 0; axis < 3; axis++) {
+            point[axis] -= reference[axis];
+        }
+    }
+
+    private static final class Bounds {
+        private final List<double[]> points = new ArrayList<>();
+        private final double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
+        private final double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+
+        private void add(double[] point) {
+            this.points.add(point);
+            for (int axis = 0; axis < 3; axis++) {
+                this.min[axis] = Math.min(this.min[axis], point[axis]);
+                this.max[axis] = Math.max(this.max[axis], point[axis]);
+            }
+        }
+
+        private void center() {
+            double[] base = {(this.min[0] + this.max[0]) / 2, this.min[1], (this.min[2] + this.max[2]) / 2};
+            for (double[] point : this.points) {
+                subtract(point, base);
+            }
+        }
+    }
+}

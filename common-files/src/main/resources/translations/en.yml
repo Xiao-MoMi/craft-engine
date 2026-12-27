@@ -278,6 +278,7 @@ resource.entity.goal.unsupported_selector: "Goal '<arg:0>' does not support sele
 resource.entity.goal.unsupported_base: "Goal '<arg:0>' does not support entity base '<arg:1>'"
 resource.equipment.invalid_sacrificed_armor: Invalid vanilla armor type '<arg:0>'
 resource.equipment.unknown_type: Unknown equipment type '<arg:0>'
+resource.equipment.3d_version: "3D equipment requires Minecraft 1.21.6 or later"
 resource.equipment_set.invalid_slot_name: Invalid equipment set slot name '<arg:0>'
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: 'Found <arg:1> issue(s) in file ''<arg:0>'':'
@@ -319,7 +320,6 @@ resource.lang.unknown_locale: Unknown locale '<arg:0>'. (e.g., en, zh_cn)
 resource.mapping.conflict: Unable to map block state '<arg:0>' to block state '<arg:1>' because the state has already been mapped to '<arg:2>'
 resource.missing_argument: 'Required argument ''<arg:0>'' is missing. Expected: ''<arg:1>'''
 resource.model.bbmodel.invalid_file: Failed to read or parse bbmodel file '<arg:0>'
-resource.model.bbmodel.invalid_name: bbmodel file name '<arg:0>' is not a valid resource path, please rename it using only lowercase letters, digits, '_', '-', '.', '/'
 resource.model.generation.conflict: Failed to generate model for '<arg:0>' as two or more configurations attempt to generate different json models with the same path
 resource.pack_loaded: 'Loaded pack: <arg:0>. Default namespace: <arg:1>'
 resource.placed_feature.invalid_placement: 'Invalid placement modifier. Input: ''<arg:0>''. Cause: ''<arg:1>'''
@@ -421,6 +421,26 @@ resource_pack.conflicting_dependencies: Resource pack '<arg:0>' and its dependen
 resource_pack.cyclic_texture_reference: "Model '<arg:0>' has a cyclic texture reference at <arg:1>: <arg:2>"
 resource_pack.duplicated_files: Duplicated files Found. Please resolve them through config.yml 'resource-pack.duplicated-files-handler' section
 resource_pack.duplicated_sprite: "Unable to load model '<arg:0>'. Duplicated sprite '<arg:1>' from atlas '<arg:2>', already defined in atlas '<arg:3>'"
+resource_pack.equipment3d.animation.clock_reset: "The animation of '<arg:0>' may jump when the shader clock resets every 24000 ticks"
+resource_pack.equipment3d.emf.duplicate_group: "EMF uses only the first group mapped to '<arg:0>'"
+resource_pack.equipment3d.emf.missing_group: "No group matches the part '<arg:0>', so its EMF model was skipped"
+resource_pack.equipment3d.emf.parent_rotation: "EMF ignores the rotation of the parent group of '<arg:0>'"
+resource_pack.equipment3d.emf.stretch: "EMF ignores the stretch of cube '<arg:0>'"
+resource_pack.equipment3d.emf.uv_rotation: "EMF ignores the UV rotation of the '<arg:0>' face of cube '<arg:1>'"
+resource_pack.equipment3d.failed: "Could not generate 3D equipment '<arg:0>' from '<arg:1>': <arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "The helmet item model was skipped because no head cube has a textured face"
+resource_pack.equipment3d.helmet.parent_rotation: "The helmet item model ignores rotations of parent groups"
+resource_pack.equipment3d.helmet.rotation_version: "Helmet rotations around multiple axes or beyond 45 degrees require Minecraft 1.21.11 or later"
+resource_pack.equipment3d.helmet.stretch: "The helmet item model ignores the stretch of cube '<arg:0>'"
+resource_pack.equipment3d.invalid_project: "The Blockbench project must be a valid JSON object"
+resource_pack.equipment3d.no_bones: "No textured faces matched the equipment bones"
+resource_pack.equipment3d.no_faces: "No cube faces have a texture"
+resource_pack.equipment3d.skipped_elements: "Skipped <arg:0> elements that are not cubes"
+resource_pack.equipment3d.texture.decode: "Could not decode the embedded texture '<arg:0>'"
+resource_pack.equipment3d.texture.mask_frames: "The mask '<arg:0>' must contain either one frame or <arg:1> frames"
+resource_pack.equipment3d.texture.mask_size: "The mask must have the same dimensions as its base texture"
+resource_pack.equipment3d.texture.no_base: "The model does not reference an embedded base texture"
+resource_pack.equipment3d.texture.no_fallback: "Layer '<arg:0>' has no 2D fallback texture (*_<arg:0>.png). This layer will be invisible on clients without 3D shader or EMF support"
 resource_pack.export_finished: 'Exported resource pack to <arg:0> in <arg:1>ms'
 resource_pack.generation_finished: Generated resource pack in <arg:0>ms
 resource_pack.generation_started: Generating resource pack...

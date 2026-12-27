@@ -6,8 +6,8 @@ import net.momirealms.craftengine.core.entity.projectile.ProjectileMeta;
 import net.momirealms.craftengine.core.item.AbstractItemManager;
 import net.momirealms.craftengine.core.item.equipment.ComponentBasedEquipment;
 import net.momirealms.craftengine.core.item.equipment.Equipment;
-import net.momirealms.craftengine.core.item.equipment.Equipments;
 import net.momirealms.craftengine.core.item.equipment.SlotPotionEffect;
+import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
 import net.momirealms.craftengine.core.item.recipe.remainder.CraftRemainder;
 import net.momirealms.craftengine.core.item.recipe.remainder.CraftRemainders;
 import net.momirealms.craftengine.core.item.setting.value.*;
@@ -149,7 +149,7 @@ public final class ItemSettingsModifiers {
             throw new KnownResourceException("resource.item.settings.equippable", value.path());
         }
         // 旧版本兼容写法
-        ComponentBasedEquipment componentBasedEquipment = Equipments.COMPONENT.factory().create(data.assetId(), value.getAsSection());
+        ComponentBasedEquipment componentBasedEquipment = ComponentBasedEquipment.fromConfig(data.assetId(), section);
         ((AbstractItemManager) CraftEngine.instance().itemManager()).addOrMergeEquipment(componentBasedEquipment);
         ItemEquipment itemEquipment = new ItemEquipment(Tristate.FALSE, data, componentBasedEquipment);
         return settings -> settings.equipment(itemEquipment);
@@ -163,7 +163,7 @@ public final class ItemSettingsModifiers {
             throw new KnownResourceException("resource.item.settings.equipment.invalid_asset_id", value.assemblePath("asset_id"), assetId.asString());
         }
         if (VersionHelper.isOrAbove1_21_2 && section.containsKey("slot")) {
-            if (optionalEquipment.get() instanceof ComponentBasedEquipment) {
+            if (!(optionalEquipment.get() instanceof TrimBasedEquipment)) {
                 // 基于组件
                 EquipmentData data = EquipmentData.fromConfig(section);
                 return settings -> settings.equipment(new ItemEquipment(clientBoundModel, data, optionalEquipment.get()));

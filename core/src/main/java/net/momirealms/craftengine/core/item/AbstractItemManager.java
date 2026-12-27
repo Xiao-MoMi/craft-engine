@@ -347,7 +347,7 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
 
         @Override
         public void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            Equipment equipment = Equipments.fromConfig(id, section);
+            Equipment equipment = Equipments.fromConfig(pack, path, id, section);
             AbstractItemManager.this.equipments.put(id, equipment);
         }
 
