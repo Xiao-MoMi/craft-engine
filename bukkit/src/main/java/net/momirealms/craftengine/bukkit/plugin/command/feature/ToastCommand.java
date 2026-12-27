@@ -57,7 +57,7 @@ public final class ToastCommand extends PlayerTargetCommand {
                         Component text = AdventureHelper.deserialize(formatted, PlayerOptionalContext.of(player));
                         player.sendToast(text, icon, type);
                         return CompletableFuture.completedFuture(Outcome.SUCCESS);
-                    }, target -> this.handleFeedback(context, players.size() == 1 ? MessageConstants.COMMAND_TOAST_SUCCESS_SINGLE : MessageConstants.COMMAND_TOAST_SUCCESS_MULTIPLE, Component.text(key.asString()), target));
+                    }, target -> (players.size() == 1 ? MessageConstants.COMMAND_TOAST_SUCCESS_SINGLE : MessageConstants.COMMAND_TOAST_SUCCESS_MULTIPLE).arguments(Component.text(key.asString()), target));
                 });
     }
 

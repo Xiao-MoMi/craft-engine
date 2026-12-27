@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
 import net.momirealms.craftengine.core.world.chunk.CEChunk;
 import net.momirealms.craftengine.core.world.chunk.ChunkLoadSubscriptions;
+import net.momirealms.craftengine.core.world.chunk.storage.NoneStorage;
 import net.momirealms.craftengine.core.world.chunk.storage.StorageAdaptor;
 import net.momirealms.craftengine.core.world.chunk.storage.WorldDataStorage;
 import org.jetbrains.annotations.Nullable;
@@ -122,10 +123,19 @@ public abstract class CEWorld {
     }
 
     public void saveSettings() {
+        this.trySaveSettings();
+    }
+
+    public boolean trySaveSettings() {
+        if (this.worldDataStorage instanceof NoneStorage) {
+            return false;
+        }
         try {
             this.worldDataStorage.writeSettings(this.settings);
-        } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Failed to save world settings", e);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            CraftEngine.instance().logger().warn("Failed to save settings for " + this.world.name(), e);
+            return false;
         }
     }
 

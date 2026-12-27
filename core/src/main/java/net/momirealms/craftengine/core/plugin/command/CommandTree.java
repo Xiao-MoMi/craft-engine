@@ -3,17 +3,20 @@ package net.momirealms.craftengine.core.plugin.command;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 public final class CommandTree {
-    private final Map<String, Node> roots = new LinkedHashMap<>();
+    private volatile Map<String, Node> roots = new LinkedHashMap<>();
 
     public Collection<Node> roots() {
-        return this.roots.values();
+        return Collections.unmodifiableCollection(this.roots.values());
     }
 
     @Nullable
@@ -23,6 +26,24 @@ public final class CommandTree {
 
     public void clear() {
         this.roots.clear();
+    }
+
+    CommandTree copy() {
+        CommandTree copy = new CommandTree();
+        for (Node root : this.roots.values()) {
+            for (Command command : root.commands) {
+                copy.insert(command);
+            }
+        }
+        return copy;
+    }
+
+    void publish(CommandTree staged) {
+        this.roots = Collections.unmodifiableMap(staged.roots);
+    }
+
+    void reset() {
+        this.roots = Map.of();
     }
 
     void insert(Command command) {
@@ -65,6 +86,8 @@ public final class CommandTree {
             node.command = command;
         }
         node.commands.add(command);
+        node.hasPlayerOnly |= command.playerOnly();
+        node.permissions.merge(command.permission(), command.playerOnly(), Boolean::logicalAnd);
         if (existing == null) {
             siblings.put(component.name(), node);
         }
@@ -78,7 +101,9 @@ public final class CommandTree {
         private final CommandComponent component;
         private final Command owner;
         private final Map<String, Node> children = new TreeMap<>();
-        private final Set<Command> commands = new HashSet<>();
+        private final Set<Command> commands = new LinkedHashSet<>();
+        private final Map<String, Boolean> permissions = new HashMap<>();
+        private boolean hasPlayerOnly;
         private Command command;
 
         private Node(CommandComponent component, Command owner) {
@@ -95,7 +120,7 @@ public final class CommandTree {
         }
 
         public Collection<Node> children() {
-            return this.children.values();
+            return Collections.unmodifiableCollection(this.children.values());
         }
 
         @Nullable
@@ -104,7 +129,23 @@ public final class CommandTree {
         }
 
         public Set<Command> commands() {
-            return this.commands;
+            return Collections.unmodifiableSet(this.commands);
+        }
+
+        boolean hasPlayerOnly() {
+            return this.hasPlayerOnly;
+        }
+
+        boolean canAccess(Predicate<String> permission, boolean allowPlayerOnly) {
+            for (Map.Entry<String, Boolean> entry : this.permissions.entrySet()) {
+                if (!allowPlayerOnly && entry.getValue()) {
+                    continue;
+                }
+                if (entry.getKey() == null || permission.test(entry.getKey())) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Nullable

@@ -38,15 +38,17 @@ public final class PackPresetPlayerCommand extends BukkitCommandFeature {
                         return;
                     }
                     BukkitServerPlayer player = this.requirePlayer(context);
-                    plugin().packManager().applyPackPreset(player.uuid(), preset).whenComplete((changed, error) -> {
+                    String playerName = player.name();
+                    this.plugin().packManager().applyPackPreset(player.uuid(), preset).whenComplete((changed, error) -> this.runForSender(source, () -> {
                         if (error != null) {
-                            plugin().logger().warn("Failed to apply resource pack preset " + preset + " for " + player.name(), error);
+                            plugin().logger().warn("Failed to apply resource pack preset " + preset + " for " + playerName, error);
+                            this.handleFeedback(source, MessageConstants.COMMAND_PACK_PRESET_FAILURE, Component.text(preset));
                         } else if (!changed) {
                             this.handleFeedback(source, MessageConstants.COMMAND_PACK_PRESET_UNCHANGED, Component.text(preset));
                         } else {
                             this.handleFeedback(source, MessageConstants.COMMAND_PACK_PRESET_SUCCESS, Component.text(preset));
                         }
-                    });
+                    }));
                 });
     }
 

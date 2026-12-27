@@ -34,6 +34,16 @@ public interface MessageConstants {
     TranslatableComponent COMMAND_WORKFLOW_SUCCESS = Component.translatable("command.workflow.success");
     TranslatableComponent COMMAND_WORKFLOW_FAILURE = Component.translatable("command.workflow.failure");
     TranslatableComponent COMMAND_RESOURCE_BUSY = Component.translatable("command.resource.busy");
+    TranslatableComponent COMMAND_REGION_UNAVAILABLE = Component.translatable("command.region.unavailable");
+    TranslatableComponent COMMAND_FURNITURE_UNKNOWN_VARIANT = Component.translatable("command.furniture.unknown_variant");
+    TranslatableComponent COMMAND_FURNITURE_PLACE_FAILED = Component.translatable("command.furniture.place_failed");
+    TranslatableComponent COMMAND_ITEM_AMBIGUOUS = Component.translatable("command.item.ambiguous");
+    TranslatableComponent COMMAND_PACK_PREFERENCE_FAILURE = Component.translatable("command.pack_preference.failure");
+    TranslatableComponent COMMAND_PACK_PRESET_FAILURE = Component.translatable("command.pack_preset.failure");
+    TranslatableComponent COMMAND_RESOURCE_INVALID_NAME = Component.translatable("command.resource.invalid_name");
+    TranslatableComponent COMMAND_WORLD_SETTINGS_SAVE_FAILURE = Component.translatable("command.world_settings.save_failure");
+    TranslatableComponent COMMAND_CACHE_SAVE_FAILURE = Component.translatable("command.cache.save_failure");
+    TranslatableComponent COMMAND_RESOURCE_SAVE_DEFAULT_UNCHANGED = Component.translatable("command.resource.save_default.unchanged");
     TranslatableComponent COMMAND_RELOAD_CONFIG_SUCCESS = Component.translatable("command.reload.config.success");
     TranslatableComponent COMMAND_RELOAD_CONFIG_ISSUES = Component.translatable("command.reload.config.issues");
     TranslatableComponent COMMAND_RELOAD_CONFIG_FAILURE = Component.translatable("command.reload.config.failure");

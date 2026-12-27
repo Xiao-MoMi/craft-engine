@@ -52,6 +52,10 @@ public final class CommandFlags {
         return -1;
     }
 
+    static boolean isTextBoundary(String input, int start) {
+        return input.startsWith("--", start) && (start + 2 == input.length() || input.charAt(start + 2) == ' ');
+    }
+
     void parse(List<CommandFlag<?>> flags, CommandContext context, String input) {
         this.read(flags, context, input, false);
     }
@@ -111,7 +115,7 @@ public final class CommandFlags {
         return suggesting ? this.complete(flags, "") : List.of();
     }
 
-    private static int skipSpaces(String input, int cursor) {
+    static int skipSpaces(String input, int cursor) {
         while (cursor < input.length() && input.charAt(cursor) == ' ') {
             cursor++;
         }
@@ -140,8 +144,13 @@ public final class CommandFlags {
             if (flag.hidden() || this.hasFlag(flag)) {
                 continue;
             }
-            suggestions.add(Suggestion.suggestion("--" + flag.name()));
-            if (flag.alias() != null && (!combining || flag.parser() == null)) {
+            if (!combining) {
+                String name = "--" + flag.name();
+                if (name.regionMatches(true, 0, current, 0, current.length())) {
+                    suggestions.add(Suggestion.suggestion(name));
+                }
+            }
+            if (flag.alias() != null && (combining ? flag.parser() == null : (current.isEmpty() || current.equals("-")))) {
                 suggestions.add(Suggestion.suggestion((combining ? current : "-") + flag.alias()));
             }
         }

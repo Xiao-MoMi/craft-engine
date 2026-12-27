@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.proxy.minecraft.commands;
 
+import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
@@ -10,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 @ReflectionProxy(name = "net.minecraft.commands.CommandSourceStack")
 public interface CommandSourceStackProxy {
     CommandSourceStackProxy INSTANCE = ASMProxyFactory.create(CommandSourceStackProxy.class);
+    Class<?> CLASS = SparrowClass.find("net.minecraft.commands.CommandSourceStack");
 
     @Nullable
     @MethodInvoker(name = "getBukkitSender")

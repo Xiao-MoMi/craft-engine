@@ -31,18 +31,21 @@ public final class SaveDefaultResourceCommand extends BukkitCommandFeature {
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .optional("path", StringParser.GREEDY, (context, input) -> PATHS)
-                .handler(context -> {
-                    AbstractPackManager packManager = (AbstractPackManager) CraftEngine.instance().packManager();
+                .handler(this.resourceChange(context -> {
+                    AbstractPackManager packManager = this.plugin().packManager();
                     String finalPath = context.getOrDefault("path", "");
                     try {
-                        packManager.saveDefaultConfigs(finalPath);
-                    } catch (IOException e) {
+                        if (packManager.saveMissingDefaultConfigs(finalPath) == 0) {
+                            this.handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_UNCHANGED, Component.text("resources" + finalPath));
+                            return;
+                        }
+                    } catch (IOException | RuntimeException e) {
                         this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_FAILURE);
                         this.plugin().logger().warn("Failed to save default configs", e);
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SAVE_DEFAULT_SUCCESS, Component.text("resources" + finalPath));
-                });
+                }));
     }
 
     @Override

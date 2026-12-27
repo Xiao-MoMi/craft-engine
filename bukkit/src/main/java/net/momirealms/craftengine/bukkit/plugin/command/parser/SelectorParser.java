@@ -3,11 +3,14 @@ package net.momirealms.craftengine.bukkit.plugin.command.parser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandSourceStack;
+import net.momirealms.craftengine.bukkit.util.ComponentUtils;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
 import net.momirealms.craftengine.core.plugin.command.CommandParseException;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
+import net.momirealms.craftengine.core.util.AdventureHelper;
 import net.momirealms.craftengine.proxy.minecraft.commands.arguments.selector.EntitySelectorProxy;
+import net.momirealms.craftengine.proxy.minecraft.network.chat.ComponentProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
@@ -47,7 +50,10 @@ public final class SelectorParser<T> implements ArgumentParser<T> {
         try {
             return this.resolver.resolve(argument, context.source().minecraftSource());
         } catch (CommandSyntaxException e) {
-            throw new CommandParseException(Component.text(e.getRawMessage().getString()));
+            if (!ComponentProxy.CLASS.isInstance(e.getRawMessage())) {
+                throw new CommandParseException(Component.text(e.getRawMessage().getString()));
+            }
+            throw new CommandParseException(AdventureHelper.jsonElementToComponent(ComponentUtils.minecraftToJsonElement(e.getRawMessage())));
         }
     }
 

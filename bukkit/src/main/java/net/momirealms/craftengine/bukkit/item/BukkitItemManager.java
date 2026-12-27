@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.item.behavior.FlintAndSteelItemBehavior;
 import net.momirealms.craftengine.bukkit.item.factory.BukkitItemFactory;
@@ -26,6 +27,7 @@ import net.momirealms.craftengine.core.item.processor.ItemProcessor;
 import net.momirealms.craftengine.core.item.recipe.DatapackRecipeResult;
 import net.momirealms.craftengine.core.item.recipe.IngredientUnlockable;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
+import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.compatibility.ItemSource;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -87,6 +89,7 @@ public final class BukkitItemManager extends AbstractItemManager {
     private final BukkitItem emptyItem;
     private final List<Suggestion> vanillaItemSuggestions;
     private volatile List<Suggestion> itemSuggestions;
+    private volatile List<Suggestion> clearItemSuggestions = List.of();
     private final Cache<ByteArrayKey, BukkitItem> deserializedItemCache;
     private final Map<Object, Object> originalVanillaItemComponents = new ConcurrentHashMap<>();
     private final Set<Object> sharedVanillaItemPrototypes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -131,6 +134,7 @@ public final class BukkitItemManager extends AbstractItemManager {
         suggestions.addAll(this.cachedCustomItemSuggestions);
         suggestions.addAll(this.vanillaItemSuggestions);
         this.itemSuggestions = List.copyOf(suggestions);
+        this.clearItemSuggestions = this.createClearItemSuggestions();
         this.resetItemProviders();
         if (!this.plugin.isReloadingPack() || !Config.obfuscateItemModel()) {
             for (Player player : this.plugin.networkManager().onlineUsers()) {
@@ -156,6 +160,29 @@ public final class BukkitItemManager extends AbstractItemManager {
 
     public List<Suggestion> cachedItemSuggestions() {
         return this.itemSuggestions;
+    }
+
+    public List<Suggestion> cachedClearItemSuggestions() {
+        return this.clearItemSuggestions;
+    }
+
+    private List<Suggestion> createClearItemSuggestions() {
+        Set<Key> tags = new LinkedHashSet<>(VANILLA_TAG_TO_ITEMS.keySet());
+        tags.addAll(this.customItemTags.keySet());
+        Component hint = Component.text("--" + FlagKeys.MATCH_TAG);
+        List<Suggestion> suggestions = new ArrayList<>(this.cachedCustomItemSuggestions.size() + tags.size());
+        for (Suggestion item : this.cachedCustomItemSuggestions) {
+            if (tags.remove(Key.of(item.text()))) {
+                Component tooltip = item.tooltip() == null ? hint : item.tooltip().appendNewline().append(hint);
+                suggestions.add(Suggestion.suggestion(item.text(), tooltip));
+            } else {
+                suggestions.add(item);
+            }
+        }
+        for (Key tag : tags) {
+            suggestions.add(Suggestion.suggestion(tag.asString(), hint));
+        }
+        return List.copyOf(suggestions);
     }
 
     @Override

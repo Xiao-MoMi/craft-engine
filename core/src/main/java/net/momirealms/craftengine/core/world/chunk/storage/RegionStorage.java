@@ -54,19 +54,29 @@ public interface RegionStorage extends WorldDataStorage {
      */
     @Nullable
     static ChunkPos parseRegionFileCoordinates(Path file, String prefix, String suffix) {
+        ChunkPos coordinates = parseCoordinates(file, prefix, suffix);
+        if (coordinates == null) {
+            return null;
+        }
+        ChunkPos origin = new ChunkPos(coordinates.x << 5, coordinates.z << 5);
+        return origin.regionX() == coordinates.x && origin.regionZ() == coordinates.z ? origin : null;
+    }
+
+    @Nullable
+    static ChunkPos parseCoordinates(Path file, String prefix, String suffix) {
         String fileName = file.getFileName().toString();
         if (!fileName.startsWith(prefix) || !fileName.endsWith(suffix)) {
             return null;
         }
         int separator = fileName.indexOf('.', prefix.length());
-        if (separator < 0) {
+        int suffixStart = fileName.length() - suffix.length();
+        if (separator <= prefix.length() || separator + 1 >= suffixStart) {
             return null;
         }
-        int suffixStart = fileName.length() - suffix.length();
         try {
-            int x = Integer.parseInt(fileName.substring(prefix.length(), separator));
-            int z = Integer.parseInt(fileName.substring(separator + 1, suffixStart));
-            return new ChunkPos(x << 5, z << 5);
+            int x = Integer.parseInt(fileName, prefix.length(), separator, 10);
+            int z = Integer.parseInt(fileName, separator + 1, suffixStart, 10);
+            return fileName.equals(prefix + x + "." + z + suffix) ? new ChunkPos(x, z) : null;
         } catch (NumberFormatException e) {
             return null;
         }

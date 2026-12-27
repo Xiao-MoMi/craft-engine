@@ -27,7 +27,7 @@ public abstract class AbstractSoundManager implements SoundManager {
     protected final ConfigParser soundParser;
     protected final ConfigParser songParser;
 //    protected final Map<Integer, Key> customSoundsInRegistry = new HashMap<>();
-    protected final List<Suggestion> soundSuggestions = new ArrayList<>();
+    protected volatile List<Suggestion> soundSuggestions = List.of();
 
     public AbstractSoundManager(CraftEngine plugin) {
         this.plugin = plugin;
@@ -50,17 +50,18 @@ public abstract class AbstractSoundManager implements SoundManager {
         this.byId.clear();
         this.byNamespace.clear();
         this.songs.clear();
-        this.soundSuggestions.clear();
     }
 
     @Override
     public void delayedLoad() {
+        List<Suggestion> suggestions = new ArrayList<>(VANILLA_SOUND_EVENTS.size() + this.byId.size());
         for (Key key : VANILLA_SOUND_EVENTS) {
-            this.soundSuggestions.add(Suggestion.suggestion(key.asString()));
+            suggestions.add(Suggestion.suggestion(key.asString()));
         }
         for (Key key : this.byId.keySet()) {
-            this.soundSuggestions.add(Suggestion.suggestion(key.asString()));
+            suggestions.add(Suggestion.suggestion(key.asString()));
         }
+        this.soundSuggestions = List.copyOf(suggestions);
     }
 
     @Override

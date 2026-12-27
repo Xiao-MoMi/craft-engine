@@ -24,17 +24,18 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandFeature {
+    private final Set<Path> pending = ConcurrentHashMap.newKeySet();
     private final AsyncLoadingCache<Path, List<Suggestion>> structures;
 
     public DebugOptimizeFurnitureStructureCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
@@ -70,57 +71,75 @@ public final class DebugOptimizeFurnitureStructureCommand extends BukkitCommandF
                         context.fail(DebugCommandOutput.error("Structure file not found"));
                         return;
                     }
-                    try (InputStream is = Files.newInputStream(filePath, LinkOption.NOFOLLOW_LINKS)) {
-                        CompoundTag structureTag = NBTUtils.readCompressed(is);
-                        ListTag entitiesTag = structureTag.getList("entities");
-                        if (entitiesTag == null) {
-                            context.fail(DebugCommandOutput.error("Structure has no entity list"));
-                            return;
-                        }
-                        int count = 0;
-                        ListTag toSave = new ListTag();
-                        for (Tag entityTag0 : entitiesTag) {
-                            CompoundTag entityTag = (CompoundTag) entityTag0;
-                            CompoundTag entityNBTTag = (CompoundTag) entityTag.get("nbt");
-                            if (entityNBTTag != null) {
-                                CompoundTag bukkitValuesTag = (CompoundTag) entityNBTTag.get("BukkitValues");
-                                if (bukkitValuesTag != null) {
-                                    // 不保存碰撞实体
-                                    if (bukkitValuesTag.containsKey("craftengine:collision")) {
-                                        count++;
-                                        continue;
-                                    }
-                                    if (bukkitValuesTag.containsKey("craftengine:furniture_id")) {
-                                        if (offset != 0) {
-                                            ListTag pos = (ListTag) entityTag.get("pos");
-                                            double previousY = pos.getDouble(1);
-                                            pos.set(1, new DoubleTag(previousY + offset));
-                                            count++;
-                                        }
-                                    }
-                                }
-                            }
-                            toSave.add(entityTag);
-                        }
-                        if (count == 0) {
-                            source.sendMessage(DebugCommandOutput.info("No furniture entities required changes"));
-                        } else {
-                            structureTag.put("entities", toSave);
-                            try (OutputStream os = Files.newOutputStream(filePath, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
-                                NBTUtils.writeCompressed(structureTag, os);
-                            } catch (IOException e) {
-                                context.fail(DebugCommandOutput.error("Could not write the structure file; see console"));
-                                this.plugin().logger().error("Cannot write structure NBT file", e);
-                                return;
-                            }
-                            source.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
-                            source.sendMessage(DebugCommandOutput.value("Modified entities", count));
-                        }
-                    } catch (IOException e) {
-                        context.fail(DebugCommandOutput.error("Could not read the structure file; see console"));
-                        this.plugin().logger().error("Cannot read structure NBT file", e);
+                    if (!this.pending.add(filePath)) {
+                        context.fail(DebugCommandOutput.error("Structure is already being optimized"));
+                        return;
+                    }
+                    try {
+                        this.plugin().scheduler().executeAsync(() -> this.optimize(source, generated, file, filePath, offset));
+                    } catch (RuntimeException e) {
+                        this.pending.remove(filePath);
+                        throw e;
                     }
                 });
+    }
+
+    private void optimize(CommandSourceStack source, Path generated, NamespacedKey file, Path path, double offset) {
+        try {
+            if (!path.equals(resolveStructure(generated, file))) {
+                throw new IOException("Structure path changed before reading");
+            }
+            CompoundTag structure;
+            try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                structure = NBTUtils.readCompressed(input);
+            }
+            int count = optimizeEntities(structure, offset);
+            if (count == 0) {
+                this.runForSender(source, () -> source.sendMessage(DebugCommandOutput.info("No furniture entities required changes")));
+                return;
+            }
+            if (!path.equals(resolveStructure(generated, file))) {
+                throw new IOException("Structure path changed before writing");
+            }
+            NBTUtils.writeCompressedAtomically(structure, path);
+            this.runForSender(source, () -> {
+                source.sendMessage(DebugCommandOutput.success("Optimized furniture structure"));
+                source.sendMessage(DebugCommandOutput.value("Modified entities", count));
+            });
+        } catch (IOException | RuntimeException e) {
+            this.plugin().logger().error("Cannot optimize structure " + path, e);
+            this.runForSender(source, () -> source.sendMessage(DebugCommandOutput.error("Could not optimize structure, see console")));
+        } finally {
+            this.pending.remove(path);
+        }
+    }
+
+    private static int optimizeEntities(CompoundTag structure, double offset) throws IOException {
+        ListTag entities = structure.getList("entities");
+        if (entities == null) {
+            throw new IOException("Structure has no entity list");
+        }
+        int count = 0;
+        ListTag toSave = new ListTag();
+        for (Tag tag : entities) {
+            CompoundTag entity = (CompoundTag) tag;
+            if (entity.get("nbt") instanceof CompoundTag nbt && nbt.get("BukkitValues") instanceof CompoundTag values) {
+                if (values.containsKey("craftengine:collision")) {
+                    count++;
+                    continue;
+                }
+                if (offset != 0 && values.containsKey("craftengine:furniture_id")) {
+                    ListTag pos = (ListTag) entity.get("pos");
+                    pos.set(1, new DoubleTag(pos.getDouble(1) + offset));
+                    count++;
+                }
+            }
+            toSave.add(entity);
+        }
+        if (count != 0) {
+            structure.put("entities", toSave);
+        }
+        return count;
     }
 
     @Override

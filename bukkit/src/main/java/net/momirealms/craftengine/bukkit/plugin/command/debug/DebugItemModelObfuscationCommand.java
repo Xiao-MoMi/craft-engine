@@ -1,8 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.feature.PlayerTargetCommand;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -13,7 +12,7 @@ import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import org.bukkit.entity.Player;
 
-public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature {
+public final class DebugItemModelObfuscationCommand extends PlayerTargetCommand {
 
     public DebugItemModelObfuscationCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -37,14 +36,11 @@ public final class DebugItemModelObfuscationCommand extends BukkitCommandFeature
                         return;
                     }
                     State state = context.getOrDefault("state", null);
-                    this.plugin().scheduler().platform().run(() -> {
-                        BukkitServerPlayer player = BukkitAdaptor.adapt(target);
-                        if (player != null) {
-                            boolean enabled = state == null ? !player.itemModelObfuscationEnabled() : state == State.ON;
-                            player.setItemModelObfuscationEnabled(enabled);
-                            this.handleFeedback(context, enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF, Component.text(target.getName()));
-                        }
-                    }, null, target);
+                    this.applyToPlayer(context, target, player -> {
+                        boolean enabled = state == null ? !player.itemModelObfuscationEnabled() : state == State.ON;
+                        player.setItemModelObfuscationEnabled(enabled);
+                        return (enabled ? MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_ON : MessageConstants.COMMAND_ITEM_MODEL_OBFUSCATION_OFF).arguments(Component.text(player.name()));
+                    });
                 });
     }
 

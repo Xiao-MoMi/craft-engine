@@ -1,10 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.item.recipe.Recipe;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
@@ -17,7 +14,7 @@ import org.bukkit.entity.Player;
 import java.util.Collection;
 import java.util.List;
 
-public final class SearchRecipeAdminCommand extends BukkitCommandFeature {
+public final class SearchRecipeAdminCommand extends PlayerTargetCommand {
 
     public SearchRecipeAdminCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -36,19 +33,14 @@ public final class SearchRecipeAdminCommand extends BukkitCommandFeature {
                         this.handleFailure(context, MessageConstants.COMMAND_SEARCH_RECIPE_NOT_FOUND);
                         return;
                     }
-                    for (Player player : players) {
-                        BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                        if (serverPlayer != null) {
-                            this.plugin().itemBrowserManager().openRecipePage(
-                                    serverPlayer,
-                                    null,
-                                    recipes,
-                                    0,
-                                    0,
-                                    false
-                            );
-                        }
-                    }
+                    this.openMenus(context, players, player -> this.plugin().itemBrowserManager().openRecipePage(
+                            player,
+                            null,
+                            recipes,
+                            0,
+                            0,
+                            false
+                    ));
                 });
     }
 

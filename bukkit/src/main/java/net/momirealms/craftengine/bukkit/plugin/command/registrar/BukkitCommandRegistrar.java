@@ -48,7 +48,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 public final class BukkitCommandRegistrar implements CommandRegistrar, Listener {
-    private static final String NAMESPACE = "craftengine";
+    static final String NAMESPACE = "craftengine";
     private final BukkitCommandManager manager;
     private final CommandMap commandMap;
     private final Set<Command> commands = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -83,7 +83,12 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
             CommandNode<Object> node = nativeDispatcher.getRoot().getChild(root.component().name());
             Command command = VanillaCommandWrapperProxy.INSTANCE.newInstance(commands, node);
             command.setPermission(rootPermission(root));
-            this.commandMap.register(NAMESPACE, command);
+            String fallback = NAMESPACE + ":" + command.getName();
+            boolean conflict = this.commandMap.getCommand(fallback) != null;
+            boolean primary = this.commandMap.register(NAMESPACE, command);
+            if (!primary || conflict) {
+                this.manager.logLabelConflict(primary ? fallback : command.getName(), primary ? command.getLabel() + ", " + fallback : command.getLabel());
+            }
             this.commands.add(command);
         }
     }
@@ -165,6 +170,15 @@ public final class BukkitCommandRegistrar implements CommandRegistrar, Listener 
             @Override
             protected Predicate<Object> requirement(CommandTree.Node node) {
                 return BukkitCommandWrapperProxy.INSTANCE.newInstance(Bukkit.getServer(), new PermissionCommand(node));
+            }
+
+            @Override
+            protected Predicate<Object> suggestionRequirement(CommandTree.Node node) {
+                return source -> {
+                    CommandSender sender = PermissionSetSupplierProxy.INSTANCE.getBukkitSender(source);
+                    BukkitCommandSourceStack stack = sender == null ? null : BukkitCommandSourceStack.fromSender(sender);
+                    return stack != null && BukkitCommandRegistrar.this.manager.canSuggest(stack, node);
+                };
             }
 
             @Override

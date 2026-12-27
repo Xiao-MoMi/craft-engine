@@ -6,7 +6,7 @@ import net.momirealms.sparrow.reflection.proxy.annotation.ConstructorInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 
-@ReflectionProxy(name = "net.minecraft.commands.ServerPlayerSuggestionContext", activeIf = "min_version=26.4")
+@ReflectionProxy(name = "net.minecraft.commands.ServerPlayerSuggestionContext", activeIf = "min_version=26.4 && !has_patch=paper")
 public interface ServerPlayerSuggestionContextProxy {
     ServerPlayerSuggestionContextProxy INSTANCE = ASMProxyFactory.create(ServerPlayerSuggestionContextProxy.class);
 

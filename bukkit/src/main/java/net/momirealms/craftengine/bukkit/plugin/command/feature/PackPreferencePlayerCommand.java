@@ -37,9 +37,11 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature {
                         return;
                     }
                     BukkitServerPlayer player = this.requirePlayer(context);
-                    plugin().packManager().setPackPreference(player.uuid(), pack, action.state()).whenComplete((changed, error) -> {
+                    String playerName = player.name();
+                    this.plugin().packManager().setPackPreference(player.uuid(), pack, action.state()).whenComplete((changed, error) -> this.runForSender(source, () -> {
                         if (error != null) {
-                            plugin().logger().warn("Failed to save resource pack preference for " + player.name(), error);
+                            plugin().logger().warn("Failed to save resource pack preference for " + playerName, error);
+                            this.handleFeedback(source, MessageConstants.COMMAND_PACK_PREFERENCE_FAILURE, Component.text(pack));
                         } else if (!changed) {
                             this.handleFeedback(source, MessageConstants.COMMAND_PACK_PREFERENCE_UNCHANGED, Component.text(pack));
                         } else {
@@ -49,7 +51,7 @@ public final class PackPreferencePlayerCommand extends BukkitCommandFeature {
                                 case RESET -> MessageConstants.COMMAND_PACK_PREFERENCE_RESET;
                             }, Component.text(pack));
                         }
-                    });
+                    }));
                 });
     }
 

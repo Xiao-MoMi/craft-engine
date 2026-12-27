@@ -2,7 +2,7 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntityManager;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.TargetCommand;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.LocationParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
@@ -16,7 +16,7 @@ import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Location;
 
-public final class SpawnEntityCommand extends BukkitCommandFeature {
+public final class SpawnEntityCommand extends TargetCommand {
 
     public SpawnEntityCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -31,16 +31,15 @@ public final class SpawnEntityCommand extends BukkitCommandFeature {
                     CommandSourceStack source = context.source();
                     Key id = KeyUtils.namespacedKeyToKey(context.get("id"));
                     Location location = context.contains("location") ? context.get("location") : LocationUtils.toLocation(source.position());
-                    plugin().scheduler().platform().run(() -> {
-                        BukkitEntityManager entities = plugin().entityManager();
-                        EntityDefinition definition = entities.getDefinitionOrNull(id);
-                        if (definition == null || definition.base() == null) {
-                            this.handleFeedback(source, MessageConstants.COMMAND_ENTITY_SPAWN_UNKNOWN, Component.text(id.asString()));
-                            return;
-                        }
-                        boolean spawned = entities.spawn(definition, location);
-                        this.handleFeedback(source, spawned ? MessageConstants.COMMAND_ENTITY_SPAWN_SUCCESS : MessageConstants.COMMAND_ENTITY_SPAWN_FAILED, Component.text(id.asString()));
-                    }, location);
+                    BukkitEntityManager entities = this.plugin().entityManager();
+                    EntityDefinition definition = entities.getDefinitionOrNull(id);
+                    if (definition == null || definition.base() == null) {
+                        this.handleFailure(context, MessageConstants.COMMAND_ENTITY_SPAWN_UNKNOWN, Component.text(id.asString()));
+                        return;
+                    }
+                    this.runAt(context, location, () -> entities.spawn(definition, location)
+                            ? Outcome.success(MessageConstants.COMMAND_ENTITY_SPAWN_SUCCESS.arguments(Component.text(id.asString())))
+                            : Outcome.failure(MessageConstants.COMMAND_ENTITY_SPAWN_FAILED.arguments(Component.text(id.asString()))));
                 });
     }
 

@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white>Applied resource pack preset
 command.admin_pack_preset.success.single: '<white>Applied resource pack preset <arg:1> to <arg:0></white>'
 command.admin_pack_preset.unchanged.multiple: '<red>Resource pack preferences already match preset <arg:1> for <arg:0> players</red>'
 command.admin_pack_preset.unchanged.single: '<red>Resource pack preferences for <arg:0> already match preset <arg:1></red>'
+command.cache.save_failure: '<red>Could not clean the allocation caches. Check the console for details</red>'
 command.chunk.not_loaded: "<red>That position is not loaded</red>"
 command.damage_visibility.set.success: <white>Damage indicator visibility updated to <arg:0> for <arg:1></white>
 command.display_entity_view_distance_scale.set.success: <white>Display entity view distance scale updated to <arg:0> for <arg:1></white>
@@ -72,6 +73,9 @@ command.entity.spawn.success: "<white>Spawned '<arg:0>'</white>"
 command.entity.spawn.unknown: "<red>Unknown spawnable entity '<arg:0>'</red>"
 command.entity_culling.toggle.success: <white>Entity culling status updated to <arg:0> for <arg:1></white>
 command.entity_culling_distance_scale.set.success: <white>Entity culling distance scale updated to <arg:0> for <arg:1></white>
+command.furniture.place_failed: '<red>Could not place furniture <arg:0></red>'
+command.furniture.unknown_variant: '<red>Furniture <arg:0> has no variant named <arg:1></red>'
+command.item.ambiguous: '<red>The item name <arg:0> is ambiguous. Use one of these full IDs instead — <arg:1></red>'
 command.item.browser.missing_element: <red>Cannot open item browser due to missing gui element '<arg:0>'</red><gray><i><newline>If you don't know what you did that caused this error, please click <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Release plugin internal assets'>HERE</hover></click></u></b></red> to release the plugin's internal assets</i></gray>
 command.item.clear.failed.multiple: <red>No items were found on <arg:0> players</red>
 command.item.clear.failed.single: <red>No items were found on player <arg:0></red>
@@ -95,9 +99,11 @@ command.locale.set.success: <white>Selected locale has been set to <arg:0> for <
 command.locale.unset.success: <white>Cleared selected locale for <arg:0></white>
 command.pack_preference.disabled: '<white>Disabled resource pack <arg:0></white>'
 command.pack_preference.enabled: '<white>Enabled resource pack <arg:0></white>'
+command.pack_preference.failure: '<red>Could not save your preference for resource pack <arg:0></red>'
 command.pack_preference.no_permission: '<red>You do not have permission to manage preferences for resource pack <arg:0></red>'
 command.pack_preference.reset: '<white>Restored the default preference for resource pack <arg:0></white>'
 command.pack_preference.unchanged: '<red>Your preference for resource pack <arg:0> is unchanged</red>'
+command.pack_preset.failure: '<red>Could not apply resource pack preset <arg:0></red>'
 command.pack_preset.no_permission: '<red>You do not have permission to use resource pack preset <arg:0></red>'
 command.pack_preset.success: '<white>Applied resource pack preset <arg:0></white>'
 command.pack_preset.unchanged: '<red>Your resource pack preferences already match preset <arg:0></red>'
@@ -113,6 +119,7 @@ command.place_feature.failed: "<red>Failed to place feature</red>"
 command.place_feature.invalid: "<red>There is no feature with type \"<arg:0>\"</red>"
 command.place_feature.success: "<white>Placed \"<arg:0>\" at <arg:1>, <arg:2>, <arg:3></white>"
 command.player.itemless: "<red><arg:0> is not holding any item</red>"
+command.region.unavailable: '<red>Cannot verify that the current region owns all affected entities and chunks</red>'
 command.reload.config.failure: <red>Failed to reload configs. Please check console logs
 command.reload.config.issues: '<#FF5555>⚠ <bold><arg:0></bold> issue(s) found. <gray><italic>(Check console for details)'
 command.reload.config.success: <dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>Configs reloaded <gray>(<hover:show_text:'<gray>Async/Sync'><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover> ms)</gray>
@@ -127,9 +134,11 @@ command.resource.disable.failure.unknown: <red>Unknown resource <arg:0></red>
 command.resource.disable.success: <white>Disabled resource <arg:0>. Run <click:run_command:/ce reload all><u>/ce reload all</u></click> to apply changes</white>
 command.resource.enable.failure.unknown: <red>Unknown resource <arg:0></red>
 command.resource.enable.success: <white>Enabled resource <arg:0>. Run <click:run_command:/ce reload all><u>/ce reload all</u></click> to apply changes</white>
+command.resource.invalid_name: '<red>Invalid resource pack name <arg:0></red>'
 command.resource.list: '<white>Enabled resources(<arg:0>): <green><arg:1></green><newline>Disabled resources(<arg:2>): <red><arg:3></red></white>'
 command.resource.save_default.failure: <red>An unknown error occurred while saving the default assets. Please check the console
 command.resource.save_default.success: <white>Successfully saved default assets from '<arg:0>'</white>
+command.resource.save_default.unchanged: '<yellow>All default assets in <arg:0> already exist</yellow>'
 command.resource.search.parser.not_found: <red>Cannot found config type '<arg:0>'</red>
 command.resource.search.resource.not_found: <red>Cannot found any resource with id '<arg:0>'</red>
 command.resource.search.success: <white>The path of '<arg:0>' is <arg:1></white>
@@ -152,6 +161,7 @@ command.workflow.success: '<dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><
 command.workflow.unknown: '<red>Unknown resource pack workflow: <arg:0></red>'
 command.world_settings.failure: "<red>Cannot find world setting <arg:0>"
 command.world_settings.get.success: "<white>World setting <arg:0> is currently set to: <arg:1>"
+command.world_settings.save_failure: '<red>The setting for world <arg:0> changed in memory but could not be saved</red>'
 command.world_settings.set.success: "<white>World setting <arg:0> is now set to: <arg:1>"
 condition.enchantment.invalid_format: Invalid predicate format '<arg:0>'. (e.g., minecraft:sharpness>=4)
 condition.unknown_type: Unknown condition type '<arg:0>'

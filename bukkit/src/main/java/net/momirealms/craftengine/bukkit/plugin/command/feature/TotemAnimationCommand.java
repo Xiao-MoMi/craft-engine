@@ -82,7 +82,7 @@ public final class TotemAnimationCommand extends PlayerTargetCommand {
                         }
                         PlayerUtils.sendTotemAnimation(player, item, soundData, removeSound);
                         return CompletableFuture.completedFuture(Outcome.SUCCESS);
-                    }, target -> this.handleFeedback(context, players.size() == 1 ? MessageConstants.COMMAND_TOTEM_SUCCESS_SINGLE : MessageConstants.COMMAND_TOTEM_SUCCESS_MULTIPLE, Component.text(key.asString()), target));
+                    }, target -> (players.size() == 1 ? MessageConstants.COMMAND_TOTEM_SUCCESS_SINGLE : MessageConstants.COMMAND_TOTEM_SUCCESS_MULTIPLE).arguments(Component.text(key.asString()), target));
                 });
     }
 

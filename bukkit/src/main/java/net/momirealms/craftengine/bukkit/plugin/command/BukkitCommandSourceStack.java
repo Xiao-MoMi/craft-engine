@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
+import net.momirealms.craftengine.bukkit.plugin.scheduler.impl.AbstractBukkitExecutor;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
@@ -15,7 +16,10 @@ import net.momirealms.craftengine.proxy.minecraft.commands.arguments.EntityAncho
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec2Proxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
+import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ProxiedCommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -126,6 +130,21 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
             return source == null ? null : source.selectedLocale();
         }
         return null;
+    }
+
+    public void runForSender(Runnable task) {
+        AbstractBukkitExecutor executor = BukkitCraftEngine.instance().scheduler().platform();
+        CommandSender owner = this.sender;
+        while (owner instanceof ProxiedCommandSender proxy) {
+            owner = proxy.getCaller();
+        }
+        if (owner instanceof Entity entity) {
+            executor.run(task, null, entity);
+        } else if (owner instanceof BlockCommandSender block) {
+            executor.run(task, block.getBlock().getLocation());
+        } else {
+            executor.execute(task);
+        }
     }
 
     @Override

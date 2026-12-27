@@ -52,9 +52,9 @@ public final class TranslationManagerImpl implements TranslationManager {
     private final String langVersion;
     private final Set<String> supportedLanguages;
     private final Map<String, String> translationFallback = new LinkedHashMap<>();
-    private Locale selectedLocale = DEFAULT_LOCALE;
+    private volatile Locale selectedLocale = DEFAULT_LOCALE;
     private final Map<String, ClientLangData> clientLangData = new HashMap<>();
-    private final Map<String, ServerLangData> serverLangData = new HashMap<>();
+    private volatile Map<String, ServerLangData> serverLangData = Map.of();
     private final LangParser langParser;
     private final TranslationParser translationParser;
     private final Set<String> allLang;
@@ -138,7 +138,6 @@ public final class TranslationManagerImpl implements TranslationManager {
     public void reload() {
         // clear old data
         this.clientLangData.clear();
-        this.serverLangData.clear();
         this.installed.clear();
 
         // save resources
@@ -218,12 +217,13 @@ public final class TranslationManagerImpl implements TranslationManager {
     }
 
     private void loadFromCache() {
+        Map<String, ServerLangData> data = new HashMap<>();
         // 第一阶段：先注册所有没有国家/地区的locale
         for (Map.Entry<Locale, CachedTranslation> entry : this.cachedTranslations.entrySet()) {
             Locale locale = entry.getKey();
             // 只处理没有国家/地区的locale
             if (locale.getCountry().isEmpty()) {
-                registerAll(locale, entry.getValue().translations);
+                registerAll(data, locale, entry.getValue().translations);
             }
         }
 
@@ -232,20 +232,21 @@ public final class TranslationManagerImpl implements TranslationManager {
             Locale locale = entry.getKey();
             // 跳过已经注册的无国家locale
             if (!locale.getCountry().isEmpty()) {
-                registerAll(locale, entry.getValue().translations);
+                registerAll(data, locale, entry.getValue().translations);
 
                 // 如果需要，为有国家/地区的locale也注册无国家版本，可以提升一定的兼容性
                 Locale localeWithoutCountry = Locale.of(locale.getLanguage());
                 if (!this.installed.contains(localeWithoutCountry) && !localeWithoutCountry.equals(DEFAULT_LOCALE)) {
-                    registerAll(localeWithoutCountry, entry.getValue().translations);
+                    registerAll(data, localeWithoutCountry, entry.getValue().translations);
                 }
             }
         }
+        this.serverLangData = Map.copyOf(data);
     }
 
-    private void registerAll(Locale locale, Map<String, String> cachedTranslation) {
+    private void registerAll(Map<String, ServerLangData> data, Locale locale, Map<String, String> cachedTranslation) {
         for (Map.Entry<String, String> translation : cachedTranslation.entrySet()) {
-            this.serverLangData.computeIfAbsent(translation.getKey(), k -> new ServerLangData(this.translationFallback.get(translation.getKey())))
+            data.computeIfAbsent(translation.getKey(), k -> new ServerLangData(this.translationFallback.get(translation.getKey())))
                     .addTranslation(locale, translation.getValue());
         }
         this.installed.add(locale);
@@ -278,7 +279,12 @@ public final class TranslationManagerImpl implements TranslationManager {
                                 Load load = new Load(settings, constructor);
                                 @SuppressWarnings("unchecked")
                                 Map<String, String> data = (Map<String, String>) load.loadFromInputStream(inputStream);
-                                if (data == null) return FileVisitResult.CONTINUE;
+                                if (data == null) {
+                                    if (cachedFile != null) {
+                                        TranslationManagerImpl.this.cachedTranslations.put(locale, cachedFile);
+                                    }
+                                    return FileVisitResult.CONTINUE;
+                                }
                                 String langVersion = data.getOrDefault("___version___", "");
                                 if (!langVersion.equals(TranslationManagerImpl.this.langVersion) && TranslationManagerImpl.this.supportedLanguages.contains(localeName)) {
                                     data = updateLangFile(data, path);
@@ -286,6 +292,9 @@ public final class TranslationManagerImpl implements TranslationManager {
                                 cachedFile = new CachedTranslation(data, lastModifiedTime, size);
                                 TranslationManagerImpl.this.cachedTranslations.put(locale, cachedFile);
                             } catch (Exception e) {
+                                if (cachedFile != null) {
+                                    TranslationManagerImpl.this.cachedTranslations.put(locale, cachedFile);
+                                }
                                 TranslationManagerImpl.this.plugin.logger().error("Error while reading translation file: " + path, e);
                                 return FileVisitResult.CONTINUE;
                             }
@@ -295,6 +304,7 @@ public final class TranslationManagerImpl implements TranslationManager {
                 }
             });
         } catch (Exception e) {
+            this.cachedTranslations = previousTranslations;
             this.plugin.logger().warn("Failed to load translation file from folder", e);
         }
     }
@@ -386,7 +396,7 @@ public final class TranslationManagerImpl implements TranslationManager {
 
     @Override
     public Map<String, ServerLangData> serverLangData() {
-        return Collections.unmodifiableMap(this.serverLangData);
+        return this.serverLangData;
     }
 
     // 为了解决如下的格式兼容 a.b.c
@@ -467,19 +477,29 @@ public final class TranslationManagerImpl implements TranslationManager {
 
         @Override
         public void postProcess() {
+            if (this.withoutCountry.isEmpty() && this.withCountry.isEmpty()) {
+                return;
+            }
+            Map<String, ServerLangData> data = new HashMap<>();
+            TranslationManagerImpl.this.serverLangData.forEach((key, original) -> {
+                ServerLangData copy = new ServerLangData(original.fallback);
+                copy.addTranslations(original.translations());
+                data.put(key, copy);
+            });
             for (Map.Entry<Locale, List<Map<String, String>>> entry : this.withoutCountry.entrySet()) {
                 for (Map<String, String> bundle : entry.getValue()) {
-                    registerAll(entry.getKey(), bundle);
+                    registerAll(data, entry.getKey(), bundle);
                 }
             }
             for (Map.Entry<Locale, List<Map<String, String>>> entry : this.withCountry.entrySet()) {
                 Locale locale = entry.getKey();
                 Locale withoutCountry = Locale.of(locale.getLanguage());
                 for (Map<String, String> bundle : entry.getValue()) {
-                    registerAll(locale, bundle);
-                    registerAll(withoutCountry, bundle);
+                    registerAll(data, locale, bundle);
+                    registerAll(data, withoutCountry, bundle);
                 }
             }
+            TranslationManagerImpl.this.serverLangData = Map.copyOf(data);
         }
     }
 

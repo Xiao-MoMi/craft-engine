@@ -1,6 +1,9 @@
 package net.momirealms.craftengine.core.plugin.command;
 
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
+import net.momirealms.craftengine.core.plugin.command.parser.BooleanParser;
+import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
+import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,6 +26,15 @@ public final class Command {
         this.components = List.copyOf(builder.components);
         this.arguments = indexArguments(this.components);
         this.flags = List.copyOf(builder.flags);
+        if (!this.flags.isEmpty() && this.components.getLast().parser() == StringParser.GREEDY) {
+            throw new IllegalArgumentException("Use GREEDY_FLAG_YIELDING for a command with flags");
+        }
+        for (CommandFlag<?> flag : this.flags) {
+            ArgumentParser<?> parser = flag.parser();
+            if (parser != null && parser != StringParser.SINGLE && parser != BooleanParser.INSTANCE && !(parser instanceof NumberParser<?>) && !(parser instanceof EnumParser<?>)) {
+                throw new IllegalArgumentException("Unsupported value parser for flag '--" + flag.name() + "'");
+            }
+        }
         this.playerOnly = builder.playerOnly;
         this.permission = builder.permission;
         this.handler = Objects.requireNonNull(builder.handler, "handler");
@@ -101,18 +113,14 @@ public final class Command {
                 case OPTIONAL -> builder.append('[').append(component.name()).append(']');
             }
         }
-        boolean hasFlags = false;
         for (CommandFlag<?> flag : this.flags) {
             if (flag.hidden()) {
                 continue;
             }
-            builder.append(hasFlags ? " | --" : " [--").append(flag.name());
-            hasFlags = true;
+            builder.append(" [--").append(flag.name());
             if (flag.parser() != null) {
-                builder.append(" [").append(flag.name()).append(']');
+                builder.append(" <").append(flag.name()).append('>');
             }
-        }
-        if (hasFlags) {
             builder.append(']');
         }
         return builder.toString();

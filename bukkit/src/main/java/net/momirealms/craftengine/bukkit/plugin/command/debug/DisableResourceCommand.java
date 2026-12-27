@@ -24,7 +24,7 @@ public final class DisableResourceCommand extends BukkitCommandFeature {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("pack", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> plugin().packManager().loadedPacks().stream().filter(Pack::enabled).map(pack -> Suggestion.suggestion(pack.name())).toList())
-                .handler(context -> {
+                .handler(this.resourceChange(context -> {
                     String packFolder = context.get("pack");
                     try {
                         if (!plugin().packManager().setPackEnabled(packFolder, false)) {
@@ -37,7 +37,7 @@ public final class DisableResourceCommand extends BukkitCommandFeature {
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packFolder));
-                });
+                }));
     }
 
     @Override

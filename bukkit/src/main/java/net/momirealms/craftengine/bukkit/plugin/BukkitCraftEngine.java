@@ -321,6 +321,9 @@ public final class BukkitCraftEngine extends CraftEngine {
         if (this.commandRegistrar != null) {
             this.commandRegistrar.unregister();
         }
+        if (super.packManager != null) {
+            this.packManager().stopPendingSends();
+        }
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();

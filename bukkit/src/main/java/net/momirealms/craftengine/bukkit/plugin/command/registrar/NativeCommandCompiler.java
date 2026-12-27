@@ -36,6 +36,7 @@ import net.momirealms.craftengine.proxy.minecraft.commands.arguments.ResourceLoc
 import net.momirealms.craftengine.proxy.minecraft.commands.arguments.StringArgumentProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.arguments.coordinates.Vec3ArgumentProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerProxy;
+import net.momirealms.craftengine.proxy.paper.command.CommandSourceStackSuggestionContextProxy;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -74,24 +75,33 @@ class NativeCommandCompiler<S> extends BrigadierCommandCompiler<S> {
         }
         if (VersionHelper.isOrAbove26_4) {
             // 26.4 的原生选择器只接受补全上下文，不能直接传入执行栈。
-            Object player = CommandSourceStackProxy.INSTANCE.getEntity(context.getSource());
-            if (!ServerPlayerProxy.CLASS.isInstance(player)) {
-                return builder.buildFuture();
+            Object stack = context.getSource();
+            if (VersionHelper.hasPaperPatch) {
+                context = context.copyFor((S) CommandSourceStackSuggestionContextProxy.INSTANCE.from(CommandSourceStackProxy.INSTANCE.getBukkitSender(stack), stack));
+            } else {
+                Object player = CommandSourceStackProxy.INSTANCE.getEntity(stack);
+                if (!ServerPlayerProxy.CLASS.isInstance(player)) {
+                    return builder.buildFuture();
+                }
+                context = context.copyFor((S) ServerPlayerSuggestionContextProxy.INSTANCE.newInstance(player));
             }
-            context = context.copyFor((S) ServerPlayerSuggestionContextProxy.INSTANCE.newInstance(player));
         }
-        // 原生选择器会另建 SuggestionsBuilder，空输入时需要合并同层标志。
+        return this.argumentType(parser).listSuggestions(context, builder.restart())
+                .thenApply(result -> mergeSelectorSuggestions(builder, result, parser == SelectorParser.PLAYER));
+    }
+
+    static Suggestions mergeSelectorSuggestions(SuggestionsBuilder builder, Suggestions result, boolean singlePlayer) {
+        // 空输入只合并原生选择器，玩家名必须经过可见性过滤。
+        String input = builder.getRemaining();
+        boolean single = singlePlayer && !input.contains("[");
+        if (input.isEmpty() || single) {
+            result = Suggestions.create(builder.getInput(), result.getList().stream()
+                    .filter(entry -> !input.isEmpty() || entry.getText().startsWith("@"))
+                    .filter(entry -> !single || (!entry.getText().equals("@a") && !entry.getText().equals("@e")))
+                    .toList());
+        }
         Suggestions existing = builder.build();
-        CompletableFuture<Suggestions> suggestions = this.argumentType(parser).listSuggestions(context, builder);
-        if (!existing.isEmpty()) {
-            suggestions = suggestions.thenApply(result -> Suggestions.merge(builder.getInput(), List.of(existing, result)));
-        }
-        if (parser != SelectorParser.PLAYER || input.contains("[")) {
-            return suggestions;
-        }
-        return suggestions.thenApply(result -> Suggestions.create(builder.getInput(), result.getList().stream()
-                .filter(entry -> !entry.getText().equals("@a") && !entry.getText().equals("@e"))
-                .toList()));
+        return existing.isEmpty() ? result : Suggestions.merge(builder.getInput(), List.of(existing, result));
     }
 
     @Override

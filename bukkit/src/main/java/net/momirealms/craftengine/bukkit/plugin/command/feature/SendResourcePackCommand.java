@@ -24,9 +24,7 @@ public final class SendResourcePackCommand extends PlayerTargetCommand {
                 .handler(context -> {
                     Collection<Player> players = context.get("player");
                     this.applyToPlayers(context, players, player -> this.plugin().packManager().sendPreparedResourcePacks(player)
-                            .thenApply(sent -> sent ? Outcome.SUCCESS : Outcome.SKIPPED), target -> {
-                        this.handleFeedback(context, players.size() == 1 ? MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_SINGLE : MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_MULTIPLE, target);
-                    });
+                            .thenApply(sent -> sent ? Outcome.SUCCESS : Outcome.SKIPPED), target -> (players.size() == 1 ? MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_SINGLE : MessageConstants.COMMAND_SEND_RESOURCE_PACK_SUCCESS_MULTIPLE).arguments(target));
                 });
     }
 

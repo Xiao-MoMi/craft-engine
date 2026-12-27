@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 public final class AsyncStorage implements WorldDataStorage {
@@ -38,10 +39,45 @@ public final class AsyncStorage implements WorldDataStorage {
     private final CompressionMethod compression;
     private final ConcurrentChainedLong2ReferenceHashTable<PendingWrite> pendingWrites = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(64);
     private final Object flushLock = new Object();
+    private final AtomicLong writeFailures = new AtomicLong();
 
     public AsyncStorage(RegionStorage storage) {
+        this(storage, CompressionMethod.fromId(Config.compressionMethod()));
+    }
+
+    AsyncStorage(RegionStorage storage, CompressionMethod compression) {
         this.storage = storage;
-        this.compression = CompressionMethod.fromId(Config.compressionMethod());
+        this.compression = compression;
+    }
+
+    RegionStorage delegate() {
+        return this.storage;
+    }
+
+    long writeFailures() {
+        return this.writeFailures.get();
+    }
+
+    @Override
+    public StorageType storageType() {
+        return this.storage.storageType();
+    }
+
+    void writeForMaintenance(ChunkPos pos, CompoundTag tag) throws IOException {
+        // 在迁移工作线程直接执行写入，仍与常规异步保存共用同一坐标的写入槽。
+        PendingWrite pending = new PendingWrite(null, tag);
+        if (this.pendingWrites.putIfAbsent(pos.longKey, pending) != null) {
+            throw new IOException("Chunk already has a pending save at " + pos);
+        }
+        boolean current;
+        try {
+            this.storage.writeChunkTagAt(pos, tag);
+        } finally {
+            current = this.finishWrite(pos, pending);
+        }
+        if (!current) {
+            throw new IOException("Chunk was modified during migration at " + pos);
+        }
     }
 
     @Override
@@ -119,19 +155,26 @@ public final class AsyncStorage implements WorldDataStorage {
                 this.storage.writeChunkDataAt(pos, data);
             }
         } catch (Throwable t) {
+            this.writeFailures.incrementAndGet();
             if (pending.chunk != null) {
                 pending.chunk.setUnsaved(true);
             }
             CraftEngine.instance().logger().warn("Failed to save chunk at " + pos, t);
+        } finally {
+            this.finishWrite(pos, pending);
         }
+    }
+
+    private boolean finishWrite(ChunkPos pos, PendingWrite pending) {
         // 只有写出的仍是最新版本时才能移除，否则继续保存新版本。
         if (this.pendingWrites.remove(pos.longKey, pending) != pending) {
             WRITE_EXECUTOR.execute(() -> this.runWrite(pos));
-            return;
+            return false;
         }
         synchronized (this.flushLock) {
             this.flushLock.notifyAll();
         }
+        return true;
     }
 
     @Override

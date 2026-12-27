@@ -2,7 +2,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.attribute.damage.DamageVisibility;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
@@ -26,14 +25,11 @@ public final class SetDamageVisibilityCommand extends PlayerTargetCommand {
                 .required("player", SelectorParser.PLAYER)
                 .required("state", EnumParser.enumParser(DamageVisibility.class))
                 .handler(context -> {
-                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
-                    if (serverPlayer == null) {
-                        return;
-                    }
                     DamageVisibility state = context.get("state");
-                    serverPlayer.setDamageVisibility(state);
-                    handleFeedback(context, MessageConstants.COMMAND_SET_DAMAGE_VISIBILITY_SUCCESS,
-                            Component.text(state.name().toLowerCase(Locale.ROOT)), Component.text(serverPlayer.name()));
+                    this.applyToPlayer(context, context.get("player"), serverPlayer -> {
+                        serverPlayer.setDamageVisibility(state);
+                        return MessageConstants.COMMAND_SET_DAMAGE_VISIBILITY_SUCCESS.arguments(Component.text(state.name().toLowerCase(Locale.ROOT)), Component.text(serverPlayer.name()));
+                    });
                 });
     }
 

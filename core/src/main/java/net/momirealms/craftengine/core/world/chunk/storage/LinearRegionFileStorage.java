@@ -63,6 +63,11 @@ public class LinearRegionFileStorage implements RegionStorage {
     }
 
     @Override
+    public StorageType storageType() {
+        return StorageType.LINEAR;
+    }
+
+    @Override
     public ChunkFactory chunkFactory() {
         return this.chunkFactory;
     }
@@ -145,6 +150,9 @@ public class LinearRegionFileStorage implements RegionStorage {
         }
         try (DataInputStream dataInputStream = regionFile.getChunkDataInputStream(pos)) {
             if (dataInputStream == null) {
+                if (regionFile.hasChunk(pos)) {
+                    throw new IOException("Cannot decode stored chunk at " + pos);
+                }
                 return null;
             }
             return NBT.readCompound(dataInputStream, false);

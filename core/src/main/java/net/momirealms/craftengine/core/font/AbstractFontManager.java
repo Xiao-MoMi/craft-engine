@@ -56,7 +56,7 @@ public abstract class AbstractFontManager implements FontManager {
     protected List<Emoji> emojiList;
     protected List<String> allEmojiSuggestions;
     // Cached command suggestions
-    protected final List<Suggestion> cachedImagesSuggestions = Collections.synchronizedList(new ArrayList<>());
+    protected volatile List<Suggestion> cachedImagesSuggestions = List.of();
 
     public AbstractFontManager(CraftEngine plugin) {
         this.plugin = plugin;
@@ -126,7 +126,6 @@ public abstract class AbstractFontManager implements FontManager {
     private void registerImage(Key id, Image image) {
         this.images.put(id, image);
         this.imagesByValue.put(id.value(), image);
-        this.cachedImagesSuggestions.add(Suggestion.suggestion(id.asString()));
         // 只记录显式用途，未配置的引用不能把原图的 image 模式升级为 both。
         if (image instanceof BitmapImage bitmapImage && bitmapImage.renderMode() != null) {
             this.bedrockImageModes.put(id, bitmapImage.renderMode());
@@ -145,7 +144,6 @@ public abstract class AbstractFontManager implements FontManager {
         this.images.clear();
         this.imagesByValue.clear();
         this.bedrockImageModes.clear();
-        this.cachedImagesSuggestions.clear();
         this.illegalChars = Set.of();
         this.emojis.clear();
         this.emojiKeywordTrie = null;
@@ -163,6 +161,7 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public void delayedLoad() {
+        this.cachedImagesSuggestions = this.images.keySet().stream().map(id -> Suggestion.suggestion(id.asString())).toList();
         Player[] players = CraftEngine.instance().networkManager().onlineUsers();
         for (Player player : players) {
             this.removeEmojiSuggestions(player);
@@ -335,7 +334,7 @@ public abstract class AbstractFontManager implements FontManager {
 
     @Override
     public Collection<Suggestion> cachedImagesSuggestions() {
-        return Collections.unmodifiableCollection(this.cachedImagesSuggestions);
+        return this.cachedImagesSuggestions;
     }
 
     @Override

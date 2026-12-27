@@ -1,7 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.TargetCommand;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
 import net.momirealms.craftengine.bukkit.util.EnchantmentUtils;
@@ -26,8 +26,9 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
 
-public final class EnchantCommand extends BukkitCommandFeature {
+public final class EnchantCommand extends TargetCommand {
 
     public EnchantCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -67,59 +68,25 @@ public final class EnchantCommand extends BukkitCommandFeature {
                     boolean ignoreConflict = context.flags().hasFlag("ignore-conflict");
                     Collection<Entity> targets = context.get("entity");
 
-                    int successCount = 0;
-                    for (Entity entity : targets) {
-                        if (!(entity instanceof LivingEntity livingEntity)) {
-                            if (targets.size() != 1) {
-                                continue;
-                            }
-                            this.handleFailure(context, MessageConstants.COMMAND_ENCHANT_FAILURE_ENTITY, Component.text(entity.getName()));
-                            return;
-                        }
-
-                        EntityEquipment equipment = livingEntity.getEquipment();
+                    boolean single = targets.size() == 1;
+                    Component enchantmentName = EnchantmentUtils.getFullName(enchantment, level);
+                    Outcome noTarget = Outcome.failure(MessageConstants.COMMAND_ENCHANT_FAILURE_NO_TARGET);
+                    this.applyToEntities(context, targets, entity -> {
+                        EntityEquipment equipment = entity instanceof LivingEntity livingEntity ? livingEntity.getEquipment() : null;
                         if (equipment == null) {
-                            if (targets.size() != 1) {
-                                continue;
-                            }
-                            this.handleFailure(context, MessageConstants.COMMAND_ENCHANT_FAILURE_ENTITY, Component.text(entity.getName()));
-                            return;
+                            return CompletableFuture.completedFuture(single ? Outcome.failure(MessageConstants.COMMAND_ENCHANT_FAILURE_ENTITY.arguments(Component.text(entity.getName()))) : noTarget);
                         }
-
                         ItemStack itemStack = equipment.getItem(slot);
                         if (ItemStackUtils.isEmpty(itemStack)) {
-                            if (targets.size() != 1) {
-                                continue;
-                            }
-                            this.handleFailure(context, MessageConstants.COMMAND_ENCHANT_FAILURE_ITEMLESS, Component.text(livingEntity.getName()));
-                            return;
+                            return CompletableFuture.completedFuture(single ? Outcome.failure(MessageConstants.COMMAND_ENCHANT_FAILURE_ITEMLESS.arguments(Component.text(entity.getName()))) : noTarget);
                         }
-
-                        if ((!enchantment.canEnchantItem(itemStack) && !ignoreIncompatible)
-                                || (hasConflicts(enchantment, itemStack) && !ignoreConflict)) {
-                            if (targets.size() != 1) {
-                                continue;
-                            }
-                            this.handleFailure(context, MessageConstants.COMMAND_ENCHANT_FAILURE_INCOMPATIBLE, Component.translatable(ItemStackUtils.getDescriptionId(itemStack)));
-                            return;
+                        if ((!ignoreIncompatible && !enchantment.canEnchantItem(itemStack)) || (!ignoreConflict && this.hasConflicts(enchantment, itemStack))) {
+                            return CompletableFuture.completedFuture(single ? Outcome.failure(MessageConstants.COMMAND_ENCHANT_FAILURE_INCOMPATIBLE.arguments(Component.translatable(ItemStackUtils.getDescriptionId(itemStack)))) : noTarget);
                         }
-
                         itemStack.addUnsafeEnchantment(enchantment, level);
                         equipment.setItem(slot, itemStack);
-                        successCount++;
-                    }
-
-                    if (successCount == 0) {
-                        this.handleFailure(context, MessageConstants.COMMAND_ENCHANT_FAILURE_NO_TARGET);
-                        return;
-                    }
-
-                    Component enchantmentName = EnchantmentUtils.getFullName(enchantment, level);
-                    if (targets.size() == 1) {
-                        this.handleFeedback(context, MessageConstants.COMMAND_ENCHANT_SUCCESS_SINGLE, enchantmentName, Component.text(targets.iterator().next().getName()));
-                    } else {
-                        this.handleFeedback(context, MessageConstants.COMMAND_ENCHANT_SUCCESS_MULTIPLE, enchantmentName, Component.text(successCount));
-                    }
+                        return CompletableFuture.completedFuture(single ? Outcome.success(MessageConstants.COMMAND_ENCHANT_SUCCESS_SINGLE.arguments(enchantmentName, Component.text(entity.getName()))) : Outcome.SUCCESS);
+                    }, (size, count) -> Outcome.success(MessageConstants.COMMAND_ENCHANT_SUCCESS_MULTIPLE.arguments(enchantmentName, Component.text(size))));
                 });
     }
 

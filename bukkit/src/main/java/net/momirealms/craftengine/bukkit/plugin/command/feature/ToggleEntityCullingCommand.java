@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -30,19 +29,12 @@ public final class ToggleEntityCullingCommand extends PlayerTargetCommand {
                         context.fail(Component.text("Entity culling is not enabled on this server").color(NamedTextColor.RED));
                         return;
                     }
-                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
-                    if (serverPlayer == null) {
-                        return;
-                    }
                     Boolean state = context.getOrDefault("state", null);
-                    boolean isEnabled = serverPlayer.enableEntityCulling();
-                    if (state != null) {
-                        serverPlayer.setEnableEntityCulling(state);
-                        handleFeedback(context, MessageConstants.COMMAND_TOGGLE_ENTITY_CULLING_SUCCESS, Component.text(state), Component.text(serverPlayer.name()));
-                    } else {
-                        serverPlayer.setEnableEntityCulling(!isEnabled);
-                        handleFeedback(context, MessageConstants.COMMAND_TOGGLE_ENTITY_CULLING_SUCCESS, Component.text(!isEnabled), Component.text(serverPlayer.name()));
-                    }
+                    this.applyToPlayer(context, context.get("player"), serverPlayer -> {
+                        boolean enabled = state == null ? !serverPlayer.enableEntityCulling() : state;
+                        serverPlayer.setEnableEntityCulling(enabled);
+                        return MessageConstants.COMMAND_TOGGLE_ENTITY_CULLING_SUCCESS.arguments(Component.text(enabled), Component.text(serverPlayer.name()));
+                    });
                 });
     }
 

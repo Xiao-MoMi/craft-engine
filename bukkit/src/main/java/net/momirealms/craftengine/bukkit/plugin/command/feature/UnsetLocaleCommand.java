@@ -2,7 +2,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -21,12 +20,10 @@ public final class UnsetLocaleCommand extends PlayerTargetCommand {
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("player", SelectorParser.PLAYER)
                 .handler(context -> {
-                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
-                    if (serverPlayer == null) {
-                        return;
-                    }
-                    serverPlayer.setSelectedLocale(null);
-                    handleFeedback(context, MessageConstants.COMMAND_LOCALE_UNSET_SUCCESS, Component.text(serverPlayer.name()));
+                    this.applyToPlayer(context, context.get("player"), serverPlayer -> {
+                        serverPlayer.setSelectedLocale(null);
+                        return MessageConstants.COMMAND_LOCALE_UNSET_SUCCESS.arguments(Component.text(serverPlayer.name()));
+                    });
                 });
     }
 

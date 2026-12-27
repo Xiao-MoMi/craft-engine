@@ -11,7 +11,7 @@ argument.parse.failure.enchantment: <red>“<arg:0>”不是有效的魔咒</red
 argument.parse.failure.enum: <red>“<arg:0>”不是以下选项之一：<arg:1></red>
 argument.parse.failure.flag.duplicate_flag: <red>重复的“<arg:0>”标志</red>
 argument.parse.failure.flag.missing_argument: <red>缺少“<arg:0>”参数</red>
-argument.parse.failure.flag.no_flag_started: <red>无法识别的短标志组合“<arg:0>”</red>
+argument.parse.failure.flag.no_flag_started: <red>“<arg:0>”前缺少标志</red>
 argument.parse.failure.flag.no_permission: <red>你没有权限使用“<arg:0>”标志</red>
 argument.parse.failure.flag.unknown: <red>未知的“<arg:0>”标志</red>
 argument.parse.failure.location.invalid_format: <red>“<arg:0>”不是有效的位置格式。所需格式为“<arg:1> <arg:2> <arg:3>”</red>
@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white>已为<arg:0>名玩家应用
 command.admin_pack_preset.success.single: '<white>已为<arg:0>应用资源包预设<arg:1></white>'
 command.admin_pack_preset.unchanged.multiple: '<red><arg:0>名玩家的资源包偏好已符合预设<arg:1></red>'
 command.admin_pack_preset.unchanged.single: '<red><arg:0>的资源包偏好已符合预设<arg:1></red>'
+command.cache.save_failure: '<red>清理分配缓存失败，请查看控制台</red>'
 command.chunk.not_loaded: <red>该位置尚未被加载</red>
 command.damage_visibility.set.success: <white>已将<arg:1>的伤害数字可见性设为<arg:0></white>
 command.display_entity_view_distance_scale.set.success: <white>已将<arg:1>的展示实体可见距离百分比设为<arg:0></white>
@@ -72,6 +73,9 @@ command.entity.spawn.success: "<white>已生成实体“<arg:0>”</white>"
 command.entity.spawn.unknown: "<red>未找到可生成的实体“<arg:0>”</red>"
 command.entity_culling.toggle.success: <white>已将<arg:1>的实体剔除状态设为<arg:0></white>
 command.entity_culling_distance_scale.set.success: <white>已将<arg:1>的实体剔除距离百分比设为<arg:0></white>
+command.furniture.place_failed: '<red>无法放置家具“<arg:0>”</red>'
+command.furniture.unknown_variant: '<red>家具“<arg:0>”没有名为“<arg:1>”的变体</red>'
+command.item.ambiguous: '<red>物品短名“<arg:0>”对应多个物品，请指定完整 ID（<arg:1>）</red>'
 command.item.browser.missing_element: <red>由于缺少GUI元素“<arg:0>”，无法打开物品浏览器</red><gray><i><newline>如果你不清楚自己做了什么导致了此错误，请点击<red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'释放插件内部资源'>这里</hover></click></u></b></red>释放插件的内部资源</i></gray>
 command.item.clear.failed.multiple: <red>未能从<arg:0>名玩家找到任何物品</red>
 command.item.clear.failed.single: <red>未能从玩家<arg:0>找到任何物品</red>
@@ -95,9 +99,11 @@ command.locale.set.success: <white>已将<arg:1>选定的区域设置设为<arg:
 command.locale.unset.success: <white>重置了<arg:0>的区域设置</white>
 command.pack_preference.disabled: '<white>已禁用资源包<arg:0></white>'
 command.pack_preference.enabled: '<white>已启用资源包<arg:0></white>'
+command.pack_preference.failure: '<red>无法保存资源包“<arg:0>”的偏好设置</red>'
 command.pack_preference.no_permission: '<red>你没有管理资源包<arg:0>偏好的权限</red>'
 command.pack_preference.reset: '<white>已将资源包<arg:0>恢复为默认设置</white>'
 command.pack_preference.unchanged: '<red>资源包<arg:0>的偏好没有变化</red>'
+command.pack_preset.failure: '<red>无法应用资源包预设“<arg:0>”</red>'
 command.pack_preset.no_permission: '<red>你没有使用资源包预设<arg:0>的权限</red>'
 command.pack_preset.success: '<white>已应用资源包预设<arg:0></white>'
 command.pack_preset.unchanged: '<red>资源包偏好已符合预设<arg:0></red>'
@@ -113,6 +119,7 @@ command.place_feature.failed: <red>放置地物失败</red>
 command.place_feature.invalid: <red>没有类型为“<arg:0>”的地物</red>
 command.place_feature.success: <white>已在<arg:1>, <arg:2>, <arg:3>处放置“<arg:0>”</white>
 command.player.itemless: <red><arg:0>未手持任何物品</red>
+command.region.unavailable: '<red>无法确认所有受影响的实体和区块均归当前区域管理，操作已取消</red>'
 command.reload.config.failure: <red>无法重新加载配置。请检查控制台日志</red>
 command.reload.config.issues: <#FF5555>⚠ 发现<bold><arg:0></bold>个问题。<gray><italic>（请检查控制台以获取详细信息）</#FF5555>
 command.reload.config.success: <dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>配置文件已重新加载完成</white><gray>（<hover:show_text:'<gray>异步/同步'><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover>毫秒）</gray>
@@ -127,9 +134,11 @@ command.resource.disable.failure.unknown: <red>未知的资源 “<arg:0>”</re
 command.resource.disable.success: <white>已禁用资源<arg:0>。运行<click:run_command:/ce reload all><u>/ce reload all</u></click>以应用更改</white>
 command.resource.enable.failure.unknown: <red>未知的资源 “<arg:0>”</red>
 command.resource.enable.success: <white>已启用资源<arg:0>。运行<click:run_command:/ce reload all><u>/ce reload all</u></click>以应用更改</white>
+command.resource.invalid_name: '<red>无效的资源包名称“<arg:0>”</red>'
 command.resource.list: <white>已启用的资源（<arg:0>）：<green><arg:1></green><newline>已禁用的资源（<arg:2>）：<red><arg:3></red></white>
 command.resource.save_default.failure: <red>保存默认资产的时候发生了未知的错误，请查看控制台
 command.resource.save_default.success: <white>已成功将默认资源保存到“<arg:0>”</white>
+command.resource.save_default.unchanged: '<yellow>“<arg:0>”中的默认资源均已存在</yellow>'
 command.resource.search.parser.not_found: <red>没有类型为“<arg:0>”的资源</red>
 command.resource.search.resource.not_found: <red>没有ID为“<arg:0>”的资源</red>
 command.resource.search.success: <white>ID为“<arg:0>”的资源定义文件路径为：<arg:1></white>
@@ -152,6 +161,7 @@ command.workflow.success: '<dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><
 command.workflow.unknown: '<red>未知的资源包工作流：<arg:0></red>'
 command.world_settings.failure: <red>未知的世界设置<arg:0>
 command.world_settings.get.success: <white>世界设置<arg:0>目前为：<arg:1>
+command.world_settings.save_failure: '<red>世界“<arg:0>”的设置已在内存中修改，但未能保存</red>'
 command.world_settings.set.success: <white>世界设置<arg:0>已被设为：<arg:1>
 condition.enchantment.invalid_format: 无效的谓词格式“<arg:0>”。（例如：minecraft:sharpness>=4）
 condition.unknown_type: 未知的条件类型“<arg:0>”

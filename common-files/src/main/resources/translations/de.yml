@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white>Ressourcenpaket-Voreinstellu
 command.admin_pack_preset.success.single: '<white>Ressourcenpaket-Voreinstellung <arg:1> auf <arg:0> angewendet</white>'
 command.admin_pack_preset.unchanged.multiple: '<red>Die Ressourcenpaket-Einstellungen von <arg:0> Spielern entsprechen bereits der Voreinstellung <arg:1></red>'
 command.admin_pack_preset.unchanged.single: '<red>Die Ressourcenpaket-Einstellungen von <arg:0> entsprechen bereits der Voreinstellung <arg:1></red>'
+command.cache.save_failure: '<red>Die Zuweisungscaches konnten nicht bereinigt werden. Details stehen in der Konsole</red>'
 command.chunk.not_loaded: <red>Diese Position ist nicht geladen</red>
 command.damage_visibility.set.success: <white>Schadenszahlen-Sichtbarkeit auf <arg:0> für <arg:1> aktualisiert</white>
 command.display_entity_view_distance_scale.set.success: <white>Display Entity View Distance Scale auf <arg:0> für <arg:1> aktualisiert</white>
@@ -67,8 +68,14 @@ command.enchant.failure.no_target: '<red>Es konnten keine Verzauberungen angewen
 command.enchant.failure.not_exist: '<red>Unbekannte Verzauberung ''<arg:0>''</red>'
 command.enchant.success.multiple: '<white><arg:0> auf <arg:1> Wesen angewendet</white>'
 command.enchant.success.single: '<white><arg:0> auf <arg:1> angewendet</white>'
+command.entity.spawn.failed: '<red>Das Objekt <arg:0> konnte nicht erzeugt werden</red>'
+command.entity.spawn.success: '<white>Das Objekt <arg:0> wurde erzeugt</white>'
+command.entity.spawn.unknown: '<red>Unbekannter Kreaturentyp <arg:0></red>'
 command.entity_culling.toggle.success: <white>Entity Culling Status auf <arg:0> für <arg:1> aktualisiert</white>
 command.entity_culling_distance_scale.set.success: <white>Entity Culling Distance Scale auf <arg:0> für <arg:1> aktualisiert</white>
+command.furniture.place_failed: '<red>Das Möbelstück <arg:0> konnte nicht platziert werden</red>'
+command.furniture.unknown_variant: '<red>Das Möbelstück <arg:0> hat keine Variante namens <arg:1></red>'
+command.item.ambiguous: '<red>Der Gegenstandsname <arg:0> ist mehrdeutig. Verwende eine vollständige ID aus dieser Liste — <arg:1></red>'
 command.item.browser.missing_element: <red>Item-Browser kann aufgrund eines fehlenden GUI-Elements '<arg:0>' nicht geöffnet werden</red><gray><i><newline>Falls du nicht weißt, was diesen Fehler verursacht hat, klicke bitte <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Plugin-interne Assets freigeben'>HIER</hover></click></u></b></red>, um die internen Assets des Plugins freizugeben</i></gray>
 command.item.clear.failed.multiple: <red>Keine Items auf <arg:0> Spielern gefunden</red>
 command.item.clear.failed.single: <red>Keine Items auf Spieler <arg:0> gefunden</red>
@@ -81,6 +88,7 @@ command.item.component.invalid_value: '<red>Ungültiger SNBT-Wert für Item-Komp
 command.item.component.remove: <white>Item-Komponente '<arg:0>' entfernt</white>
 command.item.component.reset: <white>Item-Komponente '<arg:0>' auf den Standardwert zurückgesetzt</white>
 command.item.component.unknown: <red>Unbekannte Item-Komponente '<arg:0>'</red>
+command.item.get.failure.build: '<red>Der Gegenstand <arg:0> konnte nicht erstellt werden</red>'
 command.item.get.failure.not_exist: <red>Unbekanntes Item '<arg:0>'</red>
 command.item.get.success: '<white>Erhalten: <arg:0> <arg:1></white>'
 command.item.give.failure.not_exist: <red>Unbekanntes Item '<arg:0>'</red>
@@ -91,9 +99,11 @@ command.locale.set.success: <white>Ausgewählte Sprache auf <arg:0> für <arg:1>
 command.locale.unset.success: <white>Ausgewählte Sprache für <arg:0> zurückgesetzt</white>
 command.pack_preference.disabled: '<white>Ressourcenpaket <arg:0> deaktiviert</white>'
 command.pack_preference.enabled: '<white>Ressourcenpaket <arg:0> aktiviert</white>'
+command.pack_preference.failure: '<red>Die Einstellung für das Ressourcenpaket <arg:0> konnte nicht gespeichert werden</red>'
 command.pack_preference.no_permission: '<red>Du hast keine Berechtigung, die Einstellungen für das Ressourcenpaket <arg:0> zu ändern</red>'
 command.pack_preference.reset: '<white>Standardeinstellung für Ressourcenpaket <arg:0> wiederhergestellt</white>'
 command.pack_preference.unchanged: '<red>Deine Einstellung für Ressourcenpaket <arg:0> ist unverändert</red>'
+command.pack_preset.failure: '<red>Die Ressourcenpaket-Voreinstellung <arg:0> konnte nicht angewendet werden</red>'
 command.pack_preset.no_permission: '<red>Du hast keine Berechtigung, die Ressourcenpaket-Voreinstellung <arg:0> zu verwenden</red>'
 command.pack_preset.success: '<white>Ressourcenpaket-Voreinstellung <arg:0> angewendet</white>'
 command.pack_preset.unchanged: '<red>Deine Ressourcenpaket-Einstellungen entsprechen bereits der Voreinstellung <arg:0></red>'
@@ -109,6 +119,7 @@ command.place_feature.failed: <red>Feature konnte nicht platziert werden</red>
 command.place_feature.invalid: <red>Es gibt kein Feature vom Typ "<arg:0>"</red>
 command.place_feature.success: <white>"<arg:0>" platziert an <arg:1>, <arg:2>, <arg:3></white>
 command.player.itemless: <red><arg:0> hält kein Item</red>
+command.region.unavailable: '<red>Es ist nicht sichergestellt, dass alle betroffenen Objekte und Chunks zur aktuellen Region gehören</red>'
 command.reload.config.failure: <red>Configs konnten nicht neu geladen werden. Bitte prüfe die Konsolen-Logs</red>
 command.reload.config.issues: <#FF5555>⚠ <bold><arg:0></bold> Problem(e) gefunden. <gray><italic>(Details in der Konsole prüfen)</italic></gray>
 command.reload.config.success: <dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>Configs neu geladen <gray>(<hover:show_text:'<gray>Async/Sync'><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover> ms)</gray></white>
@@ -123,9 +134,11 @@ command.resource.disable.failure.unknown: <red>Unbekannte Ressource <arg:0></red
 command.resource.disable.success: <white>Ressource <arg:0> deaktiviert. Führe <click:run_command:/ce reload all><u>/ce reload all</u></click> aus, um Änderungen anzuwenden</white>
 command.resource.enable.failure.unknown: <red>Unbekannte Ressource <arg:0></red>
 command.resource.enable.success: <white>Ressource <arg:0> aktiviert. Führe <click:run_command:/ce reload all><u>/ce reload all</u></click> aus, um Änderungen anzuwenden</white>
+command.resource.invalid_name: '<red>Ungültiger Ressourcenpaketname <arg:0></red>'
 command.resource.list: '<white>Aktivierte Ressourcen(<arg:0>): <green><arg:1></green><newline>Deaktivierte Ressourcen(<arg:2>): <red><arg:3></red></white>'
 command.resource.save_default.failure: <red>Ein unbekannter Fehler ist beim Speichern der Standard-Assets aufgetreten. Bitte prüfe die Konsole</red>
 command.resource.save_default.success: <white>Standard-Assets aus '<arg:0>' erfolgreich gespeichert</white>
+command.resource.save_default.unchanged: '<yellow>Alle Standardressourcen in <arg:0> sind bereits vorhanden</yellow>'
 command.resource.search.parser.not_found: '<red>Konfigurationstyp ''<arg:0>'' nicht gefunden</red>'
 command.resource.search.resource.not_found: '<red>Keine Ressource mit der ID ''<arg:0>'' gefunden</red>'
 command.resource.search.success: '<white>Der Pfad von ''<arg:0>'' ist <arg:1></white>'
@@ -135,6 +148,7 @@ command.search_usage.no_item: <red>Bitte halte ein Item, bevor du diesen Befehl 
 command.search_usage.not_found: <red>Keine Verwendung für dieses Item gefunden</red>
 command.send_resource_pack.success.multiple: <white>Resource Packs an <arg:0> Spieler gesendet</white>
 command.send_resource_pack.success.single: <white>Resource Pack an <arg:0> gesendet.</white>
+command.targets.incomplete: '<yellow><arg:0> erfolgreich, <arg:1> fehlgeschlagen, <arg:2> übersprungen</yellow>'
 command.toast.failure.item_not_exist: <red>Item '<arg:0>' existiert nicht</red>
 command.toast.success.multiple: <white>Toast <arg:0> an <arg:1> Spieler gesendet</white>
 command.toast.success.single: <white>Toast <arg:0> an <arg:1> gesendet</white>
@@ -147,6 +161,7 @@ command.workflow.success: '<white>Ressourcenpaket-Workflow <arg:0> abgeschlossen
 command.workflow.unknown: '<red>Unbekannter Ressourcenpaket-Workflow: <arg:0></red>'
 command.world_settings.failure: <red>World Setting <arg:0> nicht gefunden</red>
 command.world_settings.get.success: '<white>World Setting <arg:0> ist aktuell eingestellt auf: <arg:1></white>'
+command.world_settings.save_failure: '<red>Die Einstellung für die Welt <arg:0> wurde im Arbeitsspeicher geändert, konnte aber nicht gespeichert werden</red>'
 command.world_settings.set.success: '<white>World Setting <arg:0> wurde eingestellt auf: <arg:1></white>'
 condition.enchantment.invalid_format: Ungültiges Prädikat-Format '<arg:0>'. (z.B. minecraft:sharpness>=4)
 condition.unknown_type: Unbekannter Condition-Typ '<arg:0>'

@@ -1,6 +1,8 @@
 package net.momirealms.craftengine.bukkit.plugin.command.parser;
 
+import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.plugin.command.CommandContext;
+import net.momirealms.craftengine.core.plugin.command.CommandParseException;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
 import net.momirealms.craftengine.proxy.minecraft.resources.IdentifierProxy;
@@ -18,7 +20,16 @@ public final class NamespacedKeyParser implements ArgumentParser<NamespacedKey> 
     @Override
     public NamespacedKey parse(CommandContext context, Object argument) {
         IdentifierProxy identifier = IdentifierProxy.INSTANCE;
-        return new NamespacedKey(identifier.getNamespace(argument), identifier.getPath(argument));
+        String namespace = identifier.getNamespace(argument);
+        String path = identifier.getPath(argument);
+        if (path.isEmpty()) {
+            throw new CommandParseException("argument.parse.failure.namespacedkey.key", Component.text(namespace + ":"));
+        }
+        try {
+            return new NamespacedKey(namespace, path);
+        } catch (IllegalArgumentException e) {
+            throw new CommandParseException("argument.parse.failure.namespacedkey.key", Component.text(namespace + ":" + path));
+        }
     }
 
     @Override

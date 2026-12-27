@@ -45,7 +45,7 @@ public final class PackPreferenceAdminCommand extends BukkitCommandFeature {
                             }
                         }));
                     }
-                    PackCommandResult.collect(operations).thenAccept(result -> {
+                    PackCommandResult.collect(operations).thenAccept(result -> this.runForSender(context.source(), () -> {
                         boolean single = singleName != null;
                         if (result.failed() > 0) {
                             handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_FAILURE_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_FAILURE_MULTIPLE,
@@ -63,7 +63,7 @@ public final class PackPreferenceAdminCommand extends BukkitCommandFeature {
                                         single ? MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_RESET_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PREFERENCE_RESET_MULTIPLE;
                             }, single ? Component.text(singleName) : Component.text(result.updated()), Component.text(pack));
                         }
-                    });
+                    }));
                 });
     }
 

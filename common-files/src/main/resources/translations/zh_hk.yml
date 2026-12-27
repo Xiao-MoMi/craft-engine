@@ -11,7 +11,7 @@ argument.parse.failure.enchantment: <red>「<arg:0>」不是有效的附魔</red
 argument.parse.failure.enum: <red>「<arg:0>」不是以下選項之一：<arg:1></red>
 argument.parse.failure.flag.duplicate_flag: <red>重複的「<arg:0>」標誌</red>
 argument.parse.failure.flag.missing_argument: <red>缺少「<arg:0>」引數</red>
-argument.parse.failure.flag.no_flag_started: <red>無法識別的短標誌組合「<arg:0>」</red>
+argument.parse.failure.flag.no_flag_started: <red>「<arg:0>」前缺少旗標</red>
 argument.parse.failure.flag.no_permission: <red>你沒有權限使用「<arg:0>」標誌</red>
 argument.parse.failure.flag.unknown: <red>未知的「<arg:0>」標誌</red>
 argument.parse.failure.location.invalid_format: <red>「<arg:0>」不是有效的位置格式。所需格式為「<arg:1> <arg:2> <arg:3>」</red>
@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white>已為<arg:0>名玩家套用
 command.admin_pack_preset.success.single: '<white>已為<arg:0>套用資源包預設<arg:1></white>'
 command.admin_pack_preset.unchanged.multiple: '<red><arg:0>名玩家的資源包偏好已符合預設<arg:1></red>'
 command.admin_pack_preset.unchanged.single: '<red><arg:0>的資源包偏好已符合預設<arg:1></red>'
+command.cache.save_failure: '<red>清理分配快取失敗，請查看控制台</red>'
 command.chunk.not_loaded: <red>該位置尚未被載入</red>
 command.damage_visibility.set.success: <white>已將 <arg:1> 的傷害數字可見性設為 <arg:0></white>
 command.display_entity_view_distance_scale.set.success: <white>已將 <arg:1> 的展示實體可見距離百分比設為 <arg:0></white>
@@ -67,8 +68,14 @@ command.enchant.failure.no_target: '<red>無法套用任何附魔</red>'
 command.enchant.failure.not_exist: '<red>未知的附魔''<arg:0>''</red>'
 command.enchant.success.multiple: '<white>已將<arg:0>套用至<arg:1>個實體</white>'
 command.enchant.success.single: '<white>已將<arg:0>套用至<arg:1></white>'
+command.entity.spawn.failed: '<red>無法生成實體「<arg:0>」</red>'
+command.entity.spawn.success: '<white>已生成實體「<arg:0>」</white>'
+command.entity.spawn.unknown: '<red>未知的可生成實體「<arg:0>」</red>'
 command.entity_culling.toggle.success: <white>已將 <arg:1> 的實體剔除狀態設為 <arg:0></white>
 command.entity_culling_distance_scale.set.success: <white>已將 <arg:1> 的實體剔除距離百分比設為 <arg:0></white>
+command.furniture.place_failed: '<red>無法放置家具「<arg:0>」</red>'
+command.furniture.unknown_variant: '<red>家具「<arg:0>」沒有名為「<arg:1>」的變體</red>'
+command.item.ambiguous: '<red>物品簡稱「<arg:0>」對應多個物品，請指定完整 ID（<arg:1>）</red>'
 command.item.browser.missing_element: '<red>缺少介面元素''<arg:0>''，無法開啟物品瀏覽器</red><gray><i><newline><click:run_command:''/ce resource save-default /internal''><underlined>點擊此處還原內部資源</underlined></click></i></gray>'
 command.item.clear.failed.multiple: <red><arg:0> 個玩家身上並無任何物品</red>
 command.item.clear.failed.single: <red>玩家 <arg:0> 身上並無任何物品</red>
@@ -81,6 +88,7 @@ command.item.component.invalid_value: <red>物品元件「<arg:0>」的 SNBT 值
 command.item.component.remove: <white>已將物品的「<arg:0>」元件移除</white>
 command.item.component.reset: <white>已將物品的「<arg:0>」元件還原為預設值</white>
 command.item.component.unknown: <red>未知的物品元件「<arg:0>」</red>
+command.item.get.failure.build: '<red>無法建立物品「<arg:0>」</red>'
 command.item.get.failure.not_exist: <red>未知物品「<arg:0>」</red>
 command.item.get.success: <white>獲得 <arg:0> 個 <arg:1></white>
 command.item.give.failure.not_exist: <red>未知物品「<arg:0>」</red>
@@ -91,9 +99,11 @@ command.locale.set.success: <white>已將 <arg:1> 選定的區域設定設為 <a
 command.locale.unset.success: <white>重置了 <arg:0> 的區域設定</white>
 command.pack_preference.disabled: '<white>已停用資源包<arg:0></white>'
 command.pack_preference.enabled: '<white>已啟用資源包<arg:0></white>'
+command.pack_preference.failure: '<red>無法儲存資源包「<arg:0>」的偏好設定</red>'
 command.pack_preference.no_permission: '<red>你沒有修改資源包<arg:0>偏好的權限</red>'
 command.pack_preference.reset: '<white>已將資源包<arg:0>恢復為預設設定</white>'
 command.pack_preference.unchanged: '<red>資源包<arg:0>的偏好沒有變化</red>'
+command.pack_preset.failure: '<red>無法套用資源包預設「<arg:0>」</red>'
 command.pack_preset.no_permission: '<red>你沒有使用資源包預設<arg:0>的權限</red>'
 command.pack_preset.success: '<white>已套用資源包預設<arg:0></white>'
 command.pack_preset.unchanged: '<red>資源包偏好已符合預設<arg:0></red>'
@@ -109,6 +119,7 @@ command.place_feature.failed: <red>放置地物失敗</red>
 command.place_feature.invalid: <red>沒有類型為「<arg:0>」的地物</red>
 command.place_feature.success: <white>已在 <arg:1>, <arg:2>, <arg:3> 處放置「<arg:0>」</white>
 command.player.itemless: <red><arg:0> 未手持任何物品</red>
+command.region.unavailable: '<red>無法確認所有受影響的實體和區塊均由目前區域管理，操作已取消</red>'
 command.reload.config.failure: <red>無法重新載入配置。請檢查控制台日誌</red>
 command.reload.config.issues: <#FF5555>⚠ 發現 <bold><arg:0></bold> 個問題。<gray><italic>（請檢查控制台以獲取詳細資訊）</#FF5555>
 command.reload.config.success: <dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>配置檔案已重新載入完成</white><gray>（<hover:show_text:'<gray>異步/同步'><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover> 毫秒）</gray>
@@ -123,9 +134,11 @@ command.resource.disable.failure.unknown: <red>未知的資源「<arg:0>」</red
 command.resource.disable.success: <white>已停用資源 <arg:0>。執行 <click:run_command:/ce reload all><u>/ce reload all</u></click> 以應用更改</white>
 command.resource.enable.failure.unknown: <red>未知的資源「<arg:0>」</red>
 command.resource.enable.success: <white>已啟用資源 <arg:0>。執行 <click:run_command:/ce reload all><u>/ce reload all</u></click> 以應用更改</white>
+command.resource.invalid_name: '<red>無效的資源包名稱「<arg:0>」</red>'
 command.resource.list: <white>已啟用的資源（<arg:0>）：<green><arg:1></green><newline>已停用的資源（<arg:2>）：<red><arg:3></red></white>
 command.resource.save_default.failure: '<red>儲存預設資源時發生未知錯誤，請查看控制台</red>'
 command.resource.save_default.success: '<white>已儲存''<arg:0>''中的預設資源</white>'
+command.resource.save_default.unchanged: '<yellow>「<arg:0>」中的預設資源均已存在</yellow>'
 command.resource.search.parser.not_found: '<red>找不到設定類型''<arg:0>''</red>'
 command.resource.search.resource.not_found: '<red>找不到ID為''<arg:0>''的資源</red>'
 command.resource.search.success: '<white>''<arg:0>''的路徑為<arg:1></white>'
@@ -135,6 +148,7 @@ command.search_usage.no_item: <red>請手持物品後再執行此命令</red>
 command.search_usage.not_found: <red>找不到此物品的用途</red>
 command.send_resource_pack.success.multiple: <white>已將資源包傳送給 <arg:0> 個玩家</white>
 command.send_resource_pack.success.single: <white>已將資源包傳送給 <arg:0></white>
+command.targets.incomplete: '<yellow>成功 <arg:0> 個，失敗 <arg:1> 個，跳過 <arg:2> 個</yellow>'
 command.toast.failure.item_not_exist: <red>未知物品「<arg:0>」</red>
 command.toast.success.multiple: <white>已將通知 <arg:0> 傳送給 <arg:1> 個玩家</white>
 command.toast.success.single: <white>已將通知 <arg:0> 傳送給 <arg:1></white>
@@ -147,6 +161,7 @@ command.workflow.success: '<white>資源包工作流程<arg:0>已完成（<arg:1
 command.workflow.unknown: '<red>未知的資源包工作流程：<arg:0></red>'
 command.world_settings.failure: '<red>找不到世界設定<arg:0></red>'
 command.world_settings.get.success: '<white>世界設定<arg:0>目前為<arg:1></white>'
+command.world_settings.save_failure: '<red>世界「<arg:0>」的設定已在記憶體中變更，但未能儲存</red>'
 command.world_settings.set.success: '<white>已將世界設定<arg:0>設為<arg:1></white>'
 condition.enchantment.invalid_format: 無效的謂詞格式「<arg:0>」。（例如：minecraft:sharpness>=4）
 condition.unknown_type: 未知的條件類型「<arg:0>」

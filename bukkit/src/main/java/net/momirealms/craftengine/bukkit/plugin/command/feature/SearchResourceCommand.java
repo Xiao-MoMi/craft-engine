@@ -71,8 +71,9 @@ public final class SearchResourceCommand extends BukkitCommandFeature {
                         return;
                     }
 
-                    String shortenPath = shortenPath(path.normalize().toString());
-                    String absolutePath = path.normalize().toAbsolutePath().toString();
+                    Path absolute = path.toAbsolutePath().normalize();
+                    String shortenPath = this.shortenPath(absolute);
+                    String absolutePath = absolute.toString();
                     Component clickablePath = Component.text(shortenPath)
                             .color(NamedTextColor.GOLD)
                             .hoverEvent(HoverEvent.showText(Component.translatable("chat.copy.click", NamedTextColor.WHITE)))
@@ -86,25 +87,14 @@ public final class SearchResourceCommand extends BukkitCommandFeature {
         return "search_resource";
     }
 
-    /**
-     * 截取路径：从第一个 "/resources" 或 "\resources" 之后开始保留。
-     */
-    private static String shortenPath(String fullPath) {
-        int len = fullPath.length();
-        for (int i = 0; i < len; i++) {
-            char c = fullPath.charAt(i);
-            if (c == '/' || c == '\\') {
-                // 分隔符之后紧跟着 "resources" (忽略大小写)
-                if (i + 8 < len && fullPath.regionMatches(true, i + 1, "resources", 0, 8)) {
-                    return fullPath.substring(i + 1);
-                }
-            }
+    private String shortenPath(Path path) {
+        Path data = this.plugin().dataFolderPath().toAbsolutePath().normalize();
+        if (path.getFileSystem() == data.getFileSystem()) {
+            return path.startsWith(data.resolve("resources")) ? data.relativize(path).toString() : path.toString();
         }
-        // 无前置路径，直接以 "resources" 开头
-        if (fullPath.regionMatches(true, 0, "resources", 0, 8)) {
-            return fullPath;
+        if (path.getNameCount() > 0 && path.getName(0).toString().equals("resources")) {
+            return path.subpath(0, path.getNameCount()).toString();
         }
-        // 未找到，返回原路径
-        return fullPath;
+        return path.toString();
     }
 }

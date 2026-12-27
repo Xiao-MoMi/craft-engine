@@ -10,18 +10,21 @@ import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 
 import java.util.List;
 
-@ReflectionProxy(name = "net.minecraft.commands.Commands", activeIf = "!has_patch=paper || max_version=1.20.5")
+@ReflectionProxy(name = "net.minecraft.commands.Commands")
 public interface CommandsProxy {
     CommandsProxy INSTANCE = ASMProxyFactory.create(CommandsProxy.class);
 
-    @ConstructorInvoker(activeIf = "max_version=26.3")
+    @ConstructorInvoker(activeIf = "max_version=1.20.5 || (!has_patch=paper && max_version=26.3)")
     Object newInstance();
 
-    @ConstructorInvoker(activeIf = "min_version=26.4")
+    @ConstructorInvoker(activeIf = "min_version=26.4 && !has_patch=paper")
     Object newInstance(CommandDispatcher<Object> dispatcher);
 
     @MethodInvoker(name = "getDispatcher", activeIf = "max_version=26.3")
     CommandDispatcher<Object> getDispatcher(Object target);
+
+    @FieldGetter(name = "upstreamDispatcher", activeIf = "min_version=26.4 && has_patch=paper")
+    CommandDispatcher<Object> upstreamDispatcher(Object target);
 
     @FieldGetter(name = "vanillaCommandNodes", activeIf = "has_patch=paper && max_version=1.20.4")
     List<CommandNode<Object>> vanillaCommandNodes(Object target);

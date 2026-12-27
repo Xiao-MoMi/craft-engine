@@ -14,6 +14,7 @@ import net.momirealms.craftengine.core.plugin.command.FlagKeys;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MiscUtils;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
@@ -48,6 +49,11 @@ public final class PlaceFeatureCommand extends BukkitCommandFeature {
                     Object feature = BukkitWorldManager.instance().configuredFeatureHolderById(id);
                     if (feature == null) {
                         this.handleFailure(context, MessageConstants.COMMAND_PLACE_FEATURE_INVALID, Component.text(id.asString()));
+                        return;
+                    }
+                    // 配置特征可以递归放置其他特征，原版 3×3 加载检查不能限定实际写入范围。
+                    if (VersionHelper.hasFoliaPatch) {
+                        this.handleFailure(context, MessageConstants.COMMAND_REGION_UNAVAILABLE);
                         return;
                     }
                     WorldPosition origin = context.source().position();

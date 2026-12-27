@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.PlayerUtils;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemDefinition;
@@ -31,10 +30,8 @@ public final class GetItemCommand extends BukkitCommandFeature {
                 .handler(context -> {
                     BukkitServerPlayer serverPlayer = this.requirePlayer(context);
                     int amount = context.getOrDefault("amount", 1);
-                    String id = context.rawInput("id");
-                    ItemDefinition definition = this.plugin().itemManager().resolveCommandItem(KeyUtils.namespacedKeyToKey(context.get("id")), id.indexOf(':') < 0);
+                    ItemDefinition definition = this.resolveItem(context, MessageConstants.COMMAND_ITEM_GET_FAILURE_NOT_EXIST);
                     if (definition == null) {
-                        this.handleFailure(context, MessageConstants.COMMAND_ITEM_GET_FAILURE_NOT_EXIST, Component.text(id));
                         return;
                     }
                     Item item = definition.buildItem(serverPlayer);

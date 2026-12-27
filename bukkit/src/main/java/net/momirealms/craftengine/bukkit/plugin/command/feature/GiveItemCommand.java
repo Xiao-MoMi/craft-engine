@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.NamespacedKeyParser;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.PlayerUtils;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemDefinition;
@@ -34,10 +33,8 @@ public final class GiveItemCommand extends PlayerTargetCommand {
                 .handler(context -> {
                     Collection<Player> players = context.get("player");
                     int amount = context.getOrDefault("amount", 1);
-                    String id = context.rawInput("id");
-                    ItemDefinition definition = this.plugin().itemManager().resolveCommandItem(KeyUtils.namespacedKeyToKey(context.get("id")), id.indexOf(':') < 0);
+                    ItemDefinition definition = this.resolveItem(context, MessageConstants.COMMAND_ITEM_GIVE_FAILURE_NOT_EXIST);
                     if (definition == null) {
-                        this.handleFailure(context, MessageConstants.COMMAND_ITEM_GIVE_FAILURE_NOT_EXIST, Component.text(id));
                         return;
                     }
                     this.applyToPlayers(context, players, player -> {
@@ -47,7 +44,7 @@ public final class GiveItemCommand extends PlayerTargetCommand {
                         }
                         PlayerUtils.giveItem(player, amount, item, true);
                         return CompletableFuture.completedFuture(Outcome.SUCCESS);
-                    }, target -> this.handleFeedback(context, players.size() == 1 ? MessageConstants.COMMAND_ITEM_GIVE_SUCCESS_SINGLE : MessageConstants.COMMAND_ITEM_GIVE_SUCCESS_MULTIPLE, Component.text(amount), Component.text(definition.id().asString()), target));
+                    }, target -> (players.size() == 1 ? MessageConstants.COMMAND_ITEM_GIVE_SUCCESS_SINGLE : MessageConstants.COMMAND_ITEM_GIVE_SUCCESS_MULTIPLE).arguments(Component.text(amount), Component.text(definition.id().asString()), target));
                 });
     }
 

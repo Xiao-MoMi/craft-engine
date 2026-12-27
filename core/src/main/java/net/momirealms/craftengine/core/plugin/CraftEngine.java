@@ -78,8 +78,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 
 public abstract class CraftEngine implements Plugin {
     private static CraftEngine instance;
@@ -291,10 +291,6 @@ public abstract class CraftEngine implements Plugin {
     protected void callReloadEvent() {
     }
 
-    public CompletableFuture<ReloadResult> reloadPlugin(Executor asyncExecutor, Executor syncExecutor, boolean reloadRecipe, boolean callEvent) {
-        return reloadPlugin(asyncExecutor, syncExecutor, reloadRecipe, callEvent, false, false);
-    }
-
     public ResourceOperationCoordinator resourceOperations() {
         return this.resourceOperations;
     }
@@ -307,7 +303,8 @@ public abstract class CraftEngine implements Plugin {
         return this.reloadingHost;
     }
 
-    public CompletableFuture<ReloadResult> reloadPlugin(Executor asyncExecutor, Executor syncExecutor, boolean reloadRecipe, boolean callEvent, boolean reloadPack, boolean reloadHost) {
+    public CompletableFuture<ReloadResult> reloadPlugin(ReloadOptions options) {
+        Objects.requireNonNull(options, "options");
         ResourceOperationCoordinator.Lease operation;
         try {
             operation = this.resourceOperations.acquire();
@@ -315,8 +312,8 @@ public abstract class CraftEngine implements Plugin {
             return CompletableFuture.completedFuture(ReloadResult.failure());
         }
         this.isReloading = true;
-        this.reloadingPack = reloadPack;
-        this.reloadingHost = reloadHost;
+        this.reloadingPack = options.reloadPack();
+        this.reloadingHost = options.reloadHost();
         CompletableFuture<ReloadResult> future = new CompletableFuture<>();
         // Release before completing the returned future: reload-all starts its workflow in a continuation.
         CompletableFuture<ReloadResult> result = new CompletableFuture<>();
@@ -333,7 +330,7 @@ public abstract class CraftEngine implements Plugin {
             }
         });
         try {
-            asyncExecutor.execute(() -> {
+            options.asyncExecutor().execute(() -> {
                 long asyncTime = -1;
                 int issues = 0;
                 boolean syncRecipeReload;
@@ -341,12 +338,12 @@ public abstract class CraftEngine implements Plugin {
                     Timestamp timestamp = new Timestamp();
                     // 重载config
                     this.config.load();
-                    syncRecipeReload = reloadRecipe && Config.forceSyncRecipeReload();
+                    syncRecipeReload = options.reloadRecipe() && Config.forceSyncRecipeReload();
                     // 重载翻译
                     this.translationManager.reload();
                     // 重载其他管理器
                     this.reloadManagers();
-                    if (reloadRecipe) {
+                    if (options.reloadRecipe()) {
                         this.recipeManager.reload();
                     }
                     // 卸载旧脚本（触发 //@Disable、退订事件），在新配置加载前完成
@@ -355,7 +352,7 @@ public abstract class CraftEngine implements Plugin {
                         // 加载全部配置资源
                         this.packManager.loadPacks();
                         this.packManager.updateCachedConfigFiles();
-                        if (reloadRecipe) {
+                        if (options.reloadRecipe()) {
                             issues = this.packManager.loadResources(p -> true);
                         } else {
                             issues = this.packManager.loadResources(p -> p.loadingStage() != LoadingStages.RECIPE);
@@ -376,7 +373,7 @@ public abstract class CraftEngine implements Plugin {
                     }
 
                     // 执行延迟任务
-                    this.runDelayTasks(reloadRecipe && !syncRecipeReload);
+                    this.runDelayTasks(options.reloadRecipe() && !syncRecipeReload);
                     // 重新发送tags，需要等待tags更新完成
                     this.networkManager.delayedLoad();
                     asyncTime = timestamp.deltaMillis();
@@ -388,7 +385,7 @@ public abstract class CraftEngine implements Plugin {
                 try {
                     long finalAsyncTime = asyncTime;
                     int finalIssues = issues;
-                    syncExecutor.execute(() -> {
+                    options.syncExecutor().execute(() -> {
                         try {
                             Timestamp timestamp = new Timestamp();
                             // 注册唱片机音乐
@@ -396,7 +393,7 @@ public abstract class CraftEngine implements Plugin {
                             // 注册画
                             this.paintingManager.runDelayedSyncTasks();
                             // 同步注册配方
-                            if (reloadRecipe) {
+                            if (options.reloadRecipe()) {
                                 if (syncRecipeReload) {
                                     this.recipeManager.delayedLoad();
                                 }
@@ -411,7 +408,9 @@ public abstract class CraftEngine implements Plugin {
                             this.itemManager.runDelayedSyncTasks();
                             this.entityManager.runDelayedSyncTasks();
                             this.compatibilityManager.runDelayedSyncTasks();
-                            if (callEvent) this.callReloadEvent();
+                            if (options.callEvent()) {
+                                this.callReloadEvent();
+                            }
                             long syncTime = timestamp.deltaMillis();
                             future.complete(ReloadResult.success(finalAsyncTime, syncTime, finalIssues));
                         } catch (Throwable e) {
@@ -528,7 +527,11 @@ public abstract class CraftEngine implements Plugin {
                 this.compatibilityManager.runDelayedSyncTasks();
             } else {
                 try {
-                    this.reloadPlugin(Runnable::run, Runnable::run, true, false);
+                    this.reloadPlugin(ReloadOptions.builder()
+                            .asyncExecutor(Runnable::run)
+                            .syncExecutor(Runnable::run)
+                            .reloadRecipe(true)
+                            .build());
                     this.worldManager.delayedInit();
                 } catch (Exception e) {
                     this.logger.error("Failed to reload plugin on delayed enable stage", e);

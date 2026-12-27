@@ -23,7 +23,7 @@ public final class EnableResourceCommand extends BukkitCommandFeature {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
                 .required("pack", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> plugin().packManager().loadedPacks().stream().filter(pack -> !pack.enabled()).map(pack -> Suggestion.suggestion(pack.name())).toList())
-                .handler(context -> {
+                .handler(this.resourceChange(context -> {
                     String packFolder = context.get("pack");
                     try {
                         if (!plugin().packManager().setPackEnabled(packFolder, true)) {
@@ -36,7 +36,7 @@ public final class EnableResourceCommand extends BukkitCommandFeature {
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_ENABLE_SUCCESS, Component.text(packFolder));
-                });
+                }));
     }
 
     @Override

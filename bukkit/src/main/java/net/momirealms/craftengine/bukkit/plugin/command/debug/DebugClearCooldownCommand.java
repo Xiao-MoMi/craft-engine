@@ -1,15 +1,13 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.feature.PlayerTargetCommand;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import org.bukkit.entity.Player;
 
-public final class DebugClearCooldownCommand extends BukkitCommandFeature {
+public final class DebugClearCooldownCommand extends PlayerTargetCommand {
 
     public DebugClearCooldownCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -21,13 +19,10 @@ public final class DebugClearCooldownCommand extends BukkitCommandFeature {
                 .required("player", SelectorParser.PLAYER)
                 .handler(context -> {
                     Player player = context.get("player");
-                    BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
-                    if (serverPlayer == null || !serverPlayer.isOnline()) {
-                        context.fail(DebugCommandOutput.error("Player '" + player.getName() + "' is unavailable"));
-                        return;
-                    }
-                    serverPlayer.cooldown().clearCooldowns();
-                    context.source().sendMessage(DebugCommandOutput.success("Cleared cooldowns for " + serverPlayer.name()));
+                    this.applyToPlayer(context, player, serverPlayer -> {
+                        serverPlayer.cooldown().clearCooldowns();
+                        return DebugCommandOutput.success("Cleared cooldowns for " + serverPlayer.name());
+                    });
                 });
     }
 

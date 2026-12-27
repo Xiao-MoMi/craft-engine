@@ -2,7 +2,6 @@ package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.parser.SelectorParser;
-import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
@@ -24,12 +23,10 @@ public final class SetDisplayEntityViewDistanceScaleCommand extends PlayerTarget
                 .required("scale", NumberParser.doubleParser(0.125, 8))
                 .handler(context -> {
                     double scale = context.get("scale");
-                    BukkitServerPlayer serverPlayer = this.targetPlayer(context);
-                    if (serverPlayer == null) {
-                        return;
-                    }
-                    serverPlayer.setDisplayEntityViewDistanceScale(scale);
-                    handleFeedback(context, MessageConstants.COMMAND_DISPLAY_ENTITY_VIEW_DISTANCE_SCALE_SET_SUCCESS, Component.text(scale), Component.text(serverPlayer.name()));
+                    this.applyToPlayer(context, context.get("player"), serverPlayer -> {
+                        serverPlayer.setDisplayEntityViewDistanceScale(scale);
+                        return MessageConstants.COMMAND_DISPLAY_ENTITY_VIEW_DISTANCE_SCALE_SET_SUCCESS.arguments(Component.text(scale), Component.text(serverPlayer.name()));
+                    });
                 });
     }
 

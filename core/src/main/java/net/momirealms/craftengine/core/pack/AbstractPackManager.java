@@ -154,7 +154,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     private final CraftEngine plugin;
     private final PlayerHeadUsage playerHeadUsage;
-    private final Map<String, Pack> loadedPacks = new LinkedHashMap<>();
+    private volatile Map<String, Pack> loadedPacks = Map.of();
     private final Map<String, ConfigParser> sectionParsers = new HashMap<>();
     public final JsonObject vanillaBlockAtlas;
     public final JsonObject vanillaItemAtlas;
@@ -440,6 +440,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void disable() {
+        this.loadedPacks = Map.of();
         this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
@@ -457,7 +458,6 @@ public abstract class AbstractPackManager implements PackManager {
     @Override
     public void unload() {
         this.skipOptimizationParser.clearCache();
-        this.loadedPacks.clear();
         this.workflows = Map.of();
     }
 
@@ -571,9 +571,12 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public boolean setPackEnabled(String name, boolean enabled) throws IOException {
+        if (!PackSource.isValidName(name)) {
+            return false;
+        }
         Path path = this.plugin.dataFolderPath().resolve("resources").resolve(name);
         PackSource source = new PackSource(path);
-        if (!Files.isDirectory(path) && !source.isArchive()) {
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && (!source.isArchive() || Files.isDirectory(path.resolveSibling(source.defaultNamespace())))) {
             return false;
         }
         source.setEnabled(this.plugin.config(), enabled);
@@ -582,7 +585,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void loadPacks() {
-        this.loadedPacks.clear();
+        Map<String, Pack> packs = new LinkedHashMap<>();
         Path resourcesFolder = this.plugin.dataFolderPath().resolve("resources");
         try {
             if (Files.notExists(resourcesFolder)) {
@@ -595,10 +598,9 @@ public abstract class AbstractPackManager implements PackManager {
         try {
             try (DirectoryStream<Path> paths = Files.newDirectoryStream(resourcesFolder)) {
                 for (Path path : paths) {
-                    // hidden
                     PackSource source = new PackSource(path);
                     String packName = source.name();
-                    if (packName.charAt(0) == '.') {
+                    if (!PackSource.isValidName(packName)) {
                         continue;
                     }
                     String namespace = source.defaultNamespace();
@@ -620,12 +622,13 @@ public abstract class AbstractPackManager implements PackManager {
                     } else {
                         pack = this.readPack(path, namespace);
                     }
-                    this.loadedPacks.put(packName, pack);
+                    packs.put(packName, pack);
                     TranslationManager.info("resource.pack_loaded", pack.name(), pack.namespace());
                 }
             }
+            this.loadedPacks = Collections.unmodifiableMap(packs);
         } catch (IOException e) {
-            this.plugin.logger().error("Error loading packs", e);
+            throw new UncheckedIOException("Error loading packs", e);
         }
         this.removeUnusedResourceArchives();
     }
@@ -679,21 +682,11 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     public void saveDefaultConfigs(String path) throws IOException {
-        saveFileByIndexFile("resources" + path);
+        this.saveMissingDefaultConfigs(path);
     }
 
-    private void saveFileByIndexFile(String path) throws IOException {
-        InputStream stream = this.plugin.resourceStream(path + "/_index.json");
-        if (stream == null) return;
-        try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            JsonObject json = GsonHelper.get().fromJson(reader, JsonObject.class);
-            for (JsonElement directory : json.getAsJsonArray("directory")) {
-                saveFileByIndexFile(path + "/" + directory.getAsString());
-            }
-            for (JsonElement file : json.getAsJsonArray("file")) {
-                this.plugin.saveResource(path + "/" + file.getAsString());
-            }
-        }
+    public int saveMissingDefaultConfigs(String path) throws IOException {
+        return new DefaultResources(this.plugin.dataFolderPath().resolve("resources"), this.plugin::resourceStream).saveMissing(path);
     }
 
     @Override

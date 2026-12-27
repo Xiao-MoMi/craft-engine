@@ -4,10 +4,14 @@ import net.kyori.adventure.util.Index;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.command.debug.*;
 import net.momirealms.craftengine.bukkit.plugin.command.feature.*;
+import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
+import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.command.AbstractCommandManager;
 import net.momirealms.craftengine.core.plugin.command.CommandConfig;
 import net.momirealms.craftengine.core.plugin.command.CommandFeature;
 import net.momirealms.craftengine.core.plugin.command.CommandTree;
+import net.momirealms.craftengine.core.util.VersionHelper;
+import org.bukkit.Bukkit;
 
 import java.util.List;
 
@@ -17,6 +21,15 @@ public final class BukkitCommandManager extends AbstractCommandManager {
 
     public BukkitCommandManager(BukkitCraftEngine plugin) {
         super(plugin);
+    }
+
+    @Override
+    protected boolean ownsPlayer(Player player) {
+        return !VersionHelper.hasFoliaPatch || Bukkit.isOwnedByCurrentRegion(((BukkitServerPlayer) player).platformPlayer());
+    }
+
+    public void logLabelConflict(String name, String labels) {
+        super.plugin.logger().warn("Command /" + name + " is already registered. CraftEngine registered " + labels);
     }
 
     public CommandTree commandTree() {
@@ -29,22 +42,14 @@ public final class BukkitCommandManager extends AbstractCommandManager {
         if (this.initialized) {
             return;
         }
-        try {
-            super.registerDefaultFeatures();
-            this.initialized = true;
-        } catch (RuntimeException e) {
-            this.unregisterFeatures();
-            throw e;
-        }
+        super.registerDefaultFeatures();
+        this.initialized = true;
     }
 
     @Override
     public synchronized void registerFeature(CommandFeature feature, CommandConfig config) {
         if (this.initialized) {
             throw new IllegalStateException("Command features must be registered before the command tree is compiled");
-        }
-        if (feature.commandManager() != this) {
-            throw new IllegalArgumentException("Command feature belongs to another command manager");
         }
         super.registerFeature(feature, config);
     }

@@ -46,7 +46,7 @@ public final class PackPresetAdminCommand extends BukkitCommandFeature {
                             }
                         }));
                     }
-                    PackCommandResult.collect(operations).thenAccept(result -> {
+                    PackCommandResult.collect(operations).thenAccept(result -> this.runForSender(context.source(), () -> {
                         boolean single = singleName != null;
                         if (result.failed() > 0) {
                             handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PRESET_FAILURE_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PRESET_FAILURE_MULTIPLE,
@@ -58,7 +58,7 @@ public final class PackPresetAdminCommand extends BukkitCommandFeature {
                             handleFeedback(context, single ? MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_SINGLE : MessageConstants.COMMAND_ADMIN_PACK_PRESET_SUCCESS_MULTIPLE,
                                     single ? Component.text(singleName) : Component.text(result.updated()), Component.text(preset));
                         }
-                    });
+                    }));
                 });
     }
 

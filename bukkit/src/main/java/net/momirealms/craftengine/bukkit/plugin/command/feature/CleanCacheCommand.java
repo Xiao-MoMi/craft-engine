@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
+import com.google.gson.JsonParseException;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
 import net.momirealms.craftengine.bukkit.font.BukkitFontManager;
@@ -14,14 +15,17 @@ import net.momirealms.craftengine.core.pack.allocator.IdAllocator;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandParseException;
 import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
+import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.FileUtils;
 import net.momirealms.craftengine.core.util.Key;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -38,26 +42,28 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .optional("type", StringParser.SINGLE, (context, input) -> TYPES)
-                .handler(context -> {
+                .handler(this.resourceChange(context -> {
                     CommandSourceStack source = context.source();
-                    if (this.plugin().isReloading()) {
-                        context.fail(Component.text("The plugin is reloading. Please wait until the process is complete."));
-                        return;
-                    }
                     String type = context.getOrDefault("type", "all");
-                    switch (type) {
-                        case "custom_model_data" -> this.handleCustomModelData(source);
-                        case "font", "images" -> this.handleFont(source);
-                        case "custom_block_states" -> this.handleCustomBlockState(source);
-                        case "visual_block_states" -> this.handleVisualBlockState(source);
-                        case "all" -> {
-                            this.handleCustomModelData(source);
-                            this.handleFont(source);
-                            this.handleCustomBlockState(source);
-                            this.handleVisualBlockState(source);
+                    try {
+                        switch (type) {
+                            case "custom_model_data" -> this.handleCustomModelData(source);
+                            case "font", "images" -> this.handleFont(source);
+                            case "custom_block_states" -> this.handleCustomBlockState(source);
+                            case "visual_block_states" -> this.handleVisualBlockState(source);
+                            case "all" -> {
+                                this.handleCustomModelData(source);
+                                this.handleFont(source);
+                                this.handleCustomBlockState(source);
+                                this.handleVisualBlockState(source);
+                            }
+                            default -> throw new CommandParseException("argument.parse.failure.enum", Component.text(type), Component.text("custom_model_data, custom_block_states, visual_block_states, font, images, all"));
                         }
+                    } catch (IOException | UncheckedIOException | JsonParseException | NumberFormatException e) {
+                        this.plugin().logger().warn("Failed to clean allocation caches", e);
+                        this.handleFailure(context, MessageConstants.COMMAND_CACHE_SAVE_FAILURE);
                     }
-                });
+                }));
     }
 
     @Override
@@ -65,7 +71,7 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
         return "clean_cache";
     }
 
-    private void handleVisualBlockState(CommandSourceStack source) {
+    private void handleVisualBlockState(CommandSourceStack source) throws IOException {
         BukkitBlockManager instance = BukkitBlockManager.instance();
         Set<BlockStateWrapper> ids = new HashSet<>();
         for (BlockDefinition blockDefinition : instance.loadedBlocks().values()) {
@@ -75,18 +81,14 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
         }
         VisualBlockStateAllocator visualBlockStateAllocator = instance.visualBlockStateAllocator();
         List<String> removed = visualBlockStateAllocator.cleanupUnusedIds(i -> !ids.contains(i));
-        try {
-            visualBlockStateAllocator.saveToCache();
-        } catch (IOException e) {
-            this.plugin().logger().warn("Error while saving visual block states allocation", e);
-        }
+        visualBlockStateAllocator.saveToCache();
         for (String id : removed) {
-            this.plugin().logger().info("Cleaned unsued block appearance: " + id);
+            this.plugin().logger().info("Cleaned unused block appearance: " + id);
         }
         source.sendMessage("Cleaned " + removed.size() + " unused block state appearances");
     }
 
-    private void handleCustomBlockState(CommandSourceStack source) {
+    private void handleCustomBlockState(CommandSourceStack source) throws IOException {
         BukkitBlockManager instance = BukkitBlockManager.instance();
         Set<String> ids = new HashSet<>();
         for (BlockDefinition blockDefinition : instance.loadedBlocks().values()) {
@@ -96,18 +98,14 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
         }
         IdAllocator idAllocator = instance.internalIdAllocator();
         List<String> removed = idAllocator.cleanupUnusedIds(i -> !ids.contains(i));
-        try {
-            idAllocator.saveToCache();
-        } catch (IOException e) {
-            this.plugin().logger().warn("Error while saving custom block states allocation", e);
-        }
+        idAllocator.saveToCache();
         for (String id : removed) {
-            this.plugin().logger().info("Cleaned unsued block state: " + id);
+            this.plugin().logger().info("Cleaned unused block state: " + id);
         }
         source.sendMessage("Cleaned " + removed.size() + " unused custom block states");
     }
 
-    private void handleFont(CommandSourceStack source) {
+    private void handleFont(CommandSourceStack source) throws IOException {
         BukkitFontManager instance = this.plugin().fontManager();
         Map<Key, Set<String>> idsMap = new HashMap<>();
         for (BitmapImage image : instance.loadedBitmapImages().values()) {
@@ -126,21 +124,16 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
             Key font = entry.getKey();
             Set<String> ids = idsMap.getOrDefault(font, Collections.emptySet());
             List<String> removed = entry.getValue().cleanupUnusedIds(i -> !ids.contains(i));
-            try {
-                entry.getValue().saveToCache();
-            } catch (IOException e) {
-                this.plugin().logger().warn("Error while saving codepoint allocation for font " + font.asString(), e);
-                return;
-            }
+            entry.getValue().saveToCache();
             for (String id : removed) {
-                this.plugin().logger().info("Cleaned unsued image: " + id);
+                this.plugin().logger().info("Cleaned unused image: " + id);
             }
             total += removed.size();
         }
         source.sendMessage("Cleaned " + total + " unused codepoints");
     }
 
-    private void handleCustomModelData(CommandSourceStack source) {
+    private void handleCustomModelData(CommandSourceStack source) throws IOException {
         BukkitItemManager instance = BukkitItemManager.instance();
         Map<Key, Set<String>> idsMap = new HashMap<>();
         for (ItemDefinition item : instance.loadedItems().values()) {
@@ -152,14 +145,9 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
             Set<String> ids = idsMap.getOrDefault(entry.getKey(), Collections.emptySet());
             List<String> removed = entry.getValue().cleanupUnusedIds(i -> !ids.contains(i));
             total += removed.size();
-            try {
-                entry.getValue().saveToCache();
-            } catch (IOException e) {
-                this.plugin().logger().warn("Error while saving custom model data allocation for material " + entry.getKey().asString(), e);
-                return;
-            }
+            entry.getValue().saveToCache();
             for (String id : removed) {
-                this.plugin().logger().info("Cleaned unsued item: " + id);
+                this.plugin().logger().info("Cleaned unused item: " + id);
             }
         }
         source.sendMessage("Cleaned " + total + " unused custom model data");
@@ -167,7 +155,7 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
 
     public Map<Key, IdAllocator> getAllCachedCustomModelData() {
         Path cacheDir = CraftEngine.instance().dataFolderPath().resolve("cache").resolve("custom_model_data");
-        if (!Files.exists(cacheDir)) {
+        if (Files.notExists(cacheDir)) {
             return Map.of();
         }
 
@@ -175,9 +163,8 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
         try (Stream<Path> files = Files.list(cacheDir)) {
             files.filter(this::isJsonFile)
                     .forEach(file -> processIdAllocatorFile("minecraft", file, idAllocators));
-
         } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Failed to process: " + cacheDir.getFileName(), e);
+            throw new UncheckedIOException(e);
         }
 
         return idAllocators;
@@ -185,6 +172,9 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
 
     public Map<Key, IdAllocator> getAllCachedFont() {
         Path cacheDir = CraftEngine.instance().dataFolderPath().resolve("cache").resolve("font");
+        if (Files.notExists(cacheDir)) {
+            return Map.of();
+        }
 
         try {
             List<Path> namespaces = FileUtils.collectNamespaces(cacheDir);
@@ -194,10 +184,8 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
                 processNamespace(namespace, idAllocators);
             }
             return idAllocators;
-
         } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Failed to load cached id allocators from: " + cacheDir, e);
-            return Collections.emptyMap();
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -209,9 +197,8 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
         try (Stream<Path> files = Files.list(namespace)) {
             files.filter(this::isJsonFile)
                     .forEach(file -> processIdAllocatorFile(namespace.getFileName().toString(), file, idAllocators));
-
         } catch (IOException e) {
-            CraftEngine.instance().logger().warn("Failed to process namespace: " + namespace.getFileName(), e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -228,9 +215,8 @@ public final class CleanCacheCommand extends BukkitCommandFeature {
             allocator.loadFromCache();
 
             idAllocators.put(font, allocator);
-
-        } catch (Exception e) {
-            CraftEngine.instance().logger().warn("Failed to load id allocator from: " + file, e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 }

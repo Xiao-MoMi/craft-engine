@@ -36,12 +36,13 @@ public final class PackWorkflowCommand extends BukkitCommandFeature {
                         Timestamp timestamp = new Timestamp();
                         try {
                             plugin().packManager().runWorkflow(name);
-                            this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(timestamp.deltaMillis()));
+                            long elapsed = timestamp.deltaMillis();
+                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(elapsed)));
                         } catch (ResourceOperationCoordinator.BusyException e) {
-                            this.handleFeedback(source, MessageConstants.COMMAND_RESOURCE_BUSY);
+                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_RESOURCE_BUSY));
                         } catch (Exception e) {
                             plugin().logger().warn("Resource pack workflow failed: " + name, e);
-                            this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_FAILURE, Component.text(name));
+                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_FAILURE, Component.text(name)));
                         }
                     });
                 });

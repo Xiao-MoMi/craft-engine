@@ -14,7 +14,7 @@ public final class CommandContext {
     private final Map<String, Argument> arguments = new HashMap<>();
     private final CommandFlags flags = new CommandFlags();
     private String flagInput;
-    private Component failure;
+    private Failure failure;
 
     CommandContext(CommandSourceStack source, Command command, String input) {
         this.source = source;
@@ -53,16 +53,20 @@ public final class CommandContext {
     }
 
     public void fail() {
-        this.failure = Component.empty();
+        this.failure = Failure.SILENT;
     }
 
     public void fail(Component message) {
-        this.failure = this.flags.hasFlag(FlagKeys.SILENT) ? Component.empty() : message;
+        this.failure = this.flags.hasFlag(FlagKeys.SILENT) || message == Component.empty() ? Failure.SILENT : new Failure(message);
     }
 
     @Nullable
-    Component failure() {
+    Failure failure() {
         return this.failure;
+    }
+
+    record Failure(@Nullable Component message) {
+        private static final Failure SILENT = new Failure(null);
     }
 
     void put(String name, StringRange range, Object value) {
