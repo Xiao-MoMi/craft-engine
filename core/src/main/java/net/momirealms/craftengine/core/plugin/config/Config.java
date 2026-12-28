@@ -305,9 +305,9 @@ public final class Config {
     private Key equipment$sacrificed_vanilla_armor$asset_id;
     private Key equipment$sacrificed_vanilla_armor$humanoid;
     private Key equipment$sacrificed_vanilla_armor$humanoid_leggings;
-    private boolean equipment$lod$enable;
-    private double equipment$lod$distance;
     private Equipment3DOptions equipment$3d;
+    private boolean equipment$3d$lod$enable;
+    private double equipment$3d$lod$distance;
 
     private boolean emoji$contexts$chat;
     private boolean emoji$contexts$book;
@@ -685,6 +685,10 @@ public final class Config {
         boolean emfEtf = config.getBoolean("equipment.3d.emf-etf", true);
         boolean exportHelmetAsArmor = config.getBoolean("equipment.3d.export-helmet-as-armor", false);
         this.equipment$3d = new Equipment3DOptions(generateShaders, reducedDrawCalls, emfEtf, exportHelmetAsArmor);
+        if (this.firstTime) {
+            this.equipment$3d$lod$enable = config.getBoolean("equipment.3d.lod.enable", true);
+        }
+        this.equipment$3d$lod$distance = config.getDouble("equipment.3d.lod.distance", EquipmentFallback.DEFAULT_DISTANCE);
         this.equipment$sacrificed_vanilla_armor$type = config.getString("equipment.sacrificed-vanilla-armor.type", "chainmail").toLowerCase(Locale.ENGLISH);
         if (!AbstractPackManager.ALLOWED_VANILLA_EQUIPMENT.contains(this.equipment$sacrificed_vanilla_armor$type)) {
             config.error("equipment.sacrificed-vanilla-armor.type", "resource.equipment.invalid_sacrificed_armor", this.equipment$sacrificed_vanilla_armor$type);
@@ -694,10 +698,6 @@ public final class Config {
         this.equipment$sacrificed_vanilla_armor$asset_id = config.getKey("equipment.sacrificed-vanilla-armor.asset-id", "minecraft:chainmail");
         this.equipment$sacrificed_vanilla_armor$humanoid = config.getKey("equipment.sacrificed-vanilla-armor.humanoid", "minecraft:trims/entity/humanoid/chainmail");
         this.equipment$sacrificed_vanilla_armor$humanoid_leggings = config.getKey("equipment.sacrificed-vanilla-armor.humanoid-leggings", "minecraft:trims/entity/humanoid_leggings/chainmail");
-        if (this.firstTime) {
-            this.equipment$lod$enable = config.getBoolean("equipment.lod.enable", true);
-        }
-        this.equipment$lod$distance = config.getDouble("equipment.lod.distance", EquipmentFallback.DEFAULT_DISTANCE);
 
         // item
         this.item$client_bound_model = config.getBoolean("item.client-bound-model", true) && VersionHelper.PREMIUM;
@@ -2051,11 +2051,11 @@ public final class Config {
     }
 
     public static boolean enableEquipmentLod() {
-        return instance.equipment$lod$enable;
+        return instance.equipment$3d$lod$enable;
     }
 
     public static double equipmentLodDistance() {
-        return instance.equipment$lod$distance;
+        return instance.equipment$3d$lod$distance;
     }
 
     public static boolean enableEntityCulling() {

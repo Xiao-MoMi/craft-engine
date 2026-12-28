@@ -412,15 +412,6 @@ equipment:
     asset-id: minecraft:chainmail
     humanoid: minecraft:trims/entity/humanoid/chainmail
     humanoid-leggings: minecraft:trims/entity/humanoid_leggings/chainmail
-  lod:
-    # Enable automatic and per-item equipment LOD. Changing this requires a restart.
-    enable: true
-    # Distance in blocks where 3D equipment switches to its generated 2D texture.
-    # Set to 0 to disable automatic switching for items using the global distance.
-    # Omit settings.equipment_lod or set it to true to use this distance.
-    # Set it to a positive number to use the generated 2D asset at that distance, even if the global distance is 0.
-    # Set it to false or 0 to disable LOD for that item, or specify asset_id and an optional distance for a custom asset.
-    distance: 32
   # 3D equipment implemented via core shaders — very demanding on client performance, so generally not recommended
   3d:
     # Disable to supply your own core shaders and equipment3d includes in resourcepack/.
@@ -432,6 +423,12 @@ equipment:
     export-helmet-as-armor: false
     # Generate alternative models for Entity Model Features and Entity Texture Features.
     emf-etf: true
+    # 3D equipment puts a lot of strain on the client. LOD allows 3D models to be rendered at close range while falling back to vanilla 2D armor at long range.
+    lod:
+      # A restart is required to apply the changes.
+      enable: true
+      # Distance in blocks where 3D equipment switches to its generated 2D texture.
+      distance: 32
 
 block:
   # Number of server-side block states reserved for CraftEngine. Increase by 1,000 at a time only when needed.
