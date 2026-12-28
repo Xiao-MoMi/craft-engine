@@ -37,6 +37,7 @@ record Equipment3DModel(
         if (baker.foundFallbackFace) {
             return true;
         }
+        // 未指定旋转中心时，先用完整包围盒计算相对坐标，再检查顶点是否超出贴图编码范围
         baker.bounds.values().forEach(Bounds::center);
         for (double[][] positions : baker.pendingFaces) {
             if (Equipment3DAtlas.hasArea(positions)) {
@@ -105,12 +106,13 @@ record Equipment3DModel(
             double u2 = this.uv[2] / texture.uvWidth;
             double v1 = 1 - this.uv[1] / texture.uvHeight;
             double v2 = 1 - this.uv[3] / texture.uvHeight;
-            int offset = (Math.floorMod(this.rotation, 360) + 89) / 90;
+            // 每转 90 度就将四个 UV 依次移到相邻顶点，保留面的顶点顺序
+            int quarterTurns = (Math.floorMod(this.rotation, 360) + 89) / 90;
             double[][] coordinates = new double[4][];
-            coordinates[(3 - offset) & 3] = new double[]{u1, v1};
-            coordinates[(2 - offset) & 3] = new double[]{u2, v1};
-            coordinates[(1 - offset) & 3] = new double[]{u2, v2};
-            coordinates[(-offset) & 3] = new double[]{u1, v2};
+            coordinates[(3 - quarterTurns) & 3] = new double[]{u1, v1};
+            coordinates[(2 - quarterTurns) & 3] = new double[]{u2, v1};
+            coordinates[(1 - quarterTurns) & 3] = new double[]{u2, v2};
+            coordinates[(-quarterTurns) & 3] = new double[]{u1, v2};
             return coordinates;
         }
     }
@@ -159,6 +161,7 @@ record Equipment3DModel(
         private void walk(List<Node> nodes, @Nullable Pose parent, int part, boolean rotated) {
             for (Node node : nodes) {
                 if (node instanceof Group group) {
+                    // 标记为初始姿势的旋转由原版骨骼应用，烘焙时跳过以免重复旋转
                     double[] rotation = group.restPose ? null : rotationMatrix(group.rotation);
                     Pose pose = new Pose(group, rotation, parent);
                     this.walk(group.children, pose, group.part < 0 ? part : group.part, rotated || rotation != null);
@@ -175,13 +178,14 @@ record Equipment3DModel(
         }
 
         private void bakeCube(Cube cube, @Nullable Pose parent, int rawPart) {
+            // 腰部由躯干骨骼驱动，但幼年模型保留独立的腰部旋转中心
             boolean waist = (this.humanoid || this.baby) && rawPart == 8;
             int part = waist ? 0 : rawPart;
-            int reference = this.baby && waist ? 8 : part;
+            int pivotPart = this.baby && waist ? 8 : part;
             if (this.previewPiece != null && !Equipment3DLayer.allows(this.previewPiece, part)) {
                 return;
             }
-            double[] pivot = Equipment3DModel.this.pivots.get(reference);
+            double[] pivot = Equipment3DModel.this.pivots.get(pivotPart);
             boolean outline = this.previewPiece == null && cube.name.toLowerCase(Locale.ROOT).contains("cube_outline");
             double[][] corners = new double[8][];
             double[] matrix = rotationMatrix(cube.rotation);
@@ -191,15 +195,15 @@ record Equipment3DModel(
                     continue;
                 }
                 double[][] positions = new double[4][];
-                // Adjacent faces share their corners. Only textured faces contribute to the fallback pivot.
+                // 相邻面共用顶点，只用有贴图的面推算缺失的旋转中心
                 for (int j = 0; j < 4; j++) {
                     int corner = WINDING[i][j];
                     if (corners[corner] == null) {
                         double[] position = worldCorner(cube, corner, matrix, parent);
                         if (pivot != null) {
                             subtract(position, pivot);
-                        } else if (reference >= 0) {
-                            this.bounds.computeIfAbsent(reference, ignored -> new Bounds()).add(position);
+                        } else if (pivotPart >= 0) {
+                            this.bounds.computeIfAbsent(pivotPart, ignored -> new Bounds()).add(position);
                         }
                         corners[corner] = position;
                     }
@@ -217,7 +221,7 @@ record Equipment3DModel(
                     ));
                     continue;
                 }
-                // The waist and body can share the same inferred pivot. Filter faces only after collecting the bounds.
+                // 腰部和躯干可能共用旋转中心，预览单件装备时也要先统计两者的边界，再筛选面
                 if (part == 0 && waist != this.previewPiece.waistBody()) {
                     continue;
                 }
@@ -250,7 +254,7 @@ record Equipment3DModel(
             point[axis] = (upper ? center + half : center - half) - cube.origin[axis];
         }
 
-        // Apply local rotations from the cube to the root, then undo the template's preview transform.
+        // 从立方体到根组逐级应用局部旋转，再撤销模板的预览变换并换算成方块坐标
         rotateAndTranslate(point, matrix, cube.origin, parent);
         for (Pose pose = parent; pose != null; pose = pose.parent) {
             rotateAndTranslate(point, pose.matrix, pose.group.origin, pose.parent);
@@ -270,16 +274,17 @@ record Equipment3DModel(
         double x = degrees[0] * Math.PI / 180;
         double y = degrees[1] * Math.PI / 180;
         double z = degrees[2] * Math.PI / 180;
-        double a = Math.cos(x);
-        double b = Math.sin(x);
-        double c = Math.cos(y);
-        double d = Math.sin(y);
-        double e = Math.cos(z);
-        double f = Math.sin(z);
+        double cosX = Math.cos(x);
+        double sinX = Math.sin(x);
+        double cosY = Math.cos(y);
+        double sinY = Math.sin(y);
+        double cosZ = Math.cos(z);
+        double sinZ = Math.sin(z);
+        // 按行存储 Rz × Ry × Rx，顶点依次绕 X、Y、Z 轴旋转
         return new double[]{
-                c * e, b * e * d - a * f, a * e * d + b * f,
-                c * f, b * f * d + a * e, a * f * d - b * e,
-                -d, b * c, a * c
+                cosY * cosZ, sinX * cosZ * sinY - cosX * sinZ, cosX * cosZ * sinY + sinX * sinZ,
+                cosY * sinZ, sinX * sinZ * sinY + cosX * cosZ, cosX * sinZ * sinY - sinX * cosZ,
+                -sinY, sinX * cosY, cosX * cosY
         };
     }
 
@@ -316,9 +321,10 @@ record Equipment3DModel(
         }
 
         private void center() {
-            double[] base = {(this.min[0] + this.max[0]) / 2, this.min[1], (this.min[2] + this.max[2]) / 2};
+            // 以包围盒底面中心为支点，直接调整各个面共用的顶点坐标
+            double[] bottomCenter = {(this.min[0] + this.max[0]) / 2, this.min[1], (this.min[2] + this.max[2]) / 2};
             for (double[] point : this.points) {
-                subtract(point, base);
+                subtract(point, bottomCenter);
             }
         }
     }

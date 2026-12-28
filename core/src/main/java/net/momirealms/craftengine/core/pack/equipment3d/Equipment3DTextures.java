@@ -14,6 +14,9 @@ import java.nio.file.Path;
 import java.util.*;
 
 final class Equipment3DTextures {
+    private static final int SHADER_CLOCK_PERIOD = 24000;
+    private static final int FALLBACK_MARKER = 0xfc0b2d0e;
+    private static final int NEIGHBOUR_FALLBACK_MARKER = 0xfb0b2d0e;
     private final Key id;
     private final Key fallbackId;
     private final Set<String> fallbackLayers = new HashSet<>();
@@ -91,6 +94,7 @@ final class Equipment3DTextures {
 
     private int maskIndex(int index, String suffix) {
         String name = stripPng(this.textures.get(index).name()).toLowerCase(Locale.ROOT);
+        // 合并遮罩同时控制发光和染色，优先于单独的 _e 或 _t 贴图
         Integer combined = this.indices.get(name + "_t_e");
         if (combined == null) {
             combined = this.indices.get(name + "_e_t");
@@ -107,8 +111,9 @@ final class Equipment3DTextures {
                 return null;
             }
             Equipment3DImage image = this.snapshots[index];
+            // 首像素标记让着色器在能绘制 3D 模型时隐藏回退层，远处的 2D 贴图不加标记
             int[] stamped = image.pixels().clone();
-            stamped[0] = Equipment3DProfile.neighbourLookup(layer) ? 0xfb0b2d0e : 0xfc0b2d0e;
+            stamped[0] = Equipment3DProfile.neighbourLookup(layer) ? NEIGHBOUR_FALLBACK_MARKER : FALLBACK_MARKER;
             new Equipment3DImage(image.width(), image.height(), stamped).write(folder.resolve(this.fallbackId.value() + ".png"));
             image.write(folder.resolve(this.fallbackId.value() + "_2d.png"));
         }
@@ -160,18 +165,43 @@ final class Equipment3DTextures {
     private Animation parseAnimation(int index, JsonObject config) {
         Equipment3DImage image = this.images[index];
         String name = this.textures.get(index).name();
-        int size = Math.min(image.width(), image.height());
-        int width = positive(config.get("width"), config.has("height") ? image.width() : size, name);
-        int height = positive(config.get("height"), config.has("width") ? image.height() : size, name);
-        List<Frame> frames = this.split(index, width, height);
+        // 未指定帧尺寸时按短边切成方形，只指定一边时另一边取整张贴图的尺寸
+        int shortSide = Math.min(image.width(), image.height());
+        int frameWidth = positive(config.get("width"), config.has("height") ? image.width() : shortSide, name);
+        int frameHeight = positive(config.get("height"), config.has("width") ? image.height() : shortSide, name);
+        List<Frame> frames = this.split(index, frameWidth, frameHeight);
+        List<Step> steps = parseSteps(config, frames.size(), name);
+
+        // 播放顺序可以跳帧或重复，静态预览和遮罩都要跟随实际播放的第一帧
+        int firstFrame = steps.getFirst().frame();
+        this.snapshots[index] = frames.get(firstFrame).snapshot();
+        int emissiveIndex = this.emissiveIndex(index);
+        int tintIndex = this.tintIndex(index);
+        List<Frame> emissive = this.maskFrames(emissiveIndex, frames, firstFrame);
+        List<Frame> tint = tintIndex == emissiveIndex ? emissive : this.maskFrames(tintIndex, frames, firstFrame);
+        int duration = steps.getLast().end();
+        if (SHADER_CLOCK_PERIOD % duration != 0) {
+            this.warn("resource_pack.equipment3d.animation.clock_reset", name);
+        }
+        return new Animation(
+                frames,
+                steps,
+                duration,
+                GsonHelper.getAsBoolean(config.get("interpolate"), false),
+                emissive,
+                tint
+        );
+    }
+
+    private static List<Step> parseSteps(JsonObject config, int frameCount, String name) {
         int defaultTime = positive(config.get("frametime"), 1, name);
         JsonArray order = config.get("frames") instanceof JsonArray array ? array : null;
-        int count = order == null ? frames.size() : order.size();
-        if (count == 0 || count > 24000) {
+        int count = order == null ? frameCount : order.size();
+        if (count == 0 || count > SHADER_CLOCK_PERIOD) {
             throw new IllegalArgumentException("The animation sequence of '" + name + "' must contain between 1 and 24000 entries");
         }
         List<Step> steps = new ArrayList<>(count);
-        int duration = 0;
+        int endTick = 0;
         for (int i = 0; i < count; i++) {
             int frame = i;
             int time = defaultTime;
@@ -186,30 +216,14 @@ final class Equipment3DTextures {
                 }
                 frame = value.getAsInt();
             }
-            if (frame < 0 || frame >= frames.size() || time > 24000 - duration) {
+            if (frame < 0 || frame >= frameCount || time > SHADER_CLOCK_PERIOD - endTick) {
                 throw new IllegalArgumentException("The animation of '" + name + "' has an out-of-range frame index or lasts longer than 24000 ticks");
             }
-            duration += time;
-            steps.add(new Step(frame, duration));
+            // 着色器按累计结束时间查找当前帧，最后一步的结束时间就是动画周期
+            endTick += time;
+            steps.add(new Step(frame, endTick));
         }
-
-        int first = steps.getFirst().frame();
-        this.snapshots[index] = frames.get(first).snapshot();
-        int e = this.emissiveIndex(index);
-        int t = this.tintIndex(index);
-        List<Frame> emissive = this.maskFrames(e, frames, first);
-        List<Frame> tint = t == e ? emissive : this.maskFrames(t, frames, first);
-        if (24000 % duration != 0) {
-            this.warn("resource_pack.equipment3d.animation.clock_reset", name);
-        }
-        return new Animation(
-                frames,
-                steps,
-                duration,
-                GsonHelper.getAsBoolean(config.get("interpolate"), false),
-                emissive,
-                tint
-        );
+        return steps;
     }
 
     private static int positive(JsonElement value, int fallback, String name) {
@@ -291,7 +305,7 @@ final class Equipment3DTextures {
         }
     }
 
-    // The shader only tests alpha > 0. Two bits per pixel let identical masks share a row range.
+    // 着色器只判断像素是否透明，每个像素用两位分别记录发光和染色，相同的遮罩可共用图集中的行
     static final class Mask {
         private static final int[] COLORS = {0xff000000, 0xffff0000, 0xff00ff00, 0xffffff00};
         private final long[] bits;

@@ -17,7 +17,7 @@ final class Equipment3DAtlas {
     Equipment3DAtlas(Equipment3DTextures textures, List<Face> faces) {
         BitSet used = textures.prepare(faces);
         Region[] regions = new Region[used.length()];
-        // Keep the original UV space but copy only the requested rows directly into each layer.
+        // 先按原始 UV 布局记录各贴图的位置，生成每层时再按需复制行，避免分配整张图集
         int width = 256;
         int height = 0;
         for (int index = used.nextSetBit(0); index >= 0; index = used.nextSetBit(index + 1)) {
@@ -26,26 +26,27 @@ final class Equipment3DAtlas {
             this.images.add(new Plane(top, image, null));
             width = Math.max(width, image.width());
             height = Math.addExact(height, image.height());
-            int e = textures.emissiveIndex(index);
-            int t = textures.tintIndex(index);
-            int masks = 0;
-            if (e >= 0 || t >= 0) {
-                Frame emission = e < 0 ? null : maskFrame(textures.snapshot(e), image);
-                Frame tint = t < 0 ? null : (t == e ? emission : maskFrame(textures.snapshot(t), image));
+            int emissiveIndex = textures.emissiveIndex(index);
+            int tintIndex = textures.tintIndex(index);
+            int maskOffsets = 0;
+            if (emissiveIndex >= 0 || tintIndex >= 0) {
+                Frame emission = emissiveIndex < 0 ? null : maskFrame(textures.snapshot(emissiveIndex), image);
+                Frame tint = tintIndex < 0 ? null : (tintIndex == emissiveIndex ? emission : maskFrame(textures.snapshot(tintIndex), image));
                 this.images.add(new Plane(height, image, new Mask(emission, tint)));
-                // Keep both original offsets for carrier grouping, UV quantization and glint.
-                masks = e < 0 ? 0 : image.height() << 16;
+                // 两张遮罩合并存储，但载体分组、UV 量化和附魔光效仍依赖原布局
+                // 高 16 位存自发光遮罩的行偏移，低 16 位存染色遮罩的行偏移
+                maskOffsets = emissiveIndex < 0 ? 0 : image.height() << 16;
                 height = Math.addExact(height, image.height());
-                if (t >= 0) {
-                    boolean separate = e >= 0 && e != t;
-                    masks |= separate ? image.height() * 2 : image.height();
+                if (tintIndex >= 0) {
+                    boolean separate = emissiveIndex >= 0 && emissiveIndex != tintIndex;
+                    maskOffsets |= separate ? image.height() * 2 : image.height();
                     if (separate) {
                         height = Math.addExact(height, image.height());
                     }
                 }
             }
             Equipment3DTextures.Animation animation = textures.animation(index);
-            regions[index] = new Region(top, image.width(), image.height(), masks, animation == null ? null : new Equipment3DAnimationTable.Sequence(animation));
+            regions[index] = new Region(top, image.width(), image.height(), maskOffsets, animation == null ? null : new Equipment3DAnimationTable.Sequence(animation));
         }
         if (width > 65535 || height > 65535) {
             throw new IllegalArgumentException("The equipment texture atlas exceeds 65535 pixels in width or height");
@@ -58,6 +59,7 @@ final class Equipment3DAtlas {
             }
             Region region = regions[face.texture()];
             if (region != null && hasArea(face.pos())) {
+                // 腰部和躯干共用部位编号 0，单独存放腰部的面以便导出护腿
                 int part = face.waist() ? -1 : face.part();
                 this.parts.computeIfAbsent(part, ignored -> new ArrayList<>()).add(new Quad(face, region));
             }
@@ -80,12 +82,13 @@ final class Equipment3DAtlas {
             int bottom = top + image.height();
             int width = Math.min(stride, image.width());
             for (int row = Math.max(top, from); row < Math.min(bottom, to); row++) {
-                int address = (row - from) * 2;
-                int left = bounds == null ? 0 : bounds[address];
-                int right = bounds == null ? width : Math.min(width, bounds[address + 1]);
+                int boundsIndex = (row - from) * 2;
+                int left = bounds == null ? 0 : bounds[boundsIndex];
+                int right = bounds == null ? width : Math.min(width, bounds[boundsIndex + 1]);
                 if (right <= left) {
                     continue;
                 }
+                // 跳过两行元数据，原图按 UV 方向倒序复制，遮罩已在构造时翻转
                 int offset = (2 + row - from) * stride;
                 if (plane.mask() != null) {
                     plane.mask().copyRow(pixels, offset, row - top, left, right);

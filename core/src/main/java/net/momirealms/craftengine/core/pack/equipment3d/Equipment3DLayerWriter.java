@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 
 final class Equipment3DLayerWriter implements AutoCloseable {
     private static final int WORKERS = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, 4);
-    private static final int QUEUED_PIXELS = 1024 * 1024;
+    private static final int MAX_QUEUED_PIXELS = 1024 * 1024;
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private final ThreadLocal<PngOptimizer.ArgbWriter> encoders = new ThreadLocal<>();
     private final ExecutorService executor;
@@ -30,25 +30,25 @@ final class Equipment3DLayerWriter implements AutoCloseable {
     }
 
     void write(Path file, Equipment3DImage image) throws IOException {
-        int count = image.pixels().length;
-        // A large animation must not grow the reusable buffers of every worker.
-        if (count > QUEUED_PIXELS / WORKERS) {
+        int pixelCount = image.pixels().length;
+        // 大图单独编码，避免每个工作线程都长期保留扩容后的缓冲区
+        if (pixelCount > MAX_QUEUED_PIXELS / WORKERS) {
             this.flush();
             try (PngOptimizer.ArgbWriter writer = new PngOptimizer.ArgbWriter()) {
                 Files.write(file, image.encode(writer));
             }
             return;
         }
-        if (this.pending.size() >= WORKERS * 4 || count > QUEUED_PIXELS - this.queuedPixels) {
+        if (this.pending.size() >= WORKERS * 4 || pixelCount > MAX_QUEUED_PIXELS - this.queuedPixels) {
             this.flush();
         }
         Future<byte[]> future = this.executor.submit(() -> image.encode(this.encoders.get()));
         this.pending.addLast(new Pending(file, future));
-        this.queuedPixels += count;
+        this.queuedPixels += pixelCount;
     }
 
     void flush() throws IOException {
-        // Only the generator thread touches the pack, in the original layer order.
+        // 工作线程只负责编码，由生成资源包的线程按图层顺序写入文件
         try {
             while (!this.pending.isEmpty()) {
                 Pending layer = this.pending.removeFirst();

@@ -49,6 +49,8 @@ public final class ModelBasedEquipment extends AbstractEquipment {
         this.assets.put(EquipmentSlot.FEET, assetId.withSameNamespace(assetId.value() + "_feet_piece"));
         this.assets.put(EquipmentSlot.BODY, assetId.withSameNamespace(assetId.value() + "_body"));
         this.assets.put(EquipmentSlot.SADDLE, assetId.withSameNamespace(assetId.value() + "_saddle"));
+
+        // 全局距离为 0 时，单个物品仍可指定正数距离，因此这里仅检查 LOD 总开关
         this.defaultDistance = Config.equipmentLodDistance();
         if (Config.enableEquipmentLod()) {
             EnumMap<EquipmentSlot, EquipmentFallback> fallbacks = new EnumMap<>(EquipmentSlot.class);
@@ -66,8 +68,8 @@ public final class ModelBasedEquipment extends AbstractEquipment {
         return asset.withSameNamespace(asset.value() + "_2d");
     }
 
-    public Map<EquipmentSlot, EquipmentFallback> fallbacks(@Nullable Double override) {
-        double distance = override == null ? this.defaultDistance : override;
+    public Map<EquipmentSlot, EquipmentFallback> fallbacks(@Nullable Double distanceOverride) {
+        double distance = distanceOverride == null ? this.defaultDistance : distanceOverride;
         if (distance <= 0 || this.fallbacks.isEmpty()) {
             return Map.of();
         }

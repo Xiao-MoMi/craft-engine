@@ -29,7 +29,7 @@ final class Equipment3DHeadWriter {
         }
         Map<Integer, String> references = new LinkedHashMap<>();
         JsonArray elements = new JsonArray(baked.headCubes().size());
-        boolean modernRotation = false;
+        boolean requiresModernRotation = false;
         for (Equipment3DModel.Cube cube : baked.headCubes()) {
             JsonObject faces = faces(model, cube, textures, references);
             if (faces.isEmpty()) {
@@ -44,7 +44,7 @@ final class Equipment3DHeadWriter {
             element.add("faces", faces);
             if (Equipment3DModel.nonZero(cube.rotation())) {
                 JsonObject rotation = rotation(cube, baked.headPivot());
-                modernRotation |= rotation.has("x");
+                requiresModernRotation |= rotation.has("x");
                 element.add("rotation", rotation);
             }
             elements.add(element);
@@ -53,7 +53,7 @@ final class Equipment3DHeadWriter {
             textures.warn("resource_pack.equipment3d.helmet.no_faces");
             return false;
         }
-        if (modernRotation) {
+        if (requiresModernRotation) {
             textures.warn("resource_pack.equipment3d.helmet.rotation_version");
         }
 
@@ -82,11 +82,11 @@ final class Equipment3DHeadWriter {
             if (textures.image(index) == null) {
                 continue;
             }
-            String ref = references.computeIfAbsent(index, ignored -> Integer.toString(references.size()));
+            String textureRef = references.computeIfAbsent(index, ignored -> Integer.toString(references.size()));
             Equipment3DModel.Texture texture = model.textures().get(index);
             JsonObject data = new JsonObject();
             data.add("uv", uv(face.uv(), 16d / Math.max(1, texture.uvWidth()), 16d / Math.max(1, texture.uvHeight()), 0));
-            data.addProperty("texture", "#" + ref);
+            data.addProperty("texture", "#" + textureRef);
             int angle = Math.floorMod(face.rotation(), 360);
             if (angle != 0) {
                 data.addProperty("rotation", angle);
@@ -116,6 +116,7 @@ final class Equipment3DHeadWriter {
     }
 
     private static JsonArray position(double[] point, double[] pivot, double inflate) {
+        // 将头部旋转中心对齐到物品模型的 (8, 8, 8)，两端的膨胀量符号相反
         double offset = 8 + inflate;
         return vector(point[0] - pivot[0] + offset, point[1] - pivot[1] + offset, point[2] - pivot[2] + offset);
     }
@@ -129,6 +130,7 @@ final class Equipment3DHeadWriter {
             if (Math.abs(angles[i]) <= 1e-9) {
                 continue;
             }
+            // 多轴旋转或单轴超过 45 度时，使用 1.21.11 起支持的三轴格式
             if (axis >= 0 || Math.abs(angles[i]) > 45) {
                 for (int j = 0; j < 3; j++) {
                     rotation.addProperty(AXES[j], rounded(angles[j]));

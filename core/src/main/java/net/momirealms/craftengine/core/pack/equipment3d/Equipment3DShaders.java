@@ -33,6 +33,7 @@ final class Equipment3DShaders {
             if (root == null) {
                 break;
             }
+            // 从 26.3 起，兼容版顶点着色器也会引入 equipment3d_entity.glsl，宏定义统一写入这个公共文件
             String vertex = version.isBelow(MinecraftVersion.V26_3) ? "entity.vsh" : "equipment3d_entity.glsl";
             copyShaders(PACK + "ce_overlay_" + version.packFormat().asString() + "/" + SHADERS + "/", root.resolve(SHADERS), vertex, defines);
         }
@@ -47,7 +48,7 @@ final class Equipment3DShaders {
         }
         for (JsonElement file : index.getAsJsonArray("file")) {
             String name = file.getAsString();
-            // The compatible vertex shader also imports equipment3d_entity.glsl. Both stages must agree on varyings.
+            // 顶点和片元着色器使用相同的宏定义，确保两个阶段的输入输出变量匹配
             copy(source + name, output.resolve(name), name.equals("entity.fsh") || name.equals(vertex) ? defines : "");
         }
     }
@@ -59,6 +60,7 @@ final class Equipment3DShaders {
             }
             if (!defines.isEmpty()) {
                 String shader = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                // GLSL 要求 #version 位于其他预处理指令之前
                 int index = shader.startsWith("#version") ? shader.indexOf('\n') + 1 : 0;
                 Files.writeString(path, shader.substring(0, index) + defines + shader.substring(index));
             } else {
@@ -76,7 +78,7 @@ final class Equipment3DShaders {
             if (!Files.isDirectory(root)) {
                 return;
             }
-            // Prebuilt equipment in the base pack or an overlay can use features absent from our blueprints.
+            // 基础包或覆盖层中的预制装备可能用到当前蓝图未使用的功能，发现预制装备或无法完成检查时保留全部功能
             try (DirectoryStream<Path> entries = Files.newDirectoryStream(root)) {
                 for (Path entry : entries) {
                     Path assets = entry.getFileName().toString().equals("assets") ? entry : entry.resolve("assets");
@@ -126,6 +128,7 @@ final class Equipment3DShaders {
         void accept(String layer, Equipment3DImage image) {
             this.neighbours = this.neighbours || Equipment3DProfile.neighbourLookup(layer);
             int[] pixels = image.pixels();
+            // 读取贴图头部记录的载体数量，汇总各载体控制字中的动画和遮罩标志
             int count = pixels[1] >>> 8 & 63;
             for (int i = 0; i < count; i++) {
                 this.flags |= pixels[Equipment3DLayer.HEADER + i] >>> 8 & 255;

@@ -51,35 +51,48 @@ public final class Equipment3DPackGenerator {
         if (this.options.generateCoreShaders()) {
             this.features.includeExisting(this.root);
         }
-        // EMF assigns variant numbers in order across sets sharing the same slot.
-        List<ModelBasedEquipment> ordered = new ArrayList<>(equipments);
-        ordered.sort(Comparator.comparing(equipment -> equipment.assetId().asString()));
+        // EMF 按生成顺序为同一槽位的装备分配变体编号，先排序以保证每次生成的编号一致
+        List<ModelBasedEquipment> orderedEquipment = new ArrayList<>(equipments);
+        orderedEquipment.sort(Comparator.comparing(equipment -> equipment.assetId().asString()));
         boolean hasLayers = false;
         Equipment3DCemWriter.Variants variants = new Equipment3DCemWriter.Variants(this.root);
         try (Equipment3DLayerWriter writer = new Equipment3DLayerWriter()) {
-            for (ModelBasedEquipment equipment : ordered) {
+            for (ModelBasedEquipment equipment : orderedEquipment) {
                 try {
-                    hasLayers |= this.generateSet(equipment, variants, writer);
+                    if (this.generateSet(equipment, variants, writer)) {
+                        hasLayers = true;
+                    }
                 } catch (IOException | RuntimeException e) {
                     TranslationManager.warn("resource_pack.equipment3d.failed", equipment.assetId().asString(), equipment.blueprint().toString(), failureReason(e));
                 }
             }
         }
-        if (hasLayers && this.options.generateCoreShaders()) {
+        if (hasLayers) {
+            this.prepareShaderOverlays();
+        }
+        this.overlays.values().forEach(callback);
+    }
+
+    private void prepareShaderOverlays() {
+        if (this.options.generateCoreShaders()) {
             try {
                 Equipment3DShaders.write(this::overlay, this.features);
             } catch (IOException | IllegalStateException | JsonParseException e) {
                 CraftEngine.instance().logger().warn("Failed to write 3D equipment shaders", e);
             }
-        } else if (hasLayers) {
-            // A pack author may copy the generated shader folders back without copying pack.mcmeta.
-            for (MinecraftVersion version : Equipment3DShaders.VERSIONS) {
-                if (version.isAtOrBelow(this.maximum) && Files.isDirectory(this.root.resolve(this.overlayName.apply(version.packFormat().asString())).resolve(Equipment3DShaders.SHADERS))) {
-                    this.overlay(version);
-                }
+            return;
+        }
+
+        // 作者可能只复制了着色器目录，仍需在 pack.mcmeta 中注册对应的覆盖层
+        for (MinecraftVersion version : Equipment3DShaders.VERSIONS) {
+            if (version.isAbove(this.maximum)) {
+                continue;
+            }
+            Path overlayRoot = this.root.resolve(this.overlayName.apply(version.packFormat().asString()));
+            if (Files.isDirectory(overlayRoot.resolve(Equipment3DShaders.SHADERS))) {
+                this.overlay(version);
             }
         }
-        this.overlays.values().forEach(callback);
     }
 
     private static String failureReason(Exception exception) {
@@ -125,25 +138,26 @@ public final class Equipment3DPackGenerator {
             return Set.of();
         }
         try {
-            // Servers may use an externally generated pack. Inspect the blueprint once without decoding any PNGs.
+            // 服务器可能使用外部生成的资源包，加载装备时直接检查蓝图，无需解码 PNG
             List<Equipment3DModel> models = readModels(blueprint);
             boolean helmetAsArmor = helmetAsArmor(models, exportHelmetAsArmor);
-            Map<String, Integer> indices = Equipment3DTextures.indexTextures(models.getFirst().textures());
+            Map<String, Integer> textureIndices = Equipment3DTextures.indexTextures(models.getFirst().textures());
             Set<EquipmentSlot> slots = EnumSet.noneOf(EquipmentSlot.class);
             for (Equipment3DModel model : models) {
                 for (Equipment3DProfile.Piece piece : model.profile().pieces(helmetAsArmor)) {
                     EquipmentSlot slot = slot(piece.pieceKey());
-                    if (slots.contains(slot) || minimum(piece.layer()).isAbove(maximum) || Equipment3DTextures.fallbackIndex(indices, piece.layer()) < 0) {
+                    if (slots.contains(slot) || minimumVersion(piece.layer()).isAbove(maximum)) {
                         continue;
                     }
-                    if (model.hasFallbackFace(piece)) {
+                    // 同一张回退贴图可能供多个部位共用，只为确实有可渲染面的部位启用 LOD
+                    if (Equipment3DTextures.fallbackIndex(textureIndices, piece.layer()) >= 0 && model.hasFallbackFace(piece)) {
                         slots.add(slot);
                     }
                 }
             }
             return slots;
         } catch (IOException | RuntimeException e) {
-            // Pack generation reports invalid projects. A failed preview must not replace the original equipment.
+            // 蓝图解析失败时保留原装备，具体错误由资源包生成流程报告
             return Set.of();
         }
     }
@@ -152,10 +166,11 @@ public final class Equipment3DPackGenerator {
         List<Equipment3DModel> models = readModels(equipment.blueprint());
         boolean helmetAsArmor = helmetAsArmor(models, equipment.exportHelmetAsArmor());
         Key id = equipment.assetId();
-        Map<Key, List<Layers>> assets = new LinkedHashMap<>();
+        // 一个蓝图可包含多套骨骼，先按槽位对应的资源 ID 汇总各模型的装备层
+        Map<Key, List<LayerVariants>> layersByAsset = new LinkedHashMap<>();
         Equipment3DTextures textures = new Equipment3DTextures(id, models.getFirst().textures());
         for (Equipment3DModel model : models) {
-            MinecraftVersion since = minimum(model.profile().pieces().getFirst().layer());
+            MinecraftVersion since = minimumVersion(model.profile().pieces().getFirst().layer());
             if (since.isAbove(this.maximum)) {
                 continue;
             }
@@ -163,37 +178,38 @@ public final class Equipment3DPackGenerator {
                 textures.warn("resource_pack.equipment3d.skipped_elements", Integer.toString(model.skippedNonCube()));
             }
             Equipment3DModel.Baked baked = model.bake(helmetAsArmor);
-            boolean hasHead = !baked.headCubes().isEmpty() && Equipment3DHeadWriter.write(this.overlay(MinecraftVersion.V1_21_6), model, baked, equipment.assetForSlot(EquipmentSlot.HEAD), textures);
+            boolean wroteHeadItem = !baked.headCubes().isEmpty()
+                    && Equipment3DHeadWriter.write(this.overlay(MinecraftVersion.V1_21_6), model, baked, equipment.assetForSlot(EquipmentSlot.HEAD), textures);
             if (baked.faces().isEmpty()) {
-                if (!hasHead) {
+                if (!wroteHeadItem) {
                     textures.warn("resource_pack.equipment3d.no_faces");
                 }
                 continue;
             }
             Equipment3DAtlas atlas = new Equipment3DAtlas(textures, baked.faces());
             Map<String, Key> pieceIds = new LinkedHashMap<>();
-            Map<String, Integer> counts = new LinkedHashMap<>();
+            Map<String, Integer> layerCounts = new LinkedHashMap<>();
             for (Equipment3DProfile.Piece piece : model.profile().pieces(helmetAsArmor)) {
                 Key asset = equipment.assetForSlot(slot(piece.pieceKey()));
-                Equipment3DLayer layer = new Equipment3DLayer(piece, atlas, this.options.reducedDrawCalls());
-                Layers output = this.writeLayers(
+                Equipment3DLayer encoder = new Equipment3DLayer(piece, atlas, this.options.reducedDrawCalls());
+                LayerVariants output = this.writeLayers(
                         asset,
                         piece.layer(),
-                        layer,
+                        encoder,
                         atlas,
                         textures,
                         writer
                 );
                 if (output != null) {
-                    assets.computeIfAbsent(asset, key -> new ArrayList<>()).add(output);
+                    layersByAsset.computeIfAbsent(asset, key -> new ArrayList<>()).add(output);
                     pieceIds.put(piece.pieceKey(), asset);
-                    counts.put(piece.pieceKey(), output.packed.size());
+                    layerCounts.put(piece.pieceKey(), output.packed.size());
                 }
             }
-            if (counts.isEmpty() && !hasHead) {
+            if (layerCounts.isEmpty() && !wroteHeadItem) {
                 textures.warn("resource_pack.equipment3d.no_bones");
             }
-            if (this.options.emfEtf() && !counts.isEmpty()) {
+            if (this.options.emfEtf() && !layerCounts.isEmpty()) {
                 Key modelId = model.grouped() ? id.withSameNamespace(id.value() + "_" + model.type()) : id;
                 Equipment3DCemWriter.write(
                         variants,
@@ -202,14 +218,14 @@ public final class Equipment3DPackGenerator {
                         modelId,
                         textures,
                         pieceIds,
-                        counts
+                        layerCounts
                 );
             }
         }
-        for (Map.Entry<Key, List<Layers>> entry : assets.entrySet()) {
+        for (Map.Entry<Key, List<LayerVariants>> entry : layersByAsset.entrySet()) {
             this.writeEquipment(entry.getKey(), entry.getValue());
         }
-        return !assets.isEmpty();
+        return !layersByAsset.isEmpty();
     }
 
     static EquipmentSlot slot(String piece) {
@@ -222,7 +238,7 @@ public final class Equipment3DPackGenerator {
         };
     }
 
-    private static MinecraftVersion minimum(String layer) {
+    private static MinecraftVersion minimumVersion(String layer) {
         return switch (layer) {
             case "nautilus_body", "nautilus_saddle", "camel_husk_saddle" -> MinecraftVersion.V1_21_11;
             case "humanoid_baby" -> MinecraftVersion.V26_1;
@@ -231,7 +247,7 @@ public final class Equipment3DPackGenerator {
     }
 
     @Nullable
-    private Layers writeLayers(
+    private LayerVariants writeLayers(
             Key asset,
             String layer,
             Equipment3DLayer encoder,
@@ -243,7 +259,7 @@ public final class Equipment3DPackGenerator {
         if (image == null) {
             return null;
         }
-        Path folder = this.overlay(minimum(layer)).resolve("assets/" + asset.namespace() + "/textures/entity/equipment/" + layer);
+        Path folder = this.overlay(minimumVersion(layer)).resolve("assets/" + asset.namespace() + "/textures/entity/equipment/" + layer);
         List<Layer> packed = new ArrayList<>();
         try {
             do {
@@ -267,19 +283,20 @@ public final class Equipment3DPackGenerator {
             packed.add(new Layer(fallback, DYEABLE, false));
             flat = new Layer(fallback.withSameNamespace(fallback.value() + "_2d"), DYEABLE, false);
         }
-        return new Layers(EquipmentLayerType.byId(layer), packed, flat);
+        return new LayerVariants(EquipmentLayerType.byId(layer), packed, flat);
     }
 
-    private void writeEquipment(Key asset, List<Layers> layers) throws IOException {
+    private void writeEquipment(Key asset, List<LayerVariants> layers) throws IOException {
         ComponentBasedEquipment packed = new ComponentBasedEquipment(asset);
         ComponentBasedEquipment flat = new ComponentBasedEquipment(ModelBasedEquipment.flatAsset(asset));
-        boolean fallback = layers.stream().anyMatch(layer -> layer.flat != null);
-        // Unknown layer names invalidate the whole equipment asset. Each revision extends the previous JSON.
+        boolean hasFallback = layers.stream().anyMatch(layer -> layer.flat != null);
+        // 旧客户端遇到未知层名会拒绝整个装备文件，按版本逐步加入新层并保留已有层
         for (MinecraftVersion version : LAYER_VERSIONS) {
             boolean changed = false;
-            for (Layers layer : layers) {
-                if (minimum(layer.type.id()).equals(version)) {
+            for (LayerVariants layer : layers) {
+                if (minimumVersion(layer.type.id()).equals(version)) {
                     packed.addLayer(layer.type, layer.packed);
+                    // 同一槽位的部分层可能缺少 2D 贴图，这些层在远处仍使用原模型
                     flat.addLayer(layer.type, layer.flat == null ? layer.packed : List.of(layer.flat));
                     changed = true;
                 }
@@ -287,13 +304,13 @@ public final class Equipment3DPackGenerator {
             if (changed) {
                 Path folder = this.overlay(version).resolve("assets/" + asset.namespace() + "/equipment");
                 ResourcePackUtils.writeJson(packed.get(), folder.resolve(asset.value() + ".json"));
-                if (fallback) {
+                if (hasFallback) {
                     ResourcePackUtils.writeJson(flat.get(), folder.resolve(flat.assetId().value() + ".json"));
                 }
             }
         }
     }
 
-    private record Layers(EquipmentLayerType type, List<Layer> packed, @Nullable Layer flat) {
+    private record LayerVariants(EquipmentLayerType type, List<Layer> packed, @Nullable Layer flat) {
     }
 }

@@ -28,6 +28,7 @@ final class Equipment3DModelParser {
     Equipment3DModelParser(JsonObject root) {
         this.outliner = array(root, "outliner");
         this.tags = object(object(root, "objcubed"), "bodyPartTags");
+        // Blockbench 也可能把扩展数据保存在 unhandled_root_fields 中
         JsonObject direct = object(root, "equipment3d");
         JsonObject saved = object(object(root, "unhandled_root_fields"), "equipment3d");
         JsonObject extension = direct.isEmpty() ? saved : direct;
@@ -53,7 +54,7 @@ final class Equipment3DModelParser {
     }
 
     List<Equipment3DModel> parse() {
-        // Named roots select independent rigs but keep the project's original texture indices.
+        // 按根组名称拆分骨骼模型，各模型共用原工程的贴图索引
         Map<String, JsonArray> roots = new LinkedHashMap<>();
         for (JsonElement entry : this.outliner) {
             JsonObject group = this.resolveGroup(entry);
@@ -68,6 +69,7 @@ final class Equipment3DModelParser {
             }
         }
         if (roots.isEmpty()) {
+            // 没有匹配的根组时，将整个工程视作一个模型，优先使用声明的类型
             Set<String> names = new HashSet<>();
             this.definitions.values().forEach(group -> names.add(Equipment3DProfile.normalize(getAsString(group.get("name"), ""))));
             collectNames(this.outliner, names);
@@ -104,14 +106,14 @@ final class Equipment3DModelParser {
         int width = getAsInt(resolution.get("width"), 16);
         int height = getAsInt(resolution.get("height"), 16);
         JsonObject mcmetas = object(root, "mcmetas");
-        boolean free = "free".equals(getAsString(object(root, "meta").get("model_format"), ""));
+        boolean freeFormat = "free".equals(getAsString(object(root, "meta").get("model_format"), ""));
         for (JsonElement entry : array(root, "textures")) {
             JsonObject texture = entry instanceof JsonObject value ? value : EMPTY_OBJECT;
             int index = this.textures.size();
             String uuid = getAsString(texture.get("uuid"), "");
             int uvWidth = getAsInt(texture.get("uv_width"), width);
             int uvHeight = getAsInt(texture.get("uv_height"), height);
-            JsonObject mcmeta = mcmetas.get(uuid) instanceof JsonObject value ? value : animation(texture, uvWidth, uvHeight, free);
+            JsonObject mcmeta = mcmetas.get(uuid) instanceof JsonObject value ? value : animation(texture, uvWidth, uvHeight, freeFormat);
             this.textures.add(new Texture(
                     index,
                     getAsString(texture.get("name"), ""),
@@ -125,22 +127,23 @@ final class Equipment3DModelParser {
     }
 
     @Nullable
-    private static JsonObject animation(JsonObject texture, int uvWidth, int uvHeight, boolean free) {
+    private static JsonObject animation(JsonObject texture, int uvWidth, int uvHeight, boolean freeFormat) {
         int width = getAsInt(texture.get("width"), 0);
         int height = getAsInt(texture.get("height"), 0);
         if (width <= 0 || height <= 0 || uvWidth <= 0 || uvHeight <= 0) {
             return null;
         }
-        int count = (int) Math.ceil(((double) uvWidth / uvHeight) / ((double) width / height) - 0.05);
-        if (count <= 1) {
+        // 用单帧 UV 与整图的宽高比推算竖排帧数，向上取整前预留 0.05 帧的误差
+        int frameCount = (int) Math.ceil(((double) uvWidth / uvHeight) / ((double) width / height) - 0.05);
+        if (frameCount <= 1) {
             return null;
         }
-        if (count > 65536) {
+        if (frameCount > 65536) {
             throw new IllegalArgumentException("An animation cannot contain more than 65536 frames");
         }
         JsonObject settings = new JsonObject();
-        int time = free ? (int) Math.round(20 / Math.max(1, getAsDouble(texture.get("fps"), 10))) : getAsInt(texture.get("frame_time"), 1);
-        settings.addProperty("frametime", Math.max(1, time));
+        int ticksPerFrame = freeFormat ? (int) Math.round(20 / Math.max(1, getAsDouble(texture.get("fps"), 10))) : getAsInt(texture.get("frame_time"), 1);
+        settings.addProperty("frametime", Math.max(1, ticksPerFrame));
         if (uvWidth != uvHeight) {
             settings.addProperty("width", uvWidth);
             settings.addProperty("height", uvHeight);
@@ -148,35 +151,41 @@ final class Equipment3DModelParser {
         if (getAsBoolean(texture.get("frame_interpolate"), false)) {
             settings.addProperty("interpolate", true);
         }
-        JsonArray frames = new JsonArray();
-        switch (getAsString(texture.get("frame_order_type"), "loop")) {
-            case "backwards" -> {
-                for (int i = count - 1; i >= 0; i--) {
-                    frames.add(i);
-                }
-            }
-            case "back_and_forth" -> {
-                for (int i = 0; i < count; i++) {
-                    frames.add(i);
-                }
-                for (int i = count - 2; i > 0; i--) {
-                    frames.add(i);
-                }
-            }
-            case "custom" -> customFrames(frames, getAsString(texture.get("frame_order"), ""), count);
-        }
+        JsonArray frames = frameOrder(texture, frameCount);
         if (!frames.isEmpty()) {
             settings.add("frames", frames);
         }
         return GsonHelper.createObject("animation", settings);
     }
 
-    private static void customFrames(JsonArray frames, String order, int count) {
+    private static JsonArray frameOrder(JsonObject texture, int frameCount) {
+        JsonArray frames = new JsonArray();
+        switch (getAsString(texture.get("frame_order_type"), "loop")) {
+            case "backwards" -> {
+                for (int i = frameCount - 1; i >= 0; i--) {
+                    frames.add(i);
+                }
+            }
+            case "back_and_forth" -> {
+                for (int i = 0; i < frameCount; i++) {
+                    frames.add(i);
+                }
+                // 反向播放时跳过首尾两帧，避免循环衔接时重复停留
+                for (int i = frameCount - 2; i > 0; i--) {
+                    frames.add(i);
+                }
+            }
+            case "custom" -> customFrames(frames, getAsString(texture.get("frame_order"), ""), frameCount);
+        }
+        return frames;
+    }
+
+    private static void customFrames(JsonArray frames, String order, int frameCount) {
         for (String token : order.trim().split("\\s+")) {
             String[] pair = token.split(":", 3);
             try {
                 int index = Integer.parseInt(pair[0]);
-                if (index < 0 || index >= count) {
+                if (index < 0 || index >= frameCount) {
                     continue;
                 }
                 if (pair.length == 1) {
@@ -268,7 +277,7 @@ final class Equipment3DModelParser {
         private Equipment3DModel read(JsonArray roots, boolean grouped) {
             List<Node> outliner = new ArrayList<>();
             this.readNodes(roots, outliner, Transform.IDENTITY);
-            // Prefer explicit tags to name matches, retaining Blockbench's definition order for ties.
+            // 先按部位标签确定旋转中心，再用组名补齐缺失部位，同优先级按 Blockbench 的定义顺序选取
             List<Group> ordered = new ArrayList<>(this.groups.size());
             for (String uuid : Equipment3DModelParser.this.definitions.keySet()) {
                 Group group = this.groups.remove(uuid);
@@ -278,11 +287,11 @@ final class Equipment3DModelParser {
             }
             ordered.addAll(this.groups.values());
             Map<Integer, double[]> pivots = new HashMap<>();
-            double[] head = null;
+            double[] headPivot = null;
             for (Group group : ordered) {
                 addPivot(pivots, group.taggedPart(), group);
-                if (head == null && this.profile.type().equals("humanoid") && group.part() == 1 && Equipment3DModel.nonZero(group.origin())) {
-                    head = group.transform().point(group.origin());
+                if (headPivot == null && this.profile.type().equals("humanoid") && group.part() == 1 && Equipment3DModel.nonZero(group.origin())) {
+                    headPivot = group.transform().point(group.origin());
                 }
             }
             for (Group group : ordered) {
@@ -295,7 +304,7 @@ final class Equipment3DModelParser {
                     outliner,
                     this.cubes,
                     pivots,
-                    head != null ? head : new double[]{0, 24, 0},
+                    headPivot != null ? headPivot : new double[]{0, 24, 0},
                     this.skipped
             );
         }
@@ -328,9 +337,10 @@ final class Equipment3DModelParser {
                 if (tag < 0) {
                     tag = getAsInt(definition.get("objcubed_body_part"), -1);
                 }
-                boolean rest = getAsBoolean(definition.get("equipment3d_rest_pose"), false)
+                boolean restPose = getAsBoolean(definition.get("equipment3d_rest_pose"), false)
                         || getAsBoolean(group.get("equipment3d_rest_pose"), false)
                         || getAsBoolean(saved.get("rest_pose"), false);
+                // 从父组继承预览变换，再依次用组定义、层级节点和扩展数据中的有效值覆盖
                 Transform transform = transform(object(definition, "equipment3d_display_transform"), parent);
                 if (group != definition) {
                     transform = transform(object(group, "equipment3d_display_transform"), transform);
@@ -342,7 +352,7 @@ final class Equipment3DModelParser {
                         tag,
                         vector(definition, "origin", 0),
                         vector(definition, "rotation", 0),
-                        rest,
+                        restPose,
                         transform,
                         new ArrayList<>()
                 );
@@ -360,6 +370,7 @@ final class Equipment3DModelParser {
             }
             double[] point = group.transform().point(group.origin());
             if (point[0] != 0 || point[1] != 0 || point[2] != 0) {
+                // 盔甲顶点以方块为单位，单独导出的头盔物品模型仍使用原始像素单位
                 for (int axis = 0; axis < 3; axis++) {
                     point[axis] /= 16;
                 }

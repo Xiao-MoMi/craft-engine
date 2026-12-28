@@ -31,6 +31,7 @@ record Equipment3DProfile(String type, Map<String, Integer> aliases, List<Piece>
 
     List<Piece> pieces(boolean helmetAsArmor) {
         if (!helmetAsArmor && this.type.equals("humanoid")) {
+            // humanoid 模板的第一件是头盔，单独导出为物品模型时跳过它
             return this.pieces.subList(1, this.pieces.size());
         }
         return this.pieces;
@@ -90,7 +91,7 @@ record Equipment3DProfile(String type, Map<String, Integer> aliases, List<Piece>
             boolean waistBody
     ) {
         boolean hasUniqueSides(int box) {
-            // Only these heads have four distinct side UVs regardless of optional chests and reins.
+            // 只有这些头部方块的四个侧面始终拥有独立的 UV，不受箱子和缰绳的影响
             return switch (this.layer) {
                 case "llama_body" -> box == 0;
                 case "camel_saddle", "camel_husk_saddle" -> box == 4;

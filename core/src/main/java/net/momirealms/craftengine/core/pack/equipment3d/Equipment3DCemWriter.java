@@ -94,6 +94,7 @@ final class Equipment3DCemWriter {
             }
             int part = group.part();
             if (part < 0 || part >= this.groups.length) {
+                // 未绑定原版部位的分组只用于组织层级，EMF 不会继承这些分组的旋转
                 this.collectParts(group.children(), rotatedAncestor || Equipment3DModel.nonZero(group.rotation()));
                 continue;
             }
@@ -159,12 +160,12 @@ final class Equipment3DCemWriter {
     }
 
     private void replaceVanillaParts(String piece, JsonArray parts) {
-        // A mapped child keeps its vanilla cubes even when EMF replaces its parent with a custom subtree.
+        // EMF 替换父部位后，单独映射的子部位仍保留原版立方体，需用空模型逐个覆盖
         for (int i = 0; i < this.groups.length; i++) {
             if (this.groups[i] != null || !includes(piece, i)) {
                 continue;
             }
-            // Only the shell is mapped for nautilus saddles. Replacing the parent would also hide custom mouths.
+            // 鹦鹉螺鞍只映射了外壳，清空身体会连同自定义的嘴部模型一起隐藏
             if (i == 0 && piece.equals("nautilus_saddle") && (this.groups[1] != null || this.groups[2] != null || this.groups[3] != null)) {
                 continue;
             }
@@ -214,7 +215,7 @@ final class Equipment3DCemWriter {
                 rules = new Rules(properties, this.baseDirectory.resolve(name));
                 this.files.put(properties, rules);
             }
-            // Match the entire asset ID so the _2d fallback cannot activate this model.
+            // 匹配完整的装备资源 ID，避免切换到带 _2d 后缀的资源时仍加载 3D 模型
             String match = "raw:iregex:.*(?<![a-z0-9_./-])" + asset.asString().replace(".", "[.]") + "(?![a-z0-9_./-]).*";
             String ownRule = rules.matches.get(match);
             if (ownRule != null) {
@@ -223,6 +224,7 @@ final class Equipment3DCemWriter {
                     return previous;
                 }
             }
+            // 基础包和当前覆盖层共用模型编号，分配新编号时要避开两边已有的文件
             int number = rules.nextModel;
             while (Files.exists(directory.resolve(file + number + ".jem")) || Files.exists(this.baseDirectory.resolve(file + number + ".jem"))) {
                 number++;
@@ -250,7 +252,7 @@ final class Equipment3DCemWriter {
         private String prefix;
 
         private Rules(Path properties, Path baseProperties) throws IOException {
-            // Inherit the root file only when the first new rule creates an overlay.
+            // 首次在覆盖层创建规则文件时，先写入基础包的规则，后续只追加新规则
             boolean present = Files.exists(properties);
             String existing = present ? Files.readString(properties) : (Files.exists(baseProperties) ? Files.readString(baseProperties) : "");
             this.prefix = present ? "" : existing;
@@ -279,18 +281,18 @@ final class Equipment3DCemWriter {
     }
 
     private static JsonArray latchAnimations(String file, int layerCount, JsonArray models) {
-        // EMF runs the model for every packed layer. Draw only the last pass, tracking world and GUI separately.
+        // EMF 会为每层装备贴图渲染一次模型，世界和 GUI 分别计数，只在最后一层显示模型
         String prefix = "var.equipment3d_" + file;
-        String cw = prefix + "_cw";
-        String tw = prefix + "_tw";
-        String cg = prefix + "_cg";
-        String tg = prefix + "_tg";
+        String worldCount = prefix + "_cw";
+        String worldTime = prefix + "_tw";
+        String guiCount = prefix + "_cg";
+        String guiTime = prefix + "_tg";
         JsonObject animations = new JsonObject();
-        animations.addProperty(cw, "if(is_in_gui, " + cw + ", if(" + tw + " != time, 1, " + cw + " + 1))");
-        animations.addProperty(tw, "if(is_in_gui, " + tw + ", time)");
-        animations.addProperty(cg, "if(is_in_gui, if(" + tg + " != time, 1, " + cg + " + 1), " + cg + ")");
-        animations.addProperty(tg, "if(is_in_gui, time, " + tg + ")");
-        String visible = "ifb(is_in_gui, " + cg + " >= " + layerCount + ", " + cw + " >= " + layerCount + ")";
+        animations.addProperty(worldCount, "if(is_in_gui, " + worldCount + ", if(" + worldTime + " != time, 1, " + worldCount + " + 1))");
+        animations.addProperty(worldTime, "if(is_in_gui, " + worldTime + ", time)");
+        animations.addProperty(guiCount, "if(is_in_gui, if(" + guiTime + " != time, 1, " + guiCount + " + 1), " + guiCount + ")");
+        animations.addProperty(guiTime, "if(is_in_gui, time, " + guiTime + ")");
+        String visible = "ifb(is_in_gui, " + guiCount + " >= " + layerCount + ", " + worldCount + " >= " + layerCount + ")";
         for (JsonElement model : models) {
             animations.addProperty(model.getAsJsonObject().get("id").getAsString() + ".visible", visible);
         }
@@ -302,6 +304,7 @@ final class Equipment3DCemWriter {
         Equipment3DModel.Transform transform = group.transform();
         double[] pivot = group.origin();
         if ((this.playerRig || this.baby) && index == 8) {
+            // 护腿的腰部绑定在躯干上，旋转中心要与躯干一致
             pivot = this.groups[0] == null ? BODY_ORIGIN : this.groups[0].origin();
         }
         double[] origin = transform.point(pivot);
@@ -310,7 +313,7 @@ final class Equipment3DCemWriter {
         part.addProperty("id", this.names[index]);
         part.addProperty("invertAxis", "xy");
         part.add("translate", vector(-origin[0], -origin[1], -origin[2]));
-        // Minecraft already applies the template's rest pose on the parent ModelPart.
+        // 原版已在父级 ModelPart 上应用模板的初始姿态，避免重复旋转
         if (!group.restPose() && Equipment3DModel.nonZero(group.rotation())) {
             part.add("rotate", vector(group.rotation()));
         }
@@ -331,7 +334,7 @@ final class Equipment3DCemWriter {
                     this.textures.warn("resource_pack.equipment3d.emf.stretch", cube.name());
                 }
                 if (Equipment3DModel.nonZero(cube.rotation())) {
-                    // CEM applies rotations to bones, so a rotated cube needs its own submodel.
+                    // CEM 的旋转作用于骨骼，为单独旋转的立方体创建子模型，避免影响同组的其他立方体
                     JsonObject bone = bone(cube.name(), cube.rotation());
                     addChild(bone, "boxes", this.box(cube, cube.origin(), transform));
                     double[] offset = rootPart ? transform.point(cube.origin()) : transform.delta(cube.origin(), group.origin());

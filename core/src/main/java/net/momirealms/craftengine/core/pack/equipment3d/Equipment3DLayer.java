@@ -59,6 +59,7 @@ final class Equipment3DLayer {
 
     @Nullable
     Equipment3DImage next(Equipment3DAtlas atlas) {
+        // 每个原版立方体能承载的面数有限，保留各自的游标，让下一层从未编码的面继续
         this.faces.clear();
         this.active = 0;
         this.animated = false;
@@ -85,36 +86,39 @@ final class Equipment3DLayer {
 
         int masks = queue.get(cursor).region().masks();
         this.masked |= masks != 0;
-        // Slots 0..3 are the sides and 4..5 are the caps.
-        int first = this.faces.size();
-        int slots = masks != 0 ? HAS_MASK : 0;
+        // 侧面占第 0～3 位，顶面和底面固定占第 4、5 位，即使只用了两个侧面也要保留这套编号
+        int firstFace = this.faces.size();
+        int slotFlags = masks != 0 ? HAS_MASK : 0;
         int sides = Math.min(this.reduced ? 4 : 2, carrier.maxFaces());
         if (this.neighbour) {
-            sides = this.reduced && this.active == 0 && !carrier.flipXY() && this.piece.hasUniqueSides(box) ? this.uniqueSideCount(box, queue, cursor, sides) : 1;
+            boolean canMergeSides = this.reduced && this.active == 0 && !carrier.flipXY() && this.piece.hasUniqueSides(box);
+            sides = canMergeSides ? this.uniqueSideCount(box, queue, cursor, sides) : 1;
         }
         boolean caps = !this.neighbour && carrier.maxFaces() != 2 && carrier.height() > 0 && carrier.spans()[0] > 0 && carrier.spans()[1] > 0;
         int capacity = sides + (caps ? 2 : 0);
-        int lighting = (sides == 2 ? 0x40 : 0) | (carrier.flipXY() ? 0x80 : 0);
+        int lightingFlags = (sides == 2 ? 0x40 : 0) | (carrier.flipXY() ? 0x80 : 0);
         for (int slot = 0; slot < capacity && cursor < queue.size(); slot++) {
             Quad quad = queue.get(cursor);
+            // 同一载体共用一组遮罩偏移，偏移不同的面留到下一层
             if (quad.region().masks() != masks) {
                 break;
             }
             int bit = 1 << (slot < sides ? slot : slot - sides + 4);
-            slots |= bit;
+            slotFlags |= bit;
             if (quad.face().outline()) {
-                lighting |= bit;
+                lightingFlags |= bit;
             }
             if (quad.clip() != null) {
-                slots |= HAS_ANIMATION;
+                slotFlags |= HAS_ANIMATION;
                 this.animated = true;
             }
             this.faces.add(quad);
             cursor++;
         }
         this.cursors[box] = cursor;
-        int part = carrier.part() | this.active << 4;
-        this.controls[box] = first << 16 | slots << 8 | lighting | part << 24;
+        // A 通道的高 4 位索引本层的校准记录，低 4 位标识模型部位
+        int partAndCalibration = carrier.part() | this.active << 4;
+        this.controls[box] = firstFace << 16 | slotFlags << 8 | lightingFlags | partAndCalibration << 24;
         this.active++;
         int base = this.calibration.length - this.active * CALIBRATION;
         this.calibration[base] = pair(signed(carrier.offset()[0]), signed(carrier.offset()[1]));
@@ -134,10 +138,10 @@ final class Equipment3DLayer {
                 return 1;
             }
         }
-        // Keep the same vertical crop for texture sampling and glint as the individual layers.
+        // 只合并纵向 UV 范围相同的面，保证贴图和附魔光效的采样范围与分层绘制时一致
         limit = Math.min(limit, queue.size() - cursor);
-        double min = 0;
-        double max = 0;
+        double minV = 0;
+        double maxV = 0;
         for (int slot = 0; slot < limit; slot++) {
             Quad quad = queue.get(cursor + slot);
             if (quad.region() != first.region()) {
@@ -149,105 +153,111 @@ final class Equipment3DLayer {
                 low = Math.min(low, uv[1]);
                 high = Math.max(high, uv[1]);
             }
-            if (slot != 0 && (low != min || high != max)) {
+            if (slot != 0 && (low != minV || high != maxV)) {
                 return slot;
             }
-            min = low;
-            max = high;
+            minV = low;
+            maxV = high;
         }
         return limit;
     }
 
     private Equipment3DImage encode(Equipment3DAtlas atlas) {
-        int count = this.faces.size();
-        int minimum = Math.max(HEADER + this.controls.length + count, this.active * CALIBRATION);
-        double min = 1;
-        int lastRow = 0;
-        boolean sparse = !this.masked && !this.animated;
+        int faceCount = this.faces.size();
+        int minimumWidth = Math.max(HEADER + this.controls.length + faceCount, this.active * CALIBRATION);
+        double minV = 1;
+        int lastRowExclusive = 0;
+        // 动画和遮罩依赖原图集的 UV 坐标，只有不带遮罩的静态层可以从顶部裁剪
+        boolean crop = !this.masked && !this.animated;
+        boolean sparse = crop;
         for (Quad quad : this.faces) {
             Region region = quad.region();
-            minimum = Math.max(minimum, region.width());
-            double bottom = 0;
+            minimumWidth = Math.max(minimumWidth, region.width());
+            double maxV = 0;
             for (double[] uv : quad.face().uv()) {
                 double v = (uv[1] * region.height() + region.top()) / atlas.height;
-                min = Math.min(min, v);
-                bottom = Math.max(bottom, v);
+                minV = Math.min(minV, v);
+                maxV = Math.max(maxV, v);
                 if (uv[0] > 1) {
-                    minimum = atlas.width;
+                    minimumWidth = atlas.width;
                 }
                 if (!(uv[0] >= 0 && uv[0] <= 1 && uv[1] >= 0 && uv[1] <= 1)) {
                     sparse = false;
                 }
             }
             if (region.animation() == null) {
-                lastRow = Math.max(lastRow, (int) (bottom * atlas.height) + region.maskOffset() + 2);
+                lastRowExclusive = Math.max(lastRowExclusive, (int) (maxV * atlas.height) + region.maskOffset() + 2);
             }
         }
-        // UV quantization and glint use the original dimensions. Animated faces fetch their frames directly.
-        boolean crop = !this.masked && !this.animated;
-        int from = crop ? Math.max(0, (int) (min * atlas.height) - 1) : 0;
-        int to = Math.min(atlas.height, lastRow);
-        int height = to - from;
-        int logicalHeight = crop ? height : atlas.height;
-        boolean uniqueSides = this.neighbour && this.active == 1 && count > 1;
-        if (uniqueSides && lastRow >= atlas.height + 2 && height < 65535) {
-            // Keep UV jitter at the bottom edge from sampling another face's packed vertices.
-            height++;
+        // 带动画的面直接从帧表取样，实际复制的行数可以小于 UV 量化和附魔光效使用的逻辑高度
+        int from = crop ? Math.max(0, (int) (minV * atlas.height) - 1) : 0;
+        int to = Math.min(atlas.height, lastRowExclusive);
+        int textureRows = to - from;
+        int logicalHeight = crop ? textureRows : atlas.height;
+        boolean uniqueSides = this.neighbour && this.active == 1 && faceCount > 1;
+        if (uniqueSides && lastRowExclusive >= atlas.height + 2 && textureRows < 65535) {
+            // 底部留一行空白，避免 UV 抖动时采到紧随贴图的顶点数据
+            textureRows++;
         }
-        int length = count * 12;
+        // 每个面有 4 个顶点，每个顶点用 2 个像素存坐标、1 个像素存 UV
+        int vertexTexels = faceCount * 12;
         int calibrationLength = this.active * CALIBRATION;
-        int originalRows = Math.ceilDiv(length, atlas.width);
-        // Preserve the height of static layers to avoid changing interpolation at texel boundaries.
-        // The last partial vertex row can share the free space before the calibration records.
+        int originalVertexRows = Math.ceilDiv(vertexTexels, atlas.width);
+        // 静态层缩窄时保持总高度不变，避免改变像素边界的插值结果
+        // 顶点数据超出的部分可放到校准记录前的空位
         if (crop) {
-            minimum = Math.max(minimum, Math.ceilDiv(length + calibrationLength, originalRows + 1));
+            minimumWidth = Math.max(minimumWidth, Math.ceilDiv(vertexTexels + calibrationLength, originalVertexRows + 1));
         }
-        int width = Math.clamp((long) Integer.highestOneBit(minimum - 1) << 1, 32, atlas.width);
-        int positions = 2 + height;
-        int end = positions + (crop ? originalRows : Math.ceilDiv(length, width));
-        int glintHeight = 2 + logicalHeight + originalRows;
+        int width = Math.clamp((long) Integer.highestOneBit(minimumWidth - 1) << 1, 32, atlas.width);
+        int vertexStartRow = 2 + textureRows;
+        int geometryHeight = vertexStartRow + (crop ? originalVertexRows : Math.ceilDiv(vertexTexels, width));
+        int glintHeight = 2 + logicalHeight + originalVertexRows;
         Equipment3DImage image = this.animated
-                ? new Equipment3DAnimationTable().allocate(width, end, this.faces, glintHeight, atlas.width)
-                : new Equipment3DImage(width, end, new int[Math.multiplyExact(width, end)]);
-        width = image.width();
-        int[] pixels = image.pixels();
+                ? new Equipment3DAnimationTable().allocate(width, geometryHeight, this.faces, glintHeight, atlas.width)
+                : new Equipment3DImage(width, geometryHeight, new int[Math.multiplyExact(width, geometryHeight)]);
         if (!this.animated) {
-            pixels[GLINT_HEIGHT] = glintHeight;
+            image.pixels()[GLINT_HEIGHT] = glintHeight;
         }
-        // Row zero holds the header, one control per carrier and one normal per face.
-        // Calibration records grow backwards from the end of row one.
-        int shift = width <= 256 ? Integer.numberOfTrailingZeros(width) - 4 : 0;
-        int layer = Equipment3DProfile.layerId(this.piece.layer()) | shift << 5;
-        pixels[0] = MARKER;
-        int carriers = this.boxes.size() | (uniqueSides ? UNIQUE_SIDES : 0);
-        pixels[1] = layer << 16 | carriers << 8 | this.piece.carrierUv()[0] | this.piece.carrierUv()[1] << 24;
-        pixels[2] = pair(logicalHeight, height);
-        if (atlas.width > Math.max(256, width)) {
-            // Pointers use RGB. Store the original UV width in their two spare alpha bytes.
-            pixels[1] |= LOGICAL_WIDTH << 8;
-            pixels[ANIMATION_POINTER] |= (atlas.width >>> 8) << 24;
-            pixels[GLINT_HEIGHT] |= atlas.width << 24;
-        }
-        System.arraycopy(this.controls, 0, pixels, HEADER, this.controls.length);
-        System.arraycopy(this.calibration, this.calibration.length - calibrationLength, pixels, 2 * width - calibrationLength, calibrationLength);
+        this.writeMetadata(image, atlas.width, logicalHeight, textureRows, uniqueSides);
         if (sparse) {
-            if (this.rowBounds == null || this.rowBounds.length < height * 2) {
-                this.rowBounds = new int[height * 2];
+            if (this.rowBounds == null || this.rowBounds.length < textureRows * 2) {
+                this.rowBounds = new int[textureRows * 2];
             } else {
-                Arrays.fill(this.rowBounds, 0, height * 2, 0);
+                Arrays.fill(this.rowBounds, 0, textureRows * 2, 0);
             }
         }
         int[] bounds = sparse ? this.rowBounds : null;
         this.writeGeometry(
                 atlas,
                 image,
-                positions * width,
+                vertexStartRow * image.width(),
                 from,
                 logicalHeight,
                 bounds
         );
         atlas.copyRows(image, from, to, bounds);
         return image;
+    }
+
+    private void writeMetadata(Equipment3DImage image, int atlasWidth, int logicalHeight, int textureRows, boolean uniqueSides) {
+        // 首行依次存放图层参数、各载体的控制信息和各面的法线，第二行从右往左写入校准记录
+        int width = image.width();
+        int[] pixels = image.pixels();
+        int shift = width <= 256 ? Integer.numberOfTrailingZeros(width) - 4 : 0;
+        int layer = Equipment3DProfile.layerId(this.piece.layer()) | shift << 5;
+        pixels[0] = MARKER;
+        int carriers = this.boxes.size() | (uniqueSides ? UNIQUE_SIDES : 0);
+        pixels[1] = layer << 16 | carriers << 8 | this.piece.carrierUv()[0] | this.piece.carrierUv()[1] << 24;
+        pixels[2] = pair(logicalHeight, textureRows);
+        if (atlasWidth > Math.max(256, width)) {
+            // 动画表地址和附魔光效高度只占 RGB，两个空闲的 A 通道分别存原图集宽度的高、低字节
+            pixels[1] |= LOGICAL_WIDTH << 8;
+            pixels[ANIMATION_POINTER] |= (atlasWidth >>> 8) << 24;
+            pixels[GLINT_HEIGHT] |= atlasWidth << 24;
+        }
+        int calibrationLength = this.active * CALIBRATION;
+        System.arraycopy(this.controls, 0, pixels, HEADER, this.controls.length);
+        System.arraycopy(this.calibration, this.calibration.length - calibrationLength, pixels, 2 * width - calibrationLength, calibrationLength);
     }
 
     private void writeGeometry(
@@ -295,7 +305,7 @@ final class Equipment3DLayer {
                 cursor += 3;
             }
             if (bounds != null) {
-                // Keep a texel on both sides of the quantized UVs for filtering and vertex jitter.
+                // 量化后的 UV 范围四周各多留一个像素，给纹理过滤和顶点抖动留出采样余量
                 int left = Math.max(0, (int) ((long) minU * atlas.width / 65535) - 1);
                 int right = Math.min(image.width(), (int) Math.ceilDiv((long) maxU * atlas.width, 65535) + 1);
                 int top = Math.max(0, (int) ((long) minV * logicalHeight / 65535) - 1);
@@ -330,6 +340,7 @@ final class Equipment3DLayer {
     }
 
     private static void writePosition(int[] pixels, int offset, double[] position) {
+        // 每个坐标占 20 位，Y 跨两个像素存放，右旋 8 位将着色器读取的 RGBA 转为 Java 的 ARGB
         int x = coordinate(position[0]);
         int y = coordinate(position[1]);
         int z = coordinate(position[2]);
@@ -338,7 +349,7 @@ final class Equipment3DLayer {
     }
 
     private static int normal(double[] a, double[] b, double[] c) {
-        // Octahedral normals must use the same quantized coordinates the shader decodes.
+        // 八面体编码前先用量化后的坐标计算法线，确保法线与着色器解码出的顶点一致
         double ux = coordinate(a[0]) - coordinate(b[0]);
         double uy = coordinate(a[1]) - coordinate(b[1]);
         double uz = coordinate(a[2]) - coordinate(b[2]);

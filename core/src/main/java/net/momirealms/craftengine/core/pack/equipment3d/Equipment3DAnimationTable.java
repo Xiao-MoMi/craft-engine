@@ -17,50 +17,51 @@ final class Equipment3DAnimationTable {
     private static final int HEADER = 4;
 
     Equipment3DImage allocate(int width, int geometryHeight, List<Quad> faces, int glintHeight, int logicalWidth) {
-        Map<Region, Integer> clips = new IdentityHashMap<>();
+        // 表头为每个面预留一个指针，引用同一贴图区域的面共用一份动画序列
+        Map<Region, Integer> clipOffsets = new IdentityHashMap<>();
         List<Region> ordered = new ArrayList<>();
-        int cursor = faces.size();
-        int original = cursor;
-        int rows = 0;
+        int tableTexels = faces.size();
+        int glintTableTexels = tableTexels;
+        int frameRows = 0;
         for (Quad face : faces) {
             Region clip = face.clip();
-            if (clip != null && clips.putIfAbsent(clip, cursor) == null) {
+            if (clip != null && clipOffsets.putIfAbsent(clip, tableTexels) == null) {
                 ordered.add(clip);
                 Sequence sequence = clip.animation();
-                cursor += HEADER + sequence.steps.length + sequence.maskRows.length;
-                original += 5 + sequence.animation.steps().size() + sequence.animation.frames().size() * 3;
-                rows = Math.addExact(rows, Math.multiplyExact(sequence.count + sequence.masks.size(), clip.height()));
+                tableTexels += HEADER + sequence.steps.length + sequence.maskRows.length;
+                // 附魔光效按原始表布局投影，未播放的源帧和独立遮罩也要计入偏移
+                glintTableTexels += 5 + sequence.animation.steps().size() + sequence.animation.frames().size() * 3;
+                frameRows = Math.addExact(frameRows, Math.multiplyExact(sequence.count + sequence.masks.size(), clip.height()));
             }
         }
 
-        int firstRow = geometryHeight + Math.ceilDiv(cursor, width);
-        if (firstRow + rows > 16384 && width < 256) {
-            // A long sequence can need more table rows than fit in a narrow texture.
-            int texels = faces.size() * 12;
-            geometryHeight += Math.ceilDiv(texels, 256) - Math.ceilDiv(texels, width);
+        int firstRow = geometryHeight + Math.ceilDiv(tableTexels, width);
+        if (firstRow + frameRows > 16384 && width < 256) {
+            // 长序列在窄贴图中可能超出高度上限，增宽后重新计算顶点和动画表的行数
+            int vertexTexels = faces.size() * 12;
+            geometryHeight += Math.ceilDiv(vertexTexels, 256) - Math.ceilDiv(vertexTexels, width);
             width = 256;
-            firstRow = geometryHeight + Math.ceilDiv(cursor, width);
+            firstRow = geometryHeight + Math.ceilDiv(tableTexels, width);
         }
-        int start = Math.multiplyExact(width, geometryHeight);
-        if (width > 16384 || rows > 16384 - firstRow || start + cursor > 0xffffff) {
+        int tableStart = Math.multiplyExact(width, geometryHeight);
+        if (width > 16384 || frameRows > 16384 - firstRow || tableStart + tableTexels > 0xffffff) {
             throw new IllegalArgumentException("The animation exceeds the shader's texture size or address limit");
         }
 
-        int height = firstRow + rows;
+        int height = firstRow + frameRows;
         int[] pixels = new int[width * height];
-        pixels[Equipment3DLayer.ANIMATION_POINTER] = start;
+        pixels[Equipment3DLayer.ANIMATION_POINTER] = tableStart;
         for (int i = 0; i < faces.size(); i++) {
             Region clip = faces.get(i).clip();
             if (clip != null) {
-                pixels[start + i] = start + clips.get(clip);
+                pixels[tableStart + i] = tableStart + clipOffsets.get(clip);
             }
         }
-        // Glint projects the original full-size table, including unused source frames and separate masks.
-        int glintRow = glintHeight + Math.ceilDiv(original, logicalWidth);
+        int glintRow = glintHeight + Math.ceilDiv(glintTableTexels, logicalWidth);
         Equipment3DImage image = new Equipment3DImage(width, height, pixels);
         for (Region clip : ordered) {
             Sequence sequence = clip.animation();
-            sequence.write(image, start + clips.get(clip), clip, firstRow, glintRow);
+            sequence.write(image, tableStart + clipOffsets.get(clip), clip, firstRow, glintRow);
             firstRow += (sequence.count + sequence.masks.size()) * clip.height();
             glintRow += sequence.logicalFrames * clip.height();
         }
@@ -68,7 +69,7 @@ final class Equipment3DAnimationTable {
         return image;
     }
 
-    // Prepared once per source texture. Every layer lays the used frames out in first-playback order.
+    // 每张源贴图只解析一次播放序列，各层按帧首次出现的顺序写入实际用到的帧
     static final class Sequence {
         private static final int[] EMPTY = new int[0];
         private final Animation animation;
@@ -91,6 +92,7 @@ final class Equipment3DAnimationTable {
                 uniform &= step.end() == (i + 1) * duration;
                 ordered &= step.frame() == i;
             }
+            // 源帧到贴图帧的映射从 1 开始编号，0 表示该帧尚未分配位置
             int[] indices = ordered ? EMPTY : new int[animation.frames().size()];
             this.source = ordered ? EMPTY : new int[length];
             int used = 0;
@@ -105,6 +107,7 @@ final class Equipment3DAnimationTable {
             this.count = ordered ? length : used;
             boolean sequential = this.count == length;
             this.flags = (uniform ? UNIFORM_DURATION : 0) | (sequential ? SEQUENTIAL_FRAMES : 0) | (animation.interpolate() ? INTERPOLATE : 0);
+            // 帧时长相同且没有重复帧时，着色器可以从播放时间直接算出帧号
             this.steps = uniform && sequential ? EMPTY : new int[length];
             for (int i = 0; i < this.steps.length; i++) {
                 Step step = animation.steps().get(i);
@@ -122,29 +125,30 @@ final class Equipment3DAnimationTable {
             this.maskRows = new int[this.count];
             this.masks = new ArrayList<>();
             Map<Mask, Integer> unique = new HashMap<>();
-            int logical = 0;
-            int repeating = (emission != null && emission.size() > 1 ? 1 : 0) + (tint != null && tint != emission && tint.size() > 1 ? 1 : 0);
-            int initial = (emission == null ? 0 : 1) + (tint == null || tint == emission ? 0 : 1);
-            int mask = 0;
+            int logicalFrame = 0;
+            int animatedMasks = (emission != null && emission.size() > 1 ? 1 : 0) + (tint != null && tint != emission && tint.size() > 1 ? 1 : 0);
+            int initialMasks = (emission == null ? 0 : 1) + (tint == null || tint == emission ? 0 : 1);
+            int maskIndex = 0;
             for (int i = 0; i < this.count; i++) {
-                if (i == 0 || repeating != 0) {
+                if (i == 0 || animatedMasks != 0) {
                     int source = this.frame(i);
                     Mask merged = new Mask(frameAt(emission, source), frameAt(tint, source));
-                    mask = 0;
+                    maskIndex = 0;
                     if (!merged.empty()) {
                         Integer previous = unique.putIfAbsent(merged, this.masks.size() + 1);
                         if (previous == null) {
                             this.masks.add(merged);
-                            mask = this.masks.size();
+                            maskIndex = this.masks.size();
                         } else {
-                            mask = previous;
+                            maskIndex = previous;
                         }
                     }
                 }
-                this.maskRows[i] = logical << 16 | mask;
-                logical += 1 + (i == 0 ? initial : repeating);
+                // 高 16 位保留附魔光效的逻辑帧偏移，低 16 位指向去重后的遮罩，0 表示无遮罩
+                this.maskRows[i] = logicalFrame << 16 | maskIndex;
+                logicalFrame += 1 + (i == 0 ? initialMasks : animatedMasks);
             }
-            this.logicalFrames = logical;
+            this.logicalFrames = logicalFrame;
         }
 
         private int frame(int index) {
@@ -163,7 +167,7 @@ final class Equipment3DAnimationTable {
             pixels[top] = pair(height, clip.top());
             pixels[top + 1] = pair(glintRow, firstRow);
             pixels[top + 2] = pair(this.animation.duration(), this.animation.steps().size());
-            // The virtual glint atlas can be taller than 65535 rows. Frame offsets stay below 3 * 16384.
+            // 附魔光效的起始行可能超过 65535，将高位存进标志字节的空闲位，各帧的相对行偏移仍可用 16 位表示
             pixels[top + 3] = (this.flags | (glintRow >>> 16) << 3) << 24 | masks;
             System.arraycopy(this.steps, 0, pixels, top + HEADER, this.steps.length);
 
