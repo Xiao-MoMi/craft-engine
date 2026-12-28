@@ -2559,16 +2559,16 @@ templates:
       appearances:
         facing=north,${shelf_properties}:
           state: ${shelf_base_block}[facing=north,${shelf_properties}]
-          entity_renderer: {item: '${model_item}', yaw: -180}
+          entity_renderer: {item: '${model_item}', yaw: -180, scale: '${shelf_scale:-"1,1,1"}'}
         facing=east,${shelf_properties}:
           state: ${shelf_base_block}[facing=east,${shelf_properties}]
-          entity_renderer: {item: '${model_item}', yaw: -90}
+          entity_renderer: {item: '${model_item}', yaw: -90, scale: '${shelf_scale:-"1,1,1"}'}
         facing=south,${shelf_properties}:
           state: ${shelf_base_block}[facing=south,${shelf_properties}]
-          entity_renderer: {item: '${model_item}', yaw: 0}
+          entity_renderer: {item: '${model_item}', yaw: 0, scale: '${shelf_scale:-"1,1,1"}'}
         facing=west,${shelf_properties}:
           state: ${shelf_base_block}[facing=west,${shelf_properties}]
-          entity_renderer: {item: '${model_item}', yaw: 90}
+          entity_renderer: {item: '${model_item}', yaw: 90, scale: '${shelf_scale:-"1,1,1"}'}
       variants:
         facing=north,${shelf_properties}::appearance: facing=north,${shelf_properties}
         facing=east,${shelf_properties}::appearance: facing=east,${shelf_properties}

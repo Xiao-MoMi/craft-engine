@@ -607,14 +607,20 @@ config_factory#basic:
           settings:
             fuel_time: ${wood_fuel_time:-300}
           model:
-            path: ${asset_path_prefix}${tree_type}_shelf
-            generation:
-              parent: minecraft:block/custom/shelf
-              textures:
-                planks: ${asset_path_prefix}${tree_type}_planks
-                board: ${asset_path_prefix}stripped_${tree_type}_log
-                end: ${asset_path_prefix}stripped_${tree_type}_log_top
-                trim: ${asset_path_prefix}${tree_type}_log
+            type: minecraft:select
+            property: minecraft:display_context
+            cases:
+              - when: none
+                model:
+                  template: default:model/shelf
+                  arguments::shelf_panel: unpowered
+            fallback:
+              path: ${asset_path_prefix}${tree_type}_shelf_inventory
+              generation:
+                parent: minecraft:block/template_shelf_inventory
+                textures:
+                  all: ${asset_path_prefix}${tree_type}_shelf
+                  particle: ${asset_path_prefix}stripped_${tree_type}_log
           behavior:
             type: block_item
             block:
@@ -629,39 +635,27 @@ config_factory#basic:
                 arguments:
                   shelf_base_block: ${shelf_type:-oak}_shelf
                   shelf_item: ${namespace}:${tree_type}_shelf
+                  shelf_scale: 1.005,1,0.992
         ${namespace}:${tree_type}_shelf_powered_unconnected:
           data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
           model:
-            path: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
-            generation:
-              parent: ${asset_path_prefix}${tree_type}_shelf
-              textures:
-                signal: minecraft:block/redstone_block
+            template: default:model/shelf
+            arguments::shelf_panel: unconnected
         ${namespace}:${tree_type}_shelf_powered_left:
           data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
           model:
-            path: ${asset_path_prefix}${tree_type}_shelf_powered_left
-            generation:
-              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
-              textures:
-                right: '#signal'
+            template: default:model/shelf
+            arguments::shelf_panel: left
         ${namespace}:${tree_type}_shelf_powered_center:
           data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
           model:
-            path: ${asset_path_prefix}${tree_type}_shelf_powered_center
-            generation:
-              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
-              textures:
-                left: '#signal'
-                right: '#signal'
+            template: default:model/shelf
+            arguments::shelf_panel: center
         ${namespace}:${tree_type}_shelf_powered_right:
           data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
           model:
-            path: ${asset_path_prefix}${tree_type}_shelf_powered_right
-            generation:
-              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
-              textures:
-                left: '#signal'
+            template: default:model/shelf
+            arguments::shelf_panel: right
     blocks:
       ${namespace}:${tree_type}_sign:
         loot::template: default:loot_table/self
@@ -887,6 +881,24 @@ config_factory#basic:
           result:
             id: ${namespace}:${tree_type}_shelf
             count: 6
+
+templates:
+  $$>=1.21.9:
+    default:model/shelf:
+      type: minecraft:composite
+      models:
+        - path: ${asset_path_prefix}${tree_type}_shelf
+          generation:
+            parent: minecraft:block/custom/shelf
+            textures:
+              all: ${asset_path_prefix}${tree_type}_shelf
+              particle: ${asset_path_prefix}stripped_${tree_type}_log
+        - path: ${asset_path_prefix}${tree_type}_shelf_${shelf_panel}
+          generation:
+            parent: minecraft:block/template_shelf_${shelf_panel}
+            textures:
+              all: ${asset_path_prefix}${tree_type}_shelf
+              particle: ${asset_path_prefix}stripped_${tree_type}_log
 
 # As there is a shortage of available states for slabs and stairs, an independent factory is set up to generate them
 $$>=1.20.3:
