@@ -6,12 +6,7 @@ import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Mask
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.BitSet;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 final class Equipment3DAtlas {
     final int width;

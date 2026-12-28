@@ -4,27 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Cube;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.FaceDef;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Group;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Node;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Texture;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Transform;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.*;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-import static net.momirealms.craftengine.core.util.GsonHelper.getAsBoolean;
-import static net.momirealms.craftengine.core.util.GsonHelper.getAsDouble;
-import static net.momirealms.craftengine.core.util.GsonHelper.getAsInt;
-import static net.momirealms.craftengine.core.util.GsonHelper.getAsString;
+import static net.momirealms.craftengine.core.util.GsonHelper.*;
 
 final class Equipment3DModelParser {
     private static final JsonObject EMPTY_OBJECT = new JsonObject();

@@ -8,11 +8,7 @@ import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Mask
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Step;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 final class Equipment3DAnimationTable {
     private static final int UNIFORM_DURATION = 1;

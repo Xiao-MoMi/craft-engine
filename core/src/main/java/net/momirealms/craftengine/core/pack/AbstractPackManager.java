@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.core.pack;
 
-import com.google.common.hash.HashCode;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import com.google.gson.*;
@@ -12,11 +11,7 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.font.BitmapImage;
 import net.momirealms.craftengine.core.font.Font;
 import net.momirealms.craftengine.core.item.ItemKeys;
-import net.momirealms.craftengine.core.item.equipment.ComponentBasedEquipment;
-import net.momirealms.craftengine.core.item.equipment.Equipment;
-import net.momirealms.craftengine.core.item.equipment.EquipmentLayerType;
-import net.momirealms.craftengine.core.item.equipment.ModelBasedEquipment;
-import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
+import net.momirealms.craftengine.core.item.equipment.*;
 import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
@@ -26,7 +21,6 @@ import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DImageCache;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DPackGenerator;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.pack.host.ResourcePackHost;
@@ -166,7 +160,6 @@ public abstract class AbstractPackManager implements PackManager {
     private Map<Path, CachedAssetFile> cachedAssetFiles = Collections.emptyMap();
     private final Map<Path, CachedResourceArchive> resourceArchives = new HashMap<>();
     private final PackOptimizationCache optimizationCache = new PackOptimizationCache(0);
-    private Equipment3DImageCache equipmentImageCache;
     protected ZipGenerator zipGenerator;
     protected volatile ResourcePackHost resourcePackHost = NoneHost.INSTANCE;
     private volatile Map<String, ResourcePackHost> resourcePackHosts = Map.of();
@@ -449,7 +442,6 @@ public abstract class AbstractPackManager implements PackManager {
         this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
-        this.equipmentImageCache = null;
         this.selectedPacks.clear();
         this.packPreferences.clear();
         SelfHostHttpServer.instance().disable();
@@ -886,7 +878,7 @@ public abstract class AbstractPackManager implements PackManager {
         }
     }
 
-    private GeneratedPack generatePackAssets(PackGenerationOptions options, Map<Path, HashCode> generatedPngs) throws IOException {
+    private GeneratedPack generatePackAssets(PackGenerationOptions options) throws IOException {
         TranslationManager.info("resource_pack.generation_started");
         Timestamp timestamp = new Timestamp();
         // Create cache data
@@ -928,7 +920,7 @@ public abstract class AbstractPackManager implements PackManager {
             this.generateCustomSounds(generatedPackPath);
             this.generateClientLang(generatedPackPath);
             List<Overlay> generatedOverlays = new ArrayList<>();
-            this.generateEquipments(generatedPackPath, generatedOverlays::add, this.plugin.itemManager().equipments().values(), generatedPngs);
+            this.generateEquipments(generatedPackPath, generatedOverlays::add, this.plugin.itemManager().equipments().values());
             this.generateParticle(generatedPackPath);
             this.generateAtlases(generatedPackPath);
             OffsetBlockModel.generateAll(generatedPackPath, this.plugin.blockManager().offsetBlockModels());
@@ -1119,7 +1111,6 @@ public abstract class AbstractPackManager implements PackManager {
 
     private final class WorkflowRun implements PackWorkflowContext, AutoCloseable {
         private GeneratedPack pack;
-        private final Map<Path, HashCode> generatedPngs = new HashMap<>();
         private final ZipGenerator generator;
         private final boolean protection;
 
@@ -1146,8 +1137,7 @@ public abstract class AbstractPackManager implements PackManager {
 
         @Override
         public void generate(PackGenerationOptions options) throws IOException {
-            this.generatedPngs.clear();
-            this.pack = generatePackAssets(options, this.generatedPngs);
+            this.pack = generatePackAssets(options);
         }
 
         @Override
@@ -1157,7 +1147,6 @@ public abstract class AbstractPackManager implements PackManager {
             // 成功读取新包后再替换，避免加载失败时丢失原有工作流资源。
             GeneratedPack previous = this.pack;
             this.pack = loaded;
-            this.generatedPngs.clear();
             if (previous != null) previous.close();
             TranslationManager.info("resource_pack.zip_loaded", path, String.valueOf(timestamp.deltaMillis()));
         }
@@ -1211,7 +1200,7 @@ public abstract class AbstractPackManager implements PackManager {
 
         @Override
         public void optimize() {
-            optimizeResourcePack(this.pack.path(), this.generatedPngs);
+            optimizeResourcePack(this.pack.path());
         }
 
         @Override
@@ -1377,7 +1366,7 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     @SuppressWarnings("DuplicatedCode")
-    private void optimizeResourcePack(Path path, Map<Path, HashCode> generatedPngs) {
+    private void optimizeResourcePack(Path path) {
         Timestamp timestamp = new Timestamp();
         this.optimizationCache.setMaximumBytes(Config.optimizationCacheSize());
         Path optimizationCachePath = this.plugin.dataFolderPath().resolve("cache").resolve("pack_optimization.bin");
@@ -1598,7 +1587,7 @@ public abstract class AbstractPackManager implements PackManager {
                 try {
                     byte[] previousImageBytes = Files.readAllBytes(imagePath);
                     PackOptimizationCache.Optimizer optimizer = () -> optimizeImage(imagePath, previousImageBytes, zopfliIterations);
-                    byte[] optimized = this.optimizationCache.optimize(PackOptimizationCache.Type.PNG, zopfliIterations, previousImageBytes, generatedPngs.get(imagePath), optimizer);
+                    byte[] optimized = this.optimizationCache.optimize(PackOptimizationCache.Type.PNG, zopfliIterations, previousImageBytes, optimizer);
                     previousBytes.addAndGet(previousImageBytes.length);
                     if (optimized.length < previousImageBytes.length) {
                         afterBytes.addAndGet(optimized.length);
@@ -1773,7 +1762,7 @@ public abstract class AbstractPackManager implements PackManager {
         }
     }
 
-    void generateEquipments(Path generatedPackPath, Consumer<Overlay> callback, Collection<Equipment> equipments, Map<Path, HashCode> generatedPngs) {
+    void generateEquipments(Path generatedPackPath, Consumer<Overlay> callback, Collection<Equipment> equipments) {
         EquipmentTextures textures = new EquipmentTextures();
         List<ModelBasedEquipment> models = new ArrayList<>();
         // asset id + 是否有上身 + 是否有腿
@@ -1801,11 +1790,8 @@ public abstract class AbstractPackManager implements PackManager {
 
         // 生成3d盔甲
         if (!models.isEmpty()) {
-            if (this.equipmentImageCache == null) {
-                this.equipmentImageCache = new Equipment3DImageCache();
-            }
             Equipment3DPackGenerator generator = new Equipment3DPackGenerator(generatedPackPath, Config.packMaxVersion(), Config.equipment3DOptions(), Config::createOverlayFolderName);
-            generator.generate(models, callback, this.equipmentImageCache, Config.optimizeTexture() && Config.zopfliIterations() == 0 ? generatedPngs : null);
+            generator.generate(models, callback);
         }
 
         if (!collectedTrims.isEmpty()) {

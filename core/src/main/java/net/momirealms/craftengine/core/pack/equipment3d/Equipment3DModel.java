@@ -4,11 +4,7 @@ import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DProfile.Piece;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 record Equipment3DModel(
         Equipment3DProfile profile,

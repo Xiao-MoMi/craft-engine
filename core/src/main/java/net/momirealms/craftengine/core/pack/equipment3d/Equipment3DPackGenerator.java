@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
-import com.google.common.hash.HashCode;
 import com.google.gson.JsonIOException;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -46,10 +45,6 @@ public final class Equipment3DPackGenerator {
     }
 
     public void generate(Collection<ModelBasedEquipment> equipments, Consumer<Overlay> callback) {
-        this.generate(equipments, callback, new Equipment3DImageCache(), null);
-    }
-
-    public void generate(Collection<ModelBasedEquipment> equipments, Consumer<Overlay> callback, Equipment3DImageCache cache, @Nullable Map<Path, HashCode> generated) {
         if (equipments.isEmpty() || this.maximum.isBelow(MinecraftVersion.V1_21_6)) {
             return;
         }
@@ -61,7 +56,7 @@ public final class Equipment3DPackGenerator {
         ordered.sort(Comparator.comparing(equipment -> equipment.assetId().asString()));
         boolean hasLayers = false;
         Equipment3DCemWriter.Variants variants = new Equipment3DCemWriter.Variants(this.root);
-        try (Equipment3DLayerWriter writer = new Equipment3DLayerWriter(cache, generated)) {
+        try (Equipment3DLayerWriter writer = new Equipment3DLayerWriter()) {
             for (ModelBasedEquipment equipment : ordered) {
                 try {
                     hasLayers |= this.generateSet(equipment, variants, writer);

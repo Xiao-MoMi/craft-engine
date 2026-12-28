@@ -1,17 +1,9 @@
 package net.momirealms.craftengine.core.plugin.command;
 
-import net.momirealms.craftengine.core.plugin.command.parser.ArgumentParser;
-import net.momirealms.craftengine.core.plugin.command.parser.BooleanParser;
-import net.momirealms.craftengine.core.plugin.command.parser.EnumParser;
-import net.momirealms.craftengine.core.plugin.command.parser.NumberParser;
-import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
+import net.momirealms.craftengine.core.plugin.command.parser.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.Consumer;
 
 public final class Command {
