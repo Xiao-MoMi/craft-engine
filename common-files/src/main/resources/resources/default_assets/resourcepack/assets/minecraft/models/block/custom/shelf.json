@@ -1,0 +1,67 @@
+{
+  "parent": "minecraft:block/template_shelf_inventory",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#planks",
+    "left": "#trim",
+    "signal": "#trim",
+    "right": "#trim"
+  },
+  "elements": [
+    {
+      "from": [-0.04, 4.04, 12.96],
+      "to": [16.04, 11.96, 16.04],
+      "faces": {
+        "north": { "uv": [0, 4, 16, 12], "texture": "#board" },
+        "south": { "uv": [0, 4, 16, 12], "texture": "#planks" },
+        "west": { "uv": [0, 4, 3, 12], "texture": "#end" },
+        "east": { "uv": [13, 4, 16, 12], "texture": "#end" }
+      }
+    },
+    {
+      "from": [-0.04, 11.96, 10.96],
+      "to": [16.04, 16.04, 16.04],
+      "faces": {
+        "north": { "uv": [0, 0, 16, 4], "texture": "#planks" },
+        "south": { "uv": [0, 0, 16, 4], "texture": "#planks" },
+        "west": { "uv": [0, 0, 5, 4], "texture": "#end" },
+        "east": { "uv": [11, 0, 16, 4], "texture": "#end" },
+        "up": { "uv": [0, 0, 16, 5], "texture": "#board" },
+        "down": { "uv": [0, 11, 16, 16], "texture": "#trim" }
+      }
+    },
+    {
+      "from": [-0.04, -0.04, 10.96],
+      "to": [16.04, 4.04, 16.04],
+      "faces": {
+        "north": { "uv": [0, 12, 16, 16], "texture": "#planks" },
+        "south": { "uv": [0, 12, 16, 16], "texture": "#planks" },
+        "west": { "uv": [0, 12, 5, 16], "texture": "#end" },
+        "east": { "uv": [11, 12, 16, 16], "texture": "#end" },
+        "up": { "uv": [0, 4, 16, 9], "texture": "#board" },
+        "down": { "uv": [0, 11, 16, 16], "texture": "#board" }
+      }
+    },
+    {
+      "from": [9, 1, 10.92],
+      "to": [16, 2, 10.96],
+      "faces": {
+        "north": { "uv": [0, 8, 7, 9], "texture": "#left" }
+      }
+    },
+    {
+      "from": [7, 1, 10.92],
+      "to": [9, 3, 10.96],
+      "faces": {
+        "north": { "uv": [7, 7, 9, 9], "texture": "#signal" }
+      }
+    },
+    {
+      "from": [0, 1, 10.92],
+      "to": [7, 2, 10.96],
+      "faces": {
+        "north": { "uv": [9, 8, 16, 9], "texture": "#right" }
+      }
+    }
+  ]
+}

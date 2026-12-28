@@ -6,7 +6,7 @@
 # The configuration is not rigid; you can add new options at any time, as long as you understand how the template works.
 
 # The basic factory includes the generation of the following configurations:
-# log, stripped_log, wood, stripped_wood, sapling, planks, trapdoor, door, fence, fence_gate, pressure_plate, button, sign, hanging_sign
+# log, stripped_log, wood, stripped_wood, sapling, planks, trapdoor, door, fence, fence_gate, pressure_plate, button, sign, hanging_sign, shelf
 config_factory#basic:
   instances:
     - namespace: default
@@ -19,11 +19,12 @@ config_factory#basic:
       replaced_door_type: oak
       # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, poplar, bamboo, warped, crimson
       replaced_fence_gate_type: oak
-      # Optional base fence/button/sign type
+      # Optional base fence/button/sign/shelf type
       # They are based on the block entity renderer, so the base block is not that important.
       fence_type: oak
       button_type: oak
       sign_type: oak
+      shelf_type: oak
       # If leaves can be tinted by biomes
       leaves_tintable: true
       default_leaves_color: "#48B358"
@@ -599,6 +600,68 @@ config_factory#basic:
             textures:
               board: ${asset_path_prefix}stripped_${tree_type}_log
               end: ${asset_path_prefix}stripped_${tree_type}_log_top
+      $$>=1.21.9:
+        ${namespace}:${tree_type}_shelf:
+          category: ${namespace}:${tree_type}_tree
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          settings:
+            fuel_time: ${wood_fuel_time:-300}
+          model:
+            path: ${asset_path_prefix}${tree_type}_shelf
+            generation:
+              parent: minecraft:block/custom/shelf
+              textures:
+                planks: ${asset_path_prefix}${tree_type}_planks
+                board: ${asset_path_prefix}stripped_${tree_type}_log
+                end: ${asset_path_prefix}stripped_${tree_type}_log_top
+                trim: ${asset_path_prefix}${tree_type}_log
+          behavior:
+            type: block_item
+            block:
+              behavior:
+                type: shelf_block
+              loot::template: default:loot_table/self
+              settings:
+                template: default:settings/shelf
+                map_color: ${wood_map_color:-wood}
+              states:
+                template: default:block_state/shelf
+                arguments:
+                  shelf_base_block: ${shelf_type:-oak}_shelf
+                  shelf_item: ${namespace}:${tree_type}_shelf
+        ${namespace}:${tree_type}_shelf_powered_unconnected:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            path: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
+            generation:
+              parent: ${asset_path_prefix}${tree_type}_shelf
+              textures:
+                signal: minecraft:block/redstone_block
+        ${namespace}:${tree_type}_shelf_powered_left:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            path: ${asset_path_prefix}${tree_type}_shelf_powered_left
+            generation:
+              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
+              textures:
+                right: '#signal'
+        ${namespace}:${tree_type}_shelf_powered_center:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            path: ${asset_path_prefix}${tree_type}_shelf_powered_center
+            generation:
+              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
+              textures:
+                left: '#signal'
+                right: '#signal'
+        ${namespace}:${tree_type}_shelf_powered_right:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            path: ${asset_path_prefix}${tree_type}_shelf_powered_right
+            generation:
+              parent: ${asset_path_prefix}${tree_type}_shelf_powered_unconnected
+              textures:
+                left: '#signal'
     blocks:
       ${namespace}:${tree_type}_sign:
         loot::template: default:loot_table/self
@@ -810,6 +873,20 @@ config_factory#basic:
         result:
           id: ${namespace}:${tree_type}_hanging_sign
           count: 6
+      $$>=1.21.9:
+        ${namespace}:${tree_type}_shelf:
+          type: shaped
+          category: misc
+          group: shelf
+          pattern:
+            - 'LLL'
+            - '   '
+            - 'LLL'
+          ingredients:
+            L: ${namespace}:stripped_${tree_type}_log
+          result:
+            id: ${namespace}:${tree_type}_shelf
+            count: 6
 
 # As there is a shortage of available states for slabs and stairs, an independent factory is set up to generate them
 $$>=1.20.3:

@@ -19,7 +19,7 @@ public final class IntegerProperty extends Property<Integer> {
     public final int max;
 
     private IntegerProperty(String name, int min, int max, int defaultValue) {
-        super(name, Integer.class, defaultValue);
+        super(name, Integer.class, defaultValue, new Range(min, max));
         this.min = min;
         this.max = max;
         this.values = IntImmutableList.toList(IntStream.range(min, max + 1));
@@ -30,6 +30,9 @@ public final class IntegerProperty extends Property<Integer> {
         }
 
         this.setById(byId);
+    }
+
+    private record Range(int min, int max) {
     }
 
     @Override

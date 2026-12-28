@@ -2489,3 +2489,88 @@ templates:
       facing=west,waterlogged=true::appearance: facing=west,waterlogged=true
       facing=north,waterlogged=true::appearance: facing=north,waterlogged=true
       facing=east,waterlogged=true::appearance: facing=east,waterlogged=true
+
+  $$>=1.21.9:
+    default:block_state/shelf:
+      template:
+        - default:block_state/dry_shelf
+        - default:block_state/waterlogged_shelf
+      properties:
+        facing:
+          type: horizontal_direction
+          default: north
+        powered:
+          type: boolean
+          default: false
+        side_chain:
+          type: string
+          values: [unconnected, left, center, right]
+          default: unconnected
+        waterlogged:
+          type: boolean
+          default: false
+    default:block_state/dry_shelf:
+      template: default:block_state/shelf_chain
+      arguments::waterlogged: false
+    default:block_state/waterlogged_shelf:
+      template: default:block_state/shelf_chain
+      arguments::waterlogged: true
+      variants:
+        waterlogged=true:
+          settings:
+            resistance: 1200.0
+            burnable: false
+            fluid_state: water
+
+    default:block_state/shelf_chain:
+      template:
+        - default:block_state/unconnected_shelf
+        - default:block_state/left_shelf
+        - default:block_state/center_shelf
+        - default:block_state/right_shelf
+    default:block_state/unconnected_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: unconnected
+    default:block_state/left_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: left
+    default:block_state/center_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: center
+    default:block_state/right_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: right
+
+    default:block_state/shelf_power:
+      template:
+        - default:block_state/unpowered_shelf
+        - default:block_state/powered_shelf
+    default:block_state/unpowered_shelf:
+      template: default:block_state/shelf_facings
+      arguments:
+        shelf_properties: powered=false,side_chain=${side_chain},waterlogged=${waterlogged}
+        model_item: ${shelf_item}
+    default:block_state/powered_shelf:
+      template: default:block_state/shelf_facings
+      arguments:
+        shelf_properties: powered=true,side_chain=${side_chain},waterlogged=${waterlogged}
+        model_item: ${shelf_item}_powered_${side_chain}
+    default:block_state/shelf_facings:
+      appearances:
+        facing=north,${shelf_properties}:
+          state: ${shelf_base_block}[facing=north,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: -180}
+        facing=east,${shelf_properties}:
+          state: ${shelf_base_block}[facing=east,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: -90}
+        facing=south,${shelf_properties}:
+          state: ${shelf_base_block}[facing=south,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: 0}
+        facing=west,${shelf_properties}:
+          state: ${shelf_base_block}[facing=west,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: 90}
+      variants:
+        facing=north,${shelf_properties}::appearance: facing=north,${shelf_properties}
+        facing=east,${shelf_properties}::appearance: facing=east,${shelf_properties}
+        facing=south,${shelf_properties}::appearance: facing=south,${shelf_properties}
+        facing=west,${shelf_properties}::appearance: facing=west,${shelf_properties}

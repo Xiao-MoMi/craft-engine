@@ -44,6 +44,8 @@ lang#items:
     item.default.palm_fence: Palm Fence
     item.default.palm_sign: Palm Sign
     item.default.palm_hanging_sign: Palm Hanging Sign
+    $$>=1.21.9:
+      item.default.palm_shelf: Palm Shelf
     item.default.netherite_anvil: Netherite Anvil
     item.default.gunpowder_block: GunPowder Block
     item.default.solid_gunpowder_block: Solid GunPowder Block
@@ -91,6 +93,8 @@ lang#blocks:
     block_name:default:palm_wall_sign: Palm Sign
     block_name:default:palm_hanging_sign: Palm Hanging Sign
     block_name:default:palm_wall_hanging_sign: Palm Hanging Sign
+    $$>=1.21.9:
+      block_name:default:palm_shelf: Palm Shelf
     block_name:default:fairy_flower: Fairy Flower
     block_name:default:reed: Reed
     block_name:default:flame_cane: Flame Cane

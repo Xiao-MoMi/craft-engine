@@ -16,8 +16,6 @@ public interface PacketIds {
 
     int clientboundOpenScreenPacket();
 
-    int clientboundOpenSignEditorPacket();
-
     int clientboundSoundPacket();
 
     int clientboundRemoveEntitiesPacket();

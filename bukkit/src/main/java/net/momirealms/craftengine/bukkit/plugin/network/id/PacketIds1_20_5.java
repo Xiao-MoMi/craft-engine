@@ -46,11 +46,6 @@ public final class PacketIds1_20_5 implements PacketIds {
     }
 
     @Override
-    public int clientboundOpenSignEditorPacket() {
-        return PacketIdHelper.byName("minecraft:open_sign_editor", ConnectionState.PLAY, PacketFlow.CLIENTBOUND);
-    }
-
-    @Override
     public int clientboundSoundPacket() {
         return PacketIdHelper.byName("minecraft:sound", ConnectionState.PLAY, PacketFlow.CLIENTBOUND);
     }

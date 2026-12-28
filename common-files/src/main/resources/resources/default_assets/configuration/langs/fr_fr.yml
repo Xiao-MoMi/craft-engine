@@ -44,6 +44,8 @@ lang#items:
     item.default.palm_fence: Barrière en Palmier
     item.default.palm_sign: Pancarte en Palmier
     item.default.palm_hanging_sign: Pancarte suspendue en Palmier
+    $$>=1.21.9:
+      item.default.palm_shelf: Étagère en Palmier
     item.default.netherite_anvil: Enclume en Netherite
     item.default.gunpowder_block: Bloc de Poudre à Canon
     item.default.solid_gunpowder_block: Bloc de Poudre à Canon Solide
@@ -91,6 +93,8 @@ lang#blocks:
     block_name:default:palm_wall_sign: Pancarte en Palmier
     block_name:default:palm_hanging_sign: Pancarte suspendue en Palmier
     block_name:default:palm_wall_hanging_sign: Pancarte suspendue en Palmier
+    $$>=1.21.9:
+      block_name:default:palm_shelf: Étagère en Palmier
     block_name:default:fairy_flower: Fleur Fée
     block_name:default:reed: Roseau
     block_name:default:flame_cane: Canne de Flamme

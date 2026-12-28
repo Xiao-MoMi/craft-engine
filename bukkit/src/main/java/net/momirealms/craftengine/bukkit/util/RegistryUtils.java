@@ -54,9 +54,12 @@ public final class RegistryUtils {
         return IdMapperProxy.INSTANCE.size(BlockProxy.BLOCK_STATE_REGISTRY);
     }
 
+    public static Object blockEntityType(String key) {
+        return getRegistryValue(BuiltInRegistriesProxy.BLOCK_ENTITY_TYPE, KeyUtils.toIdentifier(key));
+    }
+
     public static int blockEntityTypeId(String key) {
-        Object registry = BuiltInRegistriesProxy.BLOCK_ENTITY_TYPE;
-        return RegistryProxy.INSTANCE.getId(registry, getRegistryValue(registry, KeyUtils.toIdentifier(key)));
+        return RegistryProxy.INSTANCE.getId(BuiltInRegistriesProxy.BLOCK_ENTITY_TYPE, blockEntityType(key));
     }
 
     public static int currentBiomeRegistrySize() {

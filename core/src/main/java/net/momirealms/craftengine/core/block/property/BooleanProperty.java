@@ -15,7 +15,7 @@ public final class BooleanProperty extends Property<Boolean> {
     private static final ByteTag FALSE = new ByteTag((byte) 0);
 
     private BooleanProperty(String name, boolean defaultValue) {
-        super(name, Boolean.class, defaultValue);
+        super(name, Boolean.class, defaultValue, VALUES);
         this.setById(BY_ID);
     }
 

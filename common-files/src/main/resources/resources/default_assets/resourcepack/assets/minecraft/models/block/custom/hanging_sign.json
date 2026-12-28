@@ -2,7 +2,8 @@
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
   "textures": {
-    "particle": "#board"
+    "particle": "#board",
+    "chain": "minecraft:block/lantern"
   },
   "elements": [
     {
@@ -15,6 +16,42 @@
         "east": { "uv": [8, 3, 10, 13], "texture": "#end" },
         "up": { "uv": [4, 0, 6, 14], "texture": "#board", "rotation": 90 },
         "down": { "uv": [10, 2, 12, 16], "texture": "#board", "rotation": 90 }
+      }
+    },
+    {
+      "from": [1.5, 10, 8],
+      "to": [4.5, 16, 8],
+      "rotation": { "angle": 45, "axis": "y", "origin": [3, 13, 8] },
+      "faces": {
+        "north": { "uv": [14, 6, 11, 12], "texture": "#chain" },
+        "south": { "uv": [11, 6, 14, 12], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [1.5, 11, 8],
+      "to": [4.5, 15, 8],
+      "rotation": { "angle": -45, "axis": "y", "origin": [3, 13, 8] },
+      "faces": {
+        "north": { "uv": [14, 1, 11, 5], "texture": "#chain" },
+        "south": { "uv": [11, 1, 14, 5], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [11.5, 10, 8],
+      "to": [14.5, 16, 8],
+      "rotation": { "angle": 45, "axis": "y", "origin": [13, 13, 8] },
+      "faces": {
+        "north": { "uv": [14, 6, 11, 12], "texture": "#chain" },
+        "south": { "uv": [11, 6, 14, 12], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [11.5, 11, 8],
+      "to": [14.5, 15, 8],
+      "rotation": { "angle": -45, "axis": "y", "origin": [13, 13, 8] },
+      "faces": {
+        "north": { "uv": [14, 1, 11, 5], "texture": "#chain" },
+        "south": { "uv": [11, 1, 14, 5], "texture": "#chain" }
       }
     }
   ]

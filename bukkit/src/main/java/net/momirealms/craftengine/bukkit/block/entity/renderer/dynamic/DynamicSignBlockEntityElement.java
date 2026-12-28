@@ -40,7 +40,7 @@ public final class DynamicSignBlockEntityElement implements BlockEntityElement {
         return this.metadataPacket != null;
     }
 
-    public void setText(SignBlockBehavior behavior, @Nullable String text, float yaw) {
+    public void setText(SignBlockBehavior behavior, @Nullable Component text, float yaw) {
         if (text == null) {
             this.metadataPacket = null;
             return;
@@ -64,7 +64,7 @@ public final class DynamicSignBlockEntityElement implements BlockEntityElement {
         }
         Vector3f center = this.front ? behavior.frontTextPosition : behavior.backTextPosition;
         TextTransform transform = TextTransform.of(center, behavior.textScale, this.front, yaw);
-        Object component = ComponentUtils.adventureToMinecraft(Component.text(text, NamedTextColor.BLACK));
+        Object component = ComponentUtils.adventureToMinecraft(text.colorIfAbsent(NamedTextColor.BLACK));
         List<Object> values = List.of(
                 DisplayData.TextDisplayData.Text.createEntityData(component),
                 DisplayData.TextDisplayData.BackgroundColor.createEntityData(0),

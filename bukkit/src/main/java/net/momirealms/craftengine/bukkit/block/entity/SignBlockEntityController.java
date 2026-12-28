@@ -9,21 +9,16 @@ import net.momirealms.craftengine.core.block.entity.render.element.BlockEntityEl
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.world.chunk.CEChunk;
 import net.momirealms.sparrow.nbt.CompoundTag;
-import net.momirealms.sparrow.nbt.ListTag;
-import net.momirealms.sparrow.nbt.StringTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Arrays;
 import java.util.function.Consumer;
 
 public final class SignBlockEntityController extends BlockEntityController {
-    private static final String DATA_KEY = "craftengine:sign";
-    private static final String[] EMPTY_LINES = {"", "", "", ""};
     public final SignBlockBehavior behavior;
     private final DynamicSignBlockEntityElement frontElement;
     private final DynamicSignBlockEntityElement backElement;
-    private String[] frontLines = EMPTY_LINES;
-    private String[] backLines = EMPTY_LINES;
+    private SignText frontText = SignText.EMPTY;
+    private SignText backText = SignText.EMPTY;
     volatile @Nullable SignEditor editor;
 
     public SignBlockEntityController(BlockEntity blockEntity, SignBlockBehavior behavior) {
@@ -45,21 +40,23 @@ public final class SignBlockEntityController extends BlockEntityController {
     }
 
     public String[] lines(boolean front) {
-        return (front ? this.frontLines : this.backLines).clone();
+        return this.text(front).lines();
+    }
+
+    private SignText text(boolean front) {
+        return front ? this.frontText : this.backText;
     }
 
     public void setLines(boolean front, String[] lines) {
-        if (lines.length != EMPTY_LINES.length) {
-            throw new IllegalArgumentException("A sign must have four lines per side");
-        }
-        if (Arrays.equals(front ? this.frontLines : this.backLines, lines)) {
+        SignText current = this.text(front);
+        SignText updated = current.withMessages(lines);
+        if (updated == current) {
             return;
         }
-        String[] updated = Arrays.equals(lines, EMPTY_LINES) ? EMPTY_LINES : lines.clone();
         if (front) {
-            this.frontLines = updated;
+            this.frontText = updated;
         } else {
-            this.backLines = updated;
+            this.backText = updated;
         }
         this.refresh(front ? this.frontElement : this.backElement, updated, this.behavior.yaw(super.blockEntity.blockState));
         super.blockEntity.world.blockEntityChanged(super.blockEntity.pos);
@@ -69,17 +66,17 @@ public final class SignBlockEntityController extends BlockEntityController {
     public void preBlockStateChange(ImmutableBlockState newState) {
         float yaw = this.behavior.yaw(newState);
         if (yaw != this.behavior.yaw(super.blockEntity.blockState)) {
-            this.refresh(this.frontElement, this.frontLines, yaw);
-            this.refresh(this.backElement, this.backLines, yaw);
+            this.refresh(this.frontElement, this.frontText, yaw);
+            this.refresh(this.backElement, this.backText, yaw);
         }
     }
 
-    private void refresh(DynamicSignBlockEntityElement element, String[] lines, float yaw) {
+    private void refresh(DynamicSignBlockEntityElement element, SignText text, float yaw) {
         boolean hadText = element.hasText();
-        if (!hadText && lines == EMPTY_LINES) {
+        if (!hadText && text.isEmpty()) {
             return;
         }
-        element.setText(this.behavior, lines == EMPTY_LINES ? null : String.join("\n", lines), yaw);
+        element.setText(this.behavior, text.isEmpty() ? null : text.displayText(), yaw);
         if (super.blockEntity.world == null) {
             return;
         }
@@ -91,7 +88,7 @@ public final class SignBlockEntityController extends BlockEntityController {
             if (!player.isDynamicBlockEntityVisible(super.blockEntity.pos)) {
                 continue;
             }
-            if (lines == EMPTY_LINES) {
+            if (text.isEmpty()) {
                 element.hide(player);
             } else if (hadText) {
                 element.update(player);
@@ -103,45 +100,17 @@ public final class SignBlockEntityController extends BlockEntityController {
 
     @Override
     public void loadCustomData(CompoundTag tag) {
-        CompoundTag data = tag.getCompound(DATA_KEY);
-        this.frontLines = data == null ? EMPTY_LINES : readLines(data.getList("front"));
-        this.backLines = data == null ? EMPTY_LINES : readLines(data.getList("back"));
+        this.frontText = SignText.load(tag.getCompound("front_text"));
+        this.backText = SignText.load(tag.getCompound("back_text"));
         float yaw = this.behavior.yaw(super.blockEntity.blockState);
-        this.refresh(this.frontElement, this.frontLines, yaw);
-        this.refresh(this.backElement, this.backLines, yaw);
+        this.refresh(this.frontElement, this.frontText, yaw);
+        this.refresh(this.backElement, this.backText, yaw);
     }
 
     @Override
     public void saveCustomData(CompoundTag tag) {
-        if (this.frontLines == EMPTY_LINES && this.backLines == EMPTY_LINES) {
-            return;
-        }
-        CompoundTag data = new CompoundTag();
-        writeLines(data, "front", this.frontLines);
-        writeLines(data, "back", this.backLines);
-        tag.put(DATA_KEY, data);
-    }
-
-    private static String[] readLines(@Nullable ListTag list) {
-        if (list == null) {
-            return EMPTY_LINES;
-        }
-        String[] lines = EMPTY_LINES.clone();
-        int count = Math.min(list.size(), lines.length);
-        for (int i = 0; i < count; i++) {
-            lines[i] = list.getString(i, "");
-        }
-        return Arrays.equals(lines, EMPTY_LINES) ? EMPTY_LINES : lines;
-    }
-
-    private static void writeLines(CompoundTag data, String key, String[] lines) {
-        if (lines != EMPTY_LINES) {
-            ListTag list = new ListTag();
-            for (String line : lines) {
-                list.add(new StringTag(line));
-            }
-            data.put(key, list);
-        }
+        tag.put("front_text", this.frontText.save());
+        tag.put("back_text", this.backText.save());
     }
 
     @Override

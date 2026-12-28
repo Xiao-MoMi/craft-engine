@@ -76,6 +76,19 @@ templates#settings:
     push_reaction: popped
     tags:
       - minecraft:mineable/axe
+  $$>=1.21.9:
+    default:settings/shelf:
+      template:
+        - default:settings/transparent_1x1x1
+        - default:sound/block_template
+        - default:hardness/planks
+      arguments:
+        block_type: shelf
+      instrument: bass
+      burnable: true
+      push_reaction: immoveable
+      tags:
+        - minecraft:mineable/axe
   default:settings/ore:
     template:
       - default:sound/stone
