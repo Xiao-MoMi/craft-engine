@@ -1,0 +1,63 @@
+{
+  "humanoid": {
+    "HEAD": [
+      {"name": "root", "pivot": [0, 0, 0]},
+      {"name": "waist", "parent": "root", "pivot": [0, 12, 0]},
+      {"name": "body", "parent": "waist", "pivot": [0, 24, 0]},
+      {"name": "head", "parent": "body", "pivot": [0, 24, 0], "part": 1}
+    ],
+    "CHEST": [
+      {"name": "root", "pivot": [0, 0, 0]},
+      {"name": "waist", "parent": "root", "pivot": [0, 12, 0]},
+      {"name": "body", "parent": "waist", "pivot": [0, 24, 0], "part": 0},
+      {"name": "rightArm", "parent": "body", "pivot": [-5, 22, 0], "part": 2},
+      {"name": "leftArm", "parent": "body", "pivot": [5, 22, 0], "part": 3}
+    ],
+    "LEGS": [
+      {"name": "root", "pivot": [0, 0, 0]},
+      {"name": "waist", "parent": "root", "pivot": [0, 12, 0]},
+      {"name": "body", "parent": "waist", "pivot": [0, 24, 0], "part": 8, "pivotPart": 0},
+      {"name": "rightLeg", "parent": "root", "pivot": [-1.9, 12, 0], "part": 4},
+      {"name": "leftLeg", "parent": "root", "pivot": [1.9, 12, 0], "part": 5}
+    ],
+    "FEET": [
+      {"name": "root", "pivot": [0, 0, 0]},
+      {"name": "waist", "parent": "root", "pivot": [0, 12, 0]},
+      {"name": "body", "parent": "waist", "pivot": [0, 24, 0]},
+      {"name": "rightLeg", "parent": "root", "pivot": [-1.9, 12, 0], "part": 6},
+      {"name": "leftLeg", "parent": "root", "pivot": [1.9, 12, 0], "part": 7}
+    ]
+  },
+  "humanoid_baby": {
+    "HEAD": [
+      {"name": "armor1", "pivot": [0, 0, 0]},
+      {"name": "Head", "parent": "armor1", "pivot": [0, 9, 0.5], "part": 1}
+    ],
+    "CHEST": [
+      {"name": "armor1", "pivot": [0, 0, 0]},
+      {"name": "Body", "parent": "armor1", "pivot": [0, 6, 0], "part": 0},
+      {"name": "RightArm", "parent": "armor1", "pivot": [-4, 9, 0.5], "part": 2},
+      {"name": "LeftArm", "parent": "armor1", "pivot": [4, 9, 0.5], "part": 3}
+    ],
+    "LEGS": [
+      {"name": "armor2", "pivot": [0, 0, 0]},
+      {"name": "Body", "parent": "armor2", "pivot": [0, 6, 0], "part": 8, "anchor": [0, 5, 0]},
+      {"name": "RightLeg", "parent": "armor2", "pivot": [-1.5, 4, 0.5], "part": 4},
+      {"name": "LeftLeg", "parent": "armor2", "pivot": [1.5, 4, 0.5], "part": 5}
+    ],
+    "FEET": [
+      {"name": "armor1", "pivot": [0, 0, 0]},
+      {"name": "RightLeg", "parent": "armor1", "pivot": [-1.5, 4, 0.5], "part": 6},
+      {"name": "LeftLeg", "parent": "armor1", "pivot": [1.5, 4, 0.5], "part": 7}
+    ]
+  },
+  "wings": {
+    "CHEST": [
+      {"name": "body", "pivot": [0, 24, 0]},
+      {"name": "left_wing", "parent": "body", "pivot": [0, 24, 0]},
+      {"name": "right_wing", "parent": "body", "pivot": [0, 24, 0]},
+      {"name": "ce_left_wing", "parent": "left_wing", "pivot": [0, 20, 1], "part": 1, "anchor": [0, 20, 0]},
+      {"name": "ce_right_wing", "parent": "right_wing", "pivot": [0, 20, 1], "part": 0, "anchor": [0, 20, 0]}
+    ]
+  }
+}

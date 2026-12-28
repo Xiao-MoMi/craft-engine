@@ -43,14 +43,14 @@ public final class BedrockItemResourceGenerator {
     }
 
     public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, BedrockItemAssets assets, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        BedrockItemGenerationContext context = new BedrockItemGenerationContext(assets, atlas, blockDefinitions);
+        BedrockItemGenerationContext context = new BedrockItemGenerationContext(resources, assets, atlas, blockDefinitions);
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
             BedrockItemResourceGenerator generator = new BedrockItemResourceGenerator(resources, context, plan.size());
             generator.writeItems(plan.explicitItems(), false, plan.exclusiveBoneItems());
             generator.writeItems(plan.vanillaOverrides(), true, Set.of());
-            writeSharedResources(context, generator.items);
+            Map<Key, Integer> elytraVariants = writeSharedResources(context, generator.items);
             Map<String, String> aliases = displays.finish();
-            return new Result(generator.items, context.elytraEquipment().variants(), aliases, Set.copyOf(generator.skipped));
+            return new Result(generator.items, elytraVariants, aliases, Set.copyOf(generator.skipped));
         }
     }
 
@@ -79,13 +79,12 @@ public final class BedrockItemResourceGenerator {
         }
     }
 
-    private static void writeSharedResources(BedrockItemGenerationContext context, Map<Key, List<GeneratedItemVariant>> items) throws IOException {
+    private static Map<Key, Integer> writeSharedResources(BedrockItemGenerationContext context, Map<Key, List<GeneratedItemVariant>> items) throws IOException {
         Path root = context.root();
         // 所有变体生成后，将图标及其染色遮罩的纹理路径汇总到 textures/item_texture.json
         writeItemAtlas(context, items);
         context.playerAnimations().write(root);
-        context.animalEquipment().write(root);
-        context.elytraEquipment().write(root);
+        return context.equipment().writeShared();
     }
 
     private static void writeItemAtlas(BedrockItemGenerationContext context, Map<Key, List<GeneratedItemVariant>> items) throws IOException {

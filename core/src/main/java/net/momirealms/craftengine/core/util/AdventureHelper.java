@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.gson.JsonElement;
 import net.kyori.adventure.text.*;
 import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.text.serializer.json.JSONOptions;
 import net.kyori.adventure.text.serializer.json.legacyimpl.NBTLegacyHoverEventSerializer;
@@ -27,6 +28,7 @@ import net.momirealms.sparrow.reflection.field.matcher.FieldMatcher;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -248,29 +250,37 @@ public final class AdventureHelper {
         return result;
     }
 
+    public static Component stripStyles(Component component) {
+        return mapComponents(component, current -> current.hasStyling() ? current.style(Style.empty()) : current);
+    }
+
     public static Component replaceShowItem(Component component, Function<HoverEvent.ShowItem, HoverEvent.ShowItem> replacer) {
-        HoverEvent<?> hoverEvent = component.hoverEvent();
-        if (hoverEvent != null && hoverEvent.action() == HoverEvent.Action.SHOW_ITEM) {
-            Object showItem = hoverEvent.value();
-            component = component.hoverEvent(HoverEvent.showItem(replacer.apply((HoverEvent.ShowItem) showItem)));
-        }
-        if (component instanceof TranslatableComponent translatableComponent) {
-            List<TranslationArgument> newArgs = new ArrayList<>();
-            for (TranslationArgument argument : translatableComponent.arguments()) {
-                if (argument.value() instanceof Component argComponent) {
-                    Component replaced = replaceShowItem(argComponent, replacer);
-                    newArgs.add(TranslationArgument.component(replaced));
-                } else {
-                    newArgs.add(argument);
-                }
+        return mapComponents(component, current -> {
+            HoverEvent<?> hoverEvent = current.hoverEvent();
+            if (hoverEvent != null && hoverEvent.action() == HoverEvent.Action.SHOW_ITEM) {
+                return current.hoverEvent(HoverEvent.showItem(replacer.apply((HoverEvent.ShowItem) hoverEvent.value())));
             }
-            component = translatableComponent.arguments(newArgs);
+            return current;
+        });
+    }
+
+    private static Component mapComponents(Component component, UnaryOperator<Component> mapper) {
+        component = mapper.apply(component);
+        if (component instanceof TranslatableComponent translation && !translation.arguments().isEmpty()) {
+            List<TranslationArgument> arguments = new ArrayList<>(translation.arguments().size());
+            for (TranslationArgument argument : translation.arguments()) {
+                arguments.add(argument.value() instanceof Component value ? TranslationArgument.component(mapComponents(value, mapper)) : argument);
+            }
+            component = translation.arguments(arguments);
         }
-        List<Component> newChildren = new ArrayList<>();
+        if (component.children().isEmpty()) {
+            return component;
+        }
+        List<Component> children = new ArrayList<>(component.children().size());
         for (Component child : component.children()) {
-            newChildren.add(replaceShowItem(child, replacer));
+            children.add(mapComponents(child, mapper));
         }
-        return component.children(newChildren);
+        return component.children(children);
     }
 
     public static List<Component> splitLines(Component component) {

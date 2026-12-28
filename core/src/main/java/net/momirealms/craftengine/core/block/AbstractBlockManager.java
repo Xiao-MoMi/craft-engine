@@ -30,6 +30,7 @@ import net.momirealms.craftengine.core.pack.model.generation.ModelGenerationHold
 import net.momirealms.craftengine.core.pack.model.generation.OffsetBlockModel;
 import net.momirealms.craftengine.core.pack.model.simplified.block.*;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStages;
@@ -46,7 +47,6 @@ import net.momirealms.craftengine.core.registry.Holder;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.collision.AABB;
 import net.momirealms.sparrow.nbt.CompoundTag;
-import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -69,7 +69,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
     // 根据id获取自定义方块
     protected final Map<Key, BlockDefinition> byId = new ConcurrentHashMap<>(128, 0.5f);
     // 缓存的指令建议
-    protected final List<Suggestion> cachedSuggestions = new ArrayList<>(128);
+    protected volatile List<Suggestion> cachedSuggestions = List.of();
     // 缓存的使用中的命名空间
     protected final Set<String> namespacesInUse = new HashSet<>();
     // Map<方块类型, Map<方块状态NBT,模型>>，用于生成block state json
@@ -151,7 +151,6 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
     public void unload() {
         super.clearModelsToGenerate();
         this.clearCache();
-        this.cachedSuggestions.clear();
         this.namespacesInUse.clear();
         this.blockStateOverrides.clear();
         this.modBlockStateOverrides.clear();
@@ -226,7 +225,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
 
     @Override
     public Collection<Suggestion> cachedSuggestions() {
-        return Collections.unmodifiableCollection(this.cachedSuggestions);
+        return this.cachedSuggestions;
     }
 
     @Nullable
@@ -250,7 +249,6 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
     }
 
     protected void initSuggestions() {
-        this.cachedSuggestions.clear();
         this.namespacesInUse.clear();
         Set<String> states = new HashSet<>();
         for (BlockDefinition block : this.byId.values()) {
@@ -260,9 +258,7 @@ public abstract class AbstractBlockManager extends AbstractModelGenerator implem
                 states.add(state.toString());
             }
         }
-        for (String state : states) {
-            this.cachedSuggestions.add(Suggestion.suggestion(state));
-        }
+        this.cachedSuggestions = states.stream().map(Suggestion::suggestion).toList();
     }
 
     @NotNull

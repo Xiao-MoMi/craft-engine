@@ -11,10 +11,12 @@ import org.jetbrains.annotations.Nullable;
 import org.w3c.dom.Node;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.awt.*;
 import java.awt.color.ColorSpace;
 import java.awt.image.*;
 import java.io.ByteArrayOutputStream;
@@ -22,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -46,15 +49,28 @@ public final class PngOptimizer {
         this.zopfliIterations = zopfliIterations;
     }
 
+    @Nullable
     public static BufferedImage readPng(InputStream input) throws IOException {
+        return readPng(input, null);
+    }
+
+    @Nullable
+    public static BufferedImage readPng(InputStream input, @Nullable Rectangle region) throws IOException {
         // Pack images are already in memory; avoid ImageIO's temporary-file cache.
         try (ImageInputStream stream = new MemoryCacheImageInputStream(input)) {
-            var readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) return null;
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) {
+                return null;
+            }
             ImageReader reader = readers.next();
             try {
                 reader.setInput(stream, true, false);
-                BufferedImage image = reader.read(0);
+                ImageReadParam params = null;
+                if (region != null) {
+                    params = reader.getDefaultReadParam();
+                    params.setSourceRegion(region);
+                }
+                BufferedImage image = reader.read(0, params);
                 if (isRawGrayscale(image) && image.getColorModel().hasAlpha()) {
                     restorePackedGrayTransparency(image, reader.getImageMetadata(0));
                 }
@@ -105,10 +121,14 @@ public final class PngOptimizer {
     }
 
     public static void writeArgb(OutputStream output, int width, int height, int[] pixels) throws IOException {
+        validateArgb(width, height, pixels);
+        write(output, width, height, pixels, 0);
+    }
+
+    private static void validateArgb(int width, int height, int[] pixels) {
         if (width <= 0 || height <= 0 || pixels.length != Math.multiplyExact(width, height)) {
             throw new IllegalArgumentException("ARGB pixel count does not match image dimensions");
         }
-        write(output, width, height, pixels, 0);
     }
 
     public static void writeArgbPrefix(OutputStream output, int width, int height, int[] pixels) throws IOException {
@@ -119,8 +139,15 @@ public final class PngOptimizer {
     }
 
     private static void write(OutputStream os, int width, int height, int[] pixels, int zopfli) throws IOException {
+        RowCompressor compressor = zopfli > 0
+                ? (rows, rowBytes, encoder) -> compressImageZopfli(rows, rowBytes, encoder, zopfli)
+                : PngOptimizer::compressImageStandard;
+        write(os, width, height, pixels, compressor);
+    }
+
+    private static void write(OutputStream os, int width, int height, int[] pixels, RowCompressor compressor) throws IOException {
         ImageColorInfo info = createColorInfo(pixels, width * height - pixels.length);
-        ImageData bestChoice = findBestFileStructure(width, height, info, zopfli);
+        ImageData bestChoice = findBestFileStructure(width, height, info, compressor);
         {
             os.write(PNG_SIGNATURE);
         }
@@ -228,14 +255,29 @@ public final class PngOptimizer {
         }
     }
 
-    private static ImageData findBestFileStructure(int width, int height, ImageColorInfo info, int zopfli) throws IOException {
+    private static ImageData findBestFileStructure(int width, int height, ImageColorInfo info, RowCompressor compressor) throws IOException {
         int channels = info.hasAlpha() ? 4 : 3;
         int rowBytes = Math.addExact(1, Math.multiplyExact(width, channels));
-        RowEncoder encoder = (row, rows, data) -> writeNormalRows(info.pixels(), row * width, width, rows, info.hasAlpha(), data);
-        byte[] normalSize = compressRows(width, height, info.pixels().length, rowBytes, null, zopfli, encoder);
+        RowEncoder encoder = (row, rows, data) -> writeNormalRows(
+                info.pixels(),
+                row * width,
+                width,
+                rows,
+                info.hasAlpha(),
+                data
+        );
+        byte[] normalSize = compressRows(
+                width,
+                height,
+                info.pixels().length,
+                rowBytes,
+                null,
+                compressor,
+                encoder
+        );
         // 可以考虑使用调色盘
         if (info.hasPalette()) {
-            Pair<Palette, byte[]> palettePair = tryPalette(width, height, info, zopfli);
+            Pair<Palette, byte[]> palettePair = tryPalette(width, height, info, compressor);
             byte[] paletteSize = palettePair.right();
             if (normalSize.length > paletteSize.length) {
                 return new ImageData(PngColorType.INDEXED_COLOR, (byte) palettePair.left().calculateBitDepth(), paletteSize);
@@ -246,16 +288,19 @@ public final class PngOptimizer {
         return new ImageData(info.hasAlpha() ? PngColorType.TRUE_COLOR_WITH_ALPHA : PngColorType.TRUE_COLOR, (byte) 8, normalSize);
     }
 
-    private static byte[] compressRows(int width, int height, int pixelCount, int rowBytes, @Nullable Palette palette, int zopfli, RowEncoder encoder) throws IOException {
+    private static byte[] compressRows(
+            int width,
+            int height,
+            int pixelCount,
+            int rowBytes,
+            @Nullable Palette palette,
+            RowCompressor compressor,
+            RowEncoder encoder
+    ) throws IOException {
         if (pixelCount < width * height) {
             encoder = padTransparentRows(encoder, pixelCount / width, width, rowBytes, palette);
         }
-        if (zopfli > 0) {
-            byte[] data = new byte[Math.multiplyExact(height, rowBytes)];
-            encoder.encode(0, height, data);
-            return compressImageZopfli(data, zopfli);
-        }
-        return compressImageStandard(height, rowBytes, encoder);
+        return compressor.compress(height, rowBytes, encoder);
     }
 
     private static RowEncoder padTransparentRows(RowEncoder encoder, int usedRows, int width, int rowBytes, @Nullable Palette palette) {
@@ -295,7 +340,7 @@ public final class PngOptimizer {
         }
     }
 
-    private static Pair<Palette, byte[]> tryPalette(int width, int height, ImageColorInfo info, int zopfli) throws IOException {
+    private static Pair<Palette, byte[]> tryPalette(int width, int height, ImageColorInfo info, RowCompressor compressor) throws IOException {
         ByteArrayOutputStream paletteOs = new ByteArrayOutputStream();
         Palette palette;
         if (info.hasAlpha()) {
@@ -308,8 +353,25 @@ public final class PngOptimizer {
         }
         int bits = palette.calculateBitDepth();
         int rowBytes = Math.addExact(Math.toIntExact(((long) width * bits + 7) / 8), 1);
-        RowEncoder encoder = (row, rows, data) -> writePaletteRows(info.pixels(), row * width, width, rows, rowBytes, bits, palette, data);
-        paletteOs.write(compressRows(width, height, info.pixels().length, rowBytes, palette, zopfli, encoder));
+        RowEncoder encoder = (row, rows, data) -> writePaletteRows(
+                info.pixels(),
+                row * width,
+                width,
+                rows,
+                rowBytes,
+                bits,
+                palette,
+                data
+        );
+        paletteOs.write(compressRows(
+                width,
+                height,
+                info.pixels().length,
+                rowBytes,
+                palette,
+                compressor,
+                encoder
+        ));
         return Pair.of(palette, paletteOs.toByteArray());
     }
 
@@ -389,7 +451,9 @@ public final class PngOptimizer {
         }
     }
 
-    private static byte[] compressImageZopfli(byte[] uncompressed, int iterations) throws IOException {
+    private static byte[] compressImageZopfli(int height, int rowBytes, RowEncoder encoder, int iterations) throws IOException {
+        byte[] uncompressed = new byte[Math.multiplyExact(height, rowBytes)];
+        encoder.encode(0, height, uncompressed);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZopfliOutputStream dos = new ZopfliOutputStream(baos, new Options(Options.OutputFormat.ZLIB, Options.BlockSplitting.FIRST, iterations))) {
@@ -407,34 +471,77 @@ public final class PngOptimizer {
     }
 
     private static byte[] compressImageStandard(int height, int rowBytes, RowEncoder encoder) throws IOException {
-        int rowsPerChunk = Math.min(height, Math.max(1, (64 * 1024) / rowBytes));
-        byte[] data = new byte[rowsPerChunk * rowBytes];
-        final ByteArrayOutputStream output = new ByteArrayOutputStream();
-        final Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
+        try (DeflateBuffer compressor = new DeflateBuffer()) {
+            return compressor.compress(height, rowBytes, encoder);
+        }
+    }
 
-        try (final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-             final DeflaterOutputStream dos = new DeflaterOutputStream(
-                     baos, deflater)) {
+    public static final class ArgbWriter implements AutoCloseable {
+        private final DeflateBuffer compressor = new DeflateBuffer();
+        private final ByteArrayOutputStream image = new ByteArrayOutputStream();
 
-            for (int row = 0; row < height; row += rowsPerChunk) {
-                int rows = Math.min(rowsPerChunk, height - row);
-                encoder.encode(row, rows, data);
-                dos.write(data, 0, rows * rowBytes);
-            }
-            dos.finish();
-
-            final byte[] compressed = baos.toByteArray();
-
-            final int chunkSize = 32 * 1024;
-            for (int index = 0; index < compressed.length; index += chunkSize) {
-                final int length = Math.min(chunkSize, compressed.length - index);
-                writeChunkIDAT(output, compressed, index, length);
-            }
-        } finally {
-            deflater.end();
+        public void write(OutputStream output, int width, int height, int[] pixels) throws IOException {
+            this.encodeImage(width, height, pixels);
+            this.image.writeTo(output);
         }
 
-        return output.toByteArray();
+        public byte[] encode(int width, int height, int[] pixels) throws IOException {
+            this.encodeImage(width, height, pixels);
+            return this.image.toByteArray();
+        }
+
+        private void encodeImage(int width, int height, int[] pixels) throws IOException {
+            validateArgb(width, height, pixels);
+            this.image.reset();
+            PngOptimizer.write(this.image, width, height, pixels, this.compressor);
+        }
+
+        @Override
+        public void close() {
+            this.compressor.close();
+        }
+    }
+
+    @FunctionalInterface
+    private interface RowCompressor {
+        byte[] compress(int height, int rowBytes, RowEncoder encoder) throws IOException;
+    }
+
+    private static final class DeflateBuffer extends ByteArrayOutputStream implements RowCompressor {
+        private final Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
+        private final DeflaterOutputStream compressed = new DeflaterOutputStream(this, this.deflater);
+        private final ByteArrayOutputStream chunks = new ByteArrayOutputStream();
+        private byte[] data;
+
+        @Override
+        public byte[] compress(int height, int rowBytes, RowEncoder encoder) throws IOException {
+            int rowsPerChunk = Math.min(height, Math.max(1, (64 * 1024) / rowBytes));
+            int length = rowsPerChunk * rowBytes;
+            if (this.data == null || this.data.length < length) {
+                this.data = new byte[length];
+            }
+            // Each candidate needs a complete, independent zlib stream.
+            this.deflater.reset();
+            this.reset();
+            for (int row = 0; row < height; row += rowsPerChunk) {
+                int rows = Math.min(rowsPerChunk, height - row);
+                encoder.encode(row, rows, this.data);
+                this.compressed.write(this.data, 0, rows * rowBytes);
+            }
+            this.compressed.finish();
+
+            this.chunks.reset();
+            int chunkSize = 32 * 1024;
+            for (int index = 0; index < this.count; index += chunkSize) {
+                writeChunkIDAT(this.chunks, this.buf, index, Math.min(chunkSize, this.count - index));
+            }
+            return this.chunks.toByteArray();
+        }
+
+        @Override
+        public void close() {
+            this.deflater.end();
+        }
     }
 
     @FunctionalInterface

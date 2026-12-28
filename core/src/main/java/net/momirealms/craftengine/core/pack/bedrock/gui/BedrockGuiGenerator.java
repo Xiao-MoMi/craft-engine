@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
+import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.FontData;
 import net.momirealms.craftengine.bedrock.text.FontGlyph;
 import net.momirealms.craftengine.core.pack.bedrock.JavaResourcePack;
@@ -22,6 +23,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockMenuControls.*;
+
 public final class BedrockGuiGenerator {
     private BedrockGuiGenerator() {
     }
@@ -36,8 +39,8 @@ public final class BedrockGuiGenerator {
             background = ClientPngReader.read(input);
         }
         BedrockGuiWriter ui = new BedrockGuiWriter(BedrockTitleLayers.hasImages(root), pocketClassicMenus);
-        for (int rows = 1; rows <= 6; rows++) {
-            BufferedImage image = new BufferedImage(176, 114 + rows * 18, BufferedImage.TYPE_INT_ARGB);
+        for (int rows = 1; rows <= ContainerTitleCodec.MAX_CHEST_ROWS; rows++) {
+            BufferedImage image = new BufferedImage(WIDTH, chestHeight(rows), BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
             try {
                 drawContainer(background, graphics, rows);
@@ -64,9 +67,9 @@ public final class BedrockGuiGenerator {
         boolean images = BedrockTitleLayers.hasImages(root);
         if (Config.bedrockTooltipUseJavaLayout()) {
             boolean tooltipLayers = images || hasNegativeSpaces(fonts);
-            int styles = BedrockTooltipTextures.write(resources, root, data, tooltipLayers);
-            if (styles > 0) {
-                GsonHelper.writeJsonFile(BedrockTooltipUi.create(styles, tooltipLayers), root.resolve(BedrockPackLayout.UI_COMMON));
+            BedrockTooltipTextures textures = BedrockTooltipTextures.write(resources, root, data, tooltipLayers);
+            if (textures.styleCount() > 0 || textures.fallbackId() != null) {
+                GsonHelper.writeJsonFile(BedrockTooltipUi.create(textures, tooltipLayers), root.resolve(BedrockPackLayout.UI_COMMON));
             }
         }
         JsonObject hud = new JsonObject();
@@ -107,12 +110,34 @@ public final class BedrockGuiGenerator {
     }
 
     private static void drawContainer(BufferedImage image, Graphics2D graphics, int rows) {
-        int split = rows * 18 + 17;
-        int width = image.getWidth() * 176 / 256;
+        int split = rows * SLOT_SIZE + 17;
+        int width = image.getWidth() * WIDTH / 256;
         int sourceSplit = image.getHeight() * split / 256;
         int sourceBottom = image.getHeight() * 126 / 256;
         int sourceEnd = image.getHeight() * 222 / 256;
-        graphics.drawImage(image, 0, 0, 176, split, 0, 0, width, sourceSplit, null);
-        graphics.drawImage(image, 0, split, 176, split + 96, 0, sourceBottom, width, sourceEnd, null);
+        graphics.drawImage(
+                image,
+                0,
+                0,
+                WIDTH,
+                split,
+                0,
+                0,
+                width,
+                sourceSplit,
+                null
+        );
+        graphics.drawImage(
+                image,
+                0,
+                split,
+                WIDTH,
+                split + 96,
+                0,
+                sourceBottom,
+                width,
+                sourceEnd,
+                null
+        );
     }
 }

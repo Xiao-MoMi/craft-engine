@@ -1,58 +1,53 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.TargetCommand;
+import net.momirealms.craftengine.bukkit.plugin.command.parser.LocationParser;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.UpdateFlags;
 import net.momirealms.craftengine.core.block.parser.BlockStateParser;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
+import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import org.bukkit.Location;
-import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.bukkit.parser.location.LocationParser;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
+public final class DebugSetBlockCommand extends TargetCommand {
 
-public final class DebugSetBlockCommand extends BukkitCommandFeature<CommandSender> {
-
-    public DebugSetBlockCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugSetBlockCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("location", LocationParser.locationParser())
-                .required("id", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING).suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        return CompletableFuture.completedFuture(BlockStateParser.fillSuggestions(input.input(), input.cursor()).stream().map(Suggestion::suggestion).collect(Collectors.toList()));
-                    }
-                }))
+                .required("location", LocationParser.INSTANCE)
+                .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> BlockStateParser.fillSuggestions(input).stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     String data = context.get("id");
                     ImmutableBlockState state = BlockStateParser.deserialize(data);
                     if (state == null) {
-                        plugin().senderFactory().wrap(context.sender()).sendMessage(
-                                DebugCommandOutput.error("Could not parse block state '" + data + "'"));
+                        context.fail(DebugCommandOutput.error("Could not parse block state '" + data + "'"));
                         return;
                     }
                     Location location = context.get("location");
-                    boolean placed = CraftEngineBlocks.place(location, state, UpdateFlags.UPDATE_ALL, false);
-                    var sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(placed
-                            ? DebugCommandOutput.success("Placed debug block")
-                            : DebugCommandOutput.error("Failed to place debug block"));
-                    sender.sendMessage(DebugCommandOutput.value("Location", formatLocation(location)));
-                    sender.sendMessage(DebugCommandOutput.value("State", state));
+                    this.runAt(context, location, () -> {
+                        int x = location.getBlockX();
+                        int z = location.getBlockZ();
+                        if (!ownsChunks(location.getWorld(), (x - 1) >> 4, (z - 1) >> 4, (x + 1) >> 4, (z + 1) >> 4)) {
+                            return Outcome.failure(MessageConstants.COMMAND_REGION_UNAVAILABLE);
+                        }
+                        if (!CraftEngineBlocks.place(location, state, UpdateFlags.UPDATE_ALL, false)) {
+                            return Outcome.failure(DebugCommandOutput.error("Failed to place debug block")
+                                    .appendNewline().append(DebugCommandOutput.value("Location", formatLocation(location)))
+                                    .appendNewline().append(DebugCommandOutput.value("State", state)));
+                        }
+                        return Outcome.success(DebugCommandOutput.success("Placed debug block")
+                                .appendNewline().append(DebugCommandOutput.value("Location", formatLocation(location)))
+                                .appendNewline().append(DebugCommandOutput.value("State", state)));
+                    });
                 });
     }
 

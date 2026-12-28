@@ -8,6 +8,7 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemDefinition;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
+import net.momirealms.craftengine.core.item.setting.ItemSettings;
 import net.momirealms.craftengine.core.item.setting.value.EquipmentData;
 import net.momirealms.craftengine.core.item.setting.value.EquipmentFallback;
 import net.momirealms.craftengine.core.plugin.network.PacketPosition;
@@ -17,37 +18,50 @@ import net.momirealms.craftengine.proxy.minecraft.world.entity.EquipmentSlotProx
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class EquipmentLodTracker {
     private final Player player;
     private final ConcurrentChainedInt2ObjectHashTable<EntityState> entities = new ConcurrentChainedInt2ObjectHashTable<>();
-    private PacketPosition viewerPosition;
+    private final Set<EntityState> equipped = ConcurrentHashMap.newKeySet();
+    private volatile PacketPosition viewerPosition;
 
     public EquipmentLodTracker(BukkitServerPlayer player) {
         this.player = player;
     }
 
-    private static boolean isFar(double distanceSquared, double distance, boolean wasFar) {
+    private static double thresholdSquared(double distance, boolean wasFar) {
         double threshold = wasFar ? distance * 0.9 : distance;
-        return distanceSquared >= threshold * threshold;
+        return threshold * threshold;
     }
 
     public void add(int entityId, PacketPosition position) {
         if (entityId != this.player.entityId()) {
-            this.entities.put(entityId, new EntityState(entityId, position));
+            this.untrack(this.entities.put(entityId, new EntityState(entityId, position)));
         }
     }
 
     public void remove(int entityId) {
-        this.entities.remove(entityId);
+        this.untrack(this.entities.remove(entityId));
+    }
+
+    private void untrack(EntityState state) {
+        if (state != null && state.slots != null) {
+            this.equipped.remove(state);
+        }
     }
 
     public void clear() {
         this.entities.clear();
+        this.equipped.clear();
         this.viewerPosition = null;
     }
 
     public void move(int entityId, short dx, short dy, short dz) {
+        if (dx == 0 && dy == 0 && dz == 0) {
+            return;
+        }
         EntityState state = this.entities.get(entityId);
         if (state != null) {
             state.position = state.position.move(dx, dy, dz);
@@ -57,79 +71,103 @@ public final class EquipmentLodTracker {
     public void position(int entityId, PacketPosition position, int relatives) {
         EntityState state = this.entities.get(entityId);
         if (state != null) {
-            state.position = state.position.resolve(position, relatives);
+            state.position = relatives == 0 ? position : state.position.resolve(position, relatives);
         }
     }
 
     public Optional<Item> equipment(int entityId, int slot, Item original) {
         EntityState state = this.entities.get(entityId);
+        if (state == null) {
+            return BukkitItemManager.instance().s2c(original, this.player, ItemPacketSource.SET_EQUIPMENT);
+        }
         ItemDefinition definition = original.getDefinitionOrNull();
-        EquipmentFallback fallback = definition != null ? definition.settings().equipmentFallback() : null;
-        Item snapshot = state != null && fallback != null ? original.copy() : null;
+        ItemSettings settings = definition == null ? null : definition.settings();
+        // Conversion may set the slot-specific asset on the original stack. Keep the unmodified item for resends.
+        Item snapshot = settings != null && settings.hasEquipmentLod() ? original.copy() : null;
         Optional<Item> conversion = BukkitItemManager.instance().s2c(original, this.player, ItemPacketSource.SET_EQUIPMENT);
-        if (state == null) return conversion;
         Item converted = conversion.orElse(original);
-        SlotState previous = slot < state.slots.length ? state.slots[slot] : null;
+        EquipmentData equipment = snapshot == null ? null : converted.equippable().orElse(null);
+        EquipmentFallback fallback = equipment == null ? null : settings.resolveEquipmentFallback(equipment);
+        if (fallback == null) {
+            this.clearSlot(state, slot);
+            return conversion;
+        }
         PacketPosition viewer = this.viewerPosition;
-        Optional<EquipmentData> equipment = fallback == null ? Optional.empty() : converted.equippable();
-        boolean enabled = equipment.isPresent() && equipment.get().assetId() != null;
-        boolean far = enabled && viewer != null && isFar(viewer.distanceSquared(state.position), fallback.distance(), previous != null && previous.far);
+        SlotState[] slots = state.slots;
+        SlotState previous = slots == null ? null : slots[slot];
+        boolean far = viewer != null && viewer.distanceSquared(state.position) >= thresholdSquared(fallback.distance(), previous != null && previous.far);
         if (far) {
             converted = converted.copy();
-            Optional<EquipmentData> equippable = converted.equippable();
-            if (equippable.isPresent()) {
-                EquipmentData data = equippable.get();
-                data.setAssetId(fallback.assetId());
-                converted.equippable(data);
-            }
+            equipment.setAssetId(fallback.assetId());
+            converted.equippable(equipment);
         }
-        if (enabled || previous != null) {
-            SlotState[] slots = state.slots.length == 0 ? new SlotState[EquipmentSlotProxy.VALUES.length] : state.slots.clone();
-            slots[slot] = enabled ? new SlotState(snapshot, fallback.distance(), far) : null;
-            state.slots = slots;
+        // The network thread publishes a complete slot snapshot for the asynchronous distance check.
+        SlotState[] updated = slots == null ? new SlotState[EquipmentSlotProxy.VALUES.length] : slots.clone();
+        updated[slot] = new SlotState(snapshot, thresholdSquared(fallback.distance(), far), far);
+        state.slots = updated;
+        if (slots == null) {
+            this.equipped.add(state);
         }
         return far ? Optional.of(converted) : conversion;
     }
 
-    public void asyncTick(PacketPosition viewer) {
-        this.viewerPosition = viewer;
-        List<EntityState> changed = new ArrayList<>();
-        for (EntityState state : this.entities.values()) {
-            double distance = viewer.distanceSquared(state.position);
-            for (SlotState slot : state.slots) {
-                if (slot != null && isFar(distance, slot.distance, slot.far) != slot.far) {
-                    changed.add(state);
-                    break;
-                }
+    private void clearSlot(EntityState state, int slot) {
+        SlotState[] slots = state.slots;
+        if (slots == null || slots[slot] == null) {
+            return;
+        }
+        for (int i = 0; i < slots.length; i++) {
+            if (i != slot && slots[i] != null) {
+                SlotState[] updated = slots.clone();
+                updated[slot] = null;
+                state.slots = updated;
+                return;
             }
         }
-        if (changed.isEmpty()) return;
-        for (EntityState state : changed) {
-            this.sendEquipmentAppearance(state);
-        }
+        state.slots = null;
+        this.equipped.remove(state);
     }
 
-    private void sendEquipmentAppearance(EntityState state) {
+    public void asyncTick(double x, double y, double z) {
         PacketPosition viewer = this.viewerPosition;
-        if (viewer == null) return;
-        double distance = viewer.distanceSquared(state.position);
-        SlotState[] slots = state.slots;
-        List<Pair<Object, Object>> changes = new ArrayList<>();
-        for (int slot = 0; slot < slots.length; slot++) {
-            SlotState snapshotState = slots[slot];
-            if (snapshotState != null && isFar(distance, snapshotState.distance, snapshotState.far) != snapshotState.far) {
-                changes.add(Pair.of(EquipmentSlotProxy.VALUES[slot], snapshotState.original.copy().minecraftItem()));
-            }
+        if (viewer == null || viewer.x() != x || viewer.y() != y || viewer.z() != z) {
+            viewer = new PacketPosition(x, y, z);
         }
-        if (!changes.isEmpty()) {
-            this.player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(state.entityId, changes), true);
+        this.asyncTick(viewer);
+    }
+
+    public void asyncTick(PacketPosition viewer) {
+        this.viewerPosition = viewer;
+        if (this.equipped.isEmpty()) {
+            return;
+        }
+        for (EntityState state : this.equipped) {
+            SlotState[] slots = state.slots;
+            if (slots == null) {
+                continue;
+            }
+            double distanceSquared = viewer.distanceSquared(state.position);
+            List<Pair<Object, Object>> changes = null;
+            for (int slot = 0; slot < slots.length; slot++) {
+                SlotState current = slots[slot];
+                if (current == null || !current.shouldSwitch(distanceSquared)) {
+                    continue;
+                }
+                if (changes == null) {
+                    changes = new ArrayList<>(slots.length);
+                }
+                changes.add(Pair.of(EquipmentSlotProxy.VALUES[slot], current.original.copy().minecraftItem()));
+            }
+            if (changes != null && state.slots == slots && this.entities.get(state.entityId) == state) {
+                this.player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(state.entityId, changes), true);
+            }
         }
     }
 
     private static final class EntityState {
         private final int entityId;
-        private PacketPosition position;
-        private SlotState[] slots = new SlotState[0];
+        private volatile PacketPosition position;
+        private volatile SlotState[] slots;
 
         private EntityState(int entityId, PacketPosition position) {
             this.entityId = entityId;
@@ -137,6 +175,9 @@ public final class EquipmentLodTracker {
         }
     }
 
-    private record SlotState(Item original, double distance, boolean far) {
+    private record SlotState(Item original, double thresholdSquared, boolean far) {
+        private boolean shouldSwitch(double distanceSquared) {
+            return this.far ? distanceSquared < this.thresholdSquared : distanceSquared >= this.thresholdSquared;
+        }
     }
 }

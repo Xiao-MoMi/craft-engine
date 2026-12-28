@@ -8,6 +8,7 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelReaderProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockStateProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.phys.shapes.VoxelShapeProxy;
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
@@ -56,6 +57,9 @@ public interface BlockProxy extends BlockBehaviourProxy {
 
     @MethodInvoker(name = "canSupportRigidBlock", isStatic = true)
     boolean canSupportRigidBlock(@Type(clazz = BlockGetterProxy.class) Object level, @Type(clazz = BlockPosProxy.class) Object pos);
+
+    @MethodInvoker(name = "isFaceFull", isStatic = true)
+    boolean isFaceFull(@Type(clazz = VoxelShapeProxy.class) Object shape, @Type(clazz = DirectionProxy.class) Object face);
 
     @FieldGetter(name = "builtInRegistryHolder")
     Object getBuiltInRegistryHolder(Object target);

@@ -6,34 +6,36 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @SuppressWarnings("unchecked")
 public abstract class Property<T extends Comparable<T>> {
+    private static final AtomicInteger ID_GENERATOR = new AtomicInteger();
+    private static final ConcurrentHashMap<Identity, Integer> IDS = new ConcurrentHashMap<>();
     private final Class<T> clazz;
     private final String name;
-    @Nullable
-    private Integer hashCode;
-
-    private static final AtomicInteger ID_GENERATOR = new AtomicInteger();
     private final int id;
     private final T defaultValue;
     private T[] byId;
     private int defaultValueIndex;
 
-    protected Property(String name, Class<T> clazz, T defaultValue) {
+    Property(String name, Class<T> clazz, T defaultValue, Object domain) {
         this.clazz = clazz;
         this.name = name;
-        this.id = ID_GENERATOR.getAndIncrement();
+        this.id = IDS.computeIfAbsent(new Identity(this.getClass(), name, clazz, domain), ignored -> ID_GENERATOR.getAndIncrement());
         this.defaultValue = defaultValue;
     }
 
+    private record Identity(Class<?> propertyType, String name, Class<?> valueType, Object domain) {
+    }
+
     public T defaultValue() {
-        return defaultValue;
+        return this.defaultValue;
     }
 
     public int defaultValueIndex() {
-        return defaultValueIndex;
+        return this.defaultValueIndex;
     }
 
     public int id() {
@@ -50,7 +52,7 @@ public abstract class Property<T extends Comparable<T>> {
             throw new IllegalStateException();
         }
         this.byId = byId;
-        this.defaultValueIndex = indexOf(defaultValue);
+        this.defaultValueIndex = indexOf(this.defaultValue);
     }
 
     public Value<T> value(T value) {
@@ -88,21 +90,14 @@ public abstract class Property<T extends Comparable<T>> {
         return this.clazz;
     }
 
-//    @Override
-//    public boolean equals(Object object) {
-//        return this == object;
-//    }
-
     @Override
-    public final int hashCode() {
-        if (this.hashCode == null) {
-            this.hashCode = this.generateHashCode();
-        }
-        return this.hashCode;
+    public boolean equals(Object object) {
+        return object == this || (object instanceof Property<?> other && this.id == other.id);
     }
 
-    protected int generateHashCode() {
-        return 31 * this.clazz.hashCode() + this.name.hashCode();
+    @Override
+    public int hashCode() {
+        return this.id;
     }
 
     public record Value<T extends Comparable<T>>(Property<T> property, T value) {

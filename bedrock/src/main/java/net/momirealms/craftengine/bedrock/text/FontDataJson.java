@@ -52,6 +52,12 @@ final class FontDataJson extends TypeAdapter<FontData> {
             if (!font.rendering.fallback.isEmpty()) {
                 writeRanges(writer.name("identity_fallback_ranges"), font.rendering.fallback);
             }
+            if (!font.rendering.shifts.isEmpty()) {
+                writeRanges(writer.name("shift_ranges"), font.rendering.shifts);
+            }
+            if (!font.rendering.glyphImages.isEmpty()) {
+                writeRanges(writer.name("glyph_image_ranges"), font.rendering.glyphImages);
+            }
             writer.name("rendering");
             writeRendering(writer, font.rendering.mapped);
             writer.endObject();
@@ -221,6 +227,8 @@ final class FontDataJson extends TypeAdapter<FontData> {
                     readRanges(reader, hudUnicode);
                 }
                 case "identity_fallback_ranges" -> readRanges(reader, rendering.fallback);
+                case "shift_ranges" -> readRanges(reader, rendering.shifts);
+                case "glyph_image_ranges" -> readRanges(reader, rendering.glyphImages);
                 case "pages" -> {
                     pages = new IntArrayList();
                     reader.beginArray();

@@ -15,6 +15,7 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
+import net.momirealms.craftengine.bukkit.block.entity.SignEditor;
 import net.momirealms.craftengine.bukkit.block.entity.renderer.display.BukkitDestroyStageDisplayRecorder;
 import net.momirealms.craftengine.bukkit.entity.BukkitLivingEntity;
 import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurniture;
@@ -66,7 +67,6 @@ import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.plugin.network.ConnectionState;
 import net.momirealms.craftengine.core.plugin.network.EntityPacketHandler;
-import net.momirealms.craftengine.core.plugin.network.PacketPosition;
 import net.momirealms.craftengine.core.plugin.network.ProtocolVersion;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacketType;
@@ -159,7 +159,6 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     public static final NamespacedKey ITEM_MODEL_OBFUSCATION = KeyUtils.toNamespacedKey(Key.ce("item_model_obfuscation"));
     private static final int HIT_BLOCK_INTERVAL = 4;
     private final BukkitCraftEngine plugin;
-    private volatile BukkitUiWindow uiWindow;
 
     // connection state
     private final Channel channel;
@@ -291,6 +290,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private boolean isSimulatingInteraction;
     // 常驻context
     private final PlayerOptionalContext constantContext;
+    // 正在打开的 UI
+    private BukkitUiWindow uiWindow;
+    // 当前编辑中的告示牌
+    private SignEditor signEditor;
 
     public BukkitServerPlayer(BukkitCraftEngine plugin, @Nullable Channel channel) {
         super();
@@ -649,6 +652,22 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         return this.uiWindow;
     }
 
+    @Nullable
+    public SignEditor signEditor() {
+        return this.signEditor;
+    }
+
+    public void signEditor(@Nullable SignEditor editor) {
+        this.signEditor = editor;
+    }
+
+    public void closeSignEditor() {
+        SignEditor editor = this.signEditor;
+        if (editor != null) {
+            editor.close();
+        }
+    }
+
     public synchronized void bindUiWindow(@NotNull BukkitUiWindow window) {
         if (this.uiWindow != null) {
             throw new IllegalStateException("The viewer already has a bound window");
@@ -826,6 +845,9 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         }
         if (this.gameTicks % 20 == 0) {
             this.updateGUI(serverPlayer);
+            if (this.signEditor != null) {
+                this.signEditor.checkDistance();
+            }
         }
 
         // 家具调试模式
@@ -938,7 +960,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         EquipmentLodTracker tracker = this.equipmentLod;
         if (tracker != null && !Config.disableItemOperations()) {
             Object position = EntityProxy.INSTANCE.getPosition(minecraftEntity());
-            tracker.asyncTick(new PacketPosition(Vec3Proxy.INSTANCE.getX(position), Vec3Proxy.INSTANCE.getY(position), Vec3Proxy.INSTANCE.getZ(position)));
+            tracker.asyncTick(Vec3Proxy.INSTANCE.getX(position), Vec3Proxy.INSTANCE.getY(position), Vec3Proxy.INSTANCE.getZ(position));
         }
     }
 

@@ -26,14 +26,12 @@ import net.momirealms.craftengine.core.plugin.context.SimpleContext;
 import net.momirealms.craftengine.core.plugin.context.number.NumberProvider;
 import net.momirealms.craftengine.core.plugin.context.parameter.DirectContextParameters;
 import net.momirealms.craftengine.core.util.ItemUtils;
-import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.util.random.RandomUtils;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.Vec3i;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.context.UseOnContext;
-import net.momirealms.craftengine.proxy.bukkit.craftbukkit.event.CraftEventFactoryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.Vec3iProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.particles.ParticleTypesProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockAndLightGetterProxy;
@@ -115,11 +113,7 @@ public final class CropBlockBehavior extends BukkitBlockBehavior implements Bone
                         after++;
                     }
                     if (after > before) {
-                        if (VersionHelper.isOrAbove1_21_5) {
-                            CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
-                        } else {
-                            CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState());
-                        }
+                        BlockStateUtils.growBlock(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
                     }
                 }
             });
@@ -219,12 +213,7 @@ public final class CropBlockBehavior extends BukkitBlockBehavior implements Bone
             after = maxAge;
         }
         if (after > before) {
-            boolean success;
-            if (VersionHelper.isOrAbove1_21_5) {
-                success = CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
-            } else {
-                success = CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState());
-            }
+            boolean success = BlockStateUtils.growBlock(level, pos, customState.with(this.ageProperty, after).customBlockState().minecraftState(), UpdateFlags.UPDATE_CLIENTS);
             if (sendParticles && success) {
                 ParticleUtils.broadcastParticles(level, ParticleTypesProxy.HAPPY_VILLAGER, x + 0.5, y + 0.5, z + 0.5, 15, 0.25, 0.25, 0.25, 1);
             }

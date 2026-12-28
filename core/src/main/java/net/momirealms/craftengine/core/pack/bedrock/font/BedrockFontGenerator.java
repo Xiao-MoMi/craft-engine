@@ -43,7 +43,7 @@ public final class BedrockFontGenerator {
             Int2ObjectMap<Glyph> glyphs = fonts.resolve(font);
             boolean excluded = fonts.isExcluded(font);
             Int2ObjectMap<BedrockImageRenderMode> selected = selection.forFont(font);
-            images.write(font, selected.keySet(), glyphs);
+            images.write(font, selected, glyphs);
             if (glyphs.isEmpty() && !excluded) {
                 continue;
             }

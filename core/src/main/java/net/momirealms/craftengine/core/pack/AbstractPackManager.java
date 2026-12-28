@@ -11,10 +11,7 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.font.BitmapImage;
 import net.momirealms.craftengine.core.font.Font;
 import net.momirealms.craftengine.core.item.ItemKeys;
-import net.momirealms.craftengine.core.item.equipment.ComponentBasedEquipment;
-import net.momirealms.craftengine.core.item.equipment.Equipment;
-import net.momirealms.craftengine.core.item.equipment.EquipmentLayerType;
-import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
+import net.momirealms.craftengine.core.item.equipment.*;
 import net.momirealms.craftengine.core.pack.atlas.*;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackGenerator;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
@@ -24,6 +21,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.PlayerHeadUsage;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
 import net.momirealms.craftengine.core.pack.conflict.resolution.ConditionalResolution;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DPackGenerator;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.pack.host.ResourcePackHost;
 import net.momirealms.craftengine.core.pack.host.ResourcePackHostGroup;
@@ -154,7 +152,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     private final CraftEngine plugin;
     private final PlayerHeadUsage playerHeadUsage;
-    private final Map<String, Pack> loadedPacks = new LinkedHashMap<>();
+    private volatile Map<String, Pack> loadedPacks = Map.of();
     private final Map<String, ConfigParser> sectionParsers = new HashMap<>();
     public final JsonObject vanillaBlockAtlas;
     public final JsonObject vanillaItemAtlas;
@@ -440,6 +438,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void disable() {
+        this.loadedPacks = Map.of();
         this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
@@ -457,7 +456,6 @@ public abstract class AbstractPackManager implements PackManager {
     @Override
     public void unload() {
         this.skipOptimizationParser.clearCache();
-        this.loadedPacks.clear();
         this.workflows = Map.of();
     }
 
@@ -571,9 +569,12 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public boolean setPackEnabled(String name, boolean enabled) throws IOException {
+        if (!PackSource.isValidName(name)) {
+            return false;
+        }
         Path path = this.plugin.dataFolderPath().resolve("resources").resolve(name);
         PackSource source = new PackSource(path);
-        if (!Files.isDirectory(path) && !source.isArchive()) {
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && (!source.isArchive() || Files.isDirectory(path.resolveSibling(source.defaultNamespace())))) {
             return false;
         }
         source.setEnabled(this.plugin.config(), enabled);
@@ -582,7 +583,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     @Override
     public void loadPacks() {
-        this.loadedPacks.clear();
+        Map<String, Pack> packs = new LinkedHashMap<>();
         Path resourcesFolder = this.plugin.dataFolderPath().resolve("resources");
         try {
             if (Files.notExists(resourcesFolder)) {
@@ -595,10 +596,9 @@ public abstract class AbstractPackManager implements PackManager {
         try {
             try (DirectoryStream<Path> paths = Files.newDirectoryStream(resourcesFolder)) {
                 for (Path path : paths) {
-                    // hidden
                     PackSource source = new PackSource(path);
                     String packName = source.name();
-                    if (packName.charAt(0) == '.') {
+                    if (!PackSource.isValidName(packName)) {
                         continue;
                     }
                     String namespace = source.defaultNamespace();
@@ -620,12 +620,13 @@ public abstract class AbstractPackManager implements PackManager {
                     } else {
                         pack = this.readPack(path, namespace);
                     }
-                    this.loadedPacks.put(packName, pack);
+                    packs.put(packName, pack);
                     TranslationManager.info("resource.pack_loaded", pack.name(), pack.namespace());
                 }
             }
+            this.loadedPacks = Collections.unmodifiableMap(packs);
         } catch (IOException e) {
-            this.plugin.logger().error("Error loading packs", e);
+            throw new UncheckedIOException("Error loading packs", e);
         }
         this.removeUnusedResourceArchives();
     }
@@ -679,21 +680,11 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     public void saveDefaultConfigs(String path) throws IOException {
-        saveFileByIndexFile("resources" + path);
+        this.saveMissingDefaultConfigs(path);
     }
 
-    private void saveFileByIndexFile(String path) throws IOException {
-        InputStream stream = this.plugin.resourceStream(path + "/_index.json");
-        if (stream == null) return;
-        try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            JsonObject json = GsonHelper.get().fromJson(reader, JsonObject.class);
-            for (JsonElement directory : json.getAsJsonArray("directory")) {
-                saveFileByIndexFile(path + "/" + directory.getAsString());
-            }
-            for (JsonElement file : json.getAsJsonArray("file")) {
-                this.plugin.saveResource(path + "/" + file.getAsString());
-            }
-        }
+    public int saveMissingDefaultConfigs(String path) throws IOException {
+        return new DefaultResources(this.plugin.dataFolderPath().resolve("resources"), this.plugin::resourceStream).saveMissing(path);
     }
 
     @Override
@@ -928,8 +919,8 @@ public abstract class AbstractPackManager implements PackManager {
             this.generateOverrideSounds(generatedPackPath);
             this.generateCustomSounds(generatedPackPath);
             this.generateClientLang(generatedPackPath);
-            List<Overlay> equipmentOverlays = new ArrayList<>();
-            this.generateEquipments(generatedPackPath, equipmentOverlays::add, this.plugin.itemManager().equipments().values());
+            List<Overlay> generatedOverlays = new ArrayList<>();
+            this.generateEquipments(generatedPackPath, generatedOverlays::add, this.plugin.itemManager().equipments().values());
             this.generateParticle(generatedPackPath);
             this.generateAtlases(generatedPackPath);
             OffsetBlockModel.generateAll(generatedPackPath, this.plugin.blockManager().offsetBlockModels());
@@ -954,11 +945,9 @@ public abstract class AbstractPackManager implements PackManager {
             // 生成revision overlay
             Overlays overlays = new Overlays(packMcMeta);
             for (Revision revision : revisions) {
-                overlays.addOverlay(revision.createOverlay());
+                generatedOverlays.add(revision.createOverlay());
             }
-            for (Overlay overlay : equipmentOverlays) {
-                overlays.addOverlay(overlay);
-            }
+            overlays.addGenerated(generatedOverlays);
 
             // 排除shaders
             if (Config.excludeShaders()) {
@@ -1597,8 +1586,8 @@ public abstract class AbstractPackManager implements PackManager {
             CompletableFuture<Void> overallFuture = CompletableFutures.forEachAsync(imagesToOptimize, imagePath -> {
                 try {
                     byte[] previousImageBytes = Files.readAllBytes(imagePath);
-                    byte[] optimized = this.optimizationCache.optimize(PackOptimizationCache.Type.PNG, zopfliIterations, previousImageBytes,
-                            () -> optimizeImage(imagePath, previousImageBytes, zopfliIterations));
+                    PackOptimizationCache.Optimizer optimizer = () -> optimizeImage(imagePath, previousImageBytes, zopfliIterations);
+                    byte[] optimized = this.optimizationCache.optimize(PackOptimizationCache.Type.PNG, zopfliIterations, previousImageBytes, optimizer);
                     previousBytes.addAndGet(previousImageBytes.length);
                     if (optimized.length < previousImageBytes.length) {
                         afterBytes.addAndGet(optimized.length);
@@ -1775,6 +1764,7 @@ public abstract class AbstractPackManager implements PackManager {
 
     void generateEquipments(Path generatedPackPath, Consumer<Overlay> callback, Collection<Equipment> equipments) {
         EquipmentTextures textures = new EquipmentTextures();
+        List<ModelBasedEquipment> models = new ArrayList<>();
         // asset id + 是否有上身 + 是否有腿
         List<Tuple<Key, Boolean, Boolean>> collectedTrims = new ArrayList<>();
 
@@ -1787,6 +1777,8 @@ public abstract class AbstractPackManager implements PackManager {
             if (equipment instanceof ComponentBasedEquipment componentBasedEquipment) {
                 // 现代的盔甲生成
                 this.processComponentBasedEquipment(componentBasedEquipment, generatedPackPath, textures);
+            } else if (equipment instanceof ModelBasedEquipment model) {
+                models.add(model);
             } else if (equipment instanceof TrimBasedEquipment trimBasedEquipment) {
                 Key assetId = trimBasedEquipment.assetId();
                 Pair<Boolean, Boolean> result = this.processTrimBasedEquipment(trimBasedEquipment, generatedPackPath, textures);
@@ -1794,6 +1786,12 @@ public abstract class AbstractPackManager implements PackManager {
                     collectedTrims.add(Tuple.of(assetId, result.left(), result.right()));
                 }
             }
+        }
+
+        // 生成3d盔甲
+        if (!models.isEmpty()) {
+            Equipment3DPackGenerator generator = new Equipment3DPackGenerator(generatedPackPath, Config.packMaxVersion(), Config.equipment3DOptions(), Config::createOverlayFolderName);
+            generator.generate(models, callback);
         }
 
         if (!collectedTrims.isEmpty()) {

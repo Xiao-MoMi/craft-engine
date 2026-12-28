@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.block.behavior;
 
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
+import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.UpdateFlags;
@@ -12,12 +13,12 @@ import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.util.LazyReference;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.util.random.RandomUtils;
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.event.CraftEventFactoryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.DirectionProxy;
 import net.momirealms.craftengine.proxy.minecraft.tags.FluidTagsProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelReaderProxy;
-import net.momirealms.craftengine.proxy.minecraft.world.level.LevelWriterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlocksProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.SnowLayerBlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockBehaviourProxy;
@@ -54,7 +55,7 @@ public final class SurfaceSpreadingBlockBehavior extends BukkitBlockBehavior imp
         Object level = args[1];
         Object pos = args[2];
         if (!canBeGrass(state, level, pos)) {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, this.baseBlock.get(), 3);
+            BlockStateUtils.fadeBlock(level, pos, this.baseBlock.get(), UpdateFlags.UPDATE_ALL);
             return;
         }
         int brightness = LevelReaderProxy.INSTANCE.getMaxLocalRawBrightness(level, BlockPosProxy.INSTANCE.relative(pos, DirectionProxy.UP));
@@ -62,28 +63,18 @@ public final class SurfaceSpreadingBlockBehavior extends BukkitBlockBehavior imp
             return;
         }
         for (int i = 0; i < 4; i++) {
-            Object blockPos = BlockPosProxy.INSTANCE.offset(
-                    pos,
-                    RandomUtils.generateRandomInt(-1, 2),
-                    RandomUtils.generateRandomInt(-3, 2),
-                    RandomUtils.generateRandomInt(-1, 2)
-            );
-            boolean isTargetBlock = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(
-                    BlockGetterProxy.INSTANCE.getBlockState(level, blockPos),
-                    BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.getBlock(this.baseBlock.get())
-            );
-            if (!isTargetBlock || !canPropagate(state, level, blockPos)) continue;
+            Object blockPos = BlockPosProxy.INSTANCE.offset(pos, RandomUtils.generateRandomInt(-1, 2), RandomUtils.generateRandomInt(-3, 2), RandomUtils.generateRandomInt(-1, 2));
+            Object targetState = BlockGetterProxy.INSTANCE.getBlockState(level, blockPos);
+            if (!BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(targetState, BlockStateUtils.getBlockOwner(this.baseBlock.get())) || !canPropagate(state, level, blockPos)) {
+                continue;
+            }
             ImmutableBlockState newState = this.block().defaultState();
             if (this.snowyProperty != null) {
-                boolean hasSnow = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(
-                        BlockGetterProxy.INSTANCE.getBlockState(
-                                level, BlockPosProxy.INSTANCE.relative(blockPos, DirectionProxy.UP)
-                        ),
-                        BlocksProxy.SNOW
-                );
+                Object above = BlockGetterProxy.INSTANCE.getBlockState(level, BlockPosProxy.INSTANCE.relative(blockPos, DirectionProxy.UP));
+                boolean hasSnow = BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(above, BlocksProxy.SNOW);
                 newState = newState.with(this.snowyProperty, hasSnow);
             }
-            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, newState.customBlockState().minecraftState(), UpdateFlags.UPDATE_ALL);
+            CraftEventFactoryProxy.INSTANCE.handleBlockSpreadEvent(level, pos, blockPos, newState.customBlockState().minecraftState(), UpdateFlags.UPDATE_ALL);
         }
     }
 

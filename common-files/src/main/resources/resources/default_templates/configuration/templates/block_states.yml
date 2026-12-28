@@ -2322,3 +2322,255 @@ templates:
         appearance: face=ceiling,facing=west,powered=false
       face=ceiling,facing=east,powered=false:
         appearance: face=ceiling,facing=east,powered=false
+
+  default:block_state/sign:
+    template: default:block_state/rotating_sign
+    arguments:
+      attachment: ''
+      model_item: ${sign_item}
+  default:block_state/hanging_sign:
+    template:
+      - default:block_state/parallel_chain_sign
+      - default:block_state/attached_sign
+    properties:
+      attached:
+        type: boolean
+        default: false
+  default:block_state/parallel_chain_sign:
+    template: default:block_state/rotating_sign
+    arguments:
+      attachment: ',attached=false'
+      model_item: ${sign_item}
+  default:block_state/attached_sign:
+    template: default:block_state/rotating_sign
+    arguments:
+      attachment: ',attached=true'
+      model_item: ${attached_sign_item}
+
+  default:block_state/rotating_sign:
+    template:
+      - default:block_state/dry_sign
+      - default:block_state/waterlogged_sign
+    properties:
+      rotation:
+        type: int
+        min: 0
+        max: 15
+        default: 0
+      waterlogged:
+        type: boolean
+        default: false
+  default:block_state/dry_sign:
+    template: default:block_state/sign_rotations
+    arguments:
+      waterlogged: false
+  default:block_state/waterlogged_sign:
+    template: default:block_state/sign_rotations
+    arguments:
+      waterlogged: true
+    variants:
+      waterlogged=true:
+        settings:
+          resistance: 1200.0
+          burnable: false
+          fluid_state: water
+  default:block_state/sign_rotations:
+    appearances:
+      rotation=0,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=0,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -180}
+      rotation=1,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=1,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -157.5}
+      rotation=2,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=2,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -135}
+      rotation=3,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=3,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -112.5}
+      rotation=4,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=4,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -90}
+      rotation=5,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=5,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -67.5}
+      rotation=6,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=6,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -45}
+      rotation=7,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=7,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: -22.5}
+      rotation=8,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=8,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 0}
+      rotation=9,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=9,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 22.5}
+      rotation=10,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=10,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 45}
+      rotation=11,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=11,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 67.5}
+      rotation=12,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=12,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 90}
+      rotation=13,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=13,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 112.5}
+      rotation=14,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=14,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 135}
+      rotation=15,waterlogged=${waterlogged}${attachment}:
+        state: ${sign_base_block}[rotation=15,waterlogged=${waterlogged}${attachment}]
+        entity_renderer: {item: '${model_item}', yaw: 157.5}
+    variants:
+      rotation=0,waterlogged=${waterlogged}${attachment}::appearance: rotation=0,waterlogged=${waterlogged}${attachment}
+      rotation=1,waterlogged=${waterlogged}${attachment}::appearance: rotation=1,waterlogged=${waterlogged}${attachment}
+      rotation=2,waterlogged=${waterlogged}${attachment}::appearance: rotation=2,waterlogged=${waterlogged}${attachment}
+      rotation=3,waterlogged=${waterlogged}${attachment}::appearance: rotation=3,waterlogged=${waterlogged}${attachment}
+      rotation=4,waterlogged=${waterlogged}${attachment}::appearance: rotation=4,waterlogged=${waterlogged}${attachment}
+      rotation=5,waterlogged=${waterlogged}${attachment}::appearance: rotation=5,waterlogged=${waterlogged}${attachment}
+      rotation=6,waterlogged=${waterlogged}${attachment}::appearance: rotation=6,waterlogged=${waterlogged}${attachment}
+      rotation=7,waterlogged=${waterlogged}${attachment}::appearance: rotation=7,waterlogged=${waterlogged}${attachment}
+      rotation=8,waterlogged=${waterlogged}${attachment}::appearance: rotation=8,waterlogged=${waterlogged}${attachment}
+      rotation=9,waterlogged=${waterlogged}${attachment}::appearance: rotation=9,waterlogged=${waterlogged}${attachment}
+      rotation=10,waterlogged=${waterlogged}${attachment}::appearance: rotation=10,waterlogged=${waterlogged}${attachment}
+      rotation=11,waterlogged=${waterlogged}${attachment}::appearance: rotation=11,waterlogged=${waterlogged}${attachment}
+      rotation=12,waterlogged=${waterlogged}${attachment}::appearance: rotation=12,waterlogged=${waterlogged}${attachment}
+      rotation=13,waterlogged=${waterlogged}${attachment}::appearance: rotation=13,waterlogged=${waterlogged}${attachment}
+      rotation=14,waterlogged=${waterlogged}${attachment}::appearance: rotation=14,waterlogged=${waterlogged}${attachment}
+      rotation=15,waterlogged=${waterlogged}${attachment}::appearance: rotation=15,waterlogged=${waterlogged}${attachment}
+
+  default:block_state/wall_sign:
+    properties:
+      facing:
+        type: horizontal_direction
+        default: north
+      waterlogged:
+        type: boolean
+        default: false
+    appearances:
+      facing=south,waterlogged=false:
+        state: ${sign_base_block}[facing=south,waterlogged=false]
+        entity_renderer: {item: '${sign_item}', yaw: -180}
+      facing=west,waterlogged=false:
+        state: ${sign_base_block}[facing=west,waterlogged=false]
+        entity_renderer: {item: '${sign_item}', yaw: -90}
+      facing=north,waterlogged=false:
+        state: ${sign_base_block}[facing=north,waterlogged=false]
+        entity_renderer: {item: '${sign_item}', yaw: 0}
+      facing=east,waterlogged=false:
+        state: ${sign_base_block}[facing=east,waterlogged=false]
+        entity_renderer: {item: '${sign_item}', yaw: 90}
+      facing=south,waterlogged=true:
+        state: ${sign_base_block}[facing=south,waterlogged=true]
+        entity_renderer: {item: '${sign_item}', yaw: -180}
+      facing=west,waterlogged=true:
+        state: ${sign_base_block}[facing=west,waterlogged=true]
+        entity_renderer: {item: '${sign_item}', yaw: -90}
+      facing=north,waterlogged=true:
+        state: ${sign_base_block}[facing=north,waterlogged=true]
+        entity_renderer: {item: '${sign_item}', yaw: 0}
+      facing=east,waterlogged=true:
+        state: ${sign_base_block}[facing=east,waterlogged=true]
+        entity_renderer: {item: '${sign_item}', yaw: 90}
+    variants:
+      waterlogged=true:
+        settings:
+          resistance: 1200.0
+          burnable: false
+          fluid_state: water
+      facing=south,waterlogged=false::appearance: facing=south,waterlogged=false
+      facing=west,waterlogged=false::appearance: facing=west,waterlogged=false
+      facing=north,waterlogged=false::appearance: facing=north,waterlogged=false
+      facing=east,waterlogged=false::appearance: facing=east,waterlogged=false
+      facing=south,waterlogged=true::appearance: facing=south,waterlogged=true
+      facing=west,waterlogged=true::appearance: facing=west,waterlogged=true
+      facing=north,waterlogged=true::appearance: facing=north,waterlogged=true
+      facing=east,waterlogged=true::appearance: facing=east,waterlogged=true
+
+  $$>=1.21.9:
+    default:block_state/shelf:
+      template:
+        - default:block_state/dry_shelf
+        - default:block_state/waterlogged_shelf
+      properties:
+        facing:
+          type: horizontal_direction
+          default: north
+        powered:
+          type: boolean
+          default: false
+        side_chain:
+          type: string
+          values: [unconnected, left, center, right]
+          default: unconnected
+        waterlogged:
+          type: boolean
+          default: false
+    default:block_state/dry_shelf:
+      template: default:block_state/shelf_chain
+      arguments::waterlogged: false
+    default:block_state/waterlogged_shelf:
+      template: default:block_state/shelf_chain
+      arguments::waterlogged: true
+      variants:
+        waterlogged=true:
+          settings:
+            resistance: 1200.0
+            burnable: false
+            fluid_state: water
+
+    default:block_state/shelf_chain:
+      template:
+        - default:block_state/unconnected_shelf
+        - default:block_state/left_shelf
+        - default:block_state/center_shelf
+        - default:block_state/right_shelf
+    default:block_state/unconnected_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: unconnected
+    default:block_state/left_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: left
+    default:block_state/center_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: center
+    default:block_state/right_shelf:
+      template: default:block_state/shelf_power
+      arguments::side_chain: right
+
+    default:block_state/shelf_power:
+      template:
+        - default:block_state/unpowered_shelf
+        - default:block_state/powered_shelf
+    default:block_state/unpowered_shelf:
+      template: default:block_state/shelf_facings
+      arguments:
+        shelf_properties: powered=false,side_chain=${side_chain},waterlogged=${waterlogged}
+        model_item: ${shelf_item}
+    default:block_state/powered_shelf:
+      template: default:block_state/shelf_facings
+      arguments:
+        shelf_properties: powered=true,side_chain=${side_chain},waterlogged=${waterlogged}
+        model_item: ${shelf_item}_powered_${side_chain}
+    default:block_state/shelf_facings:
+      appearances:
+        facing=north,${shelf_properties}:
+          state: ${shelf_base_block}[facing=north,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: -180, scale: '${shelf_scale:-"1,1,1"}'}
+        facing=east,${shelf_properties}:
+          state: ${shelf_base_block}[facing=east,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: -90, scale: '${shelf_scale:-"1,1,1"}'}
+        facing=south,${shelf_properties}:
+          state: ${shelf_base_block}[facing=south,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: 0, scale: '${shelf_scale:-"1,1,1"}'}
+        facing=west,${shelf_properties}:
+          state: ${shelf_base_block}[facing=west,${shelf_properties}]
+          entity_renderer: {item: '${model_item}', yaw: 90, scale: '${shelf_scale:-"1,1,1"}'}
+      variants:
+        facing=north,${shelf_properties}::appearance: facing=north,${shelf_properties}
+        facing=east,${shelf_properties}::appearance: facing=east,${shelf_properties}
+        facing=south,${shelf_properties}::appearance: facing=south,${shelf_properties}
+        facing=west,${shelf_properties}::appearance: facing=west,${shelf_properties}

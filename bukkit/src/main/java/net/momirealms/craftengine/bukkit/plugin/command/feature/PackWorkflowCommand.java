@@ -4,45 +4,45 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.ResourceOperationCoordinator;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.core.util.Timestamp;
-import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
 
-import java.util.concurrent.CompletableFuture;
-
-public final class PackWorkflowCommand extends BukkitCommandFeature<CommandSender> {
-    public PackWorkflowCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+public final class PackWorkflowCommand extends BukkitCommandFeature {
+    public PackWorkflowCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
-        return builder.required("name", StringParser.stringParser(), (context, input) -> CompletableFuture.completedFuture(plugin().packManager().workflowNames().stream().map(Suggestion::suggestion).toList()))
+    public Command.Builder assembleCommand(Command.Builder builder) {
+        return builder.required("name", StringParser.GREEDY, (context, input) -> plugin().packManager().workflowNames().stream().map(Suggestion::suggestion).toList())
                 .handler(context -> {
                     if (plugin().resourceOperations().isBusy()) {
-                        handleFeedback(context, MessageConstants.COMMAND_RESOURCE_BUSY);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_BUSY);
                         return;
                     }
                     String name = context.get("name");
                     if (!plugin().packManager().workflowNames().contains(name)) {
-                        handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_UNKNOWN, Component.text(name));
+                        this.handleFailure(context, MessageConstants.COMMAND_WORKFLOW_UNKNOWN, Component.text(name));
                         return;
                     }
                     handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_STARTED, Component.text(name));
+                    CommandSourceStack source = context.source();
                     plugin().scheduler().executeAsync(() -> {
                         Timestamp timestamp = new Timestamp();
                         try {
                             plugin().packManager().runWorkflow(name);
-                            handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(timestamp.deltaMillis()));
+                            long elapsed = timestamp.deltaMillis();
+                            this.runForSender(source, () -> this.handleSuccess(context, MessageConstants.COMMAND_WORKFLOW_SUCCESS, Component.text(name), Component.text(elapsed)));
                         } catch (ResourceOperationCoordinator.BusyException e) {
-                            handleFeedback(context, MessageConstants.COMMAND_RESOURCE_BUSY);
+                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_RESOURCE_BUSY));
                         } catch (Exception e) {
                             plugin().logger().warn("Resource pack workflow failed: " + name, e);
-                            handleFeedback(context, MessageConstants.COMMAND_WORKFLOW_FAILURE, Component.text(name));
+                            this.runForSender(source, () -> this.handleFeedback(source, MessageConstants.COMMAND_WORKFLOW_FAILURE, Component.text(name)));
                         }
                     });
                 });

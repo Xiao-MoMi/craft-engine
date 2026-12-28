@@ -10,6 +10,7 @@ import net.momirealms.craftengine.core.pack.bedrock.item.visual.BedrockDyedItem;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResolver;
+import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +27,7 @@ record BedrockItemPresentation(ResolvedItemBinding item,
                                boolean explicitViews,
                                boolean separateWorldViews) {
 
-    static Plan plan(ResolvedItemBinding source, JavaModelResolver models, int limit) throws IOException {
+    static Plan plan(ResolvedItemBinding source, JavaModelResources resources, int limit) throws IOException {
         List<? extends BedrockItemRenderStrategy> strategies = BedrockItemRenderStrategy.forItem(source);
         // 共用 Java 模型的物品可能采用不同的使用策略，不能把剪枝结果写回共享定义。
         ResolvedItemBinding item = source.filterRules(condition -> DisplayContextVariants.renderable(condition, strategies));
@@ -47,8 +48,8 @@ record BedrockItemPresentation(ResolvedItemBinding item,
             byStrategy.add(variants);
             remaining -= variants.size();
         }
-        boolean separateWorldViews = explicitViews || item.definition().hasPlayerHead() || hasDifferentPartTransforms(item, models);
-        ItemFeatures features = ItemFeatures.from(item);
+        boolean separateWorldViews = explicitViews || item.definition().hasPlayerHead() || hasDifferentPartTransforms(item, resources.models());
+        ItemFeatures features = ItemFeatures.from(item, resources);
         boolean contextual = separateWorldViews
                 || strategies.getFirst() != BedrockItemRenderStrategy.DEFAULT
                 || item.useBehavior().animation() != ItemBehaviorDescription.UseAnimation.NONE
@@ -144,7 +145,7 @@ record BedrockItemPresentation(ResolvedItemBinding item,
 
     record ItemFeatures(@Nullable String equipmentSlot, @Nullable Key equipmentAssetId, boolean hasDye) {
 
-        static ItemFeatures from(ResolvedItemBinding item) {
+        static ItemFeatures from(ResolvedItemBinding item, JavaModelResources resources) {
             boolean hasDye = BedrockDyedItem.hasDye(item.definition().rules());
             JsonElement equippable = item.clientProperties().components().get(DataComponentKeys.EQUIPPABLE);
             if (!(equippable instanceof JsonObject equipment)) {
@@ -152,7 +153,12 @@ record BedrockItemPresentation(ResolvedItemBinding item,
             }
             String slot = equipment.get("slot").getAsString();
             JsonElement assetId = equipment.get("asset_id");
-            return new ItemFeatures(slot, assetId == null ? null : Key.of(assetId.getAsString()), hasDye);
+            Key asset = assetId == null || assetId.isJsonNull() ? null : Key.of(assetId.getAsString());
+            // A standalone Java helmet uses its generated item model instead of an equipment asset.
+            if (asset == null && "head".equals(slot)) {
+                asset = resources.helmetAsset(item.itemModel());
+            }
+            return new ItemFeatures(slot, asset, hasDye);
         }
 
         boolean hasEquipmentAsset() {

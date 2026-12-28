@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.item.behavior.FlintAndSteelItemBehavior;
 import net.momirealms.craftengine.bukkit.item.factory.BukkitItemFactory;
@@ -26,6 +27,8 @@ import net.momirealms.craftengine.core.item.processor.ItemProcessor;
 import net.momirealms.craftengine.core.item.recipe.DatapackRecipeResult;
 import net.momirealms.craftengine.core.item.recipe.IngredientUnlockable;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
+import net.momirealms.craftengine.core.plugin.command.FlagKeys;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.compatibility.ItemSource;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
@@ -84,6 +87,9 @@ public final class BukkitItemManager extends AbstractItemManager {
     private final Object playerHeadItem;
     private final Object bedrockItemHolder;
     private final BukkitItem emptyItem;
+    private final List<Suggestion> vanillaItemSuggestions;
+    private volatile List<Suggestion> itemSuggestions;
+    private volatile List<Suggestion> clearItemSuggestions = List.of();
     private final Cache<ByteArrayKey, BukkitItem> deserializedItemCache;
     private final Map<Object, Object> originalVanillaItemComponents = new ConcurrentHashMap<>();
     private final Set<Object> sharedVanillaItemPrototypes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -104,6 +110,8 @@ public final class BukkitItemManager extends AbstractItemManager {
         this.networkItemHandler = VersionHelper.isOrAbove1_20_5 ? new ModernNetworkItemHandler(this) : new LegacyNetworkItemHandler();
         this.registerGlobalNetworkItemProcessor(Key.ce("common"), 0, VersionHelper.isOrAbove1_20_5 ? new ModernCommonGlobalItemProcessor() : new LegacyCommonGlobalItemProcessor());
         this.registerAllVanillaItems();
+        this.vanillaItemSuggestions = VANILLA_ITEMS.stream().map(key -> Suggestion.suggestion(key.asString())).toList();
+        this.itemSuggestions = this.vanillaItemSuggestions;
         this.playerHeadProfiles = new PlayerHeadProfiles(plugin.packManager().playerHeadUsage(), new PlayerHeadResolver(plugin.networkManager()));
         this.playerHeadItem = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.ITEM, KeyUtils.toIdentifier("minecraft:player_head"));
         this.bedrockItemHolder = Objects.requireNonNull(RegistryUtils.getHolder(BuiltInRegistriesProxy.ITEM, ResourceKeyProxy.INSTANCE.create(RegistriesProxy.ITEM, KeyUtils.toIdentifier(Key.of("minecraft:bedrock")))));
@@ -122,6 +130,11 @@ public final class BukkitItemManager extends AbstractItemManager {
     @Override
     public void delayedLoad() {
         super.delayedLoad();
+        List<Suggestion> suggestions = new ArrayList<>(this.cachedCustomItemSuggestions.size() + this.vanillaItemSuggestions.size());
+        suggestions.addAll(this.cachedCustomItemSuggestions);
+        suggestions.addAll(this.vanillaItemSuggestions);
+        this.itemSuggestions = List.copyOf(suggestions);
+        this.clearItemSuggestions = this.createClearItemSuggestions();
         this.resetItemProviders();
         if (!this.plugin.isReloadingPack() || !Config.obfuscateItemModel()) {
             for (Player player : this.plugin.networkManager().onlineUsers()) {
@@ -134,6 +147,42 @@ public final class BukkitItemManager extends AbstractItemManager {
                 bukkitItemDefinition.initConstantItem();
             }
         }
+    }
+
+    @Nullable
+    public ItemDefinition resolveCommandItem(Key id, boolean allowPathFallback) {
+        ItemDefinition definition = this.getItemDefinitionOrNull(id);
+        if (definition == null && allowPathFallback) {
+            return this.itemDefinitionByPath.get(id.value());
+        }
+        return definition;
+    }
+
+    public List<Suggestion> cachedItemSuggestions() {
+        return this.itemSuggestions;
+    }
+
+    public List<Suggestion> cachedClearItemSuggestions() {
+        return this.clearItemSuggestions;
+    }
+
+    private List<Suggestion> createClearItemSuggestions() {
+        Set<Key> tags = new LinkedHashSet<>(VANILLA_TAG_TO_ITEMS.keySet());
+        tags.addAll(this.customItemTags.keySet());
+        Component hint = Component.text("--" + FlagKeys.MATCH_TAG);
+        List<Suggestion> suggestions = new ArrayList<>(this.cachedCustomItemSuggestions.size() + tags.size());
+        for (Suggestion item : this.cachedCustomItemSuggestions) {
+            if (tags.remove(Key.of(item.text()))) {
+                Component tooltip = item.tooltip() == null ? hint : item.tooltip().appendNewline().append(hint);
+                suggestions.add(Suggestion.suggestion(item.text(), tooltip));
+            } else {
+                suggestions.add(item);
+            }
+        }
+        for (Key tag : tags) {
+            suggestions.add(Suggestion.suggestion(tag.asString(), hint));
+        }
+        return List.copyOf(suggestions);
     }
 
     @Override

@@ -7,6 +7,21 @@ import java.util.Locale;
 public final class StringUtils {
     private StringUtils() {}
 
+    public static String stripControlCharacters(String text) {
+        StringBuilder filtered = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isISOControl(c)) {
+                if (filtered == null) {
+                    filtered = new StringBuilder(text.length()).append(text, 0, i);
+                }
+            } else if (filtered != null) {
+                filtered.append(c);
+            }
+        }
+        return filtered == null ? text : filtered.toString();
+    }
+
     public static boolean isAsciiIdentifier(String value) {
         int length = value.length();
         if (length == 0) {
@@ -20,6 +35,17 @@ public final class StringUtils {
             }
         }
         return true;
+    }
+
+    public static boolean containsIgnoreCase(String value, String input) {
+        int length = input.length();
+        int lastStart = value.length() - length;
+        for (int i = 0; i <= lastStart; i++) {
+            if (value.regionMatches(true, i, input, 0, length)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String capitalize(String str, Locale locale) {

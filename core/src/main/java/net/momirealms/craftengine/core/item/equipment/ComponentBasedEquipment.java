@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 public final class ComponentBasedEquipment extends AbstractEquipment implements Supplier<JsonObject> {
-    public static final EquipmentFactory<ComponentBasedEquipment> FACTORY = new Factory();
+    public static final EquipmentFactory<ComponentBasedEquipment> FACTORY = (pack, path, id, section) -> fromConfig(id, section);
     private final EnumMap<EquipmentLayerType, List<Layer>> layers;
 
     public ComponentBasedEquipment(Key assetId) {
@@ -61,19 +61,15 @@ public final class ComponentBasedEquipment extends AbstractEquipment implements 
         layersJson.add(key, layersArray);
     }
 
-    private static class Factory implements EquipmentFactory<ComponentBasedEquipment> {
-
-        @Override
-        public ComponentBasedEquipment create(Key id, ConfigSection section) {
-            ComponentBasedEquipment equipment = new ComponentBasedEquipment(id);
-            for (String layerTypeName : section.keySet()) {
-                EquipmentLayerType layerType = EquipmentLayerType.byId(layerTypeName);
-                if (layerType != null) {
-                    equipment.addLayer(layerType, Layer.fromConfig(layerType, section.getNonNullValue(layerTypeName, ConfigConstants.ARGUMENT_IDENTIFIER)));
-                }
+    public static ComponentBasedEquipment fromConfig(Key id, ConfigSection section) {
+        ComponentBasedEquipment equipment = new ComponentBasedEquipment(id);
+        for (String layerTypeName : section.keySet()) {
+            EquipmentLayerType layerType = EquipmentLayerType.byId(layerTypeName);
+            if (layerType != null) {
+                equipment.addLayer(layerType, Layer.fromConfig(layerType, section.getNonNullValue(layerTypeName, ConfigConstants.ARGUMENT_IDENTIFIER)));
             }
-            return equipment;
         }
+        return equipment;
     }
 
     public record Layer(Key texture, DyeableData data, boolean usePlayerTexture) implements Supplier<JsonObject> {

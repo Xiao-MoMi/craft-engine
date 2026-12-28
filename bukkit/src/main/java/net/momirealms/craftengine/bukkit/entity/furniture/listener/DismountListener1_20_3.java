@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bukkit.entity.furniture.listener;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDismountEvent;
 
@@ -15,7 +16,7 @@ public final class DismountListener1_20_3 implements Listener {
         this.consumer = consumer;
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
     public void onDismount(EntityDismountEvent event) {
         if (event.getEntity() instanceof Player player) {
             this.consumer.accept(player, event.getDismounted());

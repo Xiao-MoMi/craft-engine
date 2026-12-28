@@ -1,0 +1,70 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#board",
+    "chain": "minecraft:block/lantern"
+  },
+  "elements": [
+    {
+      "from": [0.96, -0.04, 6.96],
+      "to": [15.04, 10.04, 9.04],
+      "faces": {
+        "north": { "uv": [3, 2, 13, 16], "texture": "#board", "rotation": 270 },
+        "south": { "uv": [3, 0, 13, 14], "texture": "#board", "rotation": 90 },
+        "west": { "uv": [6, 3, 8, 13], "texture": "#end" },
+        "east": { "uv": [8, 3, 10, 13], "texture": "#end" },
+        "up": { "uv": [4, 0, 6, 14], "texture": "#board", "rotation": 90 },
+        "down": { "uv": [10, 2, 12, 16], "texture": "#board", "rotation": 90 }
+      }
+    },
+    {
+      "from": [-0.04, 13.96, 5.96],
+      "to": [16.04, 16.04, 10.04],
+      "faces": {
+        "north": { "uv": [10, 0, 12, 16], "texture": "#board", "rotation": 270 },
+        "south": { "uv": [4, 0, 6, 16], "texture": "#board", "rotation": 90 },
+        "west": { "uv": [6, 7, 10, 9], "texture": "#end" },
+        "east": { "uv": [6, 7, 10, 9], "texture": "#end" },
+        "up": { "uv": [5, 0, 9, 16], "texture": "#board", "rotation": 90 },
+        "down": { "uv": [8, 0, 12, 16], "texture": "#board", "rotation": 90 }
+      }
+    },
+    {
+      "from": [1.5, 10, 8],
+      "to": [4.5, 12, 8],
+      "rotation": { "angle": 45, "axis": "y", "origin": [3, 11, 8] },
+      "faces": {
+        "north": { "uv": [14, 10, 11, 12], "texture": "#chain" },
+        "south": { "uv": [11, 10, 14, 12], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [1.5, 11, 8],
+      "to": [4.5, 14, 8],
+      "rotation": { "angle": -45, "axis": "y", "origin": [3, 12.5, 8] },
+      "faces": {
+        "north": { "uv": [14, 2, 11, 5], "texture": "#chain" },
+        "south": { "uv": [11, 2, 14, 5], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [11.5, 10, 8],
+      "to": [14.5, 12, 8],
+      "rotation": { "angle": 45, "axis": "y", "origin": [13, 11, 8] },
+      "faces": {
+        "north": { "uv": [14, 10, 11, 12], "texture": "#chain" },
+        "south": { "uv": [11, 10, 14, 12], "texture": "#chain" }
+      }
+    },
+    {
+      "from": [11.5, 11, 8],
+      "to": [14.5, 14, 8],
+      "rotation": { "angle": -45, "axis": "y", "origin": [13, 12.5, 8] },
+      "faces": {
+        "north": { "uv": [14, 2, 11, 5], "texture": "#chain" },
+        "south": { "uv": [11, 2, 14, 5], "texture": "#chain" }
+      }
+    }
+  ]
+}

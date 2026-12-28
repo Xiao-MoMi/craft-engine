@@ -10,73 +10,52 @@ import net.momirealms.craftengine.core.block.BlockStateWrapper;
 import net.momirealms.craftengine.core.pack.allocator.BlockStateCandidate;
 import net.momirealms.craftengine.core.pack.allocator.VisualBlockStateAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
+import net.momirealms.craftengine.core.plugin.command.parser.StringParser;
 import net.momirealms.craftengine.core.util.Key;
-import org.bukkit.command.CommandSender;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
-import org.incendo.cloud.context.CommandInput;
-import org.incendo.cloud.parser.standard.StringParser;
-import org.incendo.cloud.suggestion.Suggestion;
-import org.incendo.cloud.suggestion.SuggestionProvider;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
-public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugAutoStateUsageCommand extends BukkitCommandFeature {
 
-    public DebugAutoStateUsageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugAutoStateUsageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .required("id", StringParser.stringComponent(StringParser.StringMode.GREEDY_FLAG_YIELDING).suggestionProvider(new SuggestionProvider<>() {
-                    @Override
-                    public @NonNull CompletableFuture<? extends @NonNull Iterable<? extends @NonNull Suggestion>> suggestionsFuture(@NonNull CommandContext<Object> context, @NonNull CommandInput input) {
-                        if (plugin().isReloading()) {
-                            return CompletableFuture.completedFuture(List.of());
-                        }
-                        List<String> suggestions = new ArrayList<>();
-                        VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
-                        for (AutoStateGroup stateGroup : allocator.groups()) {
-                            if (!allocator.candidates(stateGroup).isEmpty()) {
-                                suggestions.addAll(stateGroup.ids());
-                            }
-                        }
-                        return CompletableFuture.completedFuture(suggestions.stream().map(Suggestion::suggestion).toList());
-                    }
-                }))
+                .required("id", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> this.suggestGroups())
                 .handler(context -> {
                     if (this.plugin().isReloading()) {
-                        context.sender().sendMessage("The plugin is reloading. Please wait until the process is complete.");
+                        context.fail(Component.text("The plugin is reloading. Please wait until the process is complete."));
                         return;
                     }
                     String group = context.get("id");
                     BukkitBlockManager blockManager = plugin().blockManager();
                     VisualBlockStateAllocator allocator = blockManager.visualBlockStateAllocator();
                     AutoStateGroup stateGroup = allocator.groupById(group);
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
+                    CommandSourceStack source = context.source();
                     if (stateGroup == null) {
-                        sender.sendMessage(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
+                        context.fail(DebugCommandOutput.error("Unknown auto-state group '" + group + "'"));
                         return;
                     }
                     List<BlockStateCandidate> candidates = allocator.candidates(stateGroup);
                     if (candidates.isEmpty()) {
-                        sender.sendMessage(DebugCommandOutput.warning("Auto-state group '" + group + "' has no candidates"));
+                        source.sendMessage(DebugCommandOutput.warning("Auto-state group '" + group + "' has no candidates"));
                         return;
                     }
                     int i = 0;
-                    sender.sendMessage(DebugCommandOutput.title("Auto State Usage"));
-                    sender.sendMessage(DebugCommandOutput.value("Group", stateGroup.id()));
-                    sender.sendMessage(DebugCommandOutput.value("Candidates", candidates.size()));
-                    sender.sendMessage(DebugCommandOutput.stateLegend());
+                    source.sendMessage(DebugCommandOutput.title("Auto State Usage"));
+                    source.sendMessage(DebugCommandOutput.value("Group", stateGroup.id()));
+                    source.sendMessage(DebugCommandOutput.value("Candidates", candidates.size()));
+                    source.sendMessage(DebugCommandOutput.stateLegend());
                     Map<String, BlockStateWrapper> cachedStates = allocator.cachedBlockStates();
                     Map<BlockStateWrapper, String> reversed = new HashMap<>(cachedStates.size());
                     for (Map.Entry<String, BlockStateWrapper> entry : cachedStates.entrySet()) {
@@ -115,15 +94,29 @@ public final class DebugAutoStateUsageCommand extends BukkitCommandFeature<Comma
                         batch.add(text);
                         i++;
                         if (batch.size() == 100) {
-                            sender.sendMessage(Component.text("  ").children(batch));
+                            source.sendMessage(Component.text("  ").children(batch));
                             batch.clear();
                         }
                     }
                     if (!batch.isEmpty()) {
-                        sender.sendMessage(Component.text("  ").children(batch));
+                        source.sendMessage(Component.text("  ").children(batch));
                         batch.clear();
                     }
                 });
+    }
+
+    private List<Suggestion> suggestGroups() {
+        if (plugin().isReloading()) {
+            return List.of();
+        }
+        List<String> suggestions = new ArrayList<>();
+        VisualBlockStateAllocator allocator = plugin().blockManager().visualBlockStateAllocator();
+        for (AutoStateGroup stateGroup : allocator.groups()) {
+            if (!allocator.candidates(stateGroup).isEmpty()) {
+                suggestions.addAll(stateGroup.ids());
+            }
+        }
+        return suggestions.stream().map(Suggestion::suggestion).toList();
     }
 
     @Override

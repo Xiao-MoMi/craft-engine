@@ -31,6 +31,7 @@ public final class GeyserEntitySpawnTranslator implements GeyserJavaPackets.Inte
     GeyserEntitySpawnTranslator(GeyserModelDisplayManager modelDisplays, GeyserTextDisplayManager textDisplays) {
         this.registerModel(EntityType.ITEM_DISPLAY, modelDisplays.itemDefinition());
         this.registerModel(EntityType.BLOCK_DISPLAY, modelDisplays.blockDefinition());
+        this.handlers[EntityType.AREA_EFFECT_CLOUD.ordinal()] = GeyserEntitySpawnTranslator::spawnCloud;
         this.handlers[EntityType.TEXT_DISPLAY.ordinal()] = (player, packet) -> spawnText(player, packet, textDisplays);
         BedrockEntityDefinition carrier = modelDisplays.emptyCarrier();
         this.handlers[EntityType.SHULKER.ordinal()] = (player, packet) -> spawnHardHitbox(player, packet, carrier);
@@ -54,6 +55,14 @@ public final class GeyserEntitySpawnTranslator implements GeyserJavaPackets.Inte
         EntitySpawnContext context = spawnContext(session, packet, definition);
         if (context != null) {
             spawn(context, definition.factory().create(context));
+        }
+        return true;
+    }
+
+    private static boolean spawnCloud(GeyserPlayer player, ClientboundAddEntityPacket packet) {
+        EntitySpawnContext context = spawnContext(player.session(), packet, VanillaEntities.AREA_EFFECT_CLOUD);
+        if (context != null) {
+            spawn(context, new GeyserAreaEffectCloud(context, player.nativeModels()));
         }
         return true;
     }

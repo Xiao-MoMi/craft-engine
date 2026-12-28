@@ -139,9 +139,7 @@ final class BedrockInlineIcons {
     }
 
     private static JsonObject ancestor(String control, String field) {
-        JsonObject binding = fromControl(control, field, field);
-        binding.addProperty("resolve_ancestor_scope", true);
-        return binding;
+        return fromAncestor(control, field, field);
     }
 
     private static String field(int start, int end) {

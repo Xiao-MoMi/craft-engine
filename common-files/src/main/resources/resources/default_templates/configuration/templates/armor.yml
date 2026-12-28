@@ -1,0 +1,89 @@
+# To add a full set, edit instances in default_assets/configuration/items/armor.yml.
+# For a single piece, use default:armor/piece with equipment_material and equipment_part.
+# The matching equipment entry uses default:armor/equipment with the same equipment_material.
+templates:
+  default:armor/piece:
+    template: default:armor/base
+    data:
+      item_name: ${name_prefix:-"<!i>"}<lang:item.${__NAMESPACE__}.${__ID__}>
+      tooltip_style: ${tooltip_style:-null}
+  default:armor/base:
+    material: ${base_material:-chainmail}_${equipment_part}
+    settings:
+      tags:
+        - ${armor_tag:-"${__NAMESPACE__}:${equipment_material}_tools"}
+        - minecraft:trimmable_armor
+      equipment:
+        asset_id: ${__NAMESPACE__}:${equipment_material}
+    model:
+      template: default:armor/trim_model
+      arguments:
+        item_texture: ${item_texture_prefix:-"minecraft:item/custom/"}${equipment_material}_${equipment_part}
+        equipment_texture:
+          type: when
+          source: ${equipment_part}
+          when:
+            helmet: ${helmet_texture:-"${item_texture}"}
+            chestplate: ${chestplate_texture:-"${item_texture}"}
+            leggings: ${leggings_texture:-"${item_texture}"}
+            boots: ${boots_texture:-"${item_texture}"}
+          fallback: ${item_texture}
+
+  default:armor/equipment:
+    type:
+      $$>=1.21.2: component
+      $$<1.21.2: trim
+    humanoid: ${equipment_texture_prefix:-"minecraft:entity/equipment/"}humanoid/${equipment_material}
+    humanoid_leggings: ${equipment_texture_prefix:-"minecraft:entity/equipment/"}humanoid_leggings/${equipment_material}
+
+  default:armor/recipe:
+    enable: ${recipes_enabled:-true}
+    type: shaped
+    category: equipment
+    ingredients:
+      A: ${recipe_ingredient:-"${__NAMESPACE__}:${equipment_material}"}
+    result:
+      id: ${__NAMESPACE__}:${__ID__}
+      count: 1
+
+  default:armor/trim_model:
+    type: minecraft:select
+    property: minecraft:trim_material
+    fallback:
+      path: ${__NAMESPACE__}:item/${equipment_material}_${equipment_part}
+      generation:
+        parent: minecraft:item/generated
+        textures:
+          layer0: ${equipment_texture}
+    cases:
+      - template: default:armor/trim_case
+        arguments::trim_material: quartz
+      - template: default:armor/trim_case
+        arguments::trim_material: iron
+      - template: default:armor/trim_case
+        arguments::trim_material: netherite
+      - template: default:armor/trim_case
+        arguments::trim_material: redstone
+      - template: default:armor/trim_case
+        arguments::trim_material: copper
+      - template: default:armor/trim_case
+        arguments::trim_material: gold
+      - template: default:armor/trim_case
+        arguments::trim_material: emerald
+      - template: default:armor/trim_case
+        arguments::trim_material: diamond
+      - template: default:armor/trim_case
+        arguments::trim_material: lapis
+      - template: default:armor/trim_case
+        arguments::trim_material: amethyst
+      - template: default:armor/trim_case
+        arguments::trim_material: resin
+  default:armor/trim_case:
+    when: minecraft:${trim_material}
+    model:
+      path: ${__NAMESPACE__}:item/${equipment_material}_${equipment_part}_${trim_material}_trim
+      generation:
+        parent: minecraft:item/generated
+        textures:
+          layer0: ${equipment_texture}
+          layer1: minecraft:trims/items/${equipment_part}_trim_${trim_material}

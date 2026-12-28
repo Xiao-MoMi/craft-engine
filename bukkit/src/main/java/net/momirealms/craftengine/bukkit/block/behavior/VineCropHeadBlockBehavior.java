@@ -19,7 +19,6 @@ import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.context.number.NumberProvider;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.Key;
-import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.util.random.RandomUtils;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.event.CraftEventFactoryProxy;
@@ -82,38 +81,46 @@ public final class VineCropHeadBlockBehavior extends AbstractCanSurviveBlockBeha
         Object blockState = args[0];
         Object level = args[1];
         Object blockPos = args[2];
-        Optional<ImmutableBlockState> optionalCurrentState = BlockStateUtils.getOptionalCustomBlockState(blockState);
-        if (optionalCurrentState.isEmpty()) return;
-        ImmutableBlockState currentState = optionalCurrentState.get();
-
-        // above block is empty
-        Object targetPos = this.direction ? LocationUtils.above(blockPos) : LocationUtils.below(blockPos);
-        if (BlockGetterProxy.INSTANCE.getBlockState(level, targetPos) == BlocksProxy.AIR$defaultState) {
-            int currentHeight = this.getCurrentHeight(level, blockPos);
-            if (currentHeight < this.maxHeight) {
-                // 计算更新之后的 Age
-                int age = currentState.get(ageProperty) + baseGrowth;
-                if (age < this.ageProperty.max && this.extraGrowChance > 0 && RandomUtils.generateRandomFloat(0, 1) < this.extraGrowChance) {
-                    age++;
-                }
-                // 检查是否需要生长
-                if (age >= this.ageProperty.max) {
-                    Object nextPos = this.direction ? LocationUtils.above(blockPos) : LocationUtils.below(blockPos);
-                    boolean success = VersionHelper.isOrAbove1_21_5
-                            ? CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, nextPos, super.blockDefinition.defaultState().customBlockState().minecraftState(), UpdateFlags.UPDATE_ALL)
-                            : CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, nextPos, super.blockDefinition.defaultState().customBlockState().minecraftState());
-                    if (success) {
-                        boolean hasBerries = this.berriesProperty != null ? currentState.get(berriesProperty) : false;
-                        Object convertedState = this.convertBody(hasBerries);
-                        if (convertedState != null) {
-                            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, convertedState, UpdateFlags.UPDATE_NONE);
-                        }
-                    }
-                } else {
-                    LevelWriterProxy.INSTANCE.setBlock(level, blockPos, currentState.with(this.ageProperty, age).customBlockState().minecraftState(), UpdateFlags.UPDATE_NONE);
-                }
-            }
+        ImmutableBlockState currentState = BlockStateUtils.getNullableCustomBlockState(blockState);
+        if (currentState == null) {
+            return;
         }
+        Object targetPos = this.direction ? LocationUtils.above(blockPos) : LocationUtils.below(blockPos);
+        if (!this.canExtend(level, blockPos, targetPos)) {
+            return;
+        }
+        int age = currentState.get(this.ageProperty) + this.baseGrowth;
+        if (age < this.ageProperty.max && this.extraGrowChance > 0 && RandomUtils.generateRandomFloat(0, 1) < this.extraGrowChance) {
+            age++;
+        }
+        if (age < this.ageProperty.max) {
+            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, currentState.with(this.ageProperty, age).customBlockState().minecraftState(), UpdateFlags.UPDATE_NONE);
+            return;
+        }
+        Object newHead = super.blockDefinition.defaultState().customBlockState().minecraftState();
+        if (!CraftEventFactoryProxy.INSTANCE.handleBlockSpreadEvent(level, blockPos, targetPos, newHead, UpdateFlags.UPDATE_ALL)) {
+            return;
+        }
+        // Neighbor updates may have converted the original head during placement.
+        if (BlockGetterProxy.INSTANCE.getBlockState(level, blockPos) != blockState) {
+            return;
+        }
+        Object placedState = BlockGetterProxy.INSTANCE.getBlockState(level, targetPos);
+        if (!BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(placedState, thisBlock)) {
+            return;
+        }
+        boolean hasBerries = this.berriesProperty != null && currentState.get(this.berriesProperty);
+        Object convertedState = this.convertBody(hasBerries);
+        if (convertedState != null) {
+            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, convertedState, UpdateFlags.UPDATE_NONE);
+        }
+    }
+
+    private boolean canExtend(Object level, Object blockPos, Object targetPos) {
+        if (LevelHeightAccessorProxy.INSTANCE.isOutsideBuildHeight(level, targetPos) || BlockGetterProxy.INSTANCE.getBlockState(level, targetPos) != BlocksProxy.AIR$defaultState) {
+            return false;
+        }
+        return this.maxHeight == -1 || this.getCurrentHeight(level, blockPos) < this.maxHeight;
     }
 
     @Override
@@ -169,25 +176,15 @@ public final class VineCropHeadBlockBehavior extends AbstractCanSurviveBlockBeha
         Object blockPos = args[1];
         Object state = args[2];
 
-        if (!isBoneMealGrow) {
-            if (this.berriesProperty == null) return false;
-            Optional<ImmutableBlockState> optionalCustomState = BlockStateUtils.getOptionalCustomBlockState(state);
-            if (optionalCustomState.isEmpty()) return false;
-            ImmutableBlockState customState = optionalCustomState.get();
-            return !customState.get(berriesProperty);
+        if (!this.isBoneMealGrow) {
+            ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(state);
+            return this.berriesProperty != null && customState != null && !customState.get(this.berriesProperty);
         }
-        else {
-            Optional<BlockDefinition> optionalBodyBlock = BukkitBlockManager.instance().blockById(this.body);
-            if (optionalBodyBlock.isEmpty()) return false;
-            // 检查生长目标位置是否限高且为空气.
-            Object targetPos = this.direction ? LocationUtils.above(blockPos) : LocationUtils.below(blockPos);
-            if (LevelHeightAccessorProxy.INSTANCE.isOutsideBuildHeight(level, targetPos)) return false;
-            if (BlockGetterProxy.INSTANCE.getBlockState(level, targetPos) != BlocksProxy.AIR$defaultState) return false;
-            // 检查生长高度上限
-            int currentHeight = this.getCurrentHeight(level, blockPos);
-            if (this.maxHeight != -1 && currentHeight >= this.maxHeight) return false;
-            return true;
+        if (BukkitBlockManager.instance().blockById(this.body).isEmpty()) {
+            return false;
         }
+        Object targetPos = this.direction ? LocationUtils.above(blockPos) : LocationUtils.below(blockPos);
+        return this.canExtend(level, blockPos, targetPos);
     }
 
     @Override
@@ -199,39 +196,26 @@ public final class VineCropHeadBlockBehavior extends AbstractCanSurviveBlockBeha
     public void performBonemeal(Object thisBlock, Object[] args) {
         Object level = args[0];
         Object blockPos = args[2];
-        Object state = args[3];
-
-        Optional<ImmutableBlockState> optionalCustomState = BlockStateUtils.getOptionalCustomBlockState(state);
-        if (optionalCustomState.isEmpty()) return;
-        ImmutableBlockState customState = optionalCustomState.get();
-
-        if (!isBoneMealGrow) {
-            LevelWriterProxy.INSTANCE.setBlock(
-                    level, blockPos,
-                    customState.with(this.berriesProperty, true).customBlockState().minecraftState(),
-                    UpdateFlags.UPDATE_ALL
-            );
+        ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(args[3]);
+        if (customState == null) {
+            return;
         }
-        else {
-            BlockPos currentPos = LocationUtils.fromBlockPos(blockPos);
-            int currentHeight = this.getCurrentHeight(level, blockPos);
-            int blocksToGrowable = Math.min(maxHeight - currentHeight, this.getBlocksToGrowWhenBoneMealed());
-            int headAge = Math.min(customState.get(ageProperty) + 1, ageProperty.max);
-
-            for (int i = 1; i <= blocksToGrowable; i++) {
-                Object nextPos = LocationUtils.toBlockPos(currentPos.x(), this.direction ? currentPos.y() + i : currentPos.y() - i, currentPos.z());
-                if (BlockGetterProxy.INSTANCE.getBlockState(level, nextPos) == BlocksProxy.AIR$defaultState
-                    && !LevelHeightAccessorProxy.INSTANCE.isOutsideBuildHeight(level, nextPos)
-                ) {
-                    LevelWriterProxy.INSTANCE.setBlock(
-                            level, nextPos,
-                            customState.with(ageProperty, headAge).customBlockState().minecraftState(),
-                            UpdateFlags.UPDATE_ALL
-                    );
-                } else {
-                    break;
-                }
+        if (!this.isBoneMealGrow) {
+            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, customState.with(this.berriesProperty, true).customBlockState().minecraftState(), UpdateFlags.UPDATE_ALL);
+            return;
+        }
+        int growth = this.getBlocksToGrowWhenBoneMealed();
+        if (this.maxHeight != -1) {
+            growth = Math.min(growth, this.maxHeight - this.getCurrentHeight(level, blockPos));
+        }
+        int headAge = Math.min(customState.get(this.ageProperty) + 1, this.ageProperty.max);
+        Object nextState = customState.with(this.ageProperty, headAge).customBlockState().minecraftState();
+        for (int i = 1; i <= growth; i++) {
+            Object nextPos = this.direction ? LocationUtils.above(blockPos, i) : LocationUtils.below(blockPos, i);
+            if (LevelHeightAccessorProxy.INSTANCE.isOutsideBuildHeight(level, nextPos) || BlockGetterProxy.INSTANCE.getBlockState(level, nextPos) != BlocksProxy.AIR$defaultState) {
+                break;
             }
+            LevelWriterProxy.INSTANCE.setBlock(level, nextPos, nextState, UpdateFlags.UPDATE_ALL);
         }
     }
 

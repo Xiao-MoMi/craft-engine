@@ -9,10 +9,13 @@ import net.momirealms.craftengine.bedrock.geyser.glyph.GeyserChat;
 import net.momirealms.craftengine.bedrock.geyser.gui.GeyserGuiMenus;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserHeldDye;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelectedItemHandler;
+import net.momirealms.craftengine.bedrock.geyser.item.GeyserSelfEquipment;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserWorldItemViews;
+import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayer;
 import net.momirealms.craftengine.bedrock.geyser.player.GeyserPlayerManager;
 import net.momirealms.craftengine.bedrock.geyser.playerlist.JavaPlayerList;
+import net.momirealms.craftengine.bedrock.geyser.proxy.session.DownstreamSessionProxy;
 import net.momirealms.craftengine.bedrock.geyser.scoreboard.SidebarSession;
 import net.momirealms.craftengine.bedrock.geyser.title.BetterHudSession;
 import net.momirealms.craftengine.bedrock.geyser.title.GeyserTitle;
@@ -20,12 +23,13 @@ import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import org.geysermc.geyser.registry.PacketTranslatorRegistry;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
+import org.geysermc.mcprotocollib.network.Session;
 import org.geysermc.mcprotocollib.network.packet.Packet;
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetPassengersPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHeldSlotPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelEventPacket;
@@ -61,7 +65,8 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
     public void install(CraftEngineGeyserExtension extension, @Nullable JsonObject styles) {
         this.intercept(ClientboundLoginFinishedPacket.class, (player, packet, original) -> {
             GeyserSession session = player.session();
-            boolean attached = player.javaConnection().attach(session.getDownstream().getSession());
+            Session connection = DownstreamSessionProxy.INSTANCE.session(session.getDownstream());
+            boolean attached = player.javaConnection().attach(connection);
             original.translate(session, packet);
             // MCProtocolLib 已开始分发登录成功包，本次新挂载的监听器从下一包才生效。
             if (attached) {
@@ -69,12 +74,15 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
             }
         });
         this.intercept(ClientboundAddEntityPacket.class, extension.entityManager().spawnTranslator());
+        this.intercept(ClientboundSetPassengersPacket.class, (player, packet, original) -> player.carrierMounts().translate(player, packet, original));
+        GeyserSelfEquipment.install(this);
         this.intercept(ClientboundCustomPayloadPacket.class, extension.customPayloads());
         ContainerTitleLayout layout = extension.glyphManager().glyphs().layout();
         if (layout != null) {
-            Map<String, Integer> offsets = extension.extensionData().verticalOffsets();
-            this.intercept(ClientboundOpenScreenPacket.class, new GeyserGuiMenus(layout, offsets, extension.extensionData().pocketClassicMenus()));
-            GeyserTitle titles = new GeyserTitle(layout, extension.extensionData().forceJavaTitleLayout(), offsets);
+            GeyserExtensionData data = extension.extensionData();
+            Map<String, Integer> offsets = data.verticalOffsets();
+            this.intercept(ClientboundOpenScreenPacket.class, new GeyserGuiMenus(layout, offsets, data.pocketClassicMenus()));
+            GeyserTitle titles = new GeyserTitle(layout, data.forceJavaTitleLayout(), offsets);
             this.intercept(ClientboundSetActionBarTextPacket.class, titles::actionBar);
             GeyserChat chat = extension.glyphManager().chat();
             if (chat != null) {
@@ -143,8 +151,8 @@ public final class GeyserJavaPackets extends GeyserTranslators<Packet> {
             this.onSent(ServerboundSetCarriedItemPacket.class, (player, packet) -> refreshHands(player));
             this.onSent(ServerboundContainerClickPacket.class, (player, packet) -> refreshHands(player));
             this.onSent(ServerboundPlayerActionPacket.class, (player, packet) -> {
-                if (packet.getAction() == PlayerAction.DROP_ITEM || packet.getAction() == PlayerAction.DROP_ITEM_STACK) {
-                    refreshHands(player);
+                switch (packet.getAction().name()) {
+                    case "DROP_ITEM", "DROP_ITEM_STACK", "DROP_ALL_ITEMS" -> refreshHands(player);
                 }
             });
         }

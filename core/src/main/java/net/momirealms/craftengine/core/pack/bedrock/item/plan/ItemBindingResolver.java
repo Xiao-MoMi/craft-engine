@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.pack.bedrock.item.plan;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.ItemDefinition;
+import net.momirealms.craftengine.core.item.equipment.ModelBasedEquipment;
 import net.momirealms.craftengine.core.item.equipment.TrimBasedEquipment;
 import net.momirealms.craftengine.core.item.network.ItemModelMappings;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
@@ -30,17 +31,14 @@ public final class ItemBindingResolver {
 
     public ResolvedItemBinding resolve(Item item, @Nullable Player player, ItemPacketSource source) {
         Item clientItem = item.copy().toClientSide(player, source);
-        return resolve(item, clientItem);
+        return this.resolve(item, clientItem);
     }
 
     public ResolvedItemBinding resolve(Item serverItem, Item clientItem) {
         Key itemModel = VersionHelper.isOrAbove1_21_2
                 ? clientItem.itemModel().map(Key::of).orElse(null)
                 : clientItem.vanillaId();
-        // 无自定义模型的头颅仍读取皮肤，但不能占用其他物品生成的原版 CMD 分支。
-        boolean vanillaHead = itemModel != null && PLAYER_HEAD.equals(clientItem.vanillaId()) && matchesModel(itemModel, PLAYER_HEAD) && clientItem.customModelData().isEmpty();
-        ItemModelDefinitionBinding definition = itemModel == null || vanillaHead ? null : this.definitions.apply(itemModel);
-        return this.resolve(serverItem, clientItem, itemModel, definition);
+        return this.resolve(serverItem, clientItem, itemModel, null);
     }
 
     private static boolean matchesModel(Key itemModel, Key original) {
@@ -49,17 +47,26 @@ public final class ItemBindingResolver {
 
     ResolvedItemBinding resolve(Item serverItem, Item clientItem, @Nullable Key itemModel, @Nullable ItemModelDefinitionBinding definition) {
         ItemDefinition item = serverItem.getDefinitionOrNull();
-        if (definition != null) {
-            SharedModelData modelData = item == null ? null : item.settings().sharedModelData();
-            if (modelData != null && itemModel != null && matchesModel(itemModel, modelData.model())) {
-                definition = definition.withModelDataId(modelData.id());
+        Key itemId = serverItem.id();
+        Key material = clientItem.vanillaId();
+        ItemEquipment equipment = item == null ? null : item.settings().equipment();
+        SharedModelData modelData = item == null ? null : item.settings().sharedModelData();
+        boolean sharedModel = modelData != null && itemModel != null && matchesModel(itemModel, modelData.model());
+        if (definition == null && itemModel != null) {
+            // 无独立模型的头颅和 3D 盔甲不能占用底材的整个原版覆盖定义。
+            boolean vanillaHead = PLAYER_HEAD.equals(material) && matchesModel(itemModel, PLAYER_HEAD) && clientItem.customModelData().isEmpty();
+            boolean vanillaArmor = !sharedModel && equipment != null && equipment.equipment() instanceof ModelBasedEquipment && matchesModel(itemModel, material);
+            if (!vanillaHead && !vanillaArmor) {
+                definition = this.definitions.apply(itemModel);
             }
+        }
+        if (definition != null && sharedModel) {
+            definition = definition.withModelDataId(modelData.id());
         }
         ItemBehaviorDescription behavior = this.behaviorReader.read(serverItem, clientItem);
         ItemRegistrationProperties properties = this.registrationReader.read(clientItem, behavior);
         Key headTexture = properties.headTexture();
-        if (definition != null && (headTexture != null || PLAYER_HEAD.equals(clientItem.vanillaId()))) {
-            Key itemId = serverItem.id();
+        if (definition != null && (headTexture != null || PLAYER_HEAD.equals(material))) {
             Key model = headTexture == null && Config.bedrockPlayerHeadModels().contains(itemId) ? itemId : null;
             definition = definition.bindHeads(headTexture, model);
             if (headTexture == null && model == null && definition.firstMatchingRule(condition -> true, rule -> true) == null) {
@@ -68,12 +75,11 @@ public final class ItemBindingResolver {
         }
         boolean trimmableArmor = false;
         if (item != null && item.is(TRIMMABLE_ARMOR_TAG)) {
-            ItemEquipment equipment = item.settings().equipment();
             trimmableArmor = equipment == null || !(equipment.equipment() instanceof TrimBasedEquipment);
         }
         return new ResolvedItemBinding(
-                serverItem.id(),
-                clientItem.vanillaId(),
+                itemId,
+                material,
                 itemModel,
                 definition,
                 behavior,

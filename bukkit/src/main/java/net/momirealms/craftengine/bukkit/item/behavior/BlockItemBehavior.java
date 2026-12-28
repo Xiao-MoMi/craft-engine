@@ -250,19 +250,26 @@ public class BlockItemBehavior extends ItemBehavior implements BlockItem {
         Object player = cePlayer != null ? cePlayer.minecraftPlayer() : null;
         Object blockState = state.customBlockState().minecraftState();
         Object blockPos = LocationUtils.toBlockPos(context.getClickedPos());
-        Object voxelShape;
+        Object collisionContext;
         if (VersionHelper.isOrAbove1_21_6) {
-            voxelShape = CollisionContextProxy.INSTANCE.placementContext(player);
+            collisionContext = CollisionContextProxy.INSTANCE.placementContext(player);
         } else if (player != null) {
-            voxelShape = CollisionContextProxy.INSTANCE.of(player);
+            collisionContext = CollisionContextProxy.INSTANCE.of(player);
         } else {
-            voxelShape = CollisionContextProxy.INSTANCE.empty();
+            collisionContext = CollisionContextProxy.INSTANCE.empty();
         }
         Object world = CraftWorldProxy.INSTANCE.getWorld((World) context.getLevel().platformWorld());
-        boolean defaultReturn = ((!this.checkStatePlacement() || BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.canSurvive(blockState, world, blockPos)) &&
-                (VersionHelper.hasPaperPatch ?
-                        LevelProxy.INSTANCE.checkEntityCollision(world, blockState, player, voxelShape, blockPos, true) : // paper
-                        CollisionGetterProxy.INSTANCE.isUnobstructed(world, blockState, blockPos, CollisionContextProxy.INSTANCE.placementContext(player)))); // spigot
+        boolean canSurvive = !this.checkStatePlacement() || BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.canSurvive(blockState, world, blockPos);
+        boolean defaultReturn = canSurvive && (VersionHelper.hasPaperPatch
+                ? LevelProxy.INSTANCE.checkEntityCollision(
+                        world,
+                        blockState,
+                        player,
+                        collisionContext,
+                        blockPos,
+                        true
+                )
+                : CollisionGetterProxy.INSTANCE.isUnobstructed(world, blockState, blockPos, collisionContext));
         Block block = CraftBlockProxy.INSTANCE.at(world, blockPos);
         BlockData blockData = BlockStateUtils.fromBlockData(blockState);
         BlockCanBuildEvent canBuildEvent;

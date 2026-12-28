@@ -1,0 +1,39 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "elements": [
+    {
+      "from": [0, -0.04, 13],
+      "to": [16, 16.04, 16.11],
+      "faces": {
+        "east": { "uv": [8, 0, 9.5, 8], "texture": "#all" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#all" },
+        "west": { "uv": [14.5, 0, 16, 8], "texture": "#all" },
+        "up": { "uv": [16, 5, 8, 3.5], "texture": "#all" },
+        "down": { "uv": [16, 6, 8, 4.5], "texture": "#all" }
+      }
+    },
+    {
+      "from": [0, -0.04, 10.98],
+      "to": [16, 4.04, 13],
+      "faces": {
+        "north": { "uv": [0, 6, 8, 8], "texture": "#all" },
+        "east": { "uv": [1.5, 6, 2.5, 8], "texture": "#all" },
+        "west": { "uv": [5.5, 6, 6.5, 8], "texture": "#all" },
+        "up": { "uv": [8, 3.5, 16, 4.5], "texture": "#all" },
+        "down": { "uv": [16, 4.5, 8, 3.5], "texture": "#all" }
+      }
+    },
+    {
+      "from": [0, 11.96, 10.98],
+      "to": [16, 16.04, 13],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 2], "texture": "#all" },
+        "east": { "uv": [1.5, 0, 2.5, 2], "texture": "#all" },
+        "west": { "uv": [5.5, 0, 6.5, 2], "texture": "#all" },
+        "up": { "uv": [16, 6, 8, 5], "texture": "#all" },
+        "down": { "uv": [8, 5, 16, 6], "texture": "#all" }
+      }
+    }
+  ]
+}

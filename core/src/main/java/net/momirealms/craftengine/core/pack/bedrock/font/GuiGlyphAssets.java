@@ -2,9 +2,10 @@ package net.momirealms.craftengine.core.pack.bedrock.font;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.IntArrays;
-import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.momirealms.craftengine.bedrock.text.GuiGlyphImage;
+import net.momirealms.craftengine.core.font.BedrockImageRenderMode;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.PngOptimizer;
 
@@ -25,17 +26,26 @@ final class GuiGlyphAssets {
         this.directory = root.resolve(GuiGlyphImage.DIRECTORY);
     }
 
-    void write(Key font, IntSet selected, Int2ObjectMap<Glyph> glyphs) throws IOException {
+    void write(Key font, Int2ObjectMap<BedrockImageRenderMode> selected, Int2ObjectMap<Glyph> glyphs) throws IOException {
         if (selected.isEmpty()) {
+            return;
+        }
+        IntArrayList codes = new IntArrayList();
+        for (Int2ObjectMap.Entry<BedrockImageRenderMode> entry : Int2ObjectMaps.fastIterable(selected)) {
+            if (entry.getValue() != BedrockImageRenderMode.GLYPH) {
+                codes.add(entry.getIntKey());
+            }
+        }
+        if (codes.isEmpty()) {
             return;
         }
         if (this.textures.isEmpty()) {
             Files.createDirectories(this.directory);
         }
-        Int2ObjectMap<String> images = new Int2ObjectLinkedOpenHashMap<>(selected.size());
-        int[] codes = selected.toIntArray();
-        IntArrays.quickSort(codes);
-        for (int code : codes) {
+        Int2ObjectMap<String> images = new Int2ObjectLinkedOpenHashMap<>(codes.size());
+        codes.unstableSort(null);
+        for (int i = 0; i < codes.size(); i++) {
+            int code = codes.getInt(i);
             Glyph glyph = glyphs.get(code);
             if (glyph == null || !glyph.isGuiBitmap()) {
                 throw new IOException("GUI-only glyph " + font + "/U+" + Integer.toHexString(code) + " needs a visible bitmap");

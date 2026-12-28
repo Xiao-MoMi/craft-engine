@@ -20,6 +20,7 @@ public final class RespawnListener implements ByteBufferPacketListener {
     public void onPacketSend(NetWorkUser user, ByteBufPacketEvent event) {
         BukkitServerPlayer player = (BukkitServerPlayer) user;
         player.clearEntityView();
+        player.closeSignEditor();
         player.clearDestroyStageDisplay();
         FriendlyByteBuf buf = event.getBuffer();
         World world;

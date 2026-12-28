@@ -9,13 +9,17 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.momirealms.craftengine.bedrock.BedrockPackLayout;
 import net.momirealms.craftengine.bedrock.NativeAnimationLayout;
+import net.momirealms.craftengine.bedrock.geyser.entity.GeyserAreaEffectCloud;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserDyeProperties;
 import net.momirealms.craftengine.bedrock.geyser.network.GeyserPacketEvent;
 import net.momirealms.craftengine.bedrock.network.NativeModelPayload;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
-import org.cloudburstmc.protocol.bedrock.packet.*;
+import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
+import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
+import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.type.GeyserFloatEntityProperty;
@@ -88,11 +92,10 @@ public final class GeyserNativeModels {
         private final ConcurrentHashMap<Integer, Integer> hidden = new ConcurrentHashMap<>();
         private final Int2IntOpenHashMap displayChanges = new Int2IntOpenHashMap();
         private final Map<Long, Integer> targets = new ConcurrentHashMap<>();
-        private final ModelEngineAnchors anchors;
+        private final Map<UUID, Integer> anchors = new HashMap<>();
 
         private Connection(GeyserSession session) {
             this.session = session;
-            this.anchors = new ModelEngineAnchors(session, this.hidden.keySet());
         }
 
         public void onAddEntity(GeyserPacketEvent<AddEntityPacket> event) {
@@ -100,22 +103,35 @@ public final class GeyserNativeModels {
                 Entity entity = this.session.getEntityCache().getEntityByGeyserId(event.packet().getRuntimeEntityId());
                 if (entity != null && this.hidden.containsKey(entity.getEntityId())) {
                     event.setCancelled(true);
-                    return;
                 }
             }
-            this.anchors.onSpawn(event);
         }
 
-        public boolean hasModelAnchors() {
-            return this.anchors.hasCarriers();
+        public boolean isAnchor(UUID id) {
+            return this.anchors.containsKey(id);
         }
 
-        public void onEntityData(GeyserPacketEvent<SetEntityDataPacket> event) {
-            this.anchors.onEntityData(event);
+        public boolean isHidden(int javaId) {
+            return this.hidden.containsKey(javaId);
         }
 
-        public void onRemoveEntity(GeyserPacketEvent<RemoveEntityPacket> event) {
-            this.anchors.forget(event.packet().getUniqueEntityId());
+        private void replaceAnchors(List<UUID> previous, List<UUID> current) {
+            for (UUID id : previous) {
+                if (!current.contains(id) && this.anchors.computeIfPresent(id, (key, count) -> count == 1 ? null : count - 1) == null) {
+                    this.refreshAnchor(id);
+                }
+            }
+            for (UUID id : current) {
+                if (!previous.contains(id) && this.anchors.merge(id, 1, Integer::sum) == 1) {
+                    this.refreshAnchor(id);
+                }
+            }
+        }
+
+        private void refreshAnchor(UUID id) {
+            if (this.session.getEntityCache().getEntityByUuid(id) instanceof GeyserAreaEffectCloud cloud) {
+                cloud.updateBedrockMetadata();
+            }
         }
 
         @Nullable
@@ -170,7 +186,7 @@ public final class GeyserNativeModels {
                 this.targets.remove(instance.entity.geyserId());
                 this.session.getEntityCache().removeEntity(instance.entity);
                 this.replaceHidden(instance.state.displays(), List.of());
-                this.anchors.replace(instance.state.anchors(), List.of());
+                this.replaceAnchors(instance.state.anchors(), List.of());
             }
         }
 
@@ -193,7 +209,7 @@ public final class GeyserNativeModels {
                 instance = new Instance(entity, state);
                 this.instances.put(state.instance(), instance);
                 this.replaceHidden(List.of(), state.displays());
-                this.anchors.replace(List.of(), state.anchors());
+                this.replaceAnchors(List.of(), state.anchors());
                 this.session.getEntityCache().spawnEntity(entity);
             } else {
                 List<Integer> previousDisplays = instance.state.displays();
@@ -203,7 +219,7 @@ public final class GeyserNativeModels {
                     this.replaceHidden(previousDisplays, state.displays());
                 }
                 if (delta.anchors() != null) {
-                    this.anchors.replace(previousAnchors, state.anchors());
+                    this.replaceAnchors(previousAnchors, state.anchors());
                 }
                 if (delta.pose() != null) {
                     instance.entity.moveAbsolute(Vector3f.from(pose.x(), pose.y(), pose.z()), pose.yaw(), pose.pitch(), pose.yaw(), true, false);

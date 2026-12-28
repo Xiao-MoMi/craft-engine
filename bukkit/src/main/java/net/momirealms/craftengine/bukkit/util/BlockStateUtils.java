@@ -11,12 +11,15 @@ import net.momirealms.craftengine.core.util.ItemUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.CraftWorldProxy;
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.block.CraftBlockStateProxy;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.block.data.CraftBlockDataProxy;
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.event.CraftEventFactoryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.IdMapProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.item.ItemStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.LevelWriterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BlockProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BonemealSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.BonemealableBlockProxy;
@@ -24,6 +27,7 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockB
 import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.StateDefinitionProxy;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.event.block.BlockFadeEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,6 +36,21 @@ import java.util.Optional;
 
 public final class BlockStateUtils {
     private BlockStateUtils() {}
+
+    public static boolean growBlock(Object level, Object pos, Object state, int flags) {
+        if (VersionHelper.isOrAbove1_21_5) {
+            return CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, state, flags);
+        }
+        return CraftEventFactoryProxy.INSTANCE.handleBlockGrowEvent(level, pos, state);
+    }
+
+    public static boolean fadeBlock(Object level, Object pos, Object state, int flags) {
+        BlockFadeEvent event = CraftEventFactoryProxy.INSTANCE.callBlockFadeEvent(level, pos, state);
+        if (event.isCancelled()) {
+            return false;
+        }
+        return LevelWriterProxy.INSTANCE.setBlock(level, pos, CraftBlockStateProxy.INSTANCE.getHandle(event.getNewState()), flags);
+    }
 
     public static boolean isValidBonemealTarget(Object block, Object level, Object pos, Object state) {
         if (VersionHelper.isOrAbove26_3) {

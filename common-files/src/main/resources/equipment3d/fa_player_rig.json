@@ -1,0 +1,130 @@
+[
+  {
+    "part": "root",
+    "id": "root",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "model": "a_player_variables.jpm"
+  },
+  {
+    "part": "root",
+    "id": "root",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "model": "a_player_idle.jpm"
+  },
+  {
+    "part": "root",
+    "id": "root",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "model": "a_player_equipment.jpm"
+  },
+  {
+    "part": "root",
+    "id": "root",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "model": "a_player_movement.jpm"
+  },
+  {
+    "part": "root",
+    "id": "root",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "model": "a_player_firstperson.jpm"
+  },
+  {
+    "part": "root",
+    "id": "fa_bindings",
+    "invertAxis": "xy",
+    "translate": [
+      0,
+      0,
+      0
+    ],
+    "animations": [
+      {
+        "root.sy": "1+if(varb.21_2_plus,var.root_sy,0)",
+        "root.sx": "1+if(varb.21_2_plus,var.root_sx,0)",
+        "root.sz": "1+if(varb.21_2_plus,var.root_sz,0)",
+        "root.ry": "if(varb.21_2_plus,var.root_ry,0)",
+        "root.rx": "if(varb.21_2_plus,var.root_rx,0)",
+        "root.rz": "if(varb.21_2_plus,var.root_rz,0)",
+        "root.tx": "if(varb.21_2_plus,var.root_tx,0)",
+        "root.ty": "if(varb.21_2_plus,var.root_ty-(root.sy-1)*24,0)",
+        "root.tz": "if(varb.21_2_plus,var.root_tz,0)",
+        "var.body_rx": "if(varb.21_2_plus,0,var.root_rx)+var.idl_bodyrx+var.mvmnt_bodyrx+var.udrwtr_bodyrx+var.vrtcl_bodyrx+var.fly_bodyrx+var.eqp_bodyrx",
+        "var.body_ry": "if(varb.21_2_plus,0,var.root_ry/3)+var.idl_bodyry+var.mvmnt_bodyry+var.udrwtr_bodyry+var.vrtcl_bodyry+var.gldng_bodyry+var.eqp_bodyry",
+        "var.body_rz": "if(varb.21_2_plus,0,var.root_rz/2)+var.mvmnt_bodyrz+var.udrwtr_bodyrz+var.vrtcl_bodyrz+var.gldng_bodyrz+var.eqp_bodyrz",
+        "var.body_tx": "sin(var.body_rz)*12+var.idl_bodytx+var.mvmnt_bodytx+var.udrwtr_bodytx+var.gldng_bodytx+var.vrtcl_bodytx+var.eqp_bodytx",
+        "var.body_ty": "-cos(var.body_rx)*12+12-cos(var.body_rz)*12+12-2*var.sneak2+var.idl_bodyty+var.mvmnt_bodyty+var.udrwtr_bodyty+var.vrtcl_bodyty+var.fly_bodyty",
+        "var.body_tz": "-sin(var.body_rx)*12+var.idl_bodytz+var.mvmnt_bodytz+var.udrwtr_bodytz+var.gldng_bodytz+var.vrtcl_bodytz",
+        "body.rx": "if(varb.21_2_plus,var.body_rx,body.rx)",
+        "body.ry": "if(varb.21_2_plus,var.body_ry,body.ry)",
+        "body.rz": "if(varb.21_2_plus,var.body_rz,body.rz)",
+        "body.tx": "if(varb.21_2_plus,var.body_tx,body.tx)",
+        "body.ty": "if(varb.21_2_plus,var.body_ty,body.ty)",
+        "body.tz": "if(varb.21_2_plus,var.body_tz,body.tz)",
+        "var.head_rx": "if(varb.21_2_plus,clamp(-var.root_rx*(1-0.2*var.tread),-pi/3,pi/3),0)+var.idl_headrx+var.mvmnt_headrx+var.udrwtr_headrx+var.gldng_headrx+var.fly_headrx+var.vrtcl_headrx+if(!is_gliding&&var.gliding>0,pi/2*var.gliding,0)",
+        "var.head_ry": "(var.root_ry-var.climb_direction*var.climb)*(1-var.swim)+var.idl_headry+var.mvmnt_headry+var.gldng_headry",
+        "var.head_rz": "if(varb.21_2_plus,-var.root_rz/2,0)+var.idl_headrz+var.gldng_headrz",
+        "var.head_tx": "body.tx",
+        "var.head_ty": "body.ty+var.idl_headty+var.mvmnt_headty+var.vrtcl_headty",
+        "var.head_tz": "body.tz+var.mvmnt_headtz",
+        "right_arm.rx": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_rarmrx,-var.root_rx*(if(varb.21_2_plus,1,0)-var.swim)+(var.idl_rarmrx+var.mvmnt_rarmrx+var.udrwtr_rarmrx+var.gldng_rarmrx+var.vrtcl_rarmrx+var.fly_rarmrx+var.eqp_rarmrx)*(1-var.ractionT*var.ractionT)+var.spr_rarmrx)+var.RarmRX_drag*(var.ractionT*var.ractionT),right_arm.rx)",
+        "left_arm.rx": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmrx,-var.root_rx*(if(varb.21_2_plus,1,0)-var.swim)+(var.idl_larmrx+var.mvmnt_larmrx+var.udrwtr_larmrx+var.gldng_larmrx+var.vrtcl_larmrx+var.fly_larmrx+var.eqp_larmrx)*(1-var.lactionT*var.lactionT)+var.spr_larmrx)+var.LarmRX_drag*(var.lactionT*var.lactionT),left_arm.rx)",
+        "right_arm.ry": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_rarmry,if(varb.21_2_plus,0,var.root_ry/3)+(var.idl_rarmry+var.mvmnt_rarmry+var.udrwtr_rarmry+var.gldng_rarmry+var.vrtcl_rarmry+var.fly_rarmry+var.eqp_rarmry)*(1-var.ractionT*var.ractionT))+var.RarmRY_drag*(var.ractionT*var.ractionT),right_arm.ry)",
+        "left_arm.ry": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmry,if(varb.21_2_plus,0,var.root_ry/3)+(var.idl_larmry+var.mvmnt_larmry+var.udrwtr_larmry+var.gldng_larmry+var.vrtcl_larmry+var.fly_larmry+var.eqp_larmry)*(1-var.lactionT*var.lactionT))+var.LarmRY_drag*(var.lactionT*var.lactionT),left_arm.ry)",
+        "right_arm.rz": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_rarmrz,if(varb.21_2_plus,0,var.root_rz/2)+(var.idl_rarmrz+var.mvmnt_rarmrz+var.udrwtr_rarmrz+var.gldng_rarmrz+var.vrtcl_rarmrz+var.fly_rarmrz+var.eqp_rarmrz)*(1-var.ractionT*var.ractionT))+var.RarmRZ_drag*(var.ractionT*var.ractionT),right_arm.rz)",
+        "left_arm.rz": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmrz,if(varb.21_2_plus,0,var.root_rz/2)+(var.idl_larmrz+var.mvmnt_larmrz+var.udrwtr_larmrz+var.gldng_larmrz+var.vrtcl_larmrz+var.fly_larmrz+var.eqp_larmrz)*(1-var.lactionT*var.lactionT))+var.LarmRZ_drag*(var.lactionT*var.lactionT),left_arm.rz)",
+        "right_arm.tx": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_rarmtx,body.tx+(-cos(var.body_ry)*5+5)*(var.idle+var.ractionT+var.gliding)-5+var.idl_rarmtx+var.mvmnt_rarmtx+var.udrwtr_rarmtx+var.vrtcl_rarmtx)+(right_arm.tx+5)*(var.ractionT*var.ractionT),right_arm.tx)",
+        "left_arm.tx": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmtx,body.tx+(cos(var.body_ry)*5-5)*(var.idle+var.lactionT+var.gliding)+5+var.idl_larmtx+var.mvmnt_larmtx+var.udrwtr_larmtx+var.vrtcl_larmtx)+(left_arm.tx-5)*(var.lactionT*var.lactionT),left_arm.tx)",
+        "right_arm.ty": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_rarmty,body.ty+cos(var.body_rx)*2-2+2+var.idl_rarmty+var.mvmnt_rarmty+var.udrwtr_rarmty+var.vrtcl_rarmty)+(right_arm.ty-2*var.sneak2-2)*(var.ractionT*var.ractionT),right_arm.ty)",
+        "left_arm.ty": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmty,body.ty+cos(var.body_rx)*2-2+2+var.idl_larmty+var.mvmnt_larmty+var.udrwtr_larmty+var.vrtcl_larmty)+(left_arm.ty-2*var.sneak2-2)*(var.lactionT*var.lactionT),left_arm.ty)",
+        "right_arm.tz": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmtz,body.tz+sin(var.body_rx)*2+(sin(var.body_ry)*5)*(var.idle+var.ractionT+var.gliding)+var.idl_rarmtz+var.mvmnt_rarmtz+var.udrwtr_rarmtz+var.vrtcl_rarmtz+var.fly_rarmtz+var.eqp_rarmtz)+(right_arm.tz)*(var.ractionT*var.ractionT),right_arm.tz)",
+        "left_arm.tz": "if(varb.21_2_plus,if(is_first_person_hand,var.fp_larmtz,body.tz+sin(var.body_rx)*2+(-sin(var.body_ry)*5)*(var.idle+var.lactionT+var.gliding)+var.idl_larmtz+var.mvmnt_larmtz+var.udrwtr_larmtz+var.vrtcl_larmtz+var.fly_larmtz+var.eqp_larmtz)+(left_arm.tz)*(var.lactionT*var.lactionT),left_arm.tz)",
+        "var.right_footrx": "var.idl_rfootrx+var.mvmnt_rfootrx+var.vrtcl_rfootrx+var.eqp_rfootrx",
+        "var.left_footrx": "var.idl_lfootrx+var.mvmnt_lfootrx+var.vrtcl_lfootrx+var.eqp_lfootrx",
+        "var.right_footry": "var.idl_rfootry+var.mvmnt_rfootry+var.eqp_rfootry",
+        "var.left_footry": "var.idl_lfootry+var.mvmnt_lfootry+var.eqp_lfootry",
+        "var.right_footrz": "var.idl_rfootrz+var.mvmnt_rfootrz",
+        "var.left_footrz": "var.idl_lfootrz+var.mvmnt_lfootrz",
+        "right_leg.rx": "if(varb.21_2_plus,var.right_footrx-var.root_rx*(1-var.tread*if(varb.21_2_plus,1,1.5)-var.flying)+var.idl_rlegrx+var.mvmnt_rlegrx+var.udrwtr_rlegrx+var.gldng_rlegrx+var.vrtcl_rlegrx+var.fly_rlegrx,right_leg.rx)",
+        "left_leg.rx": "if(varb.21_2_plus,var.left_footrx-var.root_rx*(1-var.tread*if(varb.21_2_plus,1,1.5)-var.flying)+var.idl_llegrx+var.mvmnt_llegrx+var.udrwtr_llegrx+var.gldng_llegrx+var.vrtcl_llegrx+var.fly_llegrx,left_leg.rx)",
+        "right_leg.ry": "if(varb.21_2_plus,var.right_footry+if(varb.21_2_plus,0,var.root_ry/3)+var.idl_rlegry+var.mvmnt_rlegry+var.udrwtr_rlegry+var.gldng_rlegry+var.vrtcl_rlegry+var.fly_rlegry,right_leg.ry)",
+        "left_leg.ry": "if(varb.21_2_plus,var.left_footry+if(varb.21_2_plus,0,var.root_ry/3)+var.idl_llegry+var.mvmnt_llegry+var.udrwtr_llegry+var.gldng_llegry+var.vrtcl_llegry+var.fly_llegry,left_leg.ry)",
+        "right_leg.rz": "if(varb.21_2_plus,var.right_footrz+if(varb.21_2_plus,0,var.root_rz/2)+right_leg.rx*right_leg.ry*(1-var.sit)+var.idl_rlegrz+var.mvmnt_rlegrz+var.udrwtr_rlegrz+var.gldng_rlegrz+var.vrtcl_rlegrz+var.fly_rlegrz,right_leg.rz)",
+        "left_leg.rz": "if(varb.21_2_plus,var.left_footrz+if(varb.21_2_plus,0,var.root_rz/2)+left_leg.rx*left_leg.ry*(1-var.sit)+var.idl_llegrz+var.mvmnt_llegrz+var.udrwtr_llegrz+var.gldng_llegrz+var.vrtcl_llegrz+var.fly_llegrz,left_leg.rz)",
+        "right_leg.tx": "if(varb.21_2_plus,-2+(-sin(var.right_footrx)*12)*right_leg.ry+(sin(var.right_footrz)*12)+var.idl_rlegtx+var.mvmnt_rlegtx+var.udrwtr_rlegtx+var.gldng_rlegtx+var.vrtcl_rlegtx,right_leg.tx)",
+        "left_leg.tx": "if(varb.21_2_plus,2+(-sin(var.left_footrx)*12)*left_leg.ry+(sin(var.left_footrz)*12)+var.idl_llegtx+var.mvmnt_llegtx+var.udrwtr_llegtx+var.gldng_llegtx+var.vrtcl_llegtx,left_leg.tx)",
+        "right_leg.ty": "if(varb.21_2_plus,12+(-cos(var.right_footrx)*12+12)-2*var.sneak2+(-cos(var.right_footrz)*12+12)+var.idl_rlegty+var.mvmnt_rlegty+var.udrwtr_rlegty+var.vrtcl_rlegty+var.fly_rlegty,right_leg.ty)",
+        "left_leg.ty": "if(varb.21_2_plus,12+(-cos(var.left_footrx)*12+12)-2*var.sneak2+(-cos(var.left_footrz)*12+12)+var.idl_llegty+var.mvmnt_llegty+var.udrwtr_llegty+var.vrtcl_llegty+var.fly_llegty,left_leg.ty)",
+        "right_leg.tz": "if(varb.21_2_plus,(-sin(var.right_footrx)*12)+var.idl_rlegtz+var.mvmnt_rlegtz+var.udrwtr_rlegtz+var.gldng_rlegtz+var.vrtcl_rlegtz+var.fly_rlegtz,right_leg.tz)",
+        "left_leg.tz": "if(varb.21_2_plus,(-sin(var.left_footrx)*12)+var.idl_llegtz+var.mvmnt_llegtz+var.udrwtr_llegtz+var.gldng_llegtz+var.vrtcl_llegtz+var.fly_llegtz,left_leg.tz)",
+        "right_leg.sy": "if(varb.21_2_plus,1+var.vrtcl_rlegsy,right_leg.sy)",
+        "left_leg.sy": "if(varb.21_2_plus,1+var.vrtcl_llegsy,left_leg.sy)"
+      }
+    ]
+  }
+]

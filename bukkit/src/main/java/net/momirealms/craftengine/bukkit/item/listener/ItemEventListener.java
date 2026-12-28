@@ -273,7 +273,7 @@ public final class ItemEventListener implements Listener {
                 boolean hasItem = !serverPlayer.getItemInHand(InteractionHand.MAIN_HAND).isEmpty() || !serverPlayer.getItemInHand(InteractionHand.OFF_HAND).isEmpty();
                 BlockBehavior behavior = immutableBlockState.behavior();
                 boolean flag = serverPlayer.isSecondaryUseActive() && hasItem && !behavior.canUseOnBlockIfSecondaryUseActive(useOnContext, immutableBlockState);
-                if (!flag && (VersionHelper.hasPaperPatch && event.useItemInHand() != Event.Result.DENY)) {
+                if (!flag && event.useItemInHand() != Event.Result.DENY) {
                     InteractionResult result = behavior.useOnBlock(useOnContext, immutableBlockState);
                     if (result.success()) {
                         serverPlayer.updateLastSuccessfulInteractionTick(serverPlayer.gameTicks());

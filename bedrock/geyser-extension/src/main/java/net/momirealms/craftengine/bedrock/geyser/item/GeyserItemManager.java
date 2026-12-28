@@ -7,7 +7,10 @@ import net.momirealms.craftengine.bedrock.geyser.CraftEngineGeyserExtension;
 import net.momirealms.craftengine.bedrock.geyser.entity.GeyserPropertyRegistration;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedItem;
 import net.momirealms.craftengine.bedrock.geyser.item.GeyserItemRegistrationAdapter.ConvertedVariant;
-import net.momirealms.craftengine.bedrock.geyser.item.component.*;
+import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatch;
+import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatchCache;
+import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemComponentPatcher;
+import net.momirealms.craftengine.bedrock.geyser.item.component.GeyserItemText;
 import net.momirealms.craftengine.bedrock.geyser.locale.GeyserTranslationManager;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserExtensionData;
 import net.momirealms.craftengine.bedrock.geyser.pack.GeyserHeadModels;
@@ -124,7 +127,6 @@ public final class GeyserItemManager {
                 definition = variant.head();
                 this.registerDefinition(item, definition, registration, inventory, headElytra);
                 registration.headIdentifiers.put(primaryId, definition.bedrockIdentifier().toString());
-                registration.patches.put(primaryId, GeyserItemComponentPatches.withoutWearable(item.componentPatch()));
             }
         } catch (RuntimeException exception) {
             registration.failed++;

@@ -4,6 +4,7 @@ import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
+import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 
 import java.util.List;
 
@@ -11,6 +12,9 @@ import java.util.List;
 public interface ComponentProxy {
     ComponentProxy INSTANCE = ASMProxyFactory.create(ComponentProxy.class);
     Class<?> CLASS = SparrowClass.find("net{}kyori{}adventure{}text{}Component".replace("{}", "."));
+
+    @MethodInvoker(name = "append")
+    Object append(Object target, @Type(clazz = ComponentProxy.class) Object child);
 
     @MethodInvoker(name = "children")
     List<Object> children(Object target);

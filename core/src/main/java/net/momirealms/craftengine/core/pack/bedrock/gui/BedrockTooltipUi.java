@@ -7,6 +7,7 @@ import net.momirealms.craftengine.bedrock.text.ContainerTitleCodec;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
 import net.momirealms.craftengine.bedrock.text.InlineIcon;
 import net.momirealms.craftengine.core.util.GsonHelper;
+import org.jetbrains.annotations.Nullable;
 
 import static net.momirealms.craftengine.core.pack.bedrock.gui.BedrockTitleLayers.*;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
@@ -28,7 +29,7 @@ final class BedrockTooltipUi {
     private BedrockTooltipUi() {
     }
 
-    static JsonObject create(int styles, boolean layers) {
+    static JsonObject create(BedrockTooltipTextures textures, boolean layers) {
         JsonObject common = new JsonObject();
         common.addProperty("namespace", "common");
         if (layers) {
@@ -39,7 +40,7 @@ final class BedrockTooltipUi {
         JsonArray children = new JsonArray();
         JsonObject slot = bundleVisibility();
         slot.addProperty("$hover_text_binding_name|default", "#hover_text");
-        slot.add("controls", controls(false, styles, layers));
+        addControls(slot, false, textures, layers);
         children.add(createObject("highlight@common.highlight_slot", slot));
         children.add(createObject("white_border@common.white_border_slot", bundleVisibility()));
         highlight.add("controls", children);
@@ -53,7 +54,7 @@ final class BedrockTooltipUi {
         JsonObject details = new JsonObject();
         details.addProperty("type", "panel");
         details.add("size", size("100%c"));
-        details.add("controls", controls(true, styles, layers));
+        addControls(details, true, textures, layers);
         replace.add("value", createObject("ce_tooltip", details));
         JsonArray modifications = new JsonArray(1);
         modifications.add(replace);
@@ -84,21 +85,56 @@ final class BedrockTooltipUi {
         return bindings;
     }
 
-    private static JsonArray controls(boolean touch, int styles, boolean layers) {
-        // 槽位会重复实例化，跨控件查找必须限制在同一槽位，否则每一格都读到第一件物品。
+    private static void addControls(JsonObject panel, boolean touch, BedrockTooltipTextures textures, boolean layers) {
+        boolean styled = textures.styleCount() > 0;
+        boolean fallback = textures.fallbackId() != null;
         JsonArray controls = new JsonArray(2);
-        controls.add(createObject("vanilla", vanilla(touch, styles)));
-        JsonObject background = background(touch, layers);
-        controls.add(touch ? createObject("background", background) : createObject("ce_cursor", cursor(background)));
-        return controls;
+        JsonArray backgrounds = touch ? controls : new JsonArray(2);
+        String owner = fallback ? (touch ? "ce_tooltip" : "ce_cursor") : null;
+        if (!fallback) {
+            controls.add(createObject("vanilla", vanilla(touch, textures.styleCount())));
+        }
+        if (styled) {
+            backgrounds.add(createObject("background", background(touch, layers, null, owner)));
+        }
+        if (fallback) {
+            backgrounds.add(createObject("default_background", background(touch, layers, textures.fallbackId(), styled ? owner : null)));
+        }
+        if (touch) {
+            if (fallback) {
+                panel.addProperty("visible", false);
+                panel.add("bindings", tooltipBindings(true, textures.styleCount()));
+            }
+        } else {
+            controls.add(createObject("ce_cursor", cursor(backgrounds, textures)));
+        }
+        panel.add("controls", controls);
     }
 
-    private static JsonObject vanilla(boolean touch, int styles) {
-        JsonArray bindings = header(touch);
+    private static JsonArray tooltipBindings(boolean touch, int styles) {
+        // 覆盖默认样式时只需判断原文是否为空。可见时在当前槽位解析一次，供背景、边框和名称共用。
+        JsonArray bindings = new JsonArray(6);
+        bindings.add(source(touch, "#ce_raw"));
+        bind(bindings, "(not (#ce_raw = ''))", "#visible");
+        if (styles > 0) {
+            JsonArray style = new JsonArray(4);
+            bind(style, HEADER, "#ce_header");
+            bindStyle(style, styles);
+            bindings.addAll(whenVisible(style));
+        }
+        return bindings;
+    }
+
+    private static void bindStyle(JsonArray bindings, int styles) {
         bind(bindings, CODE, "#ce_code");
         bind(bindings, "(0 + (#ce_code - '§'))", "#ce_id");
         String marker = "(('%.12s' * #ce_header) = '" + BedrockTooltip.MARKER + "')";
         bind(bindings, "(" + marker + " and (#ce_id > 0) and (#ce_id < " + (styles + 1) + "))", "#ce_styled");
+    }
+
+    private static JsonObject vanilla(boolean touch, int styles) {
+        JsonArray bindings = header(touch);
+        bindStyle(bindings, styles);
         bind(bindings, "(not #ce_styled)", "#visible");
 
         JsonObject original = new JsonObject();
@@ -114,7 +150,7 @@ final class BedrockTooltipUi {
         return original;
     }
 
-    private static JsonObject label(boolean touch, boolean layers) {
+    private static JsonObject label() {
         JsonObject label = new JsonObject();
         label.addProperty("type", "label");
         label.addProperty("text", "#text");
@@ -122,11 +158,40 @@ final class BedrockTooltipUi {
         label.addProperty("shadow", true);
         label.addProperty("layer", 1);
         label.add("size", size("default"));
-        JsonArray text = header(touch);
+        return label;
+    }
+
+    private static JsonObject defaultLabel(boolean touch, @Nullable String owner) {
+        // 原版创造栏只有客户端提供的文本，直接保留名称、颜色和附加说明。
+        JsonObject label = label();
+        JsonArray text = new JsonArray(1);
+        text.add(owner == null ? source(touch, "#text") : fromAncestor(owner, "#ce_raw", "#text"));
+        label.add("bindings", whenVisible(text));
+        return label;
+    }
+
+    private static JsonObject styledLabel(boolean touch, boolean layers, @Nullable String owner) {
+        JsonObject label = label();
+        JsonArray text;
+        if (owner == null) {
+            text = header(touch);
+        } else {
+            text = new JsonArray();
+            text.add(fromAncestor(owner, "#ce_raw", "#ce_raw"));
+            text.add(fromAncestor(owner, "#ce_header", "#ce_header"));
+        }
         if (layers) {
             bindPrefix(text);
             bindName(text);
-            JsonArray data = text.deepCopy();
+            JsonArray data;
+            if (owner == null) {
+                data = text.deepCopy();
+            } else {
+                data = new JsonArray();
+                for (String field : new String[]{"#ce_raw", "#ce_hidden", "#ce_count", "#ce_valid", "#ce_name"}) {
+                    data.add(fromAncestor("text", field, field));
+                }
+            }
             bind(data, "(('^' + #ce_hidden) - '§')", "#ce_icons");
             bind(data, "(" + ICON_START + " + (#ce_count * " + InlineIcon.ICON_DIGITS + "))", "#ce_layout");
             String records = "(('%.' + #ce_layout + 's') * #ce_icons)";
@@ -204,27 +269,46 @@ final class BedrockTooltipUi {
         return "(0 + (('%." + end + "s' * #ce_meta) - ('%." + start + "s' * #ce_meta)))";
     }
 
-    private static JsonObject background(boolean touch, boolean layers) {
-        JsonObject frame = image("100%c + 24px", "text", label(touch, layers));
-        frame.add("bindings", textureBindings(touch, BedrockTooltip.FRAME));
-        JsonObject background = image("100%c", "frame", frame);
-        if (!touch) {
-            background.add("bindings", textureBindings(false, BedrockTooltip.BACKGROUND));
+    private static JsonObject background(boolean touch, boolean layers, @Nullable String defaultId, @Nullable String owner) {
+        boolean styled = defaultId == null;
+        JsonObject text = styled ? styledLabel(touch, layers, owner) : defaultLabel(touch, owner);
+        JsonObject frame = image("100%c + 24px", "text", text, BedrockTooltip.FRAME, defaultId);
+        JsonObject background = image("100%c", "frame", frame, BedrockTooltip.BACKGROUND, defaultId);
+        if (owner != null) {
+            JsonArray bindings = new JsonArray(2);
+            background.addProperty("visible", false);
+            bindings.add(fromAncestor(owner, styled ? "#ce_styled" : "(not #ce_styled)", "#visible"));
+            if (styled) {
+                JsonArray border = new JsonArray(1);
+                border.add(fromAncestor(owner, texture(BedrockTooltip.FRAME), "#texture"));
+                frame.add("bindings", whenVisible(border));
+                JsonObject texture = fromAncestor(owner, texture(BedrockTooltip.BACKGROUND), "#texture");
+                texture.addProperty("binding_condition", "always_when_visible");
+                bindings.add(texture);
+            }
+            background.add("bindings", bindings);
+        } else if (styled) {
+            frame.add("bindings", textureBindings(touch, BedrockTooltip.FRAME));
+            if (touch) {
+                JsonArray bindings = new JsonArray(2);
+                bindings.add(fromSibling("vanilla", "#ce_styled", "#visible"));
+                JsonObject texture = fromSibling("vanilla", texture(BedrockTooltip.BACKGROUND), "#texture");
+                texture.addProperty("binding_condition", "always_when_visible");
+                bindings.add(texture);
+                background.addProperty("visible", false);
+                background.add("bindings", bindings);
+            } else {
+                background.add("bindings", textureBindings(false, BedrockTooltip.BACKGROUND));
+            }
+        }
+        if (touch) {
+            background.addProperty("alpha", "$alpha_anim");
+            background.addProperty("propagate_alpha", true);
+        } else {
             background.addProperty("anchor_from", "bottom_middle");
             background.addProperty("anchor_to", "bottom_middle");
             background.add("offset", GsonHelper.createArray(0, -2 * CURSOR_GAP));
-            return background;
         }
-
-        JsonArray visibility = new JsonArray(2);
-        visibility.add(fromSibling("vanilla", "#ce_styled", "#visible"));
-        JsonObject texture = fromSibling("vanilla", texture(BedrockTooltip.BACKGROUND), "#texture");
-        texture.addProperty("binding_condition", "always_when_visible");
-        visibility.add(texture);
-        background.addProperty("visible", false);
-        background.add("bindings", visibility);
-        background.addProperty("alpha", "$alpha_anim");
-        background.addProperty("propagate_alpha", true);
         return background;
     }
 
@@ -235,14 +319,18 @@ final class BedrockTooltipUi {
         return whenVisible(bindings);
     }
 
-    private static JsonObject cursor(JsonObject background) {
-        JsonObject cursor = container("panel", "bounds", cursorBounds(background));
+    private static JsonObject cursor(JsonArray backgrounds, BedrockTooltipTextures textures) {
+        JsonObject cursor = container("panel", "bounds", cursorBounds(backgrounds));
         cursor.addProperty("visible", false);
         cursor.addProperty("allow_clipping", false);
         cursor.add("size", GsonHelper.createArray(1, 1));
-        JsonArray visibility = new JsonArray(1);
-        visibility.add(fromSibling("vanilla", "#ce_styled", "#visible"));
-        cursor.add("bindings", visibility);
+        if (textures.fallbackId() != null) {
+            cursor.add("bindings", tooltipBindings(false, textures.styleCount()));
+        } else {
+            JsonArray visibility = new JsonArray(1);
+            visibility.add(fromSibling("vanilla", "#ce_styled", "#visible"));
+            cursor.add("bindings", visibility);
+        }
 
         // 漏斗和发射器也使用 container_items，仅原版箱子系列和 CE 菜单采用九列。
         cursor.addProperty("$ce_chest|default", false);
@@ -279,9 +367,11 @@ final class BedrockTooltipUi {
         return screen;
     }
 
-    private static JsonObject cursorRenderer(JsonObject background) {
+    private static JsonObject cursorRenderer(JsonArray backgrounds) {
         // 原版渲染器按父面板的边界决定左右。限制定位面板的高度，背景底对齐，长说明只向上移出溢出的部分。
-        JsonObject tooltip = container("panel", "background", background);
+        JsonObject tooltip = new JsonObject();
+        tooltip.addProperty("type", "panel");
+        tooltip.add("controls", backgrounds);
         tooltip.addProperty("anchor_from", "top_middle");
         tooltip.addProperty("anchor_to", "top_middle");
         tooltip.add("size", size("100%cm"));
@@ -294,8 +384,8 @@ final class BedrockTooltipUi {
         return renderer;
     }
 
-    private static JsonObject cursorBounds(JsonObject background) {
-        JsonObject bounds = container("panel", "bundle_cursor_tooltip", cursorRenderer(background));
+    private static JsonObject cursorBounds(JsonArray backgrounds) {
+        JsonObject bounds = container("panel", "bundle_cursor_tooltip", cursorRenderer(backgrounds));
         bounds.addProperty("allow_clipping", false);
         bounds.addProperty("anchor_from", "center");
         bounds.addProperty("anchor_to", "top_left");
@@ -363,10 +453,10 @@ final class BedrockTooltipUi {
         return createObject("bindings", bindings);
     }
 
-    private static JsonObject image(String size, String child, JsonObject content) {
+    private static JsonObject image(String size, String child, JsonObject content, String prefix, @Nullable String defaultId) {
         JsonObject image = container("image", child, content);
         image.addProperty("allow_clipping", false);
-        image.addProperty("texture", "#texture");
+        image.addProperty("texture", defaultId == null ? "#texture" : prefix + defaultId);
         image.add("size", size(size));
         return image;
     }

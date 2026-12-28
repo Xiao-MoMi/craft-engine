@@ -53,7 +53,17 @@ public record Glyph(@Nullable BufferedImage image,
         if (this.image == null) {
             return !this.nativeText;
         }
-        return this.height <= 0 || this.ascent < -2048 || this.actualWidth == 0;
+        return this.isLegacyShift() || this.actualWidth == 0;
+    }
+
+    private boolean isLegacyShift() {
+        return this.height <= 0 || this.ascent < -2048;
+    }
+
+    boolean isShift(int codepoint) {
+        // space 提供器和旧版位移图都能移动光标。普通透明字格的 1px 留白不代表位移。
+        return (this.sourceHeight == 0 || (this.actualWidth > 0 && this.isLegacyShift()))
+                && this.advance() != 0 && !Character.isSpaceChar(codepoint) && !Character.isWhitespace(codepoint);
     }
 
     boolean isGuiBitmap() {

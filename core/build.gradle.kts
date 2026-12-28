@@ -14,17 +14,16 @@ repositories {
 
 dependencies {
     implementation(project(":bedrock"))
+    implementation(project(":core:s3"))
     nbt(project, JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME)
     netty(project)
     common(project)
-    cloud(project)
+    brigadier(project)
     compression(project)
     adventure(project)
     storage(project)
     implementation(libs.sparrow.expression)
     implementation(libs.sparrow.yaml)
-    // S3
-    implementation(libs.craft.engine.s3)
     // Util
     compileOnly(libs.sparrow.util)
     // Reflection
@@ -34,7 +33,7 @@ dependencies {
     adventure(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     netty(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     compression(project, JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME)
-    cloud(project, JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME)
+    brigadier(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     storage(project, JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)
     testRuntimeOnly(libs.jackson.annotations)
     testRuntimeOnly(libs.jackson.core)

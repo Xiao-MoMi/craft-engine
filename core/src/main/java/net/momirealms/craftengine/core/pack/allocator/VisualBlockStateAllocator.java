@@ -308,8 +308,6 @@ public final class VisualBlockStateAllocator {
             return;
         }
 
-        this.dirty = false;
-
         // 创建按ID排序的TreeMap
         Map<BlockStateWrapper, String> sortedById = new TreeMap<>();
         for (Map.Entry<String, BlockStateWrapper> entry : this.cachedBlockStates.entrySet()) {
@@ -321,12 +319,11 @@ public final class VisualBlockStateAllocator {
             sortedJsonObject.addProperty(entry.getValue(), entry.getKey().getAsString());
         }
         if (sortedJsonObject.asMap().isEmpty()) {
-            if (Files.exists(this.cacheFilePath)) {
-                Files.delete(this.cacheFilePath);
-            }
+            Files.deleteIfExists(this.cacheFilePath);
         } else {
             FileUtils.createDirectoriesSafe(this.cacheFilePath.getParent());
             GsonHelper.writeJsonFile(sortedJsonObject, this.cacheFilePath);
         }
+        this.dirty = false;
     }
 }

@@ -43,7 +43,9 @@ final class PackOptimizationCache {
     }
 
     byte[] optimize(Type type, int options, byte[] input, Optimizer optimizer) throws IOException {
-        if (this.maximumBytes == 0) return optimizer.optimize();
+        if (this.maximumBytes == 0) {
+            return optimizer.optimize();
+        }
         CacheKey key = new CacheKey(type, options, Hashing.sha256().hashBytes(input));
         try {
             Result result = this.results.get(key, ignored -> {

@@ -17,8 +17,8 @@ public final class EnumProperty<T extends Enum<T>> extends Property<T> {
     private final int[] idLookupTable;
 
     private EnumProperty(String name, Class<T> type, List<T> values, T defaultValue) {
-        super(name, type, defaultValue);
-        this.values = List.copyOf(values);
+        super(name, type, defaultValue, values);
+        this.values = values;
         T[] enums = type.getEnumConstants();
         this.ordinalToIndex = new int[enums.length];
 
@@ -99,14 +99,8 @@ public final class EnumProperty<T extends Enum<T>> extends Property<T> {
         return this.ordinalToIndex[value.ordinal()];
     }
 
-    @Override
-    public int generateHashCode() {
-        int i = super.generateHashCode();
-        return 31 * i + this.values.hashCode();
-    }
-
     public static <T extends Enum<T>> EnumProperty<T> create(String name, Class<T> type, List<T> values, T defaultValue) {
-        return new EnumProperty<>(name, type, values, defaultValue);
+        return new EnumProperty<>(name, type, List.copyOf(values), defaultValue);
     }
 
     public static <T extends Enum<T>> PropertyFactory<T> factory(Class<T> enumClass) {

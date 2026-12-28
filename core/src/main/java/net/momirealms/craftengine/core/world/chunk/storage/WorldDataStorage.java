@@ -11,7 +11,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 
-public interface WorldDataStorage {
+public interface WorldDataStorage extends AutoCloseable {
+
+    default StorageType storageType() {
+        return StorageType.NONE;
+    }
 
     WorldSettings readSettings() throws IOException;
 
@@ -46,5 +50,6 @@ public interface WorldDataStorage {
 
     void flush() throws IOException;
 
+    @Override
     void close() throws IOException;
 }

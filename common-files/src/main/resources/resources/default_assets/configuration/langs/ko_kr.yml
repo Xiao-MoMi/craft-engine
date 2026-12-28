@@ -42,6 +42,10 @@ lang#items:
     item.default.palm_pressure_plate: 야자나무 압력판
     item.default.palm_button: 야자나무 버튼
     item.default.palm_fence: 야자나무 울타리
+    item.default.palm_sign: 야자나무 표지판
+    item.default.palm_hanging_sign: 매다는 야자나무 표지판
+    $$>=1.21.9:
+      item.default.palm_shelf: 야자나무 선반
     item.default.netherite_anvil: 네더라이트 모루
     item.default.gunpowder_block: 화약 블록
     item.default.solid_gunpowder_block: 압축 화약 블록
@@ -85,6 +89,12 @@ lang#blocks:
     block_name:default:palm_stairs: 야자나무 계단
     block_name:default:palm_button: 야자나무 버튼
     block_name:default:palm_fence: 야자나무 울타리
+    block_name:default:palm_sign: 야자나무 표지판
+    block_name:default:palm_wall_sign: 야자나무 표지판
+    block_name:default:palm_hanging_sign: 매다는 야자나무 표지판
+    block_name:default:palm_wall_hanging_sign: 매다는 야자나무 표지판
+    $$>=1.21.9:
+      block_name:default:palm_shelf: 야자나무 선반
     block_name:default:fairy_flower: 요정 꽃
     block_name:default:reed: 갈대
     block_name:default:flame_cane: 화염 지팡이

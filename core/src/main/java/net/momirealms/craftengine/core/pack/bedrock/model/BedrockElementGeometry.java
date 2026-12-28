@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.util.Direction;
+import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.VectorUtils;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
@@ -48,7 +50,6 @@ public final class BedrockElementGeometry {
             Vector3f origin = new Vector3f(8 - to.x, from.y, from.z - 8);
             Vector3f size = new Vector3f(to).sub(from);
             JsonObject faces = new JsonObject();
-            boolean signed = size.x < 0 || size.y < 0 || size.z < 0;
             for (Map.Entry<Direction, JavaModel.Face> entry : element.faces().entrySet()) {
                 Direction direction = entry.getKey();
                 JavaModel.Face source = entry.getValue();
@@ -65,49 +66,69 @@ public final class BedrockElementGeometry {
                         (vertical ? uv.v1() - uv.v2() : uv.v2() - uv.v1()) * material.vScale()
                 ));
                 face.addProperty("material_instance", material.name());
-                int uvRotation = source.rotation();
-                if (signed) {
-                    int axis = switch (direction.axis()) {
-                        case X -> 0;
-                        case Y -> 1;
-                        case Z -> 2;
-                    };
-                    float horizontal = axis == 0 ? size.z : size.x;
-                    float height = axis == 1 ? size.z : size.y;
-                    if (horizontal == 0 || height == 0) {
-                        continue;
-                    }
-                    // 负尺寸拆为有朝向的面，直接取绝对值会反转面剔除与 UV 顶点顺序。
-                    Direction facing = (horizontal < 0) != (height < 0) ? direction.opposite() : direction;
-                    Vector3f planeOrigin = new Vector3f(origin).add(Math.min(size.x, 0), Math.min(size.y, 0), Math.min(size.z, 0));
-                    planeOrigin.setComponent(axis, switch (direction) {
-                        case WEST -> origin.x + size.x;
-                        case EAST -> origin.x;
-                        case UP -> origin.y + size.y;
-                        case DOWN -> origin.y;
-                        case SOUTH -> origin.z + size.z;
-                        case NORTH -> origin.z;
-                    });
-                    Vector3f planeSize = new Vector3f(size).absolute().setComponent(axis, 0);
-                    if (axis == 1 ? size.x < 0 : size.y < 0) {
-                        uvRotation = (uvRotation + 180) % 360;
-                    }
-                    face.addProperty("uv_rotation", uvRotation);
-                    JsonObject planeFaces = new JsonObject();
-                    planeFaces.add(facing.name().toLowerCase(Locale.ROOT), face);
-                    cubes.add(cube(planeOrigin, planeSize, rotation, planeFaces));
-                } else {
-                    if (uvRotation != 0) {
-                        face.addProperty("uv_rotation", uvRotation);
-                    }
-                    faces.add(direction.name().toLowerCase(Locale.ROOT), face);
+                if (source.rotation() != 0) {
+                    face.addProperty("uv_rotation", source.rotation());
                 }
+                faces.add(direction.name().toLowerCase(Locale.ROOT), face);
             }
-            if (!signed) {
-                cubes.add(cube(origin, size, rotation, faces));
-            }
+            addCube(
+                    cubes,
+                    origin,
+                    size,
+                    faces,
+                    rotation == null ? null : new Vector3f(8 - rotation.origin().x, rotation.origin().y, rotation.origin().z - 8),
+                    rotation == null ? null : new Vector3f(-rotation.angles().x, -rotation.angles().y, rotation.angles().z)
+            );
         }
         return cubes;
+    }
+
+    public static void addCube(
+            JsonArray cubes,
+            Vector3f origin,
+            Vector3f size,
+            JsonObject faces,
+            @Nullable Vector3f pivot,
+            @Nullable Vector3f rotation
+    ) {
+        if (size.x >= 0 && size.y >= 0 && size.z >= 0) {
+            cubes.add(cube(origin, size, faces, pivot, rotation));
+            return;
+        }
+        // 负尺寸拆为有朝向的面，直接取绝对值会反转面剔除与 UV 顶点顺序。
+        for (Map.Entry<String, JsonElement> entry : faces.entrySet()) {
+            Direction direction = Direction.valueOf(entry.getKey().toUpperCase(Locale.ROOT));
+            int axis = switch (direction.axis()) {
+                case X -> 0;
+                case Y -> 1;
+                case Z -> 2;
+            };
+            float horizontal = axis == 0 ? size.z : size.x;
+            float height = axis == 1 ? size.z : size.y;
+            if (horizontal == 0 || height == 0) {
+                continue;
+            }
+            Direction facing = (horizontal < 0) != (height < 0) ? direction.opposite() : direction;
+            Vector3f planeOrigin = new Vector3f(origin).add(Math.min(size.x, 0), Math.min(size.y, 0), Math.min(size.z, 0));
+            planeOrigin.setComponent(axis, switch (direction) {
+                case WEST -> origin.x + size.x;
+                case EAST -> origin.x;
+                case UP -> origin.y + size.y;
+                case DOWN -> origin.y;
+                case SOUTH -> origin.z + size.z;
+                case NORTH -> origin.z;
+            });
+            Vector3f planeSize = new Vector3f(size).absolute().setComponent(axis, 0);
+            JsonObject face = entry.getValue().getAsJsonObject();
+            int uvRotation = GsonHelper.getAsInt(face.get("uv_rotation"), 0);
+            if (axis == 1 ? size.x < 0 : size.y < 0) {
+                uvRotation = (uvRotation + 180) % 360;
+            }
+            face.addProperty("uv_rotation", uvRotation);
+            JsonObject planeFaces = new JsonObject();
+            planeFaces.add(facing.name().toLowerCase(Locale.ROOT), face);
+            cubes.add(cube(planeOrigin, planeSize, planeFaces, pivot, rotation));
+        }
     }
 
     public static float fittingScale(JsonArray cubes) {
@@ -234,14 +255,14 @@ public final class BedrockElementGeometry {
         }
     }
 
-    private static JsonObject cube(Vector3f origin, Vector3f size, JavaModel.Rotation rotation, JsonObject faces) {
+    private static JsonObject cube(Vector3f origin, Vector3f size, JsonObject faces, @Nullable Vector3f pivot, @Nullable Vector3f rotation) {
         JsonObject cube = new JsonObject();
         cube.add("origin", VectorUtils.toJson(origin));
         cube.add("size", VectorUtils.toJson(size));
         cube.add("uv", faces);
         if (rotation != null) {
-            cube.add("pivot", VectorUtils.toJson(8 - rotation.origin().x, rotation.origin().y, rotation.origin().z - 8));
-            cube.add("rotation", VectorUtils.toJson(-rotation.angles().x, -rotation.angles().y, rotation.angles().z));
+            cube.add("pivot", VectorUtils.toJson(pivot));
+            cube.add("rotation", VectorUtils.toJson(rotation));
         }
         return cube;
     }

@@ -4,14 +4,14 @@ include(
     ":bedrock:geyser-extension",
     ":core",
     ":core:adventure",
+    ":core:s3",
     ":common-files",
     ":bukkit",
     ":bukkit:legacy",
     ":bukkit:compatibility",
     ":bukkit:compatibility:legacy",
     ":bukkit:loader",
-    ":bukkit:proxy",
-    ":bukkit:paper-loader"
+    ":bukkit:proxy"
 )
 
 pluginManagement {

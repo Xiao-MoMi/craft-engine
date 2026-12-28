@@ -30,12 +30,14 @@ public final class GeyserBedrockPackets {
             this.on(SetScorePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onScores));
             this.on(RemoveObjectivePacket.class, bind(GeyserPlayer::sidebar, SidebarSession::onRemove));
         }
+        Binding<?, InventoryContentPacket> equipmentContents = bind(GeyserPlayer::selfEquipment, (equipment, event) -> equipment.onInventoryContent(event.packet()));
         Binding<?, InventoryContentPacket> elytraContents = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventoryContent(event.packet()));
         Binding<?, InventoryContentPacket> dyeContents = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventoryContent(event.packet()));
-        this.on(InventoryContentPacket.class, elytraContents, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventoryContent), dyeContents);
+        this.on(InventoryContentPacket.class, equipmentContents, elytraContents, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventoryContent), dyeContents);
+        Binding<?, InventorySlotPacket> equipmentSlot = bind(GeyserPlayer::selfEquipment, (equipment, event) -> equipment.onInventorySlot(event.packet()));
         Binding<?, InventorySlotPacket> elytraSlot = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onInventorySlot(event.packet()));
         Binding<?, InventorySlotPacket> dyeSlot = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onInventorySlot(event.packet()));
-        this.on(InventorySlotPacket.class, elytraSlot, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventorySlot), dyeSlot);
+        this.on(InventorySlotPacket.class, equipmentSlot, elytraSlot, bind(GeyserPlayer::inventoryItems, GeyserSelectedItemHandler::onInventorySlot), dyeSlot);
         Binding<?, MobArmorEquipmentPacket> elytraArmor = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.queue(event.packet().getRuntimeEntityId(), false));
         Binding<?, MobArmorEquipmentPacket> dyeArmor = bind(GeyserPlayer::heldDye, (dye, event) -> dye.queueHead(event.packet().getRuntimeEntityId()));
         this.on(MobArmorEquipmentPacket.class, elytraArmor, bind(GeyserPlayer::selectedItems, GeyserSelectedItemHandler::onArmorEquipment), dyeArmor);
@@ -48,10 +50,9 @@ public final class GeyserBedrockPackets {
         Binding<?, RespawnPacket> elytraRespawn = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.onRespawn(event.packet()));
         Binding<?, RespawnPacket> dyeRespawn = bind(GeyserPlayer::heldDye, (dye, event) -> dye.onRespawn(event.packet()));
         this.on(RespawnPacket.class, elytraRespawn, bind(GeyserPlayer::activeUse, (use, event) -> use.reset()), dyeRespawn);
-        this.on(SetEntityDataPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onEntityData));
         Binding<?, RemoveEntityPacket> removeDye = bind(GeyserPlayer::heldDye, (dye, event) -> dye.remove(event.packet().getUniqueEntityId()));
         Binding<?, RemoveEntityPacket> removeElytra = bind(GeyserPlayer::elytra, (elytra, event) -> elytra.remove(event.packet().getUniqueEntityId()));
-        this.on(RemoveEntityPacket.class, bind(GeyserBedrockPackets::withModelAnchors, GeyserNativeModels.Connection::onRemoveEntity), removeDye, removeElytra);
+        this.on(RemoveEntityPacket.class, removeDye, removeElytra);
         this.on(ItemComponentPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patch));
         this.on(CraftingDataPacket.class, bind(GeyserPlayer::componentPatcher, GeyserItemComponentPatcher::patchRecipes));
         this.on(AddEntityPacket.class, bind(GeyserPlayer::nativeModels, GeyserNativeModels.Connection::onAddEntity));
@@ -80,11 +81,6 @@ public final class GeyserBedrockPackets {
     static GeyserSelectedItemHandler withReplacements(GeyserPlayer player) {
         GeyserSelectedItemHandler items = player.inventoryItems();
         return items != null && (player.items() != null || items.hasReplacements()) ? items : null;
-    }
-
-    private static GeyserNativeModels.Connection withModelAnchors(GeyserPlayer player) {
-        GeyserNativeModels.Connection models = player.nativeModels();
-        return models != null && models.hasModelAnchors() ? models : null;
     }
 
     private static <S, T extends BedrockPacket> Binding<S, T> bind(Function<GeyserPlayer, S> state, BiConsumer<S, GeyserPacketEvent<T>> handler) {

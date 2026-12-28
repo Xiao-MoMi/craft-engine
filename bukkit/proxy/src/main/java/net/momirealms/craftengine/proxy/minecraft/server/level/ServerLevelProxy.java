@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.proxy.minecraft.server.level;
 
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.block.CraftBlockStateProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.particles.ParticleOptionsProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.PacketProxy;
@@ -21,6 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public interface ServerLevelProxy extends LevelProxy, WorldGenLevelProxy {
     ServerLevelProxy INSTANCE = ASMProxyFactory.create(ServerLevelProxy.class);
     Class<?> CLASS = SparrowClass.find("net.minecraft.server.level.ServerLevel");
+
+    @MethodInvoker(name = "checkCapturedTreeStateForObserverNotify", activeIf = "has_patch=paper && min_version=1.21.2")
+    void checkCapturedTreeStateForObserverNotify$1(Object target, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = CraftBlockStateProxy.class) Object snapshot);
 
     @MethodInvoker(name = "sendBlockUpdated")
     void sendBlockUpdated(Object target,

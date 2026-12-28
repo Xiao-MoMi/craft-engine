@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.network.listener.game;
 
+import net.momirealms.craftengine.bukkit.block.entity.SignEditor;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.font.FontManager;
@@ -10,8 +11,10 @@ import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
 import net.momirealms.craftengine.core.plugin.network.event.ByteBufPacketEvent;
 import net.momirealms.craftengine.core.plugin.network.listener.ByteBufferPacketListener;
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
+import net.momirealms.craftengine.core.util.StringUtils;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.BlockPos;
+import net.momirealms.craftengine.proxy.minecraft.ChatFormattingProxy;
 
 public final class SignUpdateListener implements ByteBufferPacketListener {
     public static final ByteBufferPacketListener INSTANCE = new SignUpdateListener();
@@ -21,45 +24,55 @@ public final class SignUpdateListener implements ByteBufferPacketListener {
 
     @Override
     public void onPacketReceive(NetWorkUser user, ByteBufPacketEvent event) {
-        if (!Config.filterSign()) {
-            return;
-        }
-        // check bypass
-        if (((BukkitServerPlayer) user).hasPermission(FontManager.BYPASS_SIGN)) {
-            return;
-        }
-        FontManager manager = CraftEngine.instance().fontManager();
-        if (!manager.isDefaultFontInUse()) {
+        BukkitServerPlayer player = (BukkitServerPlayer) user;
+        SignEditor editor = player.signEditor();
+        boolean filter = Config.filterSign() && !player.hasPermission(FontManager.BYPASS_SIGN);
+        if (editor == null && !filter) {
             return;
         }
         FriendlyByteBuf buf = event.getBuffer();
         BlockPos pos = buf.readBlockPos();
-        boolean isFrontText = !VersionHelper.isOrAbove26_3 && buf.readBoolean();
+        boolean custom = editor != null && editor.pos().equals(pos);
+        if (custom) {
+            event.setCancelled(true);
+        } else if (!filter || !CraftEngine.instance().fontManager().isDefaultFontInUse()) {
+            return;
+        }
+        int slot = VersionHelper.isOrAbove26_3 ? 0 : (buf.readBoolean() ? 1 : 0);
         String[] lines = new String[4];
         boolean changed = false;
         for (int i = 0; i < lines.length; ++i) {
             String line = buf.readUtf(MAX_LINE_LENGTH);
-            if (!line.isEmpty()) {
+            if (custom && !line.isEmpty()) {
+                line = StringUtils.stripControlCharacters(line);
+                if (line.indexOf('§') >= 0) {
+                    line = ChatFormattingProxy.INSTANCE.stripFormatting(line);
+                }
+            }
+            if (filter && !line.isEmpty()) {
                 IllegalCharacterProcessResult result = BukkitNetworkManager.instance().processIllegalCharacters(line);
                 if (result.has()) {
-                    lines[i] = result.text();
+                    line = result.text();
                     changed = true;
-                } else {
-                    lines[i] = line;
                 }
-            } else {
-                lines[i] = "";
             }
+            lines[i] = line;
         }
         // Since 26.3, the side is a VarInt after the four lines.
-        int slot = VersionHelper.isOrAbove26_3 ? buf.readVarInt() : 0;
+        if (VersionHelper.isOrAbove26_3) {
+            slot = buf.readVarInt();
+        }
+        if (custom) {
+            editor.submit(slot, lines);
+            return;
+        }
         if (changed) {
             event.setChanged(true);
             buf.clear();
             buf.writeVarInt(event.packetID());
             buf.writeBlockPos(pos);
             if (!VersionHelper.isOrAbove26_3) {
-                buf.writeBoolean(isFrontText);
+                buf.writeBoolean(slot == 1);
             }
             for (String line : lines) {
                 buf.writeUtf(line, MAX_LINE_LENGTH);

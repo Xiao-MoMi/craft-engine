@@ -30,6 +30,9 @@ public interface ServerPlayerProxy extends PlayerProxy {
     @FieldGetter(name = "connection")
     Object getConnection(Object target);
 
+    @MethodInvoker(name = "hasDisconnected")
+    boolean hasDisconnected(Object target);
+
     @MethodInvoker(name = "initMenu")
     void initMenu(Object target, @Type(clazz = AbstractContainerMenuProxy.class) Object menu);
 

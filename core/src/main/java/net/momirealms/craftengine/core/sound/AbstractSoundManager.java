@@ -3,6 +3,7 @@ package net.momirealms.craftengine.core.sound;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.config.ConfigKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigParser;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
@@ -12,7 +13,6 @@ import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStages;
 import net.momirealms.craftengine.core.util.AdventureHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.VersionHelper;
-import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
@@ -27,7 +27,7 @@ public abstract class AbstractSoundManager implements SoundManager {
     protected final ConfigParser soundParser;
     protected final ConfigParser songParser;
 //    protected final Map<Integer, Key> customSoundsInRegistry = new HashMap<>();
-    protected final List<Suggestion> soundSuggestions = new ArrayList<>();
+    protected volatile List<Suggestion> soundSuggestions = List.of();
 
     public AbstractSoundManager(CraftEngine plugin) {
         this.plugin = plugin;
@@ -50,17 +50,18 @@ public abstract class AbstractSoundManager implements SoundManager {
         this.byId.clear();
         this.byNamespace.clear();
         this.songs.clear();
-        this.soundSuggestions.clear();
     }
 
     @Override
     public void delayedLoad() {
+        List<Suggestion> suggestions = new ArrayList<>(VANILLA_SOUND_EVENTS.size() + this.byId.size());
         for (Key key : VANILLA_SOUND_EVENTS) {
-            this.soundSuggestions.add(Suggestion.suggestion(key.asString()));
+            suggestions.add(Suggestion.suggestion(key.asString()));
         }
         for (Key key : this.byId.keySet()) {
-            this.soundSuggestions.add(Suggestion.suggestion(key.asString()));
+            suggestions.add(Suggestion.suggestion(key.asString()));
         }
+        this.soundSuggestions = List.copyOf(suggestions);
     }
 
     @Override

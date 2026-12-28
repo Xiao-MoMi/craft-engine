@@ -142,8 +142,17 @@ public final class ModelEngineNativeBridge extends NativeModelBridge<ActiveModel
             Location location = this.modeled.getBase().getLocation();
             Vector3fc scale = this.source.getScale();
             NativeModelPayload.Pose pose = this.pose(location.getX(), location.getY(), location.getZ(), this.source.getYBodyRot(), this.source.getXHeadRot());
-            return this.nativeState(parts, this.modeled.getBase().getEntityId(), this.source.isMarkedHurt(), this.source.getDefaultTint().asRGB(),
-                    pose, this.scale(scale.x(), scale.y(), scale.z()), this.hiddenBones, this.displays, this.anchors);
+            return this.nativeState(
+                    parts,
+                    this.modeled.getBase().getEntityId(),
+                    this.source.isMarkedHurt(),
+                    this.source.getDefaultTint().asRGB(),
+                    pose,
+                    this.scale(scale.x(), scale.y(), scale.z()),
+                    this.hiddenBones,
+                    this.displays,
+                    this.anchors
+            );
         }
 
         private void readBones(BedrockModelIntegration mode, boolean checkVisibility) {
@@ -155,11 +164,7 @@ public final class ModelEngineNativeBridge extends NativeModelBridge<ActiveModel
             }
             if (this.source.getModelRenderer() instanceof DisplayRenderer renderer) {
                 if (mode == BedrockModelIntegration.NATIVE_ENTITY) {
-                    UUID pivot = renderer.getPivot().getUuid();
-                    UUID hitboxPivot = renderer.getHitbox().getPivotUuid();
-                    if (this.anchors.isEmpty() || !pivot.equals(this.anchors.get(0)) || !hitboxPivot.equals(this.anchors.get(1))) {
-                        this.anchors = List.of(pivot, hitboxPivot);
-                    }
+                    this.updateAnchors(renderer);
                 }
                 this.singleDisplayIndex = 0;
                 this.checkVisibility = checkVisibility;
@@ -181,6 +186,25 @@ public final class ModelEngineNativeBridge extends NativeModelBridge<ActiveModel
                 if (!ids.equals(this.displays)) {
                     this.displays = List.copyOf(ids);
                 }
+            }
+        }
+
+        private void updateAnchors(DisplayRenderer renderer) {
+            DisplayRenderer.Pivot pivot = renderer.getPivot();
+            DisplayRenderer.Hitbox hitbox = renderer.getHitbox();
+            UUID pivotId = pivot == null ? null : pivot.getUuid();
+            UUID hitboxPivotId = hitbox == null ? null : hitbox.getPivotUuid();
+            if (pivotId != null && hitboxPivotId != null && !pivotId.equals(hitboxPivotId)) {
+                if (this.anchors.size() != 2 || !pivotId.equals(this.anchors.getFirst()) || !hitboxPivotId.equals(this.anchors.get(1))) {
+                    this.anchors = List.of(pivotId, hitboxPivotId);
+                }
+                return;
+            }
+            UUID anchor = pivotId != null ? pivotId : hitboxPivotId;
+            if (anchor == null) {
+                this.anchors = List.of();
+            } else if (this.anchors.size() != 1 || !anchor.equals(this.anchors.getFirst())) {
+                this.anchors = List.of(anchor);
             }
         }
 

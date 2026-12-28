@@ -18,6 +18,12 @@ public interface MinecraftServerProxy {
     @MethodInvoker(name = "getServer", isStatic = true)
     Object getServer();
 
+    @FieldGetter(name = "vanillaCommandDispatcher", activeIf = "!has_patch=paper || max_version=1.20.5")
+    Object getVanillaCommandDispatcher(Object target);
+
+    @MethodInvoker(name = "getCommands")
+    Object getCommands(Object target);
+
     @MethodInvoker(name = "services", activeIf = "min_version=1.21.9")
     Object services(Object target);
 

@@ -1,0 +1,840 @@
+{
+  "layerIds": {
+    "wolf_body": 1,
+    "horse_body": 2,
+    "llama_body": 3,
+    "humanoid": 4,
+    "humanoid_leggings": 5,
+    "wings": 6,
+    "pig_saddle": 7,
+    "strider_saddle": 8,
+    "camel_saddle": 9,
+    "horse_saddle": 10,
+    "donkey_saddle": 11,
+    "mule_saddle": 12,
+    "skeleton_horse_saddle": 13,
+    "zombie_horse_saddle": 14,
+    "happy_ghast_body": 15,
+    "nautilus_body": 16,
+    "nautilus_saddle": 17,
+    "camel_husk_saddle": 18,
+    "humanoid_baby": 19
+  },
+  "neighbourLayers": ["llama_body","camel_saddle","camel_husk_saddle","horse_saddle","donkey_saddle","mule_saddle","zombie_horse_saddle","skeleton_horse_saddle"],
+  "profiles": {
+    "humanoid": {
+      "type": "humanoid",
+      "aliases": {
+        "body": 0,
+        "chest": 0,
+        "torso": 0,
+        "head": 1,
+        "helmet": 1,
+        "hat": 1,
+        "waist": 8,
+        "belt": 8,
+        "lower_body": 8,
+        "lowerbody": 8,
+        "hip": 8,
+        "hips": 8,
+        "right_arm": 2,
+        "rightarm": 2,
+        "arm_r": 2,
+        "r_arm": 2,
+        "left_arm": 3,
+        "leftarm": 3,
+        "arm_l": 3,
+        "l_arm": 3,
+        "right_leg": 4,
+        "rightleg": 4,
+        "leg_r": 4,
+        "r_leg": 4,
+        "left_leg": 5,
+        "leftleg": 5,
+        "leg_l": 5,
+        "l_leg": 5,
+        "right_foot": 6,
+        "rightfoot": 6,
+        "foot_r": 6,
+        "r_foot": 6,
+        "right_boot": 6,
+        "boot_r": 6,
+        "right_feet": 6,
+        "rightfeet": 6,
+        "feet_r": 6,
+        "r_feet": 6,
+        "left_foot": 7,
+        "leftfoot": 7,
+        "foot_l": 7,
+        "l_foot": 7,
+        "left_boot": 7,
+        "boot_l": 7,
+        "left_feet": 7,
+        "leftfeet": 7,
+        "feet_l": 7,
+        "l_feet": 7
+      },
+      "pieces": [
+        {
+          "pieceKey": "helmet",
+          "layer": "humanoid",
+          "carrierUv": [64,32],
+          "allowed": [1],
+          "waistBody": false,
+          "carrier": [{"part":1,"flipXY":false,"offset":[0.3125,-0.0625,-0.3125],"anchors":[0,1,1],"maxFaces":4,"spans":[10,10],"height":10}]
+        },
+        {
+          "pieceKey": "chestplate",
+          "layer": "humanoid",
+          "carrierUv": [64,32],
+          "allowed": [0,2,3],
+          "waistBody": false,
+          "carrier": [
+            {"part":2,"flipXY":false,"offset":[0.25,-0.6875,-0.1875],"anchors":[0,1,1],"maxFaces":4,"spans":[6,6],"height":14},
+            {"part":3,"flipXY":true,"offset":[-0.25,0.1875,-0.1875],"anchors":[0,1,1],"maxFaces":4,"spans":[6,6],"height":14},
+            {"part":0,"flipXY":false,"offset":[0.3125,-0.8125,-0.1875],"anchors":[1.4,0.6,1.666667],"maxFaces":4,"spans":[10,6],"height":14}
+          ]
+        },
+        {
+          "pieceKey": "leggings",
+          "layer": "humanoid_leggings",
+          "carrierUv": [64,32],
+          "allowed": [4,5,0],
+          "waistBody": true,
+          "carrier": [
+            {"part":5,"flipXY":true,"offset":[-0.15,0.025,-0.15],"anchors":[0,1,1],"maxFaces":4,"spans":[4.8,4.8],"height":12.8},
+            {"part":4,"flipXY":false,"offset":[0.15,-0.775,-0.15],"anchors":[0,1,1],"maxFaces":4,"spans":[4.8,4.8],"height":12.8},
+            {"part":0,"flipXY":false,"offset":[0.28125,-0.78125,-0.15625],"anchors":[1.444444,0.555556,1.8],"maxFaces":4,"spans":[9,5],"height":13}
+          ]
+        },
+        {
+          "pieceKey": "boots",
+          "layer": "humanoid",
+          "carrierUv": [64,32],
+          "allowed": [6,7],
+          "waistBody": false,
+          "carrier": [
+            {"part":7,"flipXY":true,"offset":[-0.18125,0.05625,-0.18125],"anchors":[0,1,1],"maxFaces":4,"spans":[5.8,5.8],"height":13.8},
+            {"part":6,"flipXY":false,"offset":[0.18125,-0.80625,-0.18125],"anchors":[0,1,1],"maxFaces":4,"spans":[5.8,5.8],"height":13.8}
+          ]
+        }
+      ]
+    },
+    "humanoid_baby": {
+      "type": "humanoid_baby",
+      "aliases": {
+        "body": 0,
+        "chest": 0,
+        "torso": 0,
+        "head": 1,
+        "helmet": 1,
+        "hat": 1,
+        "waist": 8,
+        "belt": 8,
+        "lower_body": 8,
+        "lowerbody": 8,
+        "hip": 8,
+        "hips": 8,
+        "right_arm": 2,
+        "rightarm": 2,
+        "arm_r": 2,
+        "r_arm": 2,
+        "left_arm": 3,
+        "leftarm": 3,
+        "arm_l": 3,
+        "l_arm": 3,
+        "right_leg": 4,
+        "rightleg": 4,
+        "leg_r": 4,
+        "r_leg": 4,
+        "left_leg": 5,
+        "leftleg": 5,
+        "leg_l": 5,
+        "l_leg": 5,
+        "right_foot": 6,
+        "rightfoot": 6,
+        "foot_r": 6,
+        "r_foot": 6,
+        "right_boot": 6,
+        "boot_r": 6,
+        "right_feet": 6,
+        "rightfeet": 6,
+        "feet_r": 6,
+        "r_feet": 6,
+        "left_foot": 7,
+        "leftfoot": 7,
+        "foot_l": 7,
+        "l_foot": 7,
+        "left_boot": 7,
+        "boot_l": 7,
+        "left_feet": 7,
+        "leftfeet": 7,
+        "feet_l": 7,
+        "l_feet": 7
+      },
+      "pieces": [
+        {
+          "pieceKey": "helmet",
+          "layer": "humanoid_baby",
+          "carrierUv": [64,64],
+          "allowed": [1],
+          "waistBody": false,
+          "carrier": [{"part":1,"flipXY":false,"offset":[0.275,-0.09375,-0.3],"anchors":[1.022727,0.977273,1.023256],"maxFaces":4,"spans":[8.8,8.6],"height":9}]
+        },
+        {
+          "pieceKey": "chestplate",
+          "layer": "humanoid_baby",
+          "carrierUv": [64,64],
+          "allowed": [0,2,3],
+          "waistBody": false,
+          "carrier": [
+            {"part":2,"flipXY":false,"offset":[0.05625,-0.34375,-0.114375],"anchors":[3.333333,2,0.5],"maxFaces":4,"spans":[1.8,3.6],"height":6},
+            {"part":3,"flipXY":false,"offset":[0.05625,-0.34375,-0.114375],"anchors":[-2.777778,2,0.5],"maxFaces":4,"spans":[1.8,3.6],"height":6},
+            {"part":0,"flipXY":false,"offset":[0.18125,-0.15625,-0.1125],"anchors":[1.034483,0.62069,1.611111],"maxFaces":4,"spans":[5.8,3.6],"height":6}
+          ]
+        },
+        {
+          "pieceKey": "leggings",
+          "layer": "humanoid_baby",
+          "carrierUv": [64,64],
+          "allowed": [4,5,0],
+          "waistBody": true,
+          "carrier": [
+            {"part":5,"flipXY":false,"offset":[0.1125,-0.25,-0.1375],"anchors":[-1.384615,1.307692,0.764706],"maxFaces":4,"spans":[2.6,3.4],"height":4.4},
+            {"part":4,"flipXY":false,"offset":[0.05,-0.25,-0.1375],"anchors":[1.692308,1.307692,0.764706],"maxFaces":4,"spans":[2.6,3.4],"height":4.4},
+            {"part":0,"flipXY":false,"offset":[0.175,-0.0625,-0.105625],"anchors":[0.436364,0.6,1.666667],"maxFaces":4,"spans":[5.5,3.3],"height":2.4}
+          ]
+        },
+        {
+          "pieceKey": "boots",
+          "layer": "humanoid_baby",
+          "carrierUv": [64,64],
+          "allowed": [6,7],
+          "waistBody": false,
+          "carrier": [
+            {"part":6,"flipXY":false,"offset":[0.11875,-0.275,-0.14375],"anchors":[-2.428571,1.285714,0.777778],"maxFaces":4,"spans":[2.8,3.6],"height":2},
+            {"part":7,"flipXY":true,"offset":[-0.11875,-0.15,-0.14375],"anchors":[0,1.285714,0.777778],"maxFaces":4,"spans":[2.8,3.6],"height":2}
+          ]
+        }
+      ]
+    },
+    "wings": {
+      "type": "wings",
+      "aliases": {"right_wing":0,"right_elytra":0,"left_wing":1,"left_elytra":1},
+      "pieces": [
+        {
+          "pieceKey": "wings",
+          "layer": "wings",
+          "carrierUv": [64,32],
+          "allowed": [0,1],
+          "waistBody": false,
+          "carrier": [
+            {"part":0,"flipXY":true,"offset":[-0.6875,0.0625,-0.0625],"anchors":[0.166667,0.333333,3],"maxFaces":4,"spans":[12,4],"height":22},
+            {"part":1,"flipXY":false,"offset":[0.6875,-1.3125,-0.0625],"anchors":[-1.666667,0.333333,3],"maxFaces":4,"spans":[12,4],"height":22}
+          ]
+        }
+      ]
+    },
+    "wolf": {
+      "type": "wolf",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "real_head": 1,
+        "upper_body": 2,
+        "chest": 2,
+        "tail": 3,
+        "real_tail": 3,
+        "right_front_leg": 4,
+        "left_front_leg": 5,
+        "right_hind_leg": 6,
+        "left_hind_leg": 7
+      },
+      "pieces": [
+        {
+          "pieceKey": "wolf_armor",
+          "layer": "wolf_body",
+          "carrierUv": [64,32],
+          "allowed": [0,1,2,3,4,5,6,7],
+          "waistBody": false,
+          "carrier": [
+            {"part":1,"flipXY":false,"offset":[0.1375,-0.2,-0.1375],"anchors":[0,0.6875,1.454545],"maxFaces":4,"spans":[6.4,4.4],"height":6.4},
+            null,
+            null,
+            null,
+            {"part":4,"flipXY":true,"offset":[-0.1375,0.0125,-0.075],"anchors":[0,1,1],"maxFaces":4,"spans":[2.4,2.4],"height":8.4},
+            {"part":6,"flipXY":true,"offset":[-0.1375,0.0125,-0.075],"anchors":[0,1,1],"maxFaces":4,"spans":[2.4,2.4],"height":8.4},
+            {"part":2,"flipXY":false,"offset":[0.2,-0.2,-0.2],"anchors":[0,0.880952,1.135135],"maxFaces":4,"spans":[8.4,7.4],"height":6.4},
+            {"part":3,"flipXY":false,"offset":[0.0125,-0.5125,-0.075],"anchors":[0,1,1],"maxFaces":4,"spans":[2.4,2.4],"height":8.4},
+            {"part":7,"flipXY":false,"offset":[0.0125,-0.5125,-0.075],"anchors":[0,1,1],"maxFaces":4,"spans":[2.4,2.4],"height":8.4},
+            {"part":0,"flipXY":false,"offset":[0.2,-0.45,-0.2],"anchors":[1.46875,1,1],"maxFaces":4,"spans":[6.4,6.4],"height":9.4},
+            {"part":5,"flipXY":false,"offset":[0.0125,-0.5125,-0.075],"anchors":[0,1,1],"maxFaces":4,"spans":[2.4,2.4],"height":8.4}
+          ]
+        }
+      ]
+    },
+    "horse": {
+      "type": "horse",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6
+      },
+      "pieces": [
+        {
+          "pieceKey": "horse_armor",
+          "layer": "horse_body",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.06875,-0.630625,-0.125],"anchors":[0,1,1],"maxFaces":4,"spans":[4.2,4.2],"height":11.2},
+            {"part":5,"flipXY":false,"offset":[0.06875,-0.630625,-0.06875],"anchors":[0,1,1],"maxFaces":4,"spans":[4.2,4.2],"height":11.2},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.06875,0.069375,-0.06875],"anchors":[0,1,1],"maxFaces":4,"spans":[4.2,4.2],"height":11.2},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            {"part":2,"flipXY":false,"offset":[0.1,-0.88125,-0.00625],"anchors":[0,1.3125,0.761905],"maxFaces":4,"spans":[3.2,4.2],"height":14.2},
+            {"part":4,"flipXY":true,"offset":[-0.06875,0.069375,-0.125],"anchors":[0,1,1],"maxFaces":4,"spans":[4.2,4.2],"height":11.2}
+          ]
+        }
+      ]
+    },
+    "llama": {
+      "type": "llama",
+      "aliases": {"body":0,"torso":0,"head":1,"right_front_leg":2,"left_front_leg":3,"right_hind_leg":4,"left_hind_leg":5,"right_chest":6,"left_chest":7},
+      "pieces": [
+        {
+          "pieceKey": "llama_decor",
+          "layer": "llama_body",
+          "carrierUv": [128,64],
+          "allowed": [0,1,2,3,4,5,6,7],
+          "waistBody": false,
+          "carrier": [
+            {"part":1,"flipXY":false,"offset":[0.15625,0.59375,-0.65625],"anchors":[0,2,0.5],"maxFaces":4,"spans":[5,10],"height":5},
+            null,
+            null,
+            null,
+            {"part":2,"flipXY":false,"offset":[0.15625,-0.90625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":15},
+            {"part":4,"flipXY":false,"offset":[0.15625,-0.90625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":15},
+            {"part":6,"flipXY":false,"offset":[0.21875,-0.53125,-0.03125],"anchors":[0,0.444444,2.25],"maxFaces":4,"spans":[9,4],"height":9},
+            {"part":5,"flipXY":false,"offset":[0.15625,-0.90625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":15},
+            {"part":0,"flipXY":false,"offset":[0.40625,-0.53125,-0.46875],"anchors":[1.461538,0.846154,1.181818],"maxFaces":4,"spans":[13,11],"height":19},
+            {"part":3,"flipXY":false,"offset":[0.15625,-0.90625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":15},
+            {"part":7,"flipXY":false,"offset":[0.21875,-0.53125,-0.03125],"anchors":[0,0.444444,2.25],"maxFaces":4,"spans":[9,4],"height":9}
+          ]
+        }
+      ]
+    },
+    "pig_saddle": {
+      "type": "pig_saddle",
+      "aliases": {"body":0,"torso":0,"head":1,"right_front_leg":2,"left_front_leg":3,"right_hind_leg":4,"left_hind_leg":5},
+      "pieces": [
+        {
+          "pieceKey": "pig_saddle",
+          "layer": "pig_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5],
+          "waistBody": false,
+          "carrier": [
+            {"part":1,"flipXY":false,"offset":[0.28125,-0.28125,-0.53125],"anchors":[0,1,1],"maxFaces":4,"spans":[9,9],"height":9},
+            null,
+            {"part":2,"flipXY":false,"offset":[0.15625,-0.40625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":7},
+            {"part":4,"flipXY":false,"offset":[0.15625,-0.40625,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":7},
+            {"part":5,"flipXY":true,"offset":[-0.15625,0.03125,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":7},
+            {"part":0,"flipXY":false,"offset":[0.34375,-0.40625,-0.46875],"anchors":[1.545455,0.818182,1.222222],"maxFaces":4,"spans":[11,9],"height":17},
+            {"part":3,"flipXY":true,"offset":[-0.15625,0.03125,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":7}
+          ]
+        }
+      ]
+    },
+    "strider_saddle": {
+      "type": "strider_saddle",
+      "aliases": {"body":0,"right_leg":1,"left_leg":2},
+      "pieces": [
+        {
+          "pieceKey": "strider_saddle",
+          "layer": "strider_saddle",
+          "carrierUv": [64,128],
+          "allowed": [0,1,2],
+          "waistBody": false,
+          "carrier": [
+            {"part":2,"flipXY":false,"offset":[0.125,-1,-0.125],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":16},
+            {"part":1,"flipXY":false,"offset":[0.125,-1,-0.125],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":16},
+            {"part":0,"flipXY":false,"offset":[0.5,-0.5,-0.5],"anchors":[0.875,1,1],"maxFaces":4,"spans":[16,16],"height":14},
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ]
+    },
+    "camel_saddle": {
+      "type": "camel_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "hump": 0,
+        "saddle": 0,
+        "head": 1,
+        "bridle": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "left_front_leg": 4,
+        "right_hind_leg": 5,
+        "left_hind_leg": 6,
+        "right_ear": 7,
+        "left_ear": 8,
+        "reins": 9
+      },
+      "pieces": [
+        {
+          "pieceKey": "camel_saddle",
+          "layer": "camel_saddle",
+          "carrierUv": [128,128],
+          "allowed": [0,1,2,3,4,5,6,7,8,9],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":5,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":6,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":0,"flipXY":false,"offset":[0.46875,0,-1.46875],"anchors":[0.8,1.8,0.555556],"maxFaces":4,"spans":[15,27],"height":12},
+            {"part":1,"flipXY":false,"offset":[0.21875,-0.0625,-0.9375],"anchors":[0,2.714286,0.368421],"maxFaces":4,"spans":[7,19],"height":8},
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[0.15625,-0.09375,-0.0625],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[3,2],"height":1},
+            null,
+            {"part":9,"flipXY":false,"offset":[0.21875,0.6875,-0.125],"anchors":[0,0,0],"maxFaces":2,"spans":[7,0],"height":7},
+            null,
+            {"part":8,"flipXY":false,"offset":[0.03125,-0.09375,-0.0625],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[3,2],"height":1},
+            null,
+            null,
+            null,
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,0,0],"maxFaces":2,"spans":[3,0],"height":14},
+            {"part":4,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21}
+          ]
+        }
+      ]
+    },
+    "camel_husk_saddle": {
+      "type": "camel_husk_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "hump": 0,
+        "saddle": 0,
+        "head": 1,
+        "bridle": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "left_front_leg": 4,
+        "right_hind_leg": 5,
+        "left_hind_leg": 6,
+        "right_ear": 7,
+        "left_ear": 8,
+        "reins": 9
+      },
+      "pieces": [
+        {
+          "pieceKey": "camel_husk_saddle",
+          "layer": "camel_husk_saddle",
+          "carrierUv": [128,128],
+          "allowed": [0,1,2,3,4,5,6,7,8,9],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":5,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":6,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21},
+            {"part":0,"flipXY":false,"offset":[0.46875,0,-1.46875],"anchors":[0.8,1.8,0.555556],"maxFaces":4,"spans":[15,27],"height":12},
+            {"part":1,"flipXY":false,"offset":[0.21875,-0.0625,-0.9375],"anchors":[0,2.714286,0.368421],"maxFaces":4,"spans":[7,19],"height":8},
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[0.15625,-0.09375,-0.0625],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[3,2],"height":1},
+            null,
+            {"part":9,"flipXY":false,"offset":[0.21875,0.6875,-0.125],"anchors":[0,0,0],"maxFaces":2,"spans":[7,0],"height":7},
+            null,
+            {"part":8,"flipXY":false,"offset":[0.03125,-0.09375,-0.0625],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[3,2],"height":1},
+            null,
+            null,
+            null,
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,0,0],"maxFaces":2,"spans":[3,0],"height":14},
+            {"part":4,"flipXY":false,"offset":[0.15625,-1.4375,-0.15625],"anchors":[0,1,1],"maxFaces":4,"spans":[5,5],"height":21}
+          ]
+        }
+      ]
+    },
+    "horse_saddle": {
+      "type": "horse_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6,
+        "left_saddle_line": 7,
+        "left_rein": 7,
+        "right_saddle_line": 8,
+        "right_rein": 8
+      },
+      "pieces": [
+        {
+          "pieceKey": "horse_saddle",
+          "layer": "horse_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6,7,8],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.0625,-0.624375,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":5,"flipXY":false,"offset":[0.0625,-0.624375,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":8,"flipXY":false,"offset":[0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[-0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.0625,0.063125,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,1.333333,0.75],"maxFaces":4,"spans":[3,4],"height":14},
+            {"part":4,"flipXY":true,"offset":[-0.0625,0.063125,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11}
+          ]
+        }
+      ]
+    },
+    "donkey_saddle": {
+      "type": "donkey_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6,
+        "left_saddle_line": 7,
+        "left_rein": 7,
+        "right_saddle_line": 8,
+        "right_rein": 8
+      },
+      "pieces": [
+        {
+          "pieceKey": "donkey_saddle",
+          "layer": "donkey_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6,7,8],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.0625,-0.624375,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":5,"flipXY":false,"offset":[0.0625,-0.624375,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":8,"flipXY":false,"offset":[0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[-0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.0625,0.063125,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            null,
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,1.333333,0.75],"maxFaces":4,"spans":[3,4],"height":14},
+            null,
+            {"part":4,"flipXY":true,"offset":[-0.0625,0.063125,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11}
+          ]
+        }
+      ]
+    },
+    "mule_saddle": {
+      "type": "mule_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6,
+        "left_saddle_line": 7,
+        "left_rein": 7,
+        "right_saddle_line": 8,
+        "right_rein": 8
+      },
+      "pieces": [
+        {
+          "pieceKey": "mule_saddle",
+          "layer": "mule_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6,7,8],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.0625,-0.624375,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":5,"flipXY":false,"offset":[0.0625,-0.624375,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":8,"flipXY":false,"offset":[0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[-0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.0625,0.063125,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            null,
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,1.333333,0.75],"maxFaces":4,"spans":[3,4],"height":14},
+            null,
+            {"part":4,"flipXY":true,"offset":[-0.0625,0.063125,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11}
+          ]
+        }
+      ]
+    },
+    "skeleton_horse_saddle": {
+      "type": "skeleton_horse_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6,
+        "left_saddle_line": 7,
+        "left_rein": 7,
+        "right_saddle_line": 8,
+        "right_rein": 8
+      },
+      "pieces": [
+        {
+          "pieceKey": "skeleton_horse_saddle",
+          "layer": "skeleton_horse_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6,7,8],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.0625,-0.624375,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":5,"flipXY":false,"offset":[0.0625,-0.624375,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":8,"flipXY":false,"offset":[0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[-0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.0625,0.063125,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,1.333333,0.75],"maxFaces":4,"spans":[3,4],"height":14},
+            {"part":4,"flipXY":true,"offset":[-0.0625,0.063125,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11}
+          ]
+        }
+      ]
+    },
+    "zombie_horse_saddle": {
+      "type": "zombie_horse_saddle",
+      "aliases": {
+        "body": 0,
+        "torso": 0,
+        "head": 1,
+        "head_parts": 1,
+        "neck": 1,
+        "tail": 2,
+        "right_front_leg": 3,
+        "front_right_leg": 3,
+        "left_front_leg": 4,
+        "front_left_leg": 4,
+        "right_hind_leg": 5,
+        "right_back_leg": 5,
+        "hind_right_leg": 5,
+        "left_hind_leg": 6,
+        "left_back_leg": 6,
+        "hind_left_leg": 6,
+        "left_saddle_line": 7,
+        "left_rein": 7,
+        "right_saddle_line": 8,
+        "right_rein": 8
+      },
+      "pieces": [
+        {
+          "pieceKey": "zombie_horse_saddle",
+          "layer": "zombie_horse_saddle",
+          "carrierUv": [64,64],
+          "allowed": [0,1,2,3,4,5,6,7,8],
+          "waistBody": false,
+          "carrier": [
+            {"part":3,"flipXY":false,"offset":[0.0625,-0.624375,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":5,"flipXY":false,"offset":[0.0625,-0.624375,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":1,"flipXY":false,"offset":[0.128125,-0.375,-0.125],"anchors":[0,1.75,0.571429],"maxFaces":4,"spans":[4,7],"height":12},
+            null,
+            null,
+            null,
+            null,
+            null,
+            {"part":8,"flipXY":false,"offset":[0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":7,"flipXY":false,"offset":[-0.19375,0.1875,-0.5],"anchors":[0,4,0.25],"maxFaces":4,"spans":[4,16],"height":3},
+            null,
+            null,
+            {"part":6,"flipXY":true,"offset":[-0.0625,0.063125,-0.0625],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11},
+            {"part":0,"flipXY":false,"offset":[0.315625,-0.128125,-1.065625],"anchors":[1,2.188118,0.457014],"maxFaces":4,"spans":[10.1,22.1],"height":10.1},
+            null,
+            {"part":2,"flipXY":false,"offset":[0.09375,-0.875,0],"anchors":[0,1.333333,0.75],"maxFaces":4,"spans":[3,4],"height":14},
+            {"part":4,"flipXY":true,"offset":[-0.0625,0.063125,-0.11875],"anchors":[0,1,1],"maxFaces":4,"spans":[4,4],"height":11}
+          ]
+        }
+      ]
+    },
+    "happy_ghast": {
+      "type": "happy_ghast",
+      "aliases": {"body":0,"harness":0,"goggles":1},
+      "pieces": [
+        {
+          "pieceKey": "happy_ghast_harness",
+          "layer": "happy_ghast_body",
+          "carrierUv": [64,64],
+          "allowed": [0,1],
+          "waistBody": false,
+          "carrier": [
+            {"part":0,"flipXY":false,"offset":[0.5,0,-0.5],"anchors":[1,1,1],"maxFaces":4,"spans":[16,16],"height":16},
+            {"part":1,"flipXY":false,"offset":[0.509375,-0.165625,-0.165625],"anchors":[0,0.325153,3.075471],"maxFaces":4,"spans":[16.3,5.3],"height":5.3}
+          ]
+        }
+      ]
+    },
+    "nautilus": {
+      "type": "nautilus",
+      "aliases": {"body":0,"lower_mouth":1,"upper_mouth":2,"inner_mouth":3,"shell":4},
+      "pieces": [
+        {
+          "pieceKey": "nautilus_armor",
+          "layer": "nautilus_body",
+          "carrierUv": [128,128],
+          "allowed": [0,1,2,3,4],
+          "waistBody": false,
+          "carrier": [
+            {"part":0,"flipXY":false,"offset":[0.3125,-0.218125,-0.1875],"anchors":[0.8,1.4,0.714286],"maxFaces":4,"spans":[10,14],"height":8},
+            null,
+            {"part":1,"flipXY":false,"offset":[0.312437,-0.126188,0.000063],"anchors":[0,0.39988,2.50075],"maxFaces":4,"spans":[9.998,3.998],"height":3.998},
+            {"part":2,"flipXY":false,"offset":[0.312437,-0.124938,0.000063],"anchors":[0,0.39988,2.50075],"maxFaces":4,"spans":[9.998,3.998],"height":3.998},
+            {"part":3,"flipXY":false,"offset":[0.1875,-0.125,-0.03125],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[6,4],"height":4},
+            {"part":4,"flipXY":false,"offset":[0.438125,-0.000625,-0.438125],"anchors":[0,1.142653,0.875156],"maxFaces":4,"spans":[14.02,16.02],"height":10.02},
+            null,
+            null
+          ]
+        }
+      ]
+    },
+    "nautilus_saddle": {
+      "type": "nautilus_saddle",
+      "aliases": {"body":0,"lower_mouth":1,"upper_mouth":2,"inner_mouth":3,"shell":4},
+      "pieces": [
+        {
+          "pieceKey": "nautilus_saddle",
+          "layer": "nautilus_saddle",
+          "carrierUv": [128,128],
+          "allowed": [0,1,2,3,4],
+          "waistBody": false,
+          "carrier": [
+            {"part":0,"flipXY":false,"offset":[0.3125,-0.218125,-0.1875],"anchors":[0.8,1.4,0.714286],"maxFaces":4,"spans":[10,14],"height":8},
+            null,
+            {"part":1,"flipXY":false,"offset":[0.312437,-0.126188,0.000063],"anchors":[0,0.39988,2.50075],"maxFaces":4,"spans":[9.998,3.998],"height":3.998},
+            {"part":2,"flipXY":false,"offset":[0.312437,-0.124938,0.000063],"anchors":[0,0.39988,2.50075],"maxFaces":4,"spans":[9.998,3.998],"height":3.998},
+            {"part":3,"flipXY":false,"offset":[0.1875,-0.125,-0.03125],"anchors":[0,0.666667,1.5],"maxFaces":4,"spans":[6,4],"height":4},
+            {"part":4,"flipXY":false,"offset":[0.45,-0.0125,-0.45],"anchors":[0,1.138889,0.878049],"maxFaces":4,"spans":[14.4,16.4],"height":10.4}
+          ]
+        }
+      ]
+    }
+  }
+}

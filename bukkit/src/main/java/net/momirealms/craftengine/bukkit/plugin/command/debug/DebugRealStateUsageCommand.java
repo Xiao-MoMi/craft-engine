@@ -9,32 +9,31 @@ import net.momirealms.craftengine.core.block.BlockManager;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.pack.allocator.IdAllocator;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.plugin.config.Config;
-import org.bukkit.command.CommandSender;
-import org.incendo.cloud.Command;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class DebugRealStateUsageCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugRealStateUsageCommand extends BukkitCommandFeature {
 
-    public DebugRealStateUsageCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugRealStateUsageCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .handler(context -> {
                     BukkitBlockManager blockManager = plugin().blockManager();
-                    Sender sender = plugin().senderFactory().wrap(context.sender());
-                    sender.sendMessage(DebugCommandOutput.title("Server-side State Usage"));
-                    sender.sendMessage(DebugCommandOutput.value("Capacity", Config.serverSideBlocks()));
-                    sender.sendMessage(DebugCommandOutput.stateLegend());
+                    CommandSourceStack source = context.source();
+                    source.sendMessage(DebugCommandOutput.title("Server-side State Usage"));
+                    source.sendMessage(DebugCommandOutput.value("Capacity", Config.serverSideBlocks()));
+                    source.sendMessage(DebugCommandOutput.stateLegend());
                     List<Component> batch = new ArrayList<>(100);
                     IdAllocator idAllocator = blockManager.internalIdAllocator();
                     Map<String, Integer> cachedIds = idAllocator.cachedIdMap();
@@ -67,12 +66,12 @@ public final class DebugRealStateUsageCommand extends BukkitCommandFeature<Comma
                             }
                         }
                         if (batch.size() == 100) {
-                            sender.sendMessage(Component.text("  ").children(batch));
+                            source.sendMessage(Component.text("  ").children(batch));
                             batch.clear();
                         }
                     }
                     if (!batch.isEmpty()) {
-                        sender.sendMessage(Component.text("  ").children(batch));
+                        source.sendMessage(Component.text("  ").children(batch));
                         batch.clear();
                     }
                 });

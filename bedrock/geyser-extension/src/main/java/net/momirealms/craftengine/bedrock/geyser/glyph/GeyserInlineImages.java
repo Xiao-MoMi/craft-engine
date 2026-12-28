@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bedrock.geyser.glyph;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.momirealms.craftengine.bedrock.GuiTitlePart;
 import net.momirealms.craftengine.bedrock.geyser.text.GeyserTextParts;
 import net.momirealms.craftengine.bedrock.text.ContainerTitleLayout;
@@ -67,17 +68,18 @@ public final class GeyserInlineImages {
         )) {
             return false;
         }
+        // 聊天已在序列化时按字体命中过图片或间距字形。
+        if (this.chat) {
+            return true;
+        }
         for (GuiTitlePart part : this.parts) {
             Int2ObjectMap<String> images = this.glyphs.images(part.font());
-            if (this.chat && images == null) {
-                continue;
-            }
             FontData.Font font = this.glyphs.font(part.font());
             String text = part.text();
             for (int i = 0; i < text.length();) {
                 int code = text.codePointAt(i);
                 // 粗体可能把 -1 的进位抵消到零，提示框仍要移除原始间距字符。
-                if ((images != null && images.containsKey(code)) || (!this.chat && font.advance(code, false) < 0)) {
+                if ((images != null && images.containsKey(code)) || font.advance(code, false) < 0) {
                     return true;
                 }
                 i += Character.charCount(code);
@@ -132,7 +134,8 @@ public final class GeyserInlineImages {
         boolean bold = false;
         for (GuiTitlePart part : this.parts) {
             FontData.Font font = this.glyphs.font(part.font());
-            Int2ObjectMap<String> images = this.glyphs.images(part.font());
+            Int2ObjectMap<String> images = this.chat && this.limit == 0 ? null : this.glyphs.images(part.font());
+            IntSet spaces = this.chat ? this.glyphs.chatSpaces(part.font()) : null;
             String text = part.text();
             bold = (part.decorations() & 2) != 0;
             for (int i = 0; i < text.length();) {
@@ -145,11 +148,15 @@ public final class GeyserInlineImages {
                 FontGlyph glyph = font.glyph(code);
                 float advance = font.advance(code, bold);
                 if (glyph != null && !glyph.visible()) {
-                    if (actual == code) {
-                        position += Character.charCount(code);
+                    if (!this.chat || font.advance(code, false) < 0 || (spaces != null && spaces.contains(code))) {
+                        if (actual == code) {
+                            position += Character.charCount(code);
+                        }
+                        gap += advance;
+                        continue;
                     }
-                    gap += advance;
-                    continue;
+                    // 保留零宽非连接符等有文本语义的不可见字符。
+                    glyph = FontGlyph.IDENTITY_FALLBACK;
                 }
                 position += Character.charCount(actual);
                 String descriptor = images == null ? null : images.get(code);

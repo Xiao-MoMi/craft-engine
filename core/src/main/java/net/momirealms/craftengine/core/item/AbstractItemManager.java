@@ -30,13 +30,13 @@ import net.momirealms.craftengine.core.pack.model.legacy.LegacyModelPredicate;
 import net.momirealms.craftengine.core.pack.model.legacy.LegacyOverridesModel;
 import net.momirealms.craftengine.core.pack.model.simplified.item.SimplifiedItemModelReader;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStages;
 import net.momirealms.craftengine.core.plugin.context.*;
 import net.momirealms.craftengine.core.plugin.context.number.ConstantNumberProvider;
 import net.momirealms.craftengine.core.util.*;
-import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -64,8 +64,9 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
     // 缓存
     protected final Map<Key, ItemDefinition> itemDefinitionById = new ConcurrentHashMap<>();
     private volatile Map<Key, ItemDefinition> loadedItems = Map.of();
-    protected final Map<String, ItemDefinition> itemDefinitionByPath = new ConcurrentHashMap<>();
-    protected final Map<Key, List<UniqueKey>> customItemTags = new HashMap<>();
+    protected volatile Map<String, ItemDefinition> itemDefinitionByPath = Map.of();
+    private volatile Map<String, List<String>> ambiguousPaths = Map.of();
+    protected volatile Map<Key, List<UniqueKey>> customItemTags = Map.of();
     protected final Map<Key, ModernItemModel> modernItemModels1_21_4 = new ConcurrentHashMap<>();
     protected final Map<Key, TreeSet<LegacyOverridesModel>> modernItemModels1_21_2 = new ConcurrentHashMap<>();
     protected final Map<Key, TreeSet<LegacyOverridesModel>> legacyOverrides = new ConcurrentHashMap<>();
@@ -74,8 +75,8 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
     protected final Map<Key, ItemDefinition> dyeableItems = new ConcurrentHashMap<>();
     protected final Map<Key, List<ItemProcessor>> vanillaItemDataOverrides = new ConcurrentHashMap<>();
     // 指令补全
-    protected final List<Suggestion> cachedCustomItemSuggestions = new ObjectArrayList<>();
-    protected final List<Suggestion> cachedTotemSuggestions = new ObjectArrayList<>();
+    protected volatile List<Suggestion> cachedCustomItemSuggestions = List.of();
+    protected volatile List<Suggestion> cachedTotemSuggestions = List.of();
     // 替代配方材料
     protected final Map<Key, List<UniqueKey>> ingredientSubstitutes = new HashMap<>();
     // 有序物品id
@@ -146,12 +147,11 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
         this.clearFeatureFlags();
         this.itemDefinitionById.clear();
         this.loadedItems = Map.of();
-        this.itemDefinitionByPath.clear();
-        this.cachedCustomItemSuggestions.clear();
-        this.cachedTotemSuggestions.clear();
+        this.itemDefinitionByPath = Map.of();
+        this.ambiguousPaths = Map.of();
         this.legacyOverrides.clear();
         this.modernOverrides.clear();
-        this.customItemTags.clear();
+        this.customItemTags = Map.of();
         this.equipments.clear();
         this.modernItemModels1_21_4.clear();
         this.modernItemModels1_21_2.clear();
@@ -203,6 +203,10 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
         return Optional.ofNullable(this.itemDefinitionByPath.get(path));
     }
 
+    public List<String> ambiguousItemIds(String path) {
+        return this.ambiguousPaths.getOrDefault(path, List.of());
+    }
+
     @Override
     public List<UniqueKey> getIngredientSubstitutes(Key item) {
         if (isVanillaItem(item)) {
@@ -231,17 +235,17 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
 
     @Override
     public List<UniqueKey> customItemIdsByTag(Key tag) {
-        return Collections.unmodifiableList(this.customItemTags.getOrDefault(tag, List.of()));
+        return this.customItemTags.getOrDefault(tag, List.of());
     }
 
     @Override
     public Collection<Suggestion> cachedCustomItemSuggestions() {
-        return Collections.unmodifiableCollection(this.cachedCustomItemSuggestions);
+        return this.cachedCustomItemSuggestions;
     }
 
     @Override
     public Collection<Suggestion> cachedTotemSuggestions() {
-        return Collections.unmodifiableCollection(this.cachedTotemSuggestions);
+        return this.cachedTotemSuggestions;
     }
 
     @Override
@@ -343,7 +347,7 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
 
         @Override
         public void parseSection(@NotNull Pack pack, @NotNull Path path, @NotNull Key id, @NotNull ConfigSection section) {
-            Equipment equipment = Equipments.fromConfig(id, section);
+            Equipment equipment = Equipments.fromConfig(pack, path, id, section);
             AbstractItemManager.this.equipments.put(id, equipment);
         }
 
@@ -483,6 +487,9 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
             int size = this.pendingConfigSections.size();
             Object[] pendingElements = this.pendingConfigSections.elements();
             Set<Key> customProjectiles = new HashSet<>();
+            Map<Key, List<UniqueKey>> customTags = new HashMap<>();
+            List<Suggestion> items = new ArrayList<>(size);
+            List<Suggestion> totems = new ArrayList<>();
             for (int i = 0; i < size; i++) {
                 PendingConfigSection pending = (PendingConfigSection) pendingElements[i];
                 ItemDefinition itemDefinition = AbstractItemManager.this.itemDefinitionById.get(pending.id);
@@ -500,18 +507,15 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
                     AbstractItemManager.this.allItemIds.add(id);
                     // cache command suggestions
                     Suggestion suggestion = Suggestion.suggestion(id.asString());
-                    AbstractItemManager.this.cachedCustomItemSuggestions.add(suggestion);
-                    // totem animations
-                    if (VersionHelper.isOrAbove1_21_2) {
-                        AbstractItemManager.this.cachedTotemSuggestions.add(Suggestion.suggestion(id.asString()));
-                    } else if (itemDefinition.material().equals(ItemKeys.TOTEM_OF_UNDYING)) {
-                        AbstractItemManager.this.cachedTotemSuggestions.add(Suggestion.suggestion(id.asString()));
+                    items.add(suggestion);
+                    if (!VersionHelper.isOrAbove1_21_2 && itemDefinition.material().equals(ItemKeys.TOTEM_OF_UNDYING)) {
+                        totems.add(suggestion);
                     }
                     // tags
                     ItemSettings settings = itemDefinition.settings();
                     Set<Key> tags = settings.tags();
                     for (Key tag : tags) {
-                        AbstractItemManager.this.customItemTags.computeIfAbsent(tag, k -> new ArrayList<>()).add(itemDefinition.uniqueId());
+                        customTags.computeIfAbsent(tag, k -> new ArrayList<>()).add(itemDefinition.uniqueId());
                     }
                     // ingredient substitutes
                     List<Key> substitutes = settings.ingredientSubstitutes();
@@ -539,7 +543,14 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
             AbstractItemManager.this.bedrockCreativeItemIds = List.copyOf(allItems.subList(firstCustom, allItems.size()));
             ARROW_ONLY.setDynamic(customProjectiles);
             ARROW_OR_FIREWORK.setDynamic(customProjectiles);
+            customTags.replaceAll((key, values) -> List.copyOf(values));
+            AbstractItemManager.this.customItemTags = Map.copyOf(customTags);
             AbstractItemManager.this.loadedItems = Map.copyOf(AbstractItemManager.this.itemDefinitionById);
+            ItemPathIndex paths = ItemPathIndex.build(AbstractItemManager.this.loadedItems);
+            AbstractItemManager.this.itemDefinitionByPath = paths.unique();
+            AbstractItemManager.this.ambiguousPaths = paths.ambiguous();
+            AbstractItemManager.this.cachedCustomItemSuggestions = List.copyOf(items);
+            AbstractItemManager.this.cachedTotemSuggestions = VersionHelper.isOrAbove1_21_2 ? AbstractItemManager.this.cachedCustomItemSuggestions : List.copyOf(totems);
             this.pendingAliases.forEach(AbstractItemManager.this.itemDefinitionById::putIfAbsent);
             this.pendingAliases.clear();
         }
@@ -805,7 +816,6 @@ public abstract class AbstractItemManager extends AbstractModelGenerator impleme
                         .build();
 
                 AbstractItemManager.this.itemDefinitionById.put(id, itemDefinition);
-                AbstractItemManager.this.itemDefinitionByPath.put(id.value(), itemDefinition);
                 // 别名
                 List<Key> aliases = section.getList("alias", ConfigValue::getAsIdentifier);
                 if (!aliases.isEmpty()) {

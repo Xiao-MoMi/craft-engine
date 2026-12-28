@@ -2,7 +2,6 @@ package net.momirealms.craftengine.core.plugin.config.yaml;
 
 import net.momirealms.craftengine.core.plugin.config.yaml.constructor.*;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
-import net.momirealms.craftengine.core.util.VersionHelper;
 import org.snakeyaml.engine.v2.api.ConstructNode;
 import org.snakeyaml.engine.v2.api.LoadSettings;
 import org.snakeyaml.engine.v2.constructor.ConstructYamlNull;
@@ -20,7 +19,7 @@ import java.util.UUID;
 
 public final class StringKeyConstructor extends StandardConstructor {
     private final Path path;
-    private static final String VERSION_PREFIX = "$$";
+    private static final String CONDITION_PREFIX = "$$";
     private static final String DEEP_KEY_SEPARATOR = "::";
 
     private static final String PREFIX = "tag:yaml.org,2002:";
@@ -74,7 +73,7 @@ public final class StringKeyConstructor extends StandardConstructor {
     @Override
     public Object construct(Node node) {
         if (node instanceof MappingNode mappingNode && isValueSelectorNode(mappingNode)) {
-            return constructVersionedValue(mappingNode);
+            return constructConditionalValue(mappingNode);
         }
         return super.construct(node);
     }
@@ -84,13 +83,15 @@ public final class StringKeyConstructor extends StandardConstructor {
         Map<Object, Object> map = new LinkedHashMap<>();
         for (NodeTuple tuple : node.getValue()) {
             Node keyNode = tuple.getKeyNode();
-            if (!(keyNode instanceof ScalarNode scalarKey)) continue;
+            if (!(keyNode instanceof ScalarNode scalarKey)) {
+                continue;
+            }
 
             String key = scalarKey.getValue();
             Node valueNode = tuple.getValueNode();
 
-            if (key.startsWith(VERSION_PREFIX)) {
-                processVersionedBlock(map, key, valueNode);
+            if (key.startsWith(CONDITION_PREFIX)) {
+                processConditionalBlock(map, key, valueNode);
             } else if (key.contains(DEEP_KEY_SEPARATOR)) {
                 processDeepKey(map, key, valueNode, keyNode);
             } else {
@@ -100,13 +101,10 @@ public final class StringKeyConstructor extends StandardConstructor {
         return map;
     }
 
-    private void processVersionedBlock(Map<Object, Object> targetMap, String key, Node valueNode) {
-        String versionSpec = key.substring(VERSION_PREFIX.length());
-        if (isVersionMatch(versionSpec)) {
-            if (valueNode instanceof MappingNode mappingNode) {
-                Map<Object, Object> versionedMap = constructMapping(mappingNode);
-                mergeMap(targetMap, versionedMap, "", valueNode);
-            }
+    private void processConditionalBlock(Map<Object, Object> targetMap, String key, Node valueNode) {
+        String condition = key.substring(CONDITION_PREFIX.length());
+        if (YamlConditions.test(condition) && valueNode instanceof MappingNode mappingNode) {
+            mergeMap(targetMap, constructMapping(mappingNode), "", valueNode);
         }
     }
 
@@ -173,47 +171,29 @@ public final class StringKeyConstructor extends StandardConstructor {
         }
     }
 
-    private boolean isVersionMatch(String versionSpec) {
-        int index = versionSpec.indexOf('~');
-        if (index == -1) {
-            char firstChar = versionSpec.charAt(0);
-            if (firstChar == '>') {
-                int version = VersionHelper.parseVersionToInteger(versionSpec);
-                return versionSpec.charAt(1) == '=' ? VersionHelper.version >= version : VersionHelper.version > version;
-            } else if (firstChar == '<') {
-                int version = VersionHelper.parseVersionToInteger(versionSpec);
-                return versionSpec.charAt(1) == '=' ? VersionHelper.version <= version : VersionHelper.version < version;
-            } else {
-                return VersionHelper.parseVersionToInteger(versionSpec) == VersionHelper.version;
-            }
-        } else {
-            int min = VersionHelper.parseVersionToInteger(versionSpec.substring(0, index));
-            int max = VersionHelper.parseVersionToInteger(versionSpec.substring(index + 1));
-            return VersionHelper.version >= min && VersionHelper.version <= max;
-        }
-    }
-
     private boolean isValueSelectorNode(MappingNode node) {
-        if (node.getValue().isEmpty()) return false;
+        if (node.getValue().isEmpty()) {
+            return false;
+        }
         for (NodeTuple tuple : node.getValue()) {
-            if (tuple.getKeyNode() instanceof ScalarNode scalarNode) {
-                if (!scalarNode.getValue().startsWith(VERSION_PREFIX)) return false;
-            } else return false;
+            if (!(tuple.getKeyNode() instanceof ScalarNode scalarNode) || !scalarNode.getValue().startsWith(CONDITION_PREFIX)) {
+                return false;
+            }
         }
         return true;
     }
 
-    private Object constructVersionedValue(MappingNode node) {
+    private Object constructConditionalValue(MappingNode node) {
         Object fallbackValue = null;
         Object matchedValue = null;
         for (NodeTuple tuple : node.getValue()) {
             String key = ((ScalarNode) tuple.getKeyNode()).getValue();
-            String versionSpec = key.substring(VERSION_PREFIX.length());
-            if ("fallback".equals(versionSpec)) {
+            String condition = key.substring(CONDITION_PREFIX.length());
+            if ("fallback".equals(condition)) {
                 fallbackValue = construct(tuple.getValueNode());
                 continue;
             }
-            if (isVersionMatch(versionSpec)) {
+            if (YamlConditions.test(condition)) {
                 matchedValue = construct(tuple.getValueNode());
             }
         }

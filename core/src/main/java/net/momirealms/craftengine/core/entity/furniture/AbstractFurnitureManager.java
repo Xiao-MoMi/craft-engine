@@ -19,6 +19,7 @@ import net.momirealms.craftengine.core.entity.seat.SeatConfig;
 import net.momirealms.craftengine.core.loot.Loot;
 import net.momirealms.craftengine.core.pack.Pack;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Suggestion;
 import net.momirealms.craftengine.core.plugin.config.*;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStage;
 import net.momirealms.craftengine.core.plugin.config.lifecycle.LoadingStages;
@@ -31,7 +32,6 @@ import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.TickersList;
 import net.momirealms.craftengine.core.util.VersionHelper;
-import org.incendo.cloud.suggestion.Suggestion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -50,7 +50,7 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
     protected final CraftEngine plugin;
     protected final IdSectionConfigParser furnitureParser;
     // Cached command suggestions
-    protected final List<Suggestion> cachedSuggestions = new ArrayList<>();
+    protected volatile List<Suggestion> cachedSuggestions = List.of();
 
     protected final ConcurrentChainedInt2ObjectHashTable<TickingFurniture> syncTickers = ConcurrentChainedInt2ObjectHashTable.createWithCapacity(256, 0.5f);
     protected final ConcurrentChainedInt2ObjectHashTable<TickingFurniture> asyncTickers = ConcurrentChainedInt2ObjectHashTable.createWithCapacity(256, 0.5f);
@@ -81,15 +81,12 @@ public abstract class AbstractFurnitureManager implements FurnitureManager {
 
     @Override
     public void initSuggestions() {
-        this.cachedSuggestions.clear();
-        for (Key key : this.loadedFurniture.keySet()) {
-            this.cachedSuggestions.add(Suggestion.suggestion(key.toString()));
-        }
+        this.cachedSuggestions = this.loadedFurniture.keySet().stream().map(key -> Suggestion.suggestion(key.asString())).toList();
     }
 
     @Override
     public Collection<Suggestion> cachedSuggestions() {
-        return Collections.unmodifiableCollection(this.cachedSuggestions);
+        return this.cachedSuggestions;
     }
 
     @Override

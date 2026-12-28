@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white><arg:0>명에게 리소스�
 command.admin_pack_preset.success.single: '<white><arg:0>에게 리소스팩 프리셋 <arg:1>을 적용했습니다</white>'
 command.admin_pack_preset.unchanged.multiple: '<red><arg:0>명의 리소스팩 설정이 이미 프리셋 <arg:1>과 일치합니다</red>'
 command.admin_pack_preset.unchanged.single: '<red><arg:0>의 리소스팩 설정이 이미 프리셋 <arg:1>과 일치합니다</red>'
+command.cache.save_failure: '<red>할당 캐시를 정리하지 못했습니다. 콘솔을 확인하세요</red>'
 command.chunk.not_loaded: '<red>해당 위치가 로드되지 않았습니다.</red>'
 command.damage_visibility.set.success: '<white><arg:1>의 데미지 표시 가시성이 <arg:0>(으)로 업데이트되었습니다.</white>'
 command.display_entity_view_distance_scale.set.success: '<white><arg:1>의 엔티티 표시 거리 스케일이 <arg:0>로 업데이트되었습니다.</white>'
@@ -67,9 +68,17 @@ command.enchant.failure.no_target: '<red>마법을 부여할 수 없습니다</r
 command.enchant.failure.not_exist: '<red>알 수 없는 마법 부여 ''<arg:0>''</red>'
 command.enchant.success.multiple: '<white>개체 <arg:1>개에 <arg:0> 부여함</white>'
 command.enchant.success.single: '<white><arg:1>에게 <arg:0> 부여함</white>'
+command.entity.spawn.failed: '<red>엔티티 <arg:0> 생성에 실패했습니다</red>'
+command.entity.spawn.success: '<white>엔티티 <arg:0>을 생성했습니다</white>'
+command.entity.spawn.unknown: '<red>알 수 없는 엔티티 유형입니다 (<arg:0>)</red>'
 command.entity_culling.toggle.success: '<white><arg:1>의 엔티티 컬링 상태가 <arg:0>로 업데이트되었습니다.</white>'
 command.entity_culling_distance_scale.set.success: '<white><arg:1>의 엔티티 컬링 거리 스케일이 <arg:0>로 업데이트되었습니다.</white>'
+command.furniture.place_failed: '<red>가구 <arg:0> 배치에 실패했습니다</red>'
+command.furniture.unknown_variant: '<red>가구 <arg:0>에 <arg:1> 변형이 없습니다</red>'
+command.item.ambiguous: '<red><arg:0>에 해당하는 아이템이 여러 개입니다. 다음 전체 ID 중 하나를 지정하세요 — <arg:1></red>'
 command.item.browser.missing_element: '<red>GUI 요소 ''<arg:0>''이(가) 없어 아이템 탐색기를 열 수 없습니다</red><gray><i><newline><click:run_command:''/ce resource save-default /internal''><underlined>내부 리소스를 복원하려면 여기를 클릭하세요</underlined></click></i></gray>'
+command.item.browser.success.multiple: '<white><arg:0>명에게 아이템 탐색기를 열어 주었습니다.</white>'
+command.item.browser.success.single: '<white><arg:0>에게 아이템 탐색기를 열어 주었습니다.</white>'
 command.item.clear.failed.multiple: '<red><arg:0>명의 플레이어에게 아이템이 없습니다.</red>'
 command.item.clear.failed.single: '<red><arg:0>에게 아이템이 없습니다.</red>'
 command.item.clear.success.multiple: '<white><arg:1>명으로부터 <arg:0>개의 아이템을 제거했습니다.</white>'
@@ -81,6 +90,7 @@ command.item.component.invalid_value: '<red>아이템 구성 요소 ''<arg:0>''�
 command.item.component.remove: '<white>아이템 구성 요소 ''<arg:0>''을(를) 제거했습니다.</white>'
 command.item.component.reset: '<white>아이템 구성 요소 ''<arg:0>''을(를) 기본값으로 초기화했습니다.</white>'
 command.item.component.unknown: '<red>알 수 없는 아이템 구성 요소 ''<arg:0>''입니다.</red>'
+command.item.get.failure.build: '<red>아이템 <arg:0>을 만들 수 없습니다</red>'
 command.item.get.failure.not_exist: '<red>알 수 없는 아이템 ''<arg:0>''</red>'
 command.item.get.success: '<white><arg:0> <arg:1>을(를) 획득했습니다.</white>'
 command.item.give.failure.not_exist: '<red>알 수 없는 아이템 ''<arg:0>''</red>'
@@ -91,9 +101,11 @@ command.locale.set.success: '<white><arg:1>의 선택된 로케일이 <arg:0>로
 command.locale.unset.success: '<white><arg:0>의 선택된 로케일을 초기화했습니다.</white>'
 command.pack_preference.disabled: '<white>리소스팩 <arg:0>을 비활성화했습니다</white>'
 command.pack_preference.enabled: '<white>리소스팩 <arg:0>을 활성화했습니다</white>'
+command.pack_preference.failure: '<red>리소스 팩 <arg:0>의 환경 설정을 저장할 수 없습니다</red>'
 command.pack_preference.no_permission: '<red>리소스 팩 <arg:0>의 설정을 변경할 권한이 없습니다</red>'
 command.pack_preference.reset: '<white>리소스팩 <arg:0>의 설정을 기본값으로 복원했습니다</white>'
 command.pack_preference.unchanged: '<red>리소스팩 <arg:0>의 설정이 변경되지 않았습니다</red>'
+command.pack_preset.failure: '<red>리소스 팩 프리셋 <arg:0>을 적용할 수 없습니다</red>'
 command.pack_preset.no_permission: '<red>리소스팩 프리셋 <arg:0>을 사용할 권한이 없습니다</red>'
 command.pack_preset.success: '<white>리소스팩 프리셋 <arg:0>을 적용했습니다</white>'
 command.pack_preset.unchanged: '<red>리소스팩 설정이 이미 프리셋 <arg:0>과 일치합니다</red>'
@@ -109,6 +121,7 @@ command.place_feature.failed: '<red>특징 배치에 실패했습니다.</red>'
 command.place_feature.invalid: '<red>유형이 "<arg:0>"인 특징이 존재하지 않습니다.</red>'
 command.place_feature.success: '<white>특징 "<arg:0>"을(를) <arg:1>, <arg:2>, <arg:3>에 배치했습니다.</white>'
 command.player.itemless: '<red><arg:0>이(가) 아무 아이템도 들고 있지 않습니다.</red>'
+command.region.unavailable: '<red>영향을 받는 모든 엔티티와 청크가 현재 지역에 속하는지 확인할 수 없어 작업을 취소했습니다</red>'
 command.reload.config.failure: '<red>설정 파일을 다시 불러오는 데 실패했습니다. 콘솔 로그를 확인하세요.</red>'
 command.reload.config.issues: '<#FF5555>⚠ <bold><arg:0></bold>개의 문제 발견 <gray><italic>(자세한 내용은 콘솔 확인)</italic></gray>'
 command.reload.config.success: '<dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>설정 파일이 다시 불러와졌습니다 <gray>(<hover:show_text:''<gray>비동기/동기''><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover> ms)</gray>'
@@ -123,18 +136,25 @@ command.resource.disable.failure.unknown: '<red>알 수 없는 리소스 <arg:0>
 command.resource.disable.success: '<white>리소스 <arg:0>를 비활성화했습니다. 변경 사항 적용을 위해 <click:run_command:/ce reload all><u>/ce reload all</u></click> 실행</white>'
 command.resource.enable.failure.unknown: '<red>알 수 없는 리소스 <arg:0></red>'
 command.resource.enable.success: '<white>리소스 <arg:0>를 활성화했습니다. 변경 사항 적용을 위해 <click:run_command:/ce reload all><u>/ce reload all</u></click> 실행</white>'
+command.resource.invalid_name: '<red>잘못된 리소스 팩 이름입니다 (<arg:0>)</red>'
 command.resource.list: '<white>활성화된 리소스(<arg:0>): <green><arg:1></green><newline>비활성화된 리소스(<arg:2>): <red><arg:3></red></white>'
 command.resource.save_default.failure: '<red>기본 리소스를 저장하는 중 알 수 없는 오류가 발생했습니다. 콘솔을 확인하세요</red>'
 command.resource.save_default.success: '<white>''<arg:0>''의 기본 리소스를 저장했습니다</white>'
+command.resource.save_default.unchanged: '<yellow><arg:0>에 모든 기본 리소스가 이미 존재합니다</yellow>'
 command.resource.search.parser.not_found: '<red>설정 유형 ''<arg:0>''을(를) 찾을 수 없습니다</red>'
 command.resource.search.resource.not_found: '<red>ID가 ''<arg:0>''인 리소스를 찾을 수 없습니다</red>'
 command.resource.search.success: '<white>''<arg:0>''의 경로는 <arg:1>입니다</white>'
 command.search_recipe.no_item: '<red>명령어를 실행하기 전에 아이템을 들고 있어야 합니다.</red>'
 command.search_recipe.not_found: '<red>이 아이템에 대한 레시피를 찾을 수 없습니다.</red>'
+command.search_recipe.success.multiple: '<white><arg:0>명에게 <arg:1>의 레시피 페이지를 열어 주었습니다.</white>'
+command.search_recipe.success.single: '<white><arg:0>에게 <arg:1>의 레시피 페이지를 열어 주었습니다.</white>'
 command.search_usage.no_item: '<red>명령어를 실행하기 전에 아이템을 들고 있어야 합니다.</red>'
 command.search_usage.not_found: '<red>이 아이템의 사용법을 찾을 수 없습니다.</red>'
+command.search_usage.success.multiple: '<white><arg:0>명에게 <arg:1>의 사용처 페이지를 열어 주었습니다.</white>'
+command.search_usage.success.single: '<white><arg:0>에게 <arg:1>의 사용처 페이지를 열어 주었습니다.</white>'
 command.send_resource_pack.success.multiple: '<white><arg:0>명에게 리소스 팩을 전송했습니다.</white>'
 command.send_resource_pack.success.single: '<white><arg:0>에게 리소스 팩을 전송했습니다.</white>'
+command.targets.incomplete: '<yellow>성공 <arg:0>개, 실패 <arg:1>개, 건너뜀 <arg:2>개</yellow>'
 command.toast.failure.item_not_exist: '<red>아이템 ''<arg:0>''을(를) 찾을 수 없습니다.</red>'
 command.toast.success.multiple: '<white><arg:1>명에게 <arg:0> 토스트를 보냈습니다.</white>'
 command.toast.success.single: '<white><arg:1>에게 <arg:0> 토스트를 보냈습니다.</white>'
@@ -147,6 +167,7 @@ command.workflow.success: '<white>리소스 팩 워크플로 <arg:0> 완료 (<ar
 command.workflow.unknown: '<red>알 수 없는 리소스 팩 워크플로: <arg:0></red>'
 command.world_settings.failure: '<red>세계 설정 <arg:0>을(를) 찾을 수 없습니다</red>'
 command.world_settings.get.success: '<white>세계 설정 <arg:0>의 현재 값: <arg:1></white>'
+command.world_settings.save_failure: '<red>월드 <arg:0>의 설정이 메모리에서 변경되었지만 저장되지 않았습니다</red>'
 command.world_settings.set.success: '<white>세계 설정 <arg:0>의 값을 <arg:1>(으)로 설정했습니다</white>'
 condition.enchantment.invalid_format: "잘못된 인챈트 조건 형식 '<arg:0>'. (예: minecraft:sharpness>=4)"
 condition.unknown_type: "알 수 없는 조건 타입 '<arg:0>'"
@@ -249,6 +270,7 @@ resource.emoji.invalid_image_format: "잘못된 이미지 형식 '<arg:0>'"
 resource.emoji.unknown_image: "알 수 없는 이미지 '<arg:0>'"
 resource.equipment.invalid_sacrificed_armor: "잘못된 기본 갑옷 타입 '<arg:0>'"
 resource.equipment.unknown_type: "알 수 없는 장비 타입 '<arg:0>'"
+resource.equipment.3d_version: "3D 장비를 사용하려면 Minecraft 1.21.6 이상이 필요합니다"
 resource.equipment_set.invalid_slot_name: "잘못된 장비 세트 슬롯 이름 '<arg:0>'"
 resource.errors_detail: "[<arg:0>] <arg:1> - <arg:2>"
 resource.errors_detected: "파일 '<arg:0>'에서 <arg:1>개의 문제 발견:"
@@ -290,7 +312,6 @@ resource.lang.unknown_locale: "알 수 없는 로케일 '<arg:0>'. (예: en, zh_
 resource.mapping.conflict: "블록 상태 '<arg:0>'을(를) '<arg:1>'에 매핑할 수 없습니다. 이미 '<arg:2>'에 매핑되어 있음"
 resource.missing_argument: "필수 인수 '<arg:0>'가 누락되었습니다. 예상: '<arg:1>'"
 resource.model.bbmodel.invalid_file: "bbmodel 파일 '<arg:0>'을(를) 읽거나 파싱할 수 없음"
-resource.model.bbmodel.invalid_name: "bbmodel 파일 이름 '<arg:0>'은(는) 유효한 리소스 경로가 아님. 소문자, 숫자, '_', '-', '.', '/'만 사용하여 이름을 변경하세요"
 resource.model.generation.conflict: "모델 '<arg:0>' 생성 실패: 두 개 이상의 설정이 동일 경로에 대해 서로 다른 JSON 모델을 생성하려고 시도함"
 resource.pack_loaded: "리소스 팩 로드됨: <arg:0>. 기본 네임스페이스: <arg:1>"
 resource.placed_feature.invalid_placement: "잘못된 배치 수정자. 입력: '<arg:0>'. 원인: '<arg:1>'"
@@ -371,6 +392,7 @@ resource_pack.bedrock.item.variant_skipped: "모델 <arg:1>의 <arg:2> 위치에
 resource_pack.bedrock.item.display_skipped: "<arg:1> 컨텍스트에서 <arg:0>의 베드락 표시 모델을 건너뛰었습니다: <arg:2>"
 resource_pack.bedrock.item.head_material: "<arg:0> 아이템의 변형 <arg:1>에 따로 교체할 수 있는 머리 재질 슬롯이 없어 동적 스킨 적용을 건너뛰었습니다."
 resource_pack.bedrock.item.armor_skipped: "장비 설정 <arg:1>을 사용하는 <arg:0>의 베드락 방어구를 건너뛰었습니다: <arg:2>"
+resource_pack.bedrock.equipment_animation_fallback: "베드락 장비 텍스처 '<arg:0>'의 애니메이션이 올바르지 않아 정적 이미지를 사용합니다(<arg:1>)."
 resource_pack.bedrock.sidebar.match: "Sidebar profile에는 objective-id 또는 title-contains가 필요합니다."
 resource_pack.bedrock.sidebar.duplicate_id: "중복된 Sidebar 요소 id: <arg:0>"
 resource_pack.bedrock.sidebar.id: "잘못된 Sidebar 요소 id <arg:0>. 영문자, 숫자, 밑줄 또는 하이픈을 사용하세요."
@@ -389,6 +411,26 @@ resource_pack.conflicting_dependencies: "리소스 팩 <arg:0> 및 해당 의존
 resource_pack.cyclic_texture_reference: "모델 '<arg:0>'의 <arg:1>에 순환 텍스처 참조가 있습니다: <arg:2>"
 resource_pack.duplicated_files: "중복 파일 발견. config.yml의 'resource-pack.duplicated-files-handler' 섹션에서 해결하세요."
 resource_pack.duplicated_sprite: "모델 '<arg:0>' 로드 실패. 아틀라스 '<arg:2>'의 스프라이트 '<arg:1>'이(가) 이미 아틀라스 '<arg:3>'에 정의됨"
+resource_pack.equipment3d.animation.clock_reset: "24000틱마다 셰이더 시간이 초기화되면 '<arg:0>'의 애니메이션이 순간적으로 튈 수 있습니다"
+resource_pack.equipment3d.emf.duplicate_group: "EMF는 '<arg:0>'에 매핑된 그룹 중 첫 번째 그룹만 사용합니다"
+resource_pack.equipment3d.emf.missing_group: "'<arg:0>' 부위와 일치하는 그룹이 없어 해당 부위의 EMF 모델 생성을 건너뛰었습니다"
+resource_pack.equipment3d.emf.parent_rotation: "EMF는 '<arg:0>'의 상위 그룹에 적용된 회전을 무시합니다"
+resource_pack.equipment3d.emf.stretch: "EMF는 큐브 '<arg:0>'의 늘이기 설정을 무시합니다"
+resource_pack.equipment3d.emf.uv_rotation: "EMF는 '<arg:0>' 면의 UV 회전을 무시합니다(큐브 '<arg:1>')"
+resource_pack.equipment3d.failed: "3D 장비 '<arg:0>'을(를) '<arg:1>'에서 생성할 수 없습니다: <arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "머리 부위의 큐브에 텍스처가 적용된 면이 없어 투구 아이템 모델 생성을 건너뛰었습니다"
+resource_pack.equipment3d.helmet.parent_rotation: "투구 아이템 모델은 상위 그룹에 적용된 회전을 무시합니다"
+resource_pack.equipment3d.helmet.rotation_version: "투구를 여러 축으로 회전하거나 45도를 초과하여 회전하려면 Minecraft 1.21.11 이상이 필요합니다"
+resource_pack.equipment3d.helmet.stretch: "투구 아이템 모델은 큐브 '<arg:0>'의 늘이기 설정을 무시합니다"
+resource_pack.equipment3d.invalid_project: "Blockbench 프로젝트는 유효한 JSON 객체여야 합니다"
+resource_pack.equipment3d.no_bones: "장비의 본에 매핑된 면 중 텍스처가 적용된 면이 없습니다"
+resource_pack.equipment3d.no_faces: "텍스처가 적용된 큐브 면이 없습니다"
+resource_pack.equipment3d.skipped_elements: "큐브가 아닌 요소 <arg:0>개를 건너뛰었습니다"
+resource_pack.equipment3d.texture.decode: "내장 텍스처 '<arg:0>'을(를) 디코딩할 수 없습니다"
+resource_pack.equipment3d.texture.mask_frames: "마스크 '<arg:0>'의 프레임 수는 1개 또는 <arg:1>개여야 합니다"
+resource_pack.equipment3d.texture.mask_size: "마스크의 너비와 높이는 기본 텍스처와 같아야 합니다"
+resource_pack.equipment3d.texture.no_base: "모델이 내장 기본 텍스처를 참조하지 않습니다"
+resource_pack.equipment3d.texture.no_fallback: "'<arg:0>' 레이어에 2D 대체 텍스처(*_<arg:0>.png)가 없습니다. 3D 셰이더와 EMF 중 어느 것도 지원하지 않는 클라이언트에서는 이 레이어가 보이지 않습니다"
 resource_pack.export_finished: '리소스 팩을 <arg:0>(으)로 내보냈습니다. 소요 시간: <arg:1>ms'
 resource_pack.generation_finished: "리소스 팩 생성 완료 (<arg:0>ms)"
 resource_pack.generation_started: "리소스 팩 생성 중..."

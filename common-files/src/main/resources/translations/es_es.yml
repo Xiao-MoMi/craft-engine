@@ -56,6 +56,7 @@ command.admin_pack_preset.success.multiple: '<white>Preajuste <arg:1> aplicado a
 command.admin_pack_preset.success.single: '<white>Se ha aplicado el preajuste <arg:1> a <arg:0></white>'
 command.admin_pack_preset.unchanged.multiple: '<red>Las preferencias de <arg:0> jugadores ya coinciden con el preajuste <arg:1></red>'
 command.admin_pack_preset.unchanged.single: '<red>Las preferencias de <arg:0> ya coinciden con el preajuste <arg:1></red>'
+command.cache.save_failure: '<red>No se pudo limpiar la caché de asignaciones. Consulta la consola</red>'
 command.chunk.not_loaded: "<red>Esa posición no está cargada</red>"
 command.damage_visibility.set.success: <white>Se actualizó la visibilidad del indicador de daño a <arg:0> para <arg:1></white>
 command.display_entity_view_distance_scale.set.success: <white>Se actualizó la escala de distancia de visión de entidad de visualización a <arg:0> para <arg:1></white>
@@ -67,9 +68,17 @@ command.enchant.failure.no_target: <red>No se pudo aplicar ningún encantamiento
 command.enchant.failure.not_exist: <red>Encantamiento desconocido '<arg:0>'</red>
 command.enchant.success.multiple: <white>Se aplicó <arg:0> a <arg:1> entidades</white>
 command.enchant.success.single: <white>Se aplicó <arg:0> a <arg:1></white>
+command.entity.spawn.failed: '<red>No se pudo generar la entidad <arg:0></red>'
+command.entity.spawn.success: '<white>Se ha generado la entidad <arg:0></white>'
+command.entity.spawn.unknown: '<red>Tipo de entidad desconocido «<arg:0>»</red>'
 command.entity_culling.toggle.success: <white>Se actualizó el estado de ocultación de entidades a <arg:0> para <arg:1></white>
 command.entity_culling_distance_scale.set.success: <white>Se actualizó la escala de distancia de ocultación de entidades a <arg:0> para <arg:1></white>
+command.furniture.place_failed: '<red>No se pudo colocar el mueble <arg:0></red>'
+command.furniture.unknown_variant: '<red>El mueble <arg:0> no tiene ninguna variante llamada <arg:1></red>'
+command.item.ambiguous: '<red>El nombre <arg:0> coincide con varios objetos. Usa uno de estos identificadores completos — <arg:1></red>'
 command.item.browser.missing_element: <red>No se puede abrir el navegador de objetos debido a que falta el elemento de GUI '<arg:0>'</red><gray><i><newline>Si no sabes qué causó este error, por favor haz clic <red><b><u><click:run_command:'/ce resource save-default /internal'><hover:show_text:'Liberar recursos internos del plugin'>AQUÍ</hover></click></u></b></red> para liberar los recursos internos del plugin</i></gray>
+command.item.browser.success.multiple: <white>Se abrió el navegador de objetos para <arg:0> jugadores</white>
+command.item.browser.success.single: <white>Se abrió el navegador de objetos para <arg:0></white>
 command.item.clear.failed.multiple: <red>No se encontraron objetos en <arg:0> jugadores</red>
 command.item.clear.failed.single: <red>No se encontraron objetos en el jugador <arg:0></red>
 command.item.clear.success.multiple: <white>Se removieron <arg:0> objeto(s) de <arg:1> jugadores</white>
@@ -81,6 +90,7 @@ command.item.component.invalid_value: '<red>Valor SNBT no válido para el compon
 command.item.component.remove: <white>Se eliminó el componente de objeto '<arg:0>'</white>
 command.item.component.reset: <white>Se restableció el componente de objeto '<arg:0>' a su valor predeterminado</white>
 command.item.component.unknown: <red>Componente de objeto desconocido '<arg:0>'</red>
+command.item.get.failure.build: '<red>No se pudo crear el objeto <arg:0></red>'
 command.item.get.failure.not_exist: <red>Objeto desconocido '<arg:0>'</red>
 command.item.get.success: <white>Has recibido <arg:0> <arg:1></white>
 command.item.give.failure.not_exist: <red>Objeto desconocido '<arg:0>'</red>
@@ -91,9 +101,11 @@ command.locale.set.success: <white>El idioma seleccionado se ha establecido en <
 command.locale.unset.success: <white>Se borró el idioma seleccionado para <arg:0></white>
 command.pack_preference.disabled: '<white>Paquete de recursos <arg:0> desactivado</white>'
 command.pack_preference.enabled: '<white>Paquete de recursos <arg:0> activado</white>'
+command.pack_preference.failure: '<red>No se pudo guardar tu preferencia para el paquete de recursos <arg:0></red>'
 command.pack_preference.no_permission: '<red>No tienes permiso para cambiar las preferencias del paquete de recursos <arg:0></red>'
 command.pack_preference.reset: '<white>Se ha restaurado la preferencia predeterminada del paquete <arg:0></white>'
 command.pack_preference.unchanged: '<red>Tu preferencia para el paquete <arg:0> no ha cambiado</red>'
+command.pack_preset.failure: '<red>No se pudo aplicar el ajuste preestablecido de paquetes de recursos <arg:0></red>'
 command.pack_preset.no_permission: '<red>No tienes permiso para usar el preajuste de paquetes de recursos <arg:0></red>'
 command.pack_preset.success: '<white>Se ha aplicado el preajuste de paquetes de recursos <arg:0></white>'
 command.pack_preset.unchanged: '<red>Tus preferencias ya coinciden con el preajuste <arg:0></red>'
@@ -109,6 +121,7 @@ command.place_feature.failed: "<red>Error al colocar la característica (feature
 command.place_feature.invalid: "<red>No existe ninguna característica (feature) con el tipo \"<arg:0>\"</red>"
 command.place_feature.success: "<white>Se colocó \"<arg:0>\" en <arg:1>, <arg:2>, <arg:3></white>"
 command.player.itemless: "<red><arg:0> no tiene ningún objeto en la mano</red>"
+command.region.unavailable: '<red>No se puede confirmar que todas las entidades y los chunks afectados pertenezcan a la región actual</red>'
 command.reload.config.failure: <red>Error al recargar las configuraciones. Por favor, revisa los registros de la consola
 command.reload.config.issues: '<#FF5555>⚠ <bold><arg:0></bold> problema(s) encontrado(s). <gray><italic>(Revisa la consola para más detalles)'
 command.reload.config.success: <dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>Configuraciones recargadas <gray>(<hover:show_text:'<gray>Async/Sync'><color:#FFD700><arg:1></color>/<color:#F4A460><arg:2></color></hover> ms)</gray>
@@ -123,18 +136,25 @@ command.resource.disable.failure.unknown: <red>Recurso desconocido <arg:0></red>
 command.resource.disable.success: <white>Se deshabilitó el recurso <arg:0>. Ejecuta <click:run_command:/ce reload all><u>/ce reload all</u></click> para aplicar los cambios</white>
 command.resource.enable.failure.unknown: <red>Recurso desconocido <arg:0></red>
 command.resource.enable.success: <white>Se habilitó el recurso <arg:0>. Ejecuta <click:run_command:/ce reload all><u>/ce reload all</u></click> para aplicar los cambios</white>
+command.resource.invalid_name: '<red>Nombre de paquete de recursos no válido «<arg:0>»</red>'
 command.resource.list: '<white>Recursos habilitados(<arg:0>): <green><arg:1></green><newline>Recursos deshabilitados(<arg:2>): <red><arg:3></red></white>'
 command.resource.save_default.failure: <red>Ocurrió un error desconocido al guardar los elementos predeterminados. Por favor, revisa la consola
 command.resource.save_default.success: <white>Se guardaron con éxito los elementos predeterminados desde '<arg:0>'</white><newline><gray><i>Haz clic <green><u><b><click:run_command:'/ce reload all'><hover:show_text:'Recargar el plugin'>AQUÍ</hover></click></b></u></green> para aplicar los cambios</i></gray>
+command.resource.save_default.unchanged: '<yellow>Todos los recursos predeterminados de <arg:0> ya existen</yellow>'
 command.resource.search.parser.not_found: <red>No se encontró el tipo de configuración '<arg:0>'</red>
 command.resource.search.resource.not_found: <red>No se encontró ningún recurso con el id '<arg:0>'</red>
 command.resource.search.success: <white>La ruta de '<arg:0>' es <arg:1></white>
 command.search_recipe.no_item: <red>Por favor, ten un objeto en la mano antes de ejecutar este comando</red>
 command.search_recipe.not_found: <red>No se encontró ninguna receta para este objeto</red>
+command.search_recipe.success.multiple: <white>Se abrió la página de recetas de <arg:1> para <arg:0> jugadores</white>
+command.search_recipe.success.single: <white>Se abrió la página de recetas de <arg:1> para <arg:0></white>
 command.search_usage.no_item: <red>Por favor, ten un objeto en la mano antes de ejecutar este comando</red>
 command.search_usage.not_found: <red>No se encontró ningún uso para este objeto</red>
+command.search_usage.success.multiple: <white>Se abrió la página de usos de <arg:1> para <arg:0> jugadores</white>
+command.search_usage.success.single: <white>Se abrió la página de usos de <arg:1> para <arg:0></white>
 command.send_resource_pack.success.multiple: <white>Se enviaron paquetes de recursos a <arg:0> jugadores</white>
 command.send_resource_pack.success.single: <white>Se envió el paquete de recursos a <arg:0>.</white>
+command.targets.incomplete: '<yellow><arg:0> operaciones correctas, <arg:1> fallidas y <arg:2> omitidas</yellow>'
 command.toast.failure.item_not_exist: <red>El objeto '<arg:0>' no existe</red>
 command.toast.success.multiple: <white>Se envió una notificación emergente (toast) <arg:0> a <arg:1> jugadores</white>
 command.toast.success.single: <white>Se envió una notificación emergente (toast) <arg:0> a <arg:1></white>
@@ -147,6 +167,7 @@ command.workflow.success: '<white>Flujo de trabajo de paquetes de recursos <arg:
 command.workflow.unknown: '<red>Flujo de trabajo de paquetes de recursos desconocido: <arg:0></red>'
 command.world_settings.failure: "<red>No se puede encontrar el ajuste del mundo <arg:0>"
 command.world_settings.get.success: "<white>El ajuste del mundo <arg:0> está actualmente establecido en: <arg:1>"
+command.world_settings.save_failure: '<red>El ajuste del mundo <arg:0> se modificó en memoria, pero no se pudo guardar</red>'
 command.world_settings.set.success: "<white>El ajuste del mundo <arg:0> ahora está establecido en: <arg:1>"
 condition.enchantment.invalid_format: Formato de predicado no válido '<arg:0>'. (ej., minecraft:sharpness>=4)
 condition.unknown_type: Tipo de condición desconocido '<arg:0>'
@@ -249,6 +270,7 @@ resource.emoji.invalid_image_format: Formato de imagen no válido '<arg:0>'
 resource.emoji.unknown_image: Imagen desconocida '<arg:0>'
 resource.equipment.invalid_sacrificed_armor: Tipo de armadura vanilla no válido '<arg:0>'
 resource.equipment.unknown_type: Tipo de equipamiento desconocido '<arg:0>'
+resource.equipment.3d_version: "El equipamiento 3D requiere Minecraft 1.21.6 o posterior"
 resource.equipment_set.invalid_slot_name: Nombre de casilla del conjunto de equipamiento no válido '<arg:0>'
 resource.errors_detail: '[<arg:0>] <arg:1> - <arg:2>'
 resource.errors_detected: 'Se encontraron <arg:1> problema(s) en el archivo ''<arg:0>'':'
@@ -290,7 +312,6 @@ resource.lang.unknown_locale: Idioma desconocido '<arg:0>'. (ej., en, zh_cn)
 resource.mapping.conflict: No se puede mapear el estado de bloque '<arg:0>' al estado de bloque '<arg:1>' porque el estado ya ha sido mapeado a '<arg:2>'
 resource.missing_argument: 'Falta el argumento requerido ''<arg:0>''. Se esperaba: ''<arg:1>'''
 resource.model.bbmodel.invalid_file: Error al leer o interpretar el archivo bbmodel '<arg:0>'
-resource.model.bbmodel.invalid_name: El nombre de archivo bbmodel '<arg:0>' no es una ruta de recurso válida, por favor renómbralo usando solo letras minúsculas, dígitos, '_', '-', '.', '/'
 resource.model.generation.conflict: Error al generar el modelo para '<arg:0>' ya que dos o más configuraciones intentan generar diferentes modelos json con la misma ruta
 resource.pack_loaded: 'Paquete cargado: <arg:0>. Espacio de nombres predeterminado: <arg:1>'
 resource.placed_feature.invalid_placement: 'Modificador de ubicación no válido. Entrada: ''<arg:0>''. Causa: ''<arg:1>'''
@@ -371,6 +392,7 @@ resource_pack.bedrock.item.variant_skipped: "Se omitió la variante de objeto de
 resource_pack.bedrock.item.display_skipped: "Se omitió el modelo de visualización de Bedrock para <arg:0> en el contexto <arg:1>: <arg:2>"
 resource_pack.bedrock.item.head_material: "Se omitió el cambio de apariencia de <arg:0> (variante <arg:1>) porque la cabeza no tiene una ranura de material que se pueda sustituir por separado."
 resource_pack.bedrock.item.armor_skipped: "Se omitió la armadura de Bedrock para <arg:0> con el equipamiento <arg:1>: <arg:2>"
+resource_pack.bedrock.equipment_animation_fallback: "Se usará una imagen estática para la textura de equipamiento «<arg:0>» de Bedrock porque la animación no es válida (<arg:1>)."
 resource_pack.bedrock.sidebar.match: "Un perfil de sidebar requiere objective-id o title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "ID de elemento de sidebar duplicado: <arg:0>"
 resource_pack.bedrock.sidebar.id: "ID de elemento de sidebar no válido: <arg:0>. Usa letras, números, guiones bajos o guiones."
@@ -389,6 +411,26 @@ resource_pack.conflicting_dependencies: "Hay paquetes incompatibles entre sí en
 resource_pack.cyclic_texture_reference: "El modelo '<arg:0>' tiene una referencia circular de textura en <arg:1>: <arg:2>"
 resource_pack.duplicated_files: Se encontraron archivos duplicados. Por favor, resuélvelos mediante la sección 'resource-pack.duplicated-files-handler' de config.yml
 resource_pack.duplicated_sprite: "No se puede cargar el modelo '<arg:0>'. Sprite duplicado '<arg:1>' del atlas '<arg:2>', ya definido en el atlas '<arg:3>'"
+resource_pack.equipment3d.animation.clock_reset: "La animación de «<arg:0>» puede dar un salto cuando el reloj del shader se reinicia cada 24000 ticks"
+resource_pack.equipment3d.emf.duplicate_group: "EMF solo utiliza el primer grupo asignado a «<arg:0>»"
+resource_pack.equipment3d.emf.missing_group: "No se encontró ningún grupo para la pieza «<arg:0>», por lo que se omitió su modelo de EMF"
+resource_pack.equipment3d.emf.parent_rotation: "EMF ignora la rotación del grupo padre de «<arg:0>»"
+resource_pack.equipment3d.emf.stretch: "EMF ignora el estiramiento del cubo «<arg:0>»"
+resource_pack.equipment3d.emf.uv_rotation: "EMF ignora la rotación UV de la cara «<arg:0>» del cubo «<arg:1>»"
+resource_pack.equipment3d.failed: "No se pudo generar el equipamiento 3D «<arg:0>» a partir de «<arg:1>»: <arg:2>"
+resource_pack.equipment3d.helmet.no_faces: "Se omitió el modelo del casco como objeto porque ninguno de los cubos de la cabeza tiene una cara con textura"
+resource_pack.equipment3d.helmet.parent_rotation: "El modelo del casco como objeto ignora las rotaciones de los grupos padre"
+resource_pack.equipment3d.helmet.rotation_version: "Las rotaciones del casco en varios ejes o de más de 45 grados requieren Minecraft 1.21.11 o posterior"
+resource_pack.equipment3d.helmet.stretch: "El modelo del casco como objeto ignora el estiramiento del cubo «<arg:0>»"
+resource_pack.equipment3d.invalid_project: "El proyecto de Blockbench debe ser un objeto JSON válido"
+resource_pack.equipment3d.no_bones: "No se pudo asociar ninguna cara con textura a los huesos del equipamiento"
+resource_pack.equipment3d.no_faces: "Ninguna cara de los cubos tiene textura"
+resource_pack.equipment3d.skipped_elements: "Se omitieron <arg:0> elementos porque no son cubos"
+resource_pack.equipment3d.texture.decode: "No se pudo decodificar la textura incrustada «<arg:0>»"
+resource_pack.equipment3d.texture.mask_frames: "La máscara «<arg:0>» debe contener un solo fotograma o <arg:1> fotogramas"
+resource_pack.equipment3d.texture.mask_size: "La máscara debe tener las mismas dimensiones que su textura base"
+resource_pack.equipment3d.texture.no_base: "El modelo no hace referencia a ninguna textura base incrustada"
+resource_pack.equipment3d.texture.no_fallback: "La capa «<arg:0>» no tiene una textura 2D alternativa (*_<arg:0>.png). Esta capa será invisible en los clientes que no admitan ni shaders 3D ni EMF"
 resource_pack.export_finished: 'Paquete de recursos exportado a <arg:0> en <arg:1>ms'
 resource_pack.generation_finished: Paquete de recursos generado en <arg:0>ms
 resource_pack.generation_started: Generando paquete de recursos...

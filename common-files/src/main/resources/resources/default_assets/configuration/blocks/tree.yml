@@ -6,7 +6,7 @@
 # The configuration is not rigid; you can add new options at any time, as long as you understand how the template works.
 
 # The basic factory includes the generation of the following configurations:
-# log, stripped_log, wood, stripped_log, sapling, planks, trapdoor, door, fence, fence_gate, pressure_plate
+# log, stripped_log, wood, stripped_wood, sapling, planks, trapdoor, door, fence, fence_gate, pressure_plate, button, sign, hanging_sign, shelf
 config_factory#basic:
   instances:
     - namespace: default
@@ -19,10 +19,12 @@ config_factory#basic:
       replaced_door_type: oak
       # Available types: oak, spruce, birch, jungle, acacia, dark_oak, mangrove, cherry, pale_oak, poplar, bamboo, warped, crimson
       replaced_fence_gate_type: oak
-      # Optional base fence/button type
+      # Optional base fence/button/sign/shelf type
       # They are based on the block entity renderer, so the base block is not that important.
       fence_type: oak
       button_type: oak
+      sign_type: oak
+      shelf_type: oak
       # If leaves can be tinted by biomes
       leaves_tintable: true
       default_leaves_color: "#48B358"
@@ -500,6 +502,236 @@ config_factory#basic:
             parent: minecraft:block/button
             textures:
               texture: ${asset_path_prefix}${tree_type}_planks
+      ${namespace}:${tree_type}_sign:
+        category: ${namespace}:${tree_type}_tree
+        data:
+          item_name: <!i><lang:item.${namespace}.${tree_type}_sign>
+        settings:
+          fuel_time: ${sign_fuel_time:-"${wood_fuel_time:-300} * 2 / 3"}
+        model:
+          type: minecraft:select
+          property: minecraft:display_context
+          cases:
+            - when: none
+              model: ${asset_path_prefix}${tree_type}_standing_sign
+          fallback:
+            path: ${asset_path_prefix}${tree_type}_sign
+            generation:
+              parent: minecraft:item/generated
+              textures:
+                layer0: ${asset_path_prefix}${tree_type}_sign
+        legacy_model:
+          path: ${asset_path_prefix}${tree_type}_sign
+        behavior:
+          - type: wall_block_item
+            block: ${namespace}:${tree_type}_wall_sign
+          - type: block_item
+            block: ${namespace}:${tree_type}_sign
+          - type: block_item
+            block: ${namespace}:${tree_type}_wall_sign
+      ${namespace}:${tree_type}_standing_sign:
+        data::item_name: <!i><lang:item.${namespace}.${tree_type}_sign>
+        model:
+          path: ${asset_path_prefix}${tree_type}_standing_sign
+          generation:
+            parent: minecraft:block/custom/sign
+            textures:
+              board: ${asset_path_prefix}${tree_type}_planks
+              post: ${asset_path_prefix}${tree_type}_log
+      ${namespace}:${tree_type}_wall_sign:
+        data::item_name: <!i><lang:item.${namespace}.${tree_type}_sign>
+        model:
+          path: ${asset_path_prefix}${tree_type}_wall_sign
+          generation:
+            parent: minecraft:block/custom/wall_sign
+            textures:
+              board: ${asset_path_prefix}${tree_type}_planks
+      ${namespace}:${tree_type}_hanging_sign:
+        category: ${namespace}:${tree_type}_tree
+        data:
+          item_name: <!i><lang:item.${namespace}.${tree_type}_hanging_sign>
+        settings:
+          fuel_time: ${hanging_sign_fuel_time:-"${wood_fuel_time:-300} * 8 / 3"}
+        model:
+          type: minecraft:select
+          property: minecraft:display_context
+          cases:
+            - when: none
+              model: ${asset_path_prefix}${tree_type}_ceiling_hanging_sign
+          fallback:
+            path: ${asset_path_prefix}${tree_type}_hanging_sign
+            generation:
+              parent: minecraft:item/generated
+              textures:
+                layer0: ${asset_path_prefix}${tree_type}_hanging_sign
+        legacy_model:
+          path: ${asset_path_prefix}${tree_type}_hanging_sign
+        behavior:
+          - type: wall_block_item
+            block: ${namespace}:${tree_type}_wall_hanging_sign
+          - type: block_item
+            block: ${namespace}:${tree_type}_hanging_sign
+          - type: block_item
+            block: ${namespace}:${tree_type}_wall_hanging_sign
+      ${namespace}:${tree_type}_ceiling_hanging_sign:
+        data::item_name: <!i><lang:item.${namespace}.${tree_type}_hanging_sign>
+        model:
+          path: ${asset_path_prefix}${tree_type}_ceiling_hanging_sign
+          generation:
+            parent: minecraft:block/custom/hanging_sign
+            textures:
+              board: ${asset_path_prefix}stripped_${tree_type}_log
+              end: ${asset_path_prefix}stripped_${tree_type}_log_top
+      ${namespace}:${tree_type}_hanging_sign_attached:
+        data::item_name: <!i><lang:item.${namespace}.${tree_type}_hanging_sign>
+        model:
+          path: ${asset_path_prefix}${tree_type}_hanging_sign_attached
+          generation:
+            parent: minecraft:block/custom/hanging_sign_attached
+            textures:
+              board: ${asset_path_prefix}stripped_${tree_type}_log
+              end: ${asset_path_prefix}stripped_${tree_type}_log_top
+      ${namespace}:${tree_type}_wall_hanging_sign:
+        data::item_name: <!i><lang:item.${namespace}.${tree_type}_hanging_sign>
+        model:
+          path: ${asset_path_prefix}${tree_type}_wall_hanging_sign
+          generation:
+            parent: minecraft:block/custom/wall_hanging_sign
+            textures:
+              board: ${asset_path_prefix}stripped_${tree_type}_log
+              end: ${asset_path_prefix}stripped_${tree_type}_log_top
+      $$>=1.21.9:
+        ${namespace}:${tree_type}_shelf:
+          category: ${namespace}:${tree_type}_tree
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          settings:
+            fuel_time: ${wood_fuel_time:-300}
+          model:
+            type: minecraft:select
+            property: minecraft:display_context
+            cases:
+              - when: none
+                model:
+                  template: default:model/shelf
+                  arguments::shelf_panel: unpowered
+            fallback:
+              path: ${asset_path_prefix}${tree_type}_shelf_inventory
+              generation:
+                parent: minecraft:block/template_shelf_inventory
+                textures:
+                  all: ${asset_path_prefix}${tree_type}_shelf
+                  particle: ${asset_path_prefix}stripped_${tree_type}_log
+          behavior:
+            type: block_item
+            block:
+              behavior:
+                type: shelf_block
+              loot::template: default:loot_table/self
+              settings:
+                template: default:settings/shelf
+                map_color: ${wood_map_color:-wood}
+              states:
+                template: default:block_state/shelf
+                arguments:
+                  shelf_base_block: ${shelf_type:-oak}_shelf
+                  shelf_item: ${namespace}:${tree_type}_shelf
+                  shelf_scale: 1.005,1,0.992
+        ${namespace}:${tree_type}_shelf_powered_unconnected:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            template: default:model/shelf
+            arguments::shelf_panel: unconnected
+        ${namespace}:${tree_type}_shelf_powered_left:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            template: default:model/shelf
+            arguments::shelf_panel: left
+        ${namespace}:${tree_type}_shelf_powered_center:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            template: default:model/shelf
+            arguments::shelf_panel: center
+        ${namespace}:${tree_type}_shelf_powered_right:
+          data::item_name: <!i><lang:item.${namespace}.${tree_type}_shelf>
+          model:
+            template: default:model/shelf
+            arguments::shelf_panel: right
+    blocks:
+      ${namespace}:${tree_type}_sign:
+        loot::template: default:loot_table/self
+        settings:
+          template: default:settings/sign
+          item: ${namespace}:${tree_type}_sign
+          map_color: ${planks_map_color:-wood}
+        behavior:
+          type: sign_block
+          front_text_position: 0,0.333333,0.046667
+          back_text_position: 0,0.333333,-0.046667
+          text_scale: 0.416667
+        states:
+          template: default:block_state/sign
+          arguments:
+            sign_base_block: ${sign_type:-oak}_sign
+            sign_item: ${namespace}:${tree_type}_standing_sign
+      ${namespace}:${tree_type}_wall_sign:
+        loot:
+          template: default:loot_table/basic
+          arguments:
+            item: ${namespace}:${tree_type}_sign
+        settings:
+          template: default:settings/sign
+          item: ${namespace}:${tree_type}_sign
+          map_color: ${planks_map_color:-wood}
+        behavior:
+          type: sign_block
+          front_text_position: 0,0.020833,-0.390833
+          back_text_position: 0,0.020833,-0.484167
+          text_scale: 0.416667
+        states:
+          template: default:block_state/wall_sign
+          arguments:
+            sign_base_block: ${sign_type:-oak}_wall_sign
+            sign_item: ${namespace}:${tree_type}_wall_sign
+      ${namespace}:${tree_type}_hanging_sign:
+        loot::template: default:loot_table/self
+        settings:
+          template: default:settings/sign
+          arguments:
+            block_type: hanging_sign
+          item: ${namespace}:${tree_type}_hanging_sign
+          map_color: ${wood_map_color:-wood}
+        behavior:
+          type: hanging_sign_block
+          front_text_position: 0,-0.20765625,0.073
+          back_text_position: 0,-0.20765625,-0.073
+          text_scale: 0.5625,0.50625,0.5625
+        states:
+          template: default:block_state/hanging_sign
+          arguments:
+            sign_base_block: ${sign_type:-oak}_hanging_sign
+            sign_item: ${namespace}:${tree_type}_ceiling_hanging_sign
+            attached_sign_item: ${namespace}:${tree_type}_hanging_sign_attached
+      ${namespace}:${tree_type}_wall_hanging_sign:
+        loot:
+          template: default:loot_table/basic
+          arguments:
+            item: ${namespace}:${tree_type}_hanging_sign
+        settings:
+          template: default:settings/sign
+          arguments:
+            block_type: hanging_sign
+          item: ${namespace}:${tree_type}_hanging_sign
+          map_color: ${wood_map_color:-wood}
+        behavior:
+          type: hanging_sign_block
+          front_text_position: 0,-0.20765625,0.073
+          back_text_position: 0,-0.20765625,-0.073
+          text_scale: 0.5625,0.50625,0.5625
+        states:
+          template: default:block_state/wall_sign
+          arguments:
+            sign_base_block: ${sign_type:-oak}_wall_hanging_sign
+            sign_item: ${namespace}:${tree_type}_wall_hanging_sign
     recipes:
       ${namespace}:${tree_type}_planks:
         type: shapeless
@@ -605,6 +837,68 @@ config_factory#basic:
         result:
           id: ${namespace}:${tree_type}_fence
           count: 3
+      ${namespace}:${tree_type}_sign:
+        type: shaped
+        category: misc
+        group: wooden_sign
+        pattern:
+          - 'PPP'
+          - 'PPP'
+          - ' S '
+        ingredients:
+          P: ${namespace}:${tree_type}_planks
+          S: minecraft:stick
+        result:
+          id: ${namespace}:${tree_type}_sign
+          count: 3
+      ${namespace}:${tree_type}_hanging_sign:
+        type: shaped
+        category: misc
+        group: wooden_hanging_sign
+        pattern:
+          - 'C C'
+          - 'LLL'
+          - 'LLL'
+        ingredients:
+          L: ${namespace}:stripped_${tree_type}_log
+          C:
+            $$<1.21.9: minecraft:chain
+            $$>=1.21.9: minecraft:iron_chain
+        result:
+          id: ${namespace}:${tree_type}_hanging_sign
+          count: 6
+      $$>=1.21.9:
+        ${namespace}:${tree_type}_shelf:
+          type: shaped
+          category: misc
+          group: shelf
+          pattern:
+            - 'LLL'
+            - '   '
+            - 'LLL'
+          ingredients:
+            L: ${namespace}:stripped_${tree_type}_log
+          result:
+            id: ${namespace}:${tree_type}_shelf
+            count: 6
+
+templates:
+  $$>=1.21.9:
+    default:model/shelf:
+      type: minecraft:composite
+      models:
+        - path: ${asset_path_prefix}${tree_type}_shelf
+          generation:
+            parent: minecraft:block/custom/shelf
+            textures:
+              all: ${asset_path_prefix}${tree_type}_shelf
+              particle: ${asset_path_prefix}stripped_${tree_type}_log
+        - path: ${asset_path_prefix}${tree_type}_shelf_${shelf_panel}
+          generation:
+            parent: minecraft:block/template_shelf_${shelf_panel}
+            textures:
+              all: ${asset_path_prefix}${tree_type}_shelf
+              particle: ${asset_path_prefix}stripped_${tree_type}_log
 
 # As there is a shortage of available states for slabs and stairs, an independent factory is set up to generate them
 $$>=1.20.3:

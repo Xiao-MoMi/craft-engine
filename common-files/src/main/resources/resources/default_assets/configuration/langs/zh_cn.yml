@@ -42,6 +42,10 @@ lang#items:
     item.default.palm_pressure_plate: 棕榈木压力板
     item.default.palm_button: 棕榈木按钮
     item.default.palm_fence: 棕榈木栅栏
+    item.default.palm_sign: 棕榈木告示牌
+    item.default.palm_hanging_sign: 棕榈木悬挂告示牌
+    $$>=1.21.9:
+      item.default.palm_shelf: 棕榈木展示架
     item.default.netherite_anvil: 下界合金砧
     item.default.gunpowder_block: 火药粉末
     item.default.solid_gunpowder_block: 凝固火药块
@@ -85,6 +89,12 @@ lang#blocks:
     block_name:default:palm_stairs: 棕榈木楼梯
     block_name:default:palm_button: 棕榈木按钮
     block_name:default:palm_fence: 棕榈木栅栏
+    block_name:default:palm_sign: 棕榈木告示牌
+    block_name:default:palm_wall_sign: 棕榈木告示牌
+    block_name:default:palm_hanging_sign: 棕榈木悬挂告示牌
+    block_name:default:palm_wall_hanging_sign: 棕榈木悬挂告示牌
+    $$>=1.21.9:
+      block_name:default:palm_shelf: 棕榈木展示架
     block_name:default:fairy_flower: 仙灵花
     block_name:default:reed: 芦苇
     block_name:default:flame_cane: 烈焰甘蔗

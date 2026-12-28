@@ -3,10 +3,7 @@ package net.momirealms.craftengine.bukkit.block.behavior;
 import net.momirealms.antigrieflib.Flag;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
-import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
-import net.momirealms.craftengine.bukkit.util.LocationUtils;
-import net.momirealms.craftengine.bukkit.util.ParticleUtils;
-import net.momirealms.craftengine.bukkit.util.RegistryUtils;
+import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
@@ -46,7 +43,9 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.structure
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.structure.StructureProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.structure.StructureStartProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.material.FluidStateProxy;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.TreeType;
 import org.bukkit.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,23 +56,27 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
     public static final BlockBehaviorFactory<SaplingBlockBehavior> FACTORY = new Factory();
     public final @Nullable Key feature;
     public final @Nullable Key structure;
+    private final TreeType treeType;
     public final IntegerProperty stageProperty;
     public final double boneMealSuccessChance;
     public final float growSpeed;
     public final int lightRequirement;
     public final int maxLightRequirement;
 
-    private SaplingBlockBehavior(BlockDefinition block,
-                                 @Nullable Key feature,
-                                 @Nullable Key structure,
-                                 IntegerProperty stageProperty,
-                                 double boneMealSuccessChance,
-                                 float growSpeed,
-                                 int lightRequirement,
-                                 int maxLightRequirement) {
+    private SaplingBlockBehavior(
+            BlockDefinition block,
+            @Nullable Key feature,
+            @Nullable Key structure,
+            IntegerProperty stageProperty,
+            double boneMealSuccessChance,
+            float growSpeed,
+            int lightRequirement,
+            int maxLightRequirement
+    ) {
         super(block);
         this.feature = feature;
         this.structure = structure;
+        this.treeType = TreeGrowthUtils.treeType(feature);
         this.stageProperty = stageProperty;
         this.boneMealSuccessChance = boneMealSuccessChance;
         this.growSpeed = growSpeed;
@@ -94,14 +97,15 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
         Object aboveBlockPos = LocationUtils.above(blockPos);
         int brightness = LevelReaderProxy.INSTANCE.getMaxLocalRawBrightness(world, aboveBlockPos);
         if (brightness >= this.lightRequirement && brightness <= this.maxLightRequirement && RandomUtils.generateRandomFloat(0, 1) < this.growSpeed) {
-            increaseStage(world, blockPos, blockState, args[3]);
+            this.increaseStage(world, blockPos, blockState, args[3], false);
         }
     }
 
-    private void increaseStage(Object world, Object blockPos, Object blockState, Object randomSource) {
-        Optional<ImmutableBlockState> optionalCustomState = BlockStateUtils.getOptionalCustomBlockState(blockState);
-        if (optionalCustomState.isEmpty()) return;
-        ImmutableBlockState customState = optionalCustomState.get();
+    private void increaseStage(Object world, Object blockPos, Object blockState, Object randomSource, boolean bonemeal) {
+        ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(blockState);
+        if (customState == null || customState.isEmpty()) {
+            return;
+        }
         int currentStage = customState.get(this.stageProperty);
         if (currentStage != this.stageProperty.max) {
             ImmutableBlockState nextStage = customState.cycle(this.stageProperty);
@@ -110,79 +114,73 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
             int y = Vec3iProxy.INSTANCE.getY(blockPos);
             int z = Vec3iProxy.INSTANCE.getZ(blockPos);
             CraftEngineBlocks.place(new Location(bukkitWorld, x, y, z), nextStage, UpdateFlags.UPDATE_NONE, false);
+        } else if (this.structure != null) {
+            TreeGrowthUtils.runWithoutBlockCapture(world, () -> this.generateStructure(world, blockPos));
         } else {
-            generateTree(world, blockPos, blockState, randomSource);
+            TreeGrowthUtils.growTree(world, blockPos, this.treeType, bonemeal, () -> this.generateFeature(world, blockPos, randomSource));
         }
     }
 
-    private void generateTree(Object level, Object blockPos, Object blockState, Object randomSource) {
-        if (this.feature != null) {
-            Object holder = BukkitWorldManager.instance().configuredFeatureHolderById(this.feature);
-            if (holder == null) {
-                CraftEngine.instance().logger().warn("Configured feature not found: " + this.feature);
-                return;
-            }
-            Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(ServerLevelProxy.INSTANCE.getChunkSource(level));
-            Object configuredFeature = HolderProxy.INSTANCE.value(holder);
-            Object fluidState = BlockGetterProxy.INSTANCE.getFluidState(level, blockPos);
-            Object legacyState = FluidStateProxy.INSTANCE.createLegacyBlock(fluidState);
-            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, legacyState, UpdateFlags.UPDATE_NONE);
-            if (ConfiguredFeatureProxy.INSTANCE.place(configuredFeature, level, chunkGenerator, randomSource, blockPos)) {
-                if (BlockGetterProxy.INSTANCE.getBlockState(level, blockPos) == legacyState) {
-                    ServerLevelProxy.INSTANCE.sendBlockUpdated(level, blockPos, blockState, legacyState, UpdateFlags.UPDATE_CLIENTS);
-                }
-            } else {
-                // failed to place, rollback changes
-                LevelWriterProxy.INSTANCE.setBlock(level, blockPos, blockState, UpdateFlags.UPDATE_NONE);
-            }
-        } else if (this.structure != null) {
-            Object structureHolder = BukkitWorldManager.instance().structureHolderById(this.structure);
-            if (structureHolder == null) {
-                CraftEngine.instance().logger().warn("Structure not found: " + this.structure);
-                return;
-            }
-            Object structure = HolderProxy.INSTANCE.value(structureHolder);
-            Object dimension = LevelProxy.INSTANCE.getDimension(level);
-            Object registryAccess = RegistryUtils.getRegistryAccess();
-            Object chunkSource = ServerLevelProxy.INSTANCE.getChunkSource(level);
-            Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(chunkSource);
-            Object biomeSource = ChunkGeneratorProxy.INSTANCE.getBiomeSource(chunkGenerator);
-            Object randomState = ServerChunkCacheProxy.INSTANCE.randomState(chunkSource);
-            Object manager = MinecraftServerProxy.INSTANCE.getStructureTemplateManager(MinecraftServerProxy.INSTANCE.getServer());
-            long seed = ServerLevelProxy.INSTANCE.getSeed(level);
-            int x = BlockPosProxy.INSTANCE.getX(blockPos);
-            int z = BlockPosProxy.INSTANCE.getZ(blockPos);
-            Object chunkPos = ChunkPosProxy.INSTANCE.newInstance(x >> 4, z >> 4);
-            Object start;
-            if (VersionHelper.isOrAbove26_3) {
-                Object sampler = RandomStateProxy.INSTANCE.createClimateSampler(randomState, SamplerContextProxy.EMPTY_UNCACHED);
-                if (VersionHelper.isOrAbove26_4) {
-                    start = StructureProxy.INSTANCE.generate26_4(structure, structureHolder, dimension, registryAccess,
-                            chunkGenerator, biomeSource, sampler, randomState, manager, seed, chunkPos, level, b -> true);
-                } else {
-                    start = StructureProxy.INSTANCE.generate26_3(structure, structureHolder, dimension, registryAccess,
-                            chunkGenerator, biomeSource, sampler, randomState, manager, seed, chunkPos, 0, level, b -> true);
-                }
-            } else if (VersionHelper.isOrAbove1_21_4) {
-                start = StructureProxy.INSTANCE.generate$1(structure,
+    private boolean generateFeature(Object level, Object blockPos, Object randomSource) {
+        Object holder = BukkitWorldManager.instance().configuredFeatureHolderById(this.feature);
+        if (holder == null) {
+            CraftEngine.instance().logger().warn("Configured feature not found: " + this.feature);
+            return false;
+        }
+        Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(ServerLevelProxy.INSTANCE.getChunkSource(level));
+        Object configuredFeature = HolderProxy.INSTANCE.value(holder);
+        Object fluidState = BlockGetterProxy.INSTANCE.getFluidState(level, blockPos);
+        Object legacyState = FluidStateProxy.INSTANCE.createLegacyBlock(fluidState);
+        LevelWriterProxy.INSTANCE.setBlock(level, blockPos, legacyState, UpdateFlags.UPDATE_CLIENTS);
+        return ConfiguredFeatureProxy.INSTANCE.place(configuredFeature, level, chunkGenerator, randomSource, blockPos);
+    }
+
+    private void generateStructure(Object level, Object blockPos) {
+        Object structureHolder = BukkitWorldManager.instance().structureHolderById(this.structure);
+        if (structureHolder == null) {
+            CraftEngine.instance().logger().warn("Structure not found: " + this.structure);
+            return;
+        }
+        Object structure = HolderProxy.INSTANCE.value(structureHolder);
+        Object dimension = LevelProxy.INSTANCE.getDimension(level);
+        Object registryAccess = RegistryUtils.getRegistryAccess();
+        Object chunkSource = ServerLevelProxy.INSTANCE.getChunkSource(level);
+        Object chunkGenerator = ServerChunkCacheProxy.INSTANCE.getGenerator(chunkSource);
+        Object biomeSource = ChunkGeneratorProxy.INSTANCE.getBiomeSource(chunkGenerator);
+        Object randomState = ServerChunkCacheProxy.INSTANCE.randomState(chunkSource);
+        Object manager = MinecraftServerProxy.INSTANCE.getStructureTemplateManager(MinecraftServerProxy.INSTANCE.getServer());
+        long seed = ServerLevelProxy.INSTANCE.getSeed(level);
+        int x = BlockPosProxy.INSTANCE.getX(blockPos);
+        int z = BlockPosProxy.INSTANCE.getZ(blockPos);
+        Object chunkPos = ChunkPosProxy.INSTANCE.newInstance(x >> 4, z >> 4);
+        Object start;
+        if (VersionHelper.isOrAbove26_3) {
+            Object sampler = RandomStateProxy.INSTANCE.createClimateSampler(randomState, SamplerContextProxy.EMPTY_UNCACHED);
+            if (VersionHelper.isOrAbove26_4) {
+                start = StructureProxy.INSTANCE.generate26_4(
+                        structure,
                         structureHolder,
                         dimension,
                         registryAccess,
                         chunkGenerator,
                         biomeSource,
+                        sampler,
                         randomState,
                         manager,
                         seed,
                         chunkPos,
-                        0,
                         level,
                         b -> true
                 );
             } else {
-                start = StructureProxy.INSTANCE.generate$0(structure,
+                start = StructureProxy.INSTANCE.generate26_3(
+                        structure,
+                        structureHolder,
+                        dimension,
                         registryAccess,
                         chunkGenerator,
                         biomeSource,
+                        sampler,
                         randomState,
                         manager,
                         seed,
@@ -192,41 +190,79 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
                         b -> true
                 );
             }
-            if (VersionHelper.isOrAbove26_4 ? start == null : !StructureStartProxy.INSTANCE.isValid(start)) {
-                LevelWriterProxy.INSTANCE.setBlock(level, blockPos, blockState, UpdateFlags.UPDATE_NONE);
-                return;
-            }
-            Object boundingBox = StructureStartProxy.INSTANCE.getBoundingBox(start);
-            int minX = BoundingBoxProxy.INSTANCE.getMinX(boundingBox);
-            int minZ = BoundingBoxProxy.INSTANCE.getMinZ(boundingBox);
-            int maxX = BoundingBoxProxy.INSTANCE.getMaxX(boundingBox);
-            int maxZ = BoundingBoxProxy.INSTANCE.getMaxZ(boundingBox);
-            Object chunkMin = ChunkPosProxy.INSTANCE.newInstance(minX >> 4, minZ >> 4);
-            Object chunkMax = ChunkPosProxy.INSTANCE.newInstance(maxX >> 4, maxZ >> 4);
-            if (ChunkPosProxy.INSTANCE.rangeClosed(chunkMin, chunkMax).anyMatch(c -> !LevelProxy.INSTANCE.isLoaded(level, ChunkPosProxy.INSTANCE.getWorldPosition(c)))) {
-                LevelWriterProxy.INSTANCE.setBlock(level, blockPos, blockState, UpdateFlags.UPDATE_NONE);
-                return;
-            }
-            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, BlocksProxy.AIR$defaultState, UpdateFlags.UPDATE_NONE);
-            ChunkPosProxy.INSTANCE.rangeClosed(chunkMin, chunkMax)
-                    .forEach(
-                            c -> StructureStartProxy.INSTANCE.placeInChunk(start,
-                                    level,
-                                    ServerLevelProxy.INSTANCE.getStructureManager(level),
-                                    chunkGenerator,
-                                    LevelProxy.INSTANCE.getRandom(level),
-                                    BoundingBoxProxy.INSTANCE.newInstance(
-                                            ChunkPosProxy.INSTANCE.getMinBlockX(c),
-                                            LevelProxy.INSTANCE.getMinY(level),
-                                            ChunkPosProxy.INSTANCE.getMinBlockZ(c),
-                                            ChunkPosProxy.INSTANCE.getMaxBlockX(c),
-                                            LevelProxy.INSTANCE.getMaxY(level) + (VersionHelper.isOrAbove1_21_2 ? 1 : 0),
-                                            ChunkPosProxy.INSTANCE.getMaxBlockZ(c)
-                                    ),
-                                    c
-                            )
-                    );
+        } else if (VersionHelper.isOrAbove1_21_4) {
+            start = StructureProxy.INSTANCE.generate$1(
+                    structure,
+                    structureHolder,
+                    dimension,
+                    registryAccess,
+                    chunkGenerator,
+                    biomeSource,
+                    randomState,
+                    manager,
+                    seed,
+                    chunkPos,
+                    0,
+                    level,
+                    b -> true
+            );
+        } else {
+            start = StructureProxy.INSTANCE.generate$0(
+                    structure,
+                    registryAccess,
+                    chunkGenerator,
+                    biomeSource,
+                    randomState,
+                    manager,
+                    seed,
+                    chunkPos,
+                    0,
+                    level,
+                    b -> true
+            );
         }
+        if (VersionHelper.isOrAbove26_4 ? start == null : !StructureStartProxy.INSTANCE.isValid(start)) {
+            return;
+        }
+        Object boundingBox = StructureStartProxy.INSTANCE.getBoundingBox(start);
+        int minX = BoundingBoxProxy.INSTANCE.getMinX(boundingBox);
+        int minZ = BoundingBoxProxy.INSTANCE.getMinZ(boundingBox);
+        int maxX = BoundingBoxProxy.INSTANCE.getMaxX(boundingBox);
+        int maxZ = BoundingBoxProxy.INSTANCE.getMaxZ(boundingBox);
+        Object chunkMin = ChunkPosProxy.INSTANCE.newInstance(minX >> 4, minZ >> 4);
+        Object chunkMax = ChunkPosProxy.INSTANCE.newInstance(maxX >> 4, maxZ >> 4);
+        if (ChunkPosProxy.INSTANCE.rangeClosed(chunkMin, chunkMax).anyMatch(c -> !canPlaceInChunk(level, c))) {
+            return;
+        }
+        if (!LevelWriterProxy.INSTANCE.setBlock(level, blockPos, BlocksProxy.AIR$defaultState, UpdateFlags.UPDATE_CLIENTS)) {
+            return;
+        }
+        ChunkPosProxy.INSTANCE.rangeClosed(chunkMin, chunkMax)
+                .forEach(
+                        c -> StructureStartProxy.INSTANCE.placeInChunk(
+                                start,
+                                level,
+                                ServerLevelProxy.INSTANCE.getStructureManager(level),
+                                chunkGenerator,
+                                LevelProxy.INSTANCE.getRandom(level),
+                                BoundingBoxProxy.INSTANCE.newInstance(
+                                        ChunkPosProxy.INSTANCE.getMinBlockX(c),
+                                        LevelProxy.INSTANCE.getMinY(level),
+                                        ChunkPosProxy.INSTANCE.getMinBlockZ(c),
+                                        ChunkPosProxy.INSTANCE.getMaxBlockX(c),
+                                        LevelProxy.INSTANCE.getMaxY(level) + (VersionHelper.isOrAbove1_21_2 ? 1 : 0),
+                                        ChunkPosProxy.INSTANCE.getMaxBlockZ(c)
+                                ),
+                                c
+                        )
+                );
+    }
+
+    private static boolean canPlaceInChunk(Object level, Object chunk) {
+        if (VersionHelper.hasFoliaPatch && !Bukkit.isOwnedByCurrentRegion(LevelProxy.INSTANCE.getWorld(level), ChunkPosProxy.INSTANCE.getX(chunk), ChunkPosProxy.INSTANCE.getZ(chunk))) {
+            return false;
+        }
+        return LevelProxy.INSTANCE.isLoaded(level, ChunkPosProxy.INSTANCE.getWorldPosition(chunk));
     }
 
     @Override
@@ -267,7 +303,7 @@ public final class SaplingBlockBehavior extends BukkitBlockBehavior implements B
 
     @Override
     public void performBonemeal(Object thisBlock, Object[] args) {
-        this.increaseStage(args[0], args[2], args[3], args[1]);
+        this.increaseStage(args[0], args[2], args[3], args[1], true);
     }
 
     @SuppressWarnings("DuplicatedCode")

@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.pack.conflict.PathContext;
+import net.momirealms.craftengine.core.pack.mcmeta.Overlay;
 import net.momirealms.craftengine.core.pack.mcmeta.PackVersion;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
@@ -202,30 +203,9 @@ public final class MergePackMcMetaResolution implements Resolution {
     }
 
     private static Pair<PackVersion, PackVersion> getOverlayVersions(JsonObject pack) {
-        if (pack == null) return Pair.of(PackVersion.MIN_OVERLAY_VERSION, PackVersion.MAX_PACK_VERSION);
-        List<PackVersion> minVersions = new ArrayList<>();
-        List<PackVersion> maxVersions = new ArrayList<>();
-        if (pack.has("min_format")) {
-            minVersions.add(getFormatVersion(pack.get("min_format"), PackVersion.MIN_OVERLAY_VERSION));
-        }
-        if (pack.has("max_format")) {
-            maxVersions.add(getFormatVersion(pack.get("max_format"), PackVersion.MAX_PACK_VERSION));
-        }
-        if (pack.has("formats")) {
-            Pair<PackVersion, PackVersion> supportedFormats = parseSupportedFormats(pack.get("formats"));
-            minVersions.add(supportedFormats.left());
-            maxVersions.add(supportedFormats.right());
-        }
-        if (maxVersions.isEmpty()) {
-            maxVersions.add(PackVersion.MAX_PACK_VERSION);
-        }
-        if (minVersions.isEmpty()) {
-            minVersions.add(PackVersion.MIN_OVERLAY_VERSION);
-        }
-        return Pair.of(
-                PackVersion.getLowest(minVersions),
-                PackVersion.getHighest(maxVersions)
-        );
+        PackVersion min = pack.has("min_format") ? getFormatVersion(pack.get("min_format"), PackVersion.MIN_OVERLAY_VERSION) : null;
+        PackVersion max = pack.has("max_format") ? getFormatVersion(pack.get("max_format"), PackVersion.MAX_PACK_VERSION) : null;
+        return Overlay.resolveVersions(min, max, pack.has("formats") ? parseSupportedFormats(pack.get("formats")) : null);
     }
 
     private static Pair<PackVersion, PackVersion> parseSupportedFormats(JsonElement formats) {

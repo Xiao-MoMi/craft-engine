@@ -18,7 +18,6 @@ open class RelocationExtension(private val tasks: TaskContainer) {
         "net.momirealms.antigrieflib" to "$libs.antigrieflib",
         "cn.gtemc.itembridge" to "$libs.itembridge",
         "cn.gtemc.levelerbridge" to "$libs.levelerbridge",
-        "org.incendo" to libs,
         "org.bstats" to "$libs.bstats",
         "com.github.benmanes.caffeine" to "$libs.caffeine",
         "net.bytebuddy" to "$libs.bytebuddy",

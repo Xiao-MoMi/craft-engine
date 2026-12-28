@@ -8,7 +8,8 @@ import java.util.*;
 
 public final class ContainerTitleLayout {
     public static final int ORIGIN = 256;
-    public static final String MARKER = "ce:layout/";
+    public static final String MARKER = ContainerTitleCodec.MENU_MARKER;
+    public static final String NATIVE_MARKER = ContainerTitleCodec.NATIVE_MENU_MARKER;
     public static final int SPACER_FIRST = 0xE200;
     public static final int MAX_SPACER = 33;
     private static final int SPACER_BYTES = 3;
@@ -24,11 +25,69 @@ public final class ContainerTitleLayout {
             8, 8, 8, 8, 7, 8, 8, 9, 8, 8, 8, 5, 3, 5, 9
     };
     private final FontData fonts;
+    private final Map<String, BitSet> imagesAndShifts = new HashMap<>();
     private final boolean hudFonts;
 
     public ContainerTitleLayout(FontData fonts) {
         this.fonts = fonts;
         this.hudFonts = fonts.fonts().values().stream().anyMatch(font -> font.hudUnicode != null);
+        // 经典布局判定和 Pocket 原生标题过滤共用每种字体的独立图片与位移码点。
+        fonts.guiImages().forEach((id, images) -> {
+            BitSet codes = new BitSet(0);
+            images.keySet().forEach((int code) -> codes.set(code));
+            this.imagesAndShifts.put(id, codes);
+        });
+        fonts.fonts().forEach((id, font) -> {
+            BitSet codes = font.rendering.shifts;
+            if (!codes.isEmpty()) {
+                BitSet images = this.imagesAndShifts.putIfAbsent(id, codes);
+                if (images != null) {
+                    images.or(codes);
+                }
+            }
+        });
+    }
+
+    public boolean hasMenuImagesOrShifts() {
+        return !this.imagesAndShifts.isEmpty();
+    }
+
+    public boolean hasMenuImageOrShift(List<GuiTitlePart> parts) {
+        for (int i = 0; i < parts.size(); i++) {
+            GuiTitlePart part = parts.get(i);
+            if (this.hasMenuImageOrShift(part.font(), part.text())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasMenuImageOrShift(String font, String text) {
+        BitSet codes = this.imagesAndShifts.get(font);
+        if (codes == null) {
+            return false;
+        }
+        for (int offset = 0; offset < text.length();) {
+            int code = text.codePointAt(offset);
+            if (codes.get(code)) {
+                return true;
+            }
+            offset += Character.charCount(code);
+        }
+        return false;
+    }
+
+    public boolean hasMappedGlyph(String font, String text) {
+        FontData.Font face = this.fonts.font(font);
+        for (int offset = 0; offset < text.length();) {
+            int code = text.codePointAt(offset);
+            FontGlyph glyph = face.glyph(code);
+            if (glyph != null && glyph.visible() && glyph.character(code) != code) {
+                return true;
+            }
+            offset += Character.charCount(code);
+        }
+        return false;
     }
 
     public boolean hasMenuImage(List<GuiTitlePart> parts, boolean includeAtlas) {
@@ -52,15 +111,14 @@ public final class ContainerTitleLayout {
 
     public String nativeTitleText(GuiTitlePart part) {
         String text = part.text();
-        FontData.Font font = this.fonts.font(part.font());
-        Int2ObjectMap<String> images = this.fonts.guiImages().get(part.font());
+        BitSet codes = this.imagesAndShifts.get(part.font());
+        if (codes == null) {
+            return text;
+        }
         StringBuilder result = null;
         for (int offset = 0; offset < text.length();) {
             int code = text.codePointAt(offset);
-            FontGlyph glyph = font.glyph(code);
-            boolean guiImage = images != null && images.containsKey(code);
-            boolean customGlyph = glyph != null && (!glyph.visible() || glyph.usesAtlas(code));
-            if (guiImage || customGlyph) {
+            if (codes.get(code)) {
                 if (result == null) {
                     result = new StringBuilder(text.length()).append(text, 0, offset);
                 }
@@ -97,9 +155,10 @@ public final class ContainerTitleLayout {
 
     public MeasuredLayout layoutMenu(List<GuiTitlePart> parts, Map<String, Integer> fontBaselines) {
         FontData.Font defaultFont = this.fonts.font("minecraft:default");
-        for (GuiTitlePart part : parts) {
-            if (!part.text().isEmpty() && this.requiresMenuLayout(part, fontBaselines.get(part.font()), defaultFont)) {
-                return this.layoutWithWidth(parts, Target.POSITIONED, fontBaselines, Shadow.ON);
+        for (int i = 0; i < parts.size(); i++) {
+            GuiTitlePart part = parts.get(i);
+            if (this.requiresMenuLayout(part, fontBaselines.get(part.font()), defaultFont)) {
+                return this.layoutWithWidth(parts, Target.MENU, fontBaselines, Shadow.ON);
             }
         }
         return NO_LAYOUT;
@@ -107,31 +166,34 @@ public final class ContainerTitleLayout {
 
     private boolean requiresMenuLayout(GuiTitlePart part, Integer baseline, FontData.Font defaultFont) {
         FontData.Font font = this.fonts.font(part.font());
+        String text = part.text();
         if (part.shadow() == Shadow.ON || (baseline != null && (baseline != 0 || font != defaultFont))) {
-            return true;
+            return !text.isEmpty();
         }
-        Int2ObjectMap<String> images = this.fonts.guiImages().get(part.font());
+        if (font == defaultFont) {
+            return this.hasMenuImageOrShift(part.font(), text);
+        }
+        BitSet codes = this.imagesAndShifts.get(part.font());
         boolean bold = (part.decorations() & 2) != 0;
-        for (int offset = 0; offset < part.text().length();) {
-            int codepoint = part.text().codePointAt(offset);
-            offset += Character.charCount(codepoint);
-            FontGlyph glyph = font.glyph(codepoint);
-            if (images != null && images.containsKey(codepoint)) {
+        for (int offset = 0; offset < text.length();) {
+            int code = text.codePointAt(offset);
+            offset += Character.charCount(code);
+            if (codes != null && codes.get(code)) {
                 return true;
             }
-            if (glyph != null) {
-                if (glyph.usesAtlas(codepoint)) {
-                    return true;
-                }
-                if (!glyph.visible() && (Character.getType(codepoint) != Character.FORMAT || font.advance(codepoint, bold) != 0)) {
-                    return true;
-                }
-            }
-            // 原版面板直接显示 Unicode 和回退字符，自定义字体的字形或字宽不同时才需要定位。
-            if (font == defaultFont || (glyph == null && !font.hudUnicode(codepoint) && !font.nativeFallback)) {
+            // GLYPH 由原有字体映射绘制，不能把图标本身的宽度当作文字字宽差异。
+            if (font.rendering.glyphImages.get(code)) {
                 continue;
             }
-            if (font.hudUnicode(codepoint) != defaultFont.hudUnicode(codepoint) || font.advance(codepoint, bold) != defaultFont.advance(codepoint, bold)) {
+            FontGlyph glyph = font.glyph(code);
+            if (glyph != null && !glyph.visible()) {
+                continue;
+            }
+            boolean unicode = font.hudUnicode(code);
+            if (glyph == null && !unicode && !font.nativeFallback) {
+                continue;
+            }
+            if (unicode != defaultFont.hudUnicode(code) || font.advance(code, bold) != defaultFont.advance(code, bold)) {
                 return true;
             }
         }
@@ -150,7 +212,7 @@ public final class ContainerTitleLayout {
             int baseline = fontBaselines.getOrDefault(part.font(), 0);
             boolean shadowOverride = part.shadow() == opposite;
             FontData.Font font = this.fonts.font(part.font());
-            boolean allowMissingGlyph = font.nativeFallback || "minecraft:default".equals(part.font()) || fontBaselines.containsKey(part.font());
+            boolean allowMissingGlyph = target == Target.MENU || font.nativeFallback || "minecraft:default".equals(part.font()) || fontBaselines.containsKey(part.font());
             int boldAdvance = (part.decorations() & 2) != 0 ? 1 : 0;
             Int2ObjectMap<String> images = this.fonts.guiImages().get(part.font());
             for (int offset = 0; offset < part.text().length();) {
@@ -161,8 +223,7 @@ public final class ContainerTitleLayout {
                     double position = Math.rint(2 * javaCursor) * 0.5;
                     float advance = font.advance(codepoint, boldAdvance != 0);
                     Layer layer = new Layer(baseline, position, Face.IMAGE, shadowOverride, position, position + advance - 1);
-                    layer.runs.add(new Run(GuiGlyphImage.IMAGE_RUN, image));
-                    layer.closed = true;
+                    layer.closeWith(new Run(GuiGlyphImage.IMAGE_RUN, image));
                     layers.add(layer);
                     javaCursor += advance;
                     width += advance;
@@ -231,13 +292,18 @@ public final class ContainerTitleLayout {
                 if (remainingBytes < 0) {
                     throw new UnsupportedOperationException("Title exceeds the four-digit layout table");
                 }
-                if (gap > 0) {
-                    selected.appendSpacing(gap);
+                int character = glyph.character(codepoint);
+                if (unknownWidth) {
+                    selected.closeWith(new Run(partIndex, Character.toString(character)));
+                } else {
+                    if (gap > 0) {
+                        selected.appendSpacing(gap);
+                    }
+                    selected.appendGlyph(partIndex, character);
+                    // Geyser 会展开 BossBar 名称里的 %。将它留在图层末尾，由 HUD 补回原字符。
+                    selected.closed = target == Target.BOSS_BAR && character == '%';
+                    selected.cursor = position + advance;
                 }
-                selected.appendGlyph(partIndex, glyph.character(codepoint));
-                // Geyser 会展开 BossBar 名称里的 %。将它留在图层末尾，由 HUD 补回原字符。
-                selected.closed = unknownWidth || (target == Target.BOSS_BAR && glyph.character(codepoint) == '%');
-                selected.cursor = position + advance;
                 float javaAdvance = this.hudFonts || nativeFallback ? font.advance(codepoint, boldAdvance != 0) : font.advance(codepoint, false) + boldAdvance;
                 javaCursor += javaAdvance;
                 width += javaAdvance;
@@ -249,26 +315,31 @@ public final class ContainerTitleLayout {
             return new MeasuredLayout(List.of(List.of()), pixelWidth);
         }
         List<List<Run>> result = new ArrayList<>(layers.size());
-        int[] baselines = fontBaselines.isEmpty() ? null : new int[layers.size()];
+        int[] baselines = null;
         int[] halfLeft = new int[layers.size()];
-        BitSet unicodeLayers = new BitSet();
+        BitSet unicodeLayers = null;
         BitSet shadowOverrides = null;
         for (Layer layer : layers) {
-            layer.flushRun();
             halfLeft[result.size()] = (int) ((layer.start - ORIGIN) * 2);
             if (layer.face == Face.UNICODE) {
+                if (unicodeLayers == null) {
+                    unicodeLayers = new BitSet(layers.size());
+                }
                 unicodeLayers.set(result.size());
             }
             if (layer.shadowOverride) {
                 if (shadowOverrides == null) {
-                    shadowOverrides = new BitSet();
+                    shadowOverrides = new BitSet(layers.size());
                 }
                 shadowOverrides.set(result.size());
             }
-            if (baselines != null) {
+            if (layer.baseline != 0) {
+                if (baselines == null) {
+                    baselines = new int[layers.size()];
+                }
                 baselines[result.size()] = layer.baseline;
             }
-            result.add(layer.runs);
+            result.add(layer.finish());
         }
         return new MeasuredLayout(result, pixelWidth, baselines, halfLeft, unicodeLayers, shadowOverrides);
     }
@@ -350,7 +421,7 @@ public final class ContainerTitleLayout {
                     continue;
                 }
                 boolean required = switch (target) {
-                    case POSITIONED, TOOLTIP_NAME -> glyph.character(codepoint) != codepoint || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
+                    case MENU, POSITIONED, TOOLTIP_NAME -> glyph.character(codepoint) != codepoint || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
                     case BOSS_BAR -> {
                         float advance = font.advance(codepoint, false);
                         yield (this.hudFonts && glyph.character(codepoint) != codepoint) || advance < 0 || (!glyph.visible() && advance > 0) || glyph.renderedAdvance() == FontGlyph.NATIVE_FALLBACK;
@@ -386,7 +457,7 @@ public final class ContainerTitleLayout {
     }
 
     private enum Target {
-        POSITIONED, BOSS_BAR, TOOLTIP_NAME
+        MENU, POSITIONED, BOSS_BAR, TOOLTIP_NAME
     }
 
     private enum Face {
@@ -398,12 +469,12 @@ public final class ContainerTitleLayout {
         private final double start;
         private final Face face;
         private final boolean shadowOverride;
-        private final List<Run> runs = new ArrayList<>(2);
+        private List<Run> runs;
         private double[] spans;
         private int spanSize;
         private double minimumInkStart;
         private double maximumInkEnd;
-        private final StringBuilder text = new StringBuilder();
+        private StringBuilder text;
         private int part;
         private double cursor;
         private boolean closed;
@@ -451,6 +522,11 @@ public final class ContainerTitleLayout {
             return false;
         }
 
+        private void closeWith(Run run) {
+            this.runs = List.of(run);
+            this.closed = true;
+        }
+
         private void appendSpacing(int gap) {
             this.selectPart(-1);
             appendSpacers(this.text, gap);
@@ -463,17 +539,28 @@ public final class ContainerTitleLayout {
 
         private void selectPart(int part) {
             // 同一片段直接累积，切换片段时才创建 Run，避免逐字符复制已有文本。
-            if (this.part != part) {
-                this.flushRun();
-                this.part = part;
-            }
-        }
-
-        private void flushRun() {
-            if (!this.text.isEmpty()) {
+            if (this.text == null) {
+                this.text = new StringBuilder();
+            } else if (this.part != part) {
+                if (this.runs == null) {
+                    this.runs = new ArrayList<>(2);
+                }
                 this.runs.add(new Run(this.part, this.text.toString()));
                 this.text.setLength(0);
             }
+            this.part = part;
+        }
+
+        private List<Run> finish() {
+            if (this.text == null) {
+                return this.runs;
+            }
+            Run last = new Run(this.part, this.text.toString());
+            if (this.runs == null) {
+                return List.of(last);
+            }
+            this.runs.add(last);
+            return this.runs;
         }
     }
 }

@@ -19,7 +19,8 @@ public final class GeyserGlyphManager {
     public void load(GeyserGlyphData glyphs, boolean chatImages) {
         this.disable();
         this.glyphs = glyphs;
-        this.chat = chatImages && glyphs.hasImages() ? new GeyserChat() : null;
+        boolean images = chatImages && glyphs.hasImages();
+        this.chat = images || glyphs.hasChatSpaces() ? new GeyserChat(images) : null;
         if (this.chat != null || !glyphs.replacements().isEmpty()) {
             this.originalSerializer = MessageTranslatorProxy.INSTANCE.bedrockSerializer();
             this.installedSerializer = new GeyserGlyphSerializer(this.originalSerializer, glyphs, this.chat).wrap();

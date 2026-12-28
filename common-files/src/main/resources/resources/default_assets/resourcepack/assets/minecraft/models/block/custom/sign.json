@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#board"
+  },
+  "elements": [
+    {
+      "from": [7.29333, 0, 7.29333],
+      "to": [8.70667, 9.29333, 8.70667],
+      "faces": {
+        "north": { "uv": [0, 0, 2, 14], "texture": "#post" },
+        "south": { "uv": [4, 0, 6, 14], "texture": "#post" },
+        "west": { "uv": [2, 0, 4, 14], "texture": "#post" },
+        "east": { "uv": [6, 0, 8, 14], "texture": "#post" },
+        "down": { "uv": [0, 14, 2, 16], "texture": "#post" }
+      }
+    },
+    {
+      "from": [-0.04, 9.29333, 7.29333],
+      "to": [10.68, 17.37333, 8.70667],
+      "faces": {
+        "north": { "uv": [0, 4, 16, 16], "texture": "#board" },
+        "south": { "uv": [0, 0, 16, 12], "texture": "#board" },
+        "west": { "uv": [14, 0, 16, 12], "texture": "#board" },
+        "up": { "uv": [0, 0, 16, 2], "texture": "#board" },
+        "down": { "uv": [0, 10, 16, 12], "texture": "#board" }
+      }
+    },
+    {
+      "from": [10.68, 9.29333, 7.29333],
+      "to": [16.04, 17.37333, 8.70667],
+      "faces": {
+        "north": { "uv": [8, 4, 16, 16], "texture": "#board" },
+        "south": { "uv": [0, 0, 8, 12], "texture": "#board" },
+        "east": { "uv": [8, 0, 10, 12], "texture": "#board" },
+        "up": { "uv": [0, 0, 8, 2], "texture": "#board" },
+        "down": { "uv": [0, 10, 8, 12], "texture": "#board" }
+      }
+    }
+  ]
+}

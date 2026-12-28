@@ -3,27 +3,23 @@ package net.momirealms.craftengine.core.plugin.command;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.momirealms.craftengine.core.plugin.Plugin;
-import org.incendo.cloud.Command;
-import org.incendo.cloud.context.CommandContext;
+import net.momirealms.craftengine.core.util.AdventureHelper;
 
-public abstract class AbstractCommandFeature<C> implements CommandFeature<C> {
-    protected final CraftEngineCommandManager<C> commandManager;
+public abstract class AbstractCommandFeature implements CommandFeature {
+    protected final CraftEngineCommandManager commandManager;
     private final Plugin plugin;
-    protected CommandConfig<C> commandConfig;
+    protected CommandConfig commandConfig;
 
-    public AbstractCommandFeature(CraftEngineCommandManager<C> commandManager, Plugin plugin) {
+    public AbstractCommandFeature(CraftEngineCommandManager commandManager, Plugin plugin) {
         this.commandManager = commandManager;
         this.plugin = plugin;
     }
 
-    public abstract Command.Builder<? extends C> assembleCommand(org.incendo.cloud.CommandManager<C> manager, Command.Builder<C> builder);
+    public abstract Command.Builder assembleCommand(Command.Builder builder);
 
     @Override
-    @SuppressWarnings("unchecked")
-    public Command<C> registerCommand(org.incendo.cloud.CommandManager<C> manager, Command.Builder<C> builder) {
-        Command<C> command = (Command<C>) assembleCommand(manager, builder).build();
-        manager.command(command);
-        return command;
+    public Command createCommand(Command.Builder builder) {
+        return this.assembleCommand(builder).build();
     }
 
     @Override
@@ -37,35 +33,57 @@ public abstract class AbstractCommandFeature<C> implements CommandFeature<C> {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public void handleFeedback(CommandContext<?> context, TranslatableComponent.Builder key, Component... args) {
-        if (context.flags().hasFlag("silent")) {
+    public void handleFeedback(CommandContext context, TranslatableComponent key, Component... args) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
             return;
         }
-        commandManager.handleCommandFeedback((C) context.sender(), key, args);
+        this.commandManager.handleCommandFeedback(context.source(), key, args);
+    }
+
+    protected final void handleSuccess(CommandContext context, TranslatableComponent key, Component... args) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
+            return;
+        }
+        CommandSourceStack source = context.source();
+        this.handleSuccess(source, key.key(), this.plugin.translationManager().render(key.arguments(args), source.locale()));
+    }
+
+    protected final void handleSuccess(CommandSourceStack source, String key, Component rendered) {
+        this.commandManager.handleCommandFeedback(source, key, rendered);
+        if (this.commandConfig.broadcastToAdmins() && !rendered.equals(Component.empty())) {
+            source.broadcastToAdmins(AdventureHelper.stripStyles(rendered));
+        }
+    }
+
+    protected final void handleFailure(CommandContext context, TranslatableComponent key, Component... args) {
+        if (context.flags().hasFlag(FlagKeys.SILENT)) {
+            context.fail();
+            return;
+        }
+        context.fail(this.plugin.translationManager().render(key.arguments(args), context.source().locale()));
     }
 
     @Override
-    public void handleFeedback(C sender, TranslatableComponent.Builder key, Component... args) {
-        commandManager.handleCommandFeedback(sender, key, args);
+    public void handleFeedback(CommandSourceStack source, TranslatableComponent key, Component... args) {
+        this.commandManager.handleCommandFeedback(source, key, args);
     }
 
     @Override
-    public CraftEngineCommandManager<C> commandManager() {
-        return commandManager;
+    public CraftEngineCommandManager commandManager() {
+        return this.commandManager;
     }
 
     @Override
-    public CommandConfig<C> commandConfig() {
-        return commandConfig;
+    public CommandConfig commandConfig() {
+        return this.commandConfig;
     }
 
-    public void setCommandConfig(CommandConfig<C> commandConfig) {
+    public void setCommandConfig(CommandConfig commandConfig) {
         this.commandConfig = commandConfig;
     }
 
     @Override
     public Plugin plugin() {
-        return plugin;
+        return this.plugin;
     }
 }

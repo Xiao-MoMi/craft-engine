@@ -22,13 +22,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
-final class BedrockTooltipTextures {
+record BedrockTooltipTextures(int styleCount, @Nullable String fallbackId) {
+    private static final String DEFAULT_BACKGROUND = "assets/minecraft/textures/gui/sprites/tooltip/background.png";
+    private static final String DEFAULT_FRAME = "assets/minecraft/textures/gui/sprites/tooltip/frame.png";
     private static final Sprite TRANSPARENT = new Sprite(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), definition(1, 1, null));
 
-    private BedrockTooltipTextures() {
-    }
-
-    static int write(JavaResourcePack resources, Path pack, Path data, boolean tooltipLayers) throws IOException {
+    static BedrockTooltipTextures write(JavaResourcePack resources, Path pack, Path data, boolean tooltipLayers) throws IOException {
         JsonObject styles = new JsonObject();
         for (Map.Entry<String, String> entry : resources.customTooltipStyles().entrySet()) {
             if (styles.size() == BedrockTooltip.MAX_STYLES - (tooltipLayers ? 1 : 0)) {
@@ -54,27 +53,47 @@ final class BedrockTooltipTextures {
             frame.write(pack, BedrockTooltip.FRAME + id);
             styles.addProperty(style, index);
         }
-        if (tooltipLayers) {
-            // 普通物品需要图层时才使用此样式。保留已有自定义样式的编号。
-            int index = styles.size() + 1;
-            String id = BedrockTooltip.id(index);
-            String path = "assets/minecraft/textures/gui/sprites/tooltip/";
-            Sprite background = read(resources, path + "background.png");
-            if (background == TRANSPARENT) {
-                BufferedImage fallback = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-                fallback.setRGB(0, 0, 0xF0100010);
-                background = new Sprite(fallback, definition(1, 1, null));
-            }
-            background.write(pack, BedrockTooltip.BACKGROUND + id);
-            read(resources, path + "frame.png").write(pack, BedrockTooltip.FRAME + id);
-            styles.addProperty(BedrockTooltip.DEFAULT_STYLE, index);
-        }
+        String fallbackId = writeDefault(resources, pack, styles, tooltipLayers);
         if (!styles.isEmpty()) {
             Path file = data.resolve(BedrockPackLayout.TOOLTIP_STYLES);
             Files.createDirectories(file.getParent());
             GsonHelper.writeJsonFile(styles, file);
         }
-        return styles.size();
+        return new BedrockTooltipTextures(styles.size(), fallbackId);
+    }
+
+    @Nullable
+    private static String writeDefault(JavaResourcePack resources, Path pack, JsonObject styles, boolean tooltipLayers) throws IOException {
+        boolean override = resources.hasCustomResource(DEFAULT_BACKGROUND) || resources.hasCustomResource(DEFAULT_FRAME);
+        if (!tooltipLayers && !override) {
+            return null;
+        }
+        Sprite background;
+        Sprite frame;
+        try {
+            background = read(resources, DEFAULT_BACKGROUND);
+            frame = read(resources, DEFAULT_FRAME);
+        } catch (IOException | RuntimeException exception) {
+            if (tooltipLayers) {
+                throw exception;
+            }
+            CraftEngine.instance().logger().warn("Skipping Bedrock default tooltip override. " + exception.getMessage());
+            return null;
+        }
+        if (background == TRANSPARENT) {
+            BufferedImage fallback = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            fallback.setRGB(0, 0, 0xF0100010);
+            background = new Sprite(fallback, definition(1, 1, null));
+        }
+        // 无图层时用 UI 专用的 0000，不占用样式编号，也不让 Geyser 为普通物品处理前缀。
+        int index = tooltipLayers ? styles.size() + 1 : 0;
+        String id = BedrockTooltip.id(index);
+        background.write(pack, BedrockTooltip.BACKGROUND + id);
+        frame.write(pack, BedrockTooltip.FRAME + id);
+        if (tooltipLayers) {
+            styles.addProperty(BedrockTooltip.DEFAULT_STYLE, index);
+        }
+        return override ? id : null;
     }
 
     private static Sprite read(JavaResourcePack resources, String path) throws IOException {

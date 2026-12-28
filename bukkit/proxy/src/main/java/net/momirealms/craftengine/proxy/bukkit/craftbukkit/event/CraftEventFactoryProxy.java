@@ -11,6 +11,7 @@ import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 import net.momirealms.sparrow.reflection.proxy.annotation.Type;
+import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockRedstoneEvent;
 
 @ReflectionProxy(name = "org.bukkit.craftbukkit.event.CraftEventFactory")
@@ -37,6 +38,12 @@ public interface CraftEventFactoryProxy {
             @Type(clazz = BlockPosProxy.class) Object pos,
             @Type(clazz = BlockStateProxy.class) Object state
     );
+
+    @MethodInvoker(name = "handleBlockSpreadEvent", isStatic = true)
+    boolean handleBlockSpreadEvent(@Type(clazz = LevelAccessorProxy.class) Object level, @Type(clazz = BlockPosProxy.class) Object source, @Type(clazz = BlockPosProxy.class) Object target, @Type(clazz = BlockStateProxy.class) Object state, int flags);
+
+    @MethodInvoker(name = "callBlockFadeEvent", isStatic = true)
+    BlockFadeEvent callBlockFadeEvent(@Type(clazz = LevelAccessorProxy.class) Object level, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = BlockStateProxy.class) Object state);
 
     @MethodInvoker(name = "handleBlockFormEvent", isStatic = true)
     boolean handleBlockFormEvent(

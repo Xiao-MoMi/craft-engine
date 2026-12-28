@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 public final class ImmutableBlockState {
     private final Holder.Reference<BlockDefinition> owner;
     private final BlockStateVariantProvider variantProvider;
-    private final Reference2ObjectArrayMap<Property<?>, Comparable<?>> propertyMap;
+    private final LinkedHashMap<Property<?>, Comparable<?>> propertyMap;
     private Map<Property<?>, ImmutableBlockState[]> withMap;
 
     private volatile CompoundTag tag;
@@ -43,14 +43,10 @@ public final class ImmutableBlockState {
     private CullingData cullingData;
     private boolean hasBlockEntity;
 
-    ImmutableBlockState(
-            Holder.Reference<BlockDefinition> owner,
-            BlockStateVariantProvider variantProvider,
-            Reference2ObjectArrayMap<Property<?>, Comparable<?>> propertyMap
-    ) {
+    ImmutableBlockState(Holder.Reference<BlockDefinition> owner, BlockStateVariantProvider variantProvider, Reference2ObjectArrayMap<Property<?>, Comparable<?>> propertyMap) {
         this.owner = owner;
         this.variantProvider = variantProvider;
-        this.propertyMap = new Reference2ObjectArrayMap<>(propertyMap);
+        this.propertyMap = new LinkedHashMap<>(propertyMap);
     }
 
     public BlockBehavior behavior() {
@@ -268,20 +264,13 @@ public final class ImmutableBlockState {
     }
 
     public <T extends Comparable<T>, V extends T> ImmutableBlockState with(Property<T> property, V value) {
-        if (!this.propertyMap.containsKey(property)) {
-            throw new IllegalArgumentException("Property " + property + " not found in " + this.owner.value().id());
-        }
-        return withInternal(property, value);
-    }
-
-    private <T extends Comparable<T>, V extends T> ImmutableBlockState withInternal(Property<T> property, V newValue) {
-        if (newValue.equals(this.propertyMap.get(property))) {
+        if (value.equals(this.get(property))) {
             return this;
         }
 
-        int index = property.indexOf(newValue);
+        int index = property.indexOf(value);
         if (index == -1) {
-            throw new IllegalArgumentException("Invalid value " + newValue + " for property " + property);
+            throw new IllegalArgumentException("Invalid value " + value + " for property " + property);
         }
 
         return this.withMap.get(property)[index];

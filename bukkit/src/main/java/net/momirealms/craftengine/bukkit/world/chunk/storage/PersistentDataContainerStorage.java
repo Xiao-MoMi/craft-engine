@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.world.chunk.CEChunk;
 import net.momirealms.craftengine.core.world.chunk.Chunk;
 import net.momirealms.craftengine.core.world.chunk.serialization.DefaultChunkSerializer;
 import net.momirealms.craftengine.core.world.chunk.storage.ChunkFactory;
+import net.momirealms.craftengine.core.world.chunk.storage.StorageType;
 import net.momirealms.craftengine.core.world.chunk.storage.WorldDataStorage;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.NBT;
@@ -34,6 +35,11 @@ public class PersistentDataContainerStorage implements WorldDataStorage {
     }
 
     @Override
+    public StorageType storageType() {
+        return StorageType.PDC;
+    }
+
+    @Override
     public WorldSettings readSettings() throws IOException {
         org.bukkit.World bukkitWorld = (org.bukkit.World) world.platformWorld();
         byte[] bytes = bukkitWorld.getPersistentDataContainer().get(WORLD_SETTINGS_KEY, PersistentDataType.BYTE_ARRAY);
@@ -50,7 +56,8 @@ public class PersistentDataContainerStorage implements WorldDataStorage {
     }
 
     @Override
-    public @NotNull CEChunk readChunkAt(@NotNull CEWorld world, @NotNull ChunkPos pos, @Nullable Chunk chunkAccess) throws IOException {
+    @NotNull
+    public CEChunk readChunkAt(@NotNull CEWorld world, @NotNull ChunkPos pos, @Nullable Chunk chunkAccess) throws IOException {
         if (chunkAccess == null) {
             return this.chunkFactory.create(world, pos);
         }
@@ -60,10 +67,7 @@ public class PersistentDataContainerStorage implements WorldDataStorage {
         if (bytes == null) {
             return this.chunkFactory.create(world, pos);
         }
-        try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            CompoundTag tag = NBT.readCompound(dis, false);
-            return DefaultChunkSerializer.deserialize(this.chunkFactory, world, pos, tag, false);
-        }
+        return DefaultChunkSerializer.deserialize(this.chunkFactory, world, pos, decode(bytes), false);
     }
 
     @Override
@@ -78,13 +82,15 @@ public class PersistentDataContainerStorage implements WorldDataStorage {
     }
 
     @Override
-    public @Nullable CompoundTag readChunkTagAt(@NotNull ChunkPos pos) throws IOException {
+    @Nullable
+    public CompoundTag readChunkTagAt(@NotNull ChunkPos pos) throws IOException {
         org.bukkit.World bukkitWorld = (org.bukkit.World) this.world.platformWorld();
         PersistentDataContainer pdc = bukkitWorld.getChunkAt(pos.x, pos.z).getPersistentDataContainer();
         byte[] bytes = pdc.get(CHUNK_KEY, PersistentDataType.BYTE_ARRAY);
-        if (bytes == null) {
-            return null;
-        }
+        return bytes == null ? null : decode(bytes);
+    }
+
+    public static CompoundTag decode(byte[] bytes) throws IOException {
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(bytes))) {
             return NBT.readCompound(dis, false);
         }
@@ -101,12 +107,16 @@ public class PersistentDataContainerStorage implements WorldDataStorage {
         if (nbt == null) {
             pdc.remove(CHUNK_KEY);
         } else {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            try (DataOutputStream dos = new DataOutputStream(bos)) {
-                NBT.writeCompound(nbt, dos, false);
-            }
-            pdc.set(CHUNK_KEY, PersistentDataType.BYTE_ARRAY, bos.toByteArray());
+            pdc.set(CHUNK_KEY, PersistentDataType.BYTE_ARRAY, encode(nbt));
         }
+    }
+
+    public static byte[] encode(CompoundTag nbt) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(bos)) {
+            NBT.writeCompound(nbt, dos, false);
+        }
+        return bos.toByteArray();
     }
 
     @Override

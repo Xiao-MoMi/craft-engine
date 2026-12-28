@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.momirealms.craftengine.core.pack.bedrock.equipment.BedrockEquipmentAppearance;
 import net.momirealms.craftengine.core.pack.bedrock.item.render.BedrockItemAttachables.View;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockItemGeometry;
@@ -47,7 +48,7 @@ public final class BedrockItem3DAttachables {
     private int[] contextGeometryIndices;
     private String heldHeadMaterial;
     private BedrockAttachablePose contextPose;
-    private BedrockEquipmentResources.Appearance equipmentAppearance = BedrockEquipmentResources.Appearance.EMPTY;
+    private BedrockEquipmentAppearance equipmentAppearance = BedrockEquipmentAppearance.EMPTY;
 
     private BedrockItem3DAttachables(Key id, BedrockItemAssets assets, List<Stage> stages, List<Material> materials, JsonArray poseBones) {
         this.id = id;
@@ -82,7 +83,7 @@ public final class BedrockItem3DAttachables {
             List<Stage> stages,
             List<Material> materials,
             BedrockAttachablePose pose,
-            BedrockEquipmentResources.Appearance equipmentAppearance,
+            BedrockEquipmentAppearance equipmentAppearance,
             BedrockItemAssets assets,
             @Nullable String heldHeadMaterial
     ) throws IOException {
@@ -124,7 +125,14 @@ public final class BedrockItem3DAttachables {
             this.renderControllers.add(name, controller);
             this.activeControllers.add(name);
         }
-        this.equipmentAppearance.addResources(this.prefix, this.textureNames, this.geometryNames, this.renderControllers, this.activeControllers);
+        this.equipmentAppearance.addResources(
+                this.prefix,
+                this.textureNames,
+                this.geometryNames,
+                this.geometries,
+                this.renderControllers,
+                this.activeControllers
+        );
         this.assets.entityGeometries(this.id, this.geometries, this.geometryNames);
         this.assets.controllers(this.id, this.renderControllers, this.activeControllers);
     }

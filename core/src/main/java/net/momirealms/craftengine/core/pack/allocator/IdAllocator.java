@@ -265,8 +265,6 @@ public final class IdAllocator {
             return;
         }
 
-        this.dirty = false;
-
         // 创建按ID排序的TreeMap
         Map<Integer, String> sortedById = new TreeMap<>();
         for (Map.Entry<String, Integer> entry : this.cachedIdMap.entrySet()) {
@@ -280,13 +278,12 @@ public final class IdAllocator {
         }
 
         if (sortedJsonObject.asMap().isEmpty()) {
-            if (Files.exists(this.cacheFilePath)) {
-                Files.delete(this.cacheFilePath);
-            }
+            Files.deleteIfExists(this.cacheFilePath);
         } else {
             FileUtils.createDirectoriesSafe(this.cacheFilePath.getParent());
             GsonHelper.writeJsonFile(sortedJsonObject, this.cacheFilePath);
         }
+        this.dirty = false;
     }
 
     public static class IdConflictException extends RuntimeException {

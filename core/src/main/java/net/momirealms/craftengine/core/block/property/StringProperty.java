@@ -15,9 +15,8 @@ public final class StringProperty extends Property<String> {
     private final ImmutableMap<String, String> names;
 
     private StringProperty(String name, List<String> values, String defaultValue) {
-        super(name, String.class, defaultValue);
-
-        this.values = List.copyOf(values);
+        super(name, String.class, defaultValue, values);
+        this.values = values;
 
         ImmutableMap.Builder<String, String> builder = ImmutableMap.builder();
         for (String value : values) {
@@ -80,14 +79,8 @@ public final class StringProperty extends Property<String> {
         return this.values.indexOf(value);
     }
 
-    @Override
-    public int generateHashCode() {
-        int i = super.generateHashCode();
-        return 31 * i + this.values.hashCode();
-    }
-
     public static StringProperty create(String name, List<String> values, String defaultValue) {
-        return new StringProperty(name, values, defaultValue);
+        return new StringProperty(name, List.copyOf(values), defaultValue);
     }
 
     private static class Factory implements PropertyFactory<String> {

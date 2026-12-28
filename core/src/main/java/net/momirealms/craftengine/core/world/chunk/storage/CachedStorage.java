@@ -50,6 +50,15 @@ public final class CachedStorage<T extends WorldDataStorage> implements WorldDat
         }
     }
 
+    WorldDataStorage delegate() {
+        return this.storage;
+    }
+
+    @Override
+    public StorageType storageType() {
+        return this.storage.storageType();
+    }
+
     @Override
     public WorldSettings readSettings() throws IOException {
         return this.storage.readSettings();

@@ -1,40 +1,49 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.momirealms.craftengine.bukkit.plugin.command.TargetCommand;
 import net.momirealms.craftengine.bukkit.plugin.injector.WorldStorageInjector;
 import net.momirealms.craftengine.bukkit.util.LevelUtils;
+import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
+import net.momirealms.craftengine.core.plugin.locale.MessageConstants;
 import net.momirealms.craftengine.proxy.minecraft.world.level.chunk.ChunkAccessProxy;
 import org.bukkit.Chunk;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
+import org.bukkit.Location;
 
-public final class DebugIsSectionInjectedCommand extends BukkitCommandFeature<CommandSender> {
+import java.util.ArrayList;
+import java.util.List;
 
-    public DebugIsSectionInjectedCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+public final class DebugIsSectionInjectedCommand extends TargetCommand {
+
+    public DebugIsSectionInjectedCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    Player player = context.sender();
-                    Chunk chunk = player.getLocation().getChunk();
-                    Object levelChunk = LevelUtils.getMinecraftChunk(chunk);
-                    Object[] sections = ChunkAccessProxy.INSTANCE.getSections(levelChunk);
-                    int i = 0;
-                    Sender sender = plugin().senderFactory().wrap(player);
-                    sender.sendMessage(DebugCommandOutput.title("Injected Chunk Sections"));
-                    sender.sendMessage(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
-                    for (Object section : sections) {
-                        sender.sendMessage(DebugCommandOutput.status("Section #" + i, WorldStorageInjector.isSectionInjected(section)));
-                        i++;
-                    }
+                    Location location = LocationUtils.toLocation(context.source().position());
+                    this.runAt(context, location, () -> {
+                        Chunk chunk = location.getChunk();
+                        Object levelChunk = LevelUtils.getMinecraftChunk(chunk);
+                        if (levelChunk == null) {
+                            return Outcome.failure(MessageConstants.COMMAND_CHUNK_NOT_LOADED);
+                        }
+                        Object[] sections = ChunkAccessProxy.INSTANCE.getSections(levelChunk);
+                        List<Component> output = new ArrayList<>(sections.length + 2);
+                        output.add(DebugCommandOutput.title("Injected Chunk Sections"));
+                        output.add(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
+                        for (int i = 0; i < sections.length; i++) {
+                            output.add(DebugCommandOutput.status("Section #" + i, WorldStorageInjector.isSectionInjected(sections[i])));
+                        }
+                        return Outcome.success(Component.join(JoinConfiguration.newlines(), output));
+                    });
                 });
     }
 

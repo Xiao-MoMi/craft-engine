@@ -1,36 +1,34 @@
 package net.momirealms.craftengine.bukkit.plugin.command.debug;
 
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.command.Command;
+import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import org.bukkit.Chunk;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.incendo.cloud.Command;
 
-public final class DebugIsChunkPersistentLoadedCommand extends BukkitCommandFeature<CommandSender> {
+public final class DebugIsChunkPersistentLoadedCommand extends BukkitCommandFeature {
 
-    public DebugIsChunkPersistentLoadedCommand(CraftEngineCommandManager<CommandSender> commandManager, CraftEngine plugin) {
+    public DebugIsChunkPersistentLoadedCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
     }
 
     @Override
-    public Command.Builder<? extends CommandSender> assembleCommand(org.incendo.cloud.CommandManager<CommandSender> manager, Command.Builder<CommandSender> builder) {
+    public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
-                .senderType(Player.class)
+                .playerOnly()
                 .handler(context -> {
-                    Player player = context.sender();
-                    Chunk chunk = player.getLocation().getChunk();
-                    Sender sender = plugin().senderFactory().wrap(player);
+                    CommandSourceStack source = context.source();
                     if (VersionHelper.hasFoliaPatch) {
-                        sender.sendMessage(DebugCommandOutput.error("Persistent chunk state is unavailable on Folia"));
+                        context.fail(DebugCommandOutput.error("Persistent chunk state is unavailable on Folia"));
                         return;
                     }
-                    sender.sendMessage(DebugCommandOutput.title("Persistent Chunk"));
-                    sender.sendMessage(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
-                    sender.sendMessage(DebugCommandOutput.status("Force loaded", chunk.isForceLoaded()));
+                    Chunk chunk = LocationUtils.toLocation(source.position()).getChunk();
+                    source.sendMessage(DebugCommandOutput.title("Persistent Chunk"));
+                    source.sendMessage(DebugCommandOutput.value("Chunk", chunk.getX() + ", " + chunk.getZ()));
+                    source.sendMessage(DebugCommandOutput.status("Force loaded", chunk.isForceLoaded()));
                 });
     }
 

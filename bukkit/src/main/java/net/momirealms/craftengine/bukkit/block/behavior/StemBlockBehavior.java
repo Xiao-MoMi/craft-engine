@@ -3,6 +3,7 @@ package net.momirealms.craftengine.bukkit.block.behavior;
 import net.momirealms.craftengine.bukkit.block.BukkitBlockManager;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
 import net.momirealms.craftengine.bukkit.util.DirectionUtils;
+import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.RegistryUtils;
 import net.momirealms.craftengine.core.block.BlockDefinition;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
@@ -23,7 +24,6 @@ import net.momirealms.craftengine.core.util.random.RandomUtils;
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.DirectionProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
-import net.momirealms.craftengine.proxy.minecraft.resources.IdentifierProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelWriterProxy;
@@ -32,7 +32,6 @@ import net.momirealms.craftengine.proxy.minecraft.world.level.block.state.BlockB
 import net.momirealms.craftengine.proxy.minecraft.world.level.pathfinder.PathComputationTypeProxy;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 public final class StemBlockBehavior extends BukkitBlockBehavior implements PathFindingBlock, BonemealableBlock, RandomTickBlock {
@@ -45,14 +44,16 @@ public final class StemBlockBehavior extends BukkitBlockBehavior implements Path
     public final List<Object> tagsCanSurviveOn;
     public final LazyReference<Set<Object>> blockStatesCanSurviveOn;
 
-    private StemBlockBehavior(BlockDefinition blockDefinition,
-                              IntegerProperty ageProperty,
-                              Key fruit,
-                              Key attachedStem,
-                              int minGrowLight,
-                              int maxGrowLight,
-                              List<Object> tags,
-                              LazyReference<Set<Object>> blockStates) {
+    private StemBlockBehavior(
+            BlockDefinition blockDefinition,
+            IntegerProperty ageProperty,
+            Key fruit,
+            Key attachedStem,
+            int minGrowLight,
+            int maxGrowLight,
+            List<Object> tags,
+            LazyReference<Set<Object>> blockStates
+    ) {
         super(blockDefinition);
         this.ageProperty = ageProperty;
         this.fruit = fruit;
@@ -80,46 +81,59 @@ public final class StemBlockBehavior extends BukkitBlockBehavior implements Path
         Object level = args[1];
         Object pos = args[2];
         int brightness = CropBlockBehavior.getRawBrightness(level, pos);
-        if (brightness < this.minGrowLight || brightness > this.maxGrowLight) return;
-        ImmutableBlockState customState = BlockStateUtils.getOptionalCustomBlockState(state).orElse(null);
-        if (customState == null || customState.isEmpty()) return;
-        int age = customState.get(ageProperty);
-        if (age < ageProperty.max) {
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, customState.with(ageProperty, age + 1).customBlockState().minecraftState(), 2);
+        if (brightness < this.minGrowLight || brightness > this.maxGrowLight) {
+            return;
+        }
+        ImmutableBlockState customState = BlockStateUtils.getNullableCustomBlockState(state);
+        if (customState == null || customState.isEmpty()) {
+            return;
+        }
+        int age = customState.get(this.ageProperty);
+        if (age < this.ageProperty.max) {
+            Object nextState = customState.with(this.ageProperty, age + 1).customBlockState().minecraftState();
+            BlockStateUtils.growBlock(level, pos, nextState, UpdateFlags.UPDATE_CLIENTS);
             return;
         }
         Object randomDirection = DirectionProxy.VALUES[RandomUtils.generateRandomInt(2, 6)];
         Object blockPos = BlockPosProxy.INSTANCE.relative(pos, randomDirection);
-        if (!BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.isAir(BlockGetterProxy.INSTANCE.getBlockState(level, blockPos)))
+        if (!BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.isAir(BlockGetterProxy.INSTANCE.getBlockState(level, blockPos))) {
             return;
-        Object blockState = BlockGetterProxy.INSTANCE.getBlockState(level, BlockPosProxy.INSTANCE.relative(blockPos, DirectionProxy.DOWN));
-        if (mayPlaceFruit(blockState)) {
-            Optional<BlockDefinition> optionalFruit = BukkitBlockManager.instance().blockById(this.fruit);
-            Object fruitState = null;
-            if (optionalFruit.isPresent()) {
-                fruitState = optionalFruit.get().defaultState().customBlockState().minecraftState();
-            } else if (fruit.namespace().equals("minecraft")) {
-                fruitState = BlockProxy.INSTANCE.getDefaultBlockState(RegistryUtils.getRegistryValue(
-                        BuiltInRegistriesProxy.BLOCK,
-                        IdentifierProxy.INSTANCE.newInstance("minecraft", fruit.value())
-                ));
-            }
-            Optional<BlockDefinition> optionalAttachedStem = BukkitBlockManager.instance().blockById(this.attachedStem);
-            if (fruitState == null || optionalAttachedStem.isEmpty()) return;
-            BlockDefinition attachedStem = optionalAttachedStem.get();
-            @SuppressWarnings("unchecked")
-            Property<Direction> facing = (Property<Direction>) attachedStem.getProperty("facing");
-            if (facing == null) return;
-            LevelWriterProxy.INSTANCE.setBlock(level, blockPos, fruitState, UpdateFlags.UPDATE_ALL);
-            LevelWriterProxy.INSTANCE.setBlock(level, pos, attachedStem.defaultState().with(facing, DirectionUtils.fromNMSDirection(randomDirection)).customBlockState().minecraftState(), UpdateFlags.UPDATE_ALL);
         }
+        Object blockState = BlockGetterProxy.INSTANCE.getBlockState(level, BlockPosProxy.INSTANCE.relative(blockPos, DirectionProxy.DOWN));
+        if (!mayPlaceFruit(blockState)) {
+            return;
+        }
+        BlockDefinition fruit = BukkitBlockManager.instance().blockById(this.fruit).orElse(null);
+        Object fruitState;
+        if (fruit != null) {
+            fruitState = fruit.defaultState().customBlockState().minecraftState();
+        } else if (this.fruit.isMinecraftNamespace()) {
+            Object block = RegistryUtils.getRegistryValue(BuiltInRegistriesProxy.BLOCK, KeyUtils.toIdentifier(this.fruit));
+            fruitState = BlockProxy.INSTANCE.getDefaultBlockState(block);
+        } else {
+            return;
+        }
+        BlockDefinition attachedStem = BukkitBlockManager.instance().blockById(this.attachedStem).orElse(null);
+        if (attachedStem == null) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Property<Direction> facing = (Property<Direction>) attachedStem.getProperty("facing");
+        if (facing == null || !BlockStateUtils.growBlock(level, blockPos, fruitState, UpdateFlags.UPDATE_ALL)) {
+            return;
+        }
+        Object placed = BlockGetterProxy.INSTANCE.getBlockState(level, blockPos);
+        if (!BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.is$0(placed, BlockStateUtils.getBlockOwner(fruitState)) || BlockGetterProxy.INSTANCE.getBlockState(level, pos) != state) {
+            return;
+        }
+        Object attachedState = attachedStem.defaultState().with(facing, DirectionUtils.fromNMSDirection(randomDirection)).customBlockState().minecraftState();
+        LevelWriterProxy.INSTANCE.setBlock(level, pos, attachedState, UpdateFlags.UPDATE_ALL);
     }
 
     @Override
     public boolean isValidBonemealTarget(Object thisBlock, Object[] args) {
-        ImmutableBlockState state = BlockStateUtils.getOptionalCustomBlockState(args[2]).orElse(null);
-        if (state == null || state.isEmpty()) return false;
-        return state.get(ageProperty) != ageProperty.max;
+        ImmutableBlockState state = BlockStateUtils.getNullableCustomBlockState(args[2]);
+        return state != null && !state.isEmpty() && state.get(this.ageProperty) < this.ageProperty.max;
     }
 
     @Override
@@ -129,13 +143,23 @@ public final class StemBlockBehavior extends BukkitBlockBehavior implements Path
 
     @Override
     public void performBonemeal(Object thisBlock, Object[] args) {
-        ImmutableBlockState state = BlockStateUtils.getOptionalCustomBlockState(args[3]).orElse(null);
-        if (state == null || state.isEmpty()) return;
-        int min = Math.min(7, state.get(ageProperty) + RandomUtils.generateRandomInt(Math.min(ageProperty.min + 2, ageProperty.max), Math.min(ageProperty.max - 2, ageProperty.max)));
-        Object blockState = state.with(ageProperty, min).customBlockState().minecraftState();
-        LevelWriterProxy.INSTANCE.setBlock(args[0], args[2], blockState, 2);
-        if (min >= ageProperty.max) {
-            BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.randomTick(blockState, args[0], args[2], LevelProxy.INSTANCE.getRandom(args[0]));
+        ImmutableBlockState state = BlockStateUtils.getNullableCustomBlockState(args[3]);
+        if (state == null || state.isEmpty()) {
+            return;
+        }
+        int age = state.get(this.ageProperty);
+        if (age >= this.ageProperty.max) {
+            return;
+        }
+        Object level = args[0];
+        Object pos = args[2];
+        int nextAge = Math.min(this.ageProperty.max, age + RandomUtils.generateRandomInt(2, 6));
+        Object nextState = state.with(this.ageProperty, nextAge).customBlockState().minecraftState();
+        if (!BlockStateUtils.growBlock(level, pos, nextState, UpdateFlags.UPDATE_CLIENTS)) {
+            return;
+        }
+        if (nextAge == this.ageProperty.max && BlockGetterProxy.INSTANCE.getBlockState(level, pos) == nextState) {
+            BlockBehaviourProxy.BlockStateBaseProxy.INSTANCE.randomTick(nextState, level, pos, LevelProxy.INSTANCE.getRandom(level));
         }
     }
 
@@ -145,10 +169,7 @@ public final class StemBlockBehavior extends BukkitBlockBehavior implements Path
                 return true;
             }
         }
-        if (this.blockStatesCanSurviveOn.get().contains(belowState)) {
-            return true;
-        }
-        return false;
+        return this.blockStatesCanSurviveOn.get().contains(belowState);
     }
 
     private static class Factory implements BlockBehaviorFactory<StemBlockBehavior> {

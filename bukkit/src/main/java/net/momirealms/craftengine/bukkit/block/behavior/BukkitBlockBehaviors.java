@@ -55,6 +55,9 @@ public final class BukkitBlockBehaviors extends BlockBehaviors {
     public static final BlockBehaviorType<MultiHighBlockBehavior> MULTI_HIGH_BLOCK = register(Key.ce("multi_high_block"), MultiHighBlockBehavior.FACTORY);
     public static final BlockBehaviorType<SpreadingBlockBehavior> SPREADING_BLOCK = register(Key.ce("spreading_block"), SpreadingBlockBehavior.FACTORY);
     public static final BlockBehaviorType<ItemFrameBlockBehavior> ITEM_FRAME_BLOCK = register(Key.ce("item_frame_block"), ItemFrameBlockBehavior.FACTORY);
+    public static final BlockBehaviorType<SignBlockBehavior> SIGN_BLOCK = register(Key.ce("sign_block"), SignBlockBehavior.FACTORY);
+    public static final BlockBehaviorType<SignBlockBehavior> HANGING_SIGN_BLOCK = register(Key.ce("hanging_sign_block"), SignBlockBehavior.HANGING_FACTORY);
+    public static final BlockBehaviorType<ShelfBlockBehavior> SHELF_BLOCK = register(Key.ce("shelf_block"), ShelfBlockBehavior.FACTORY);
     public static final BlockBehaviorType<DisplayItemBlockBehavior> DISPLAY_ITEM_BLOCK = register(Key.ce("display_item_block"), DisplayItemBlockBehavior.FACTORY);
     public static final BlockBehaviorType<DrawerBlockBehavior> DRAWER_BLOCK = register(Key.ce("drawer_block"), DrawerBlockBehavior.FACTORY);
     public static final BlockBehaviorType<TintSourceBlockBehavior> TINT_SOURCE_BLOCK = register(Key.ce("tint_source_block"), TintSourceBlockBehavior.FACTORY);

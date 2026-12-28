@@ -8,6 +8,8 @@ import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.core.entity.seat.SeatManager;
 import net.momirealms.craftengine.core.plugin.logger.Debugger;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityProxy;
+import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerProxy;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.NBT;
 import org.bukkit.Bukkit;
@@ -43,7 +45,7 @@ public final class BukkitSeatManager implements SeatManager, Listener {
     }
 
     public CompoundTag getSeatExtraData(Entity entity) {
-        if (!isSeatEntityType(entity)) {
+        if (!this.isSeatEntityType(entity)) {
             throw new IllegalArgumentException("Entity is not a seat");
         }
         byte[] bytes = entity.getPersistentDataContainer().get(SEAT_EXTRA_DATA_KEY, PersistentDataType.BYTE_ARRAY);
@@ -52,11 +54,6 @@ public final class BukkitSeatManager implements SeatManager, Listener {
         } catch (IOException e) {
             throw new RuntimeException("Failed to read extra data from seat", e);
         }
-    }
-
-    private void handleDismount(Player player, @NotNull Entity dismounted) {
-        if (!isSeatEntityType(dismounted)) return;
-        tryLeavingSeat(player, dismounted);
     }
 
     @Override
@@ -72,7 +69,7 @@ public final class BukkitSeatManager implements SeatManager, Listener {
             Entity vehicle = player.getVehicle();
             if (vehicle != null) {
                 try {
-                    tryLeavingSeat(player, vehicle);
+                    this.handleDismount(player, vehicle);
                 } catch (Throwable t) {
                     Debugger.COMMON.warn(() -> "Failed to leave seat for player " + player.getName(), t);
                 }
@@ -82,22 +79,12 @@ public final class BukkitSeatManager implements SeatManager, Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        Player player = event.getPlayer();
-        Entity entity = player.getVehicle();
-        if (entity == null) return;
-        if (this.isSeatEntityType(entity)) {
-            this.tryLeavingSeat(player, entity);
-        }
+        this.leaveSeat(event.getPlayer());
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
     public void onPlayerDeath(PlayerDeathEvent event) {
-        Player player = event.getEntity();
-        Entity entity = player.getVehicle();
-        if (entity == null) return;
-        if (this.isSeatEntityType(entity)) {
-            this.tryLeavingSeat(player, entity);
-        }
+        this.leaveSeat(event.getEntity());
     }
 
     // do not allow players to put item on seats
@@ -114,18 +101,38 @@ public final class BukkitSeatManager implements SeatManager, Listener {
         return (entity instanceof ArmorStand || entity instanceof ItemDisplay);
     }
 
-    private void tryLeavingSeat(@NotNull Player player, @NotNull Entity seat) {
-        boolean isSeat = seat.getPersistentDataContainer().has(SEAT_KEY);
-        if (!isSeat) return;
-        Location location = seat.getLocation();
-        if (seat instanceof ArmorStand) {
-            location.add(0, 0.3875,0);
-        } else {
-            location.add(0,-0.35,0);
+    private boolean isSeat(Entity entity) {
+        return this.isSeatEntityType(entity) && entity.getPersistentDataContainer().has(SEAT_KEY);
+    }
+
+    private void leaveSeat(Player player) {
+        Entity seat = player.getVehicle();
+        if (seat == null || !this.isSeat(seat)) {
+            return;
         }
-        seat.remove();
-        location.add(0, 0.301, 0); // 防止座椅较低卡进地下
-        EntityUtils.safeDismount(player, location);
+        player.leaveVehicle();
+        // 下车被取消时座椅仍然存在，移除座椅触发的下车事件也可能再次被取消。
+        if (seat.isValid()) {
+            seat.remove();
+        }
+        if (seat.equals(player.getVehicle())) {
+            player.leaveVehicle();
+        }
+    }
+
+    private void handleDismount(@NotNull Player player, @NotNull Entity seat) {
+        if (!this.isSeat(seat)) {
+            return;
+        }
+        Location location = ServerPlayerProxy.INSTANCE.hasDisconnected(CraftEntityProxy.INSTANCE.getEntity(player)) ? null : seat.getLocation();
+        if (seat.isValid()) {
+            seat.remove();
+        }
+        if (location != null && player.getVehicle() == null) {
+            location.add(0, seat instanceof ArmorStand ? 0.3875 : -0.35, 0);
+            location.add(0, 0.301, 0); // 防止座椅较低卡进地下
+            EntityUtils.safeDismount(player, location);
+        }
     }
 
     public static BukkitSeatManager instance() {

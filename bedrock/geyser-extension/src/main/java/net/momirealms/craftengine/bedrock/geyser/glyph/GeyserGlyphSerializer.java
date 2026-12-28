@@ -2,6 +2,7 @@ package net.momirealms.craftengine.bedrock.geyser.glyph;
 
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.ClassFileVersion;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -80,8 +81,12 @@ public final class GeyserGlyphSerializer {
             Object rewritten = this.glyphs.replacements().isEmpty() ? source : this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, null);
             return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, rewritten);
         }
+        if (locale.isEmpty()) {
+            Object rewritten = this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, Fallback.WITHOUT_PACK);
+            return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, rewritten);
+        }
         // 每个线程复用一个标志位，嵌套序列化结束后恢复外层的匹配结果。
-        boolean[] match = this.chat.imageMatch();
+        boolean[] match = this.chat.layoutMatch();
         boolean previous = match[0];
         match[0] = false;
         try {
@@ -90,12 +95,12 @@ public final class GeyserGlyphSerializer {
             if (!match[0]) {
                 return legacy;
             }
-            String rendered = GeyserChatImages.render(this.glyphs, source, legacy, locale);
+            String rendered = GeyserChatImages.render(this.glyphs, source, legacy, locale, this.chat.images());
             if (rendered != null) {
                 return rendered;
             }
             // 原生序列化丢失字体信息，回退时从原组件区分同码的文字和图片。
-            Object fallback = this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, new Fallback());
+            Object fallback = this.rewrite(source, DEFAULT_FONT, this.defaultGlyphs, null, new Fallback(GeyserInlineImages.MAX_SPACERS));
             return LegacyComponentSerializerProxy.INSTANCE.serialize(this.delegate, fallback);
         } finally {
             match[0] = previous;
@@ -111,14 +116,17 @@ public final class GeyserGlyphSerializer {
         }
         Object result = source;
         Int2IntMap glyphs = ownFont == null ? inheritedGlyphs : this.glyphs.replacements().get(font);
-        Int2ObjectMap<String> images = (fallback != null || (match != null && !match[0])) ? this.glyphs.images(font) : null;
-        if ((glyphs != null || images != null) && AdventureTextComponentProxy.CLASS.isInstance(source)) {
+        boolean scan = fallback != null || (match != null && !match[0]);
+        Int2ObjectMap<String> images = scan && fallback != Fallback.WITHOUT_PACK && this.chat.images() ? this.glyphs.images(font) : null;
+        IntSet spaces = scan ? this.glyphs.chatSpaces(font) : null;
+        if ((glyphs != null || images != null || spaces != null) && AdventureTextComponentProxy.CLASS.isInstance(source)) {
             String content = AdventureTextComponentProxy.INSTANCE.content(source);
             String rewritten = this.rewriteText(
                     content,
                     font,
                     glyphs,
                     images,
+                    spaces,
                     match,
                     fallback
             );
@@ -151,6 +159,7 @@ public final class GeyserGlyphSerializer {
             String font,
             @Nullable Int2IntMap glyphs,
             @Nullable Int2ObjectMap<String> images,
+            @Nullable IntSet spaces,
             boolean @Nullable [] match,
             @Nullable Fallback fallback
     ) {
@@ -159,10 +168,12 @@ public final class GeyserGlyphSerializer {
             int codepoint = content.codePointAt(offset);
             int target = glyphs == null ? codepoint : glyphs.getOrDefault(codepoint, codepoint);
             int gap = 0;
-            if (images != null && images.containsKey(codepoint)) {
+            if ((images != null && images.containsKey(codepoint)) || (spaces != null && codepoint >= 0xe000 && spaces.contains(codepoint))) {
                 if (match != null) {
+                    // 匹配时先保留原码，整行排版时才能合并跨组件的正负位移和小数。
                     match[0] = true;
                     images = null;
+                    spaces = null;
                 } else if (fallback != null) {
                     gap = fallback.spacing(this.glyphs.font(font), codepoint);
                     if (gap < 0) {
@@ -184,9 +195,17 @@ public final class GeyserGlyphSerializer {
     }
 
     private static final class Fallback {
-        private int spacersLeft = GeyserInlineImages.MAX_SPACERS;
+        private static final Fallback WITHOUT_PACK = new Fallback(0);
+        private int spacersLeft;
+
+        private Fallback(int spacersLeft) {
+            this.spacersLeft = spacersLeft;
+        }
 
         private int spacing(FontData.Font face, int codepoint) {
+            if (this == WITHOUT_PACK) {
+                return -1;
+            }
             FontGlyph glyph = face.glyph(codepoint);
             if (glyph != null && glyph.usesAtlas(codepoint)) {
                 return 0;

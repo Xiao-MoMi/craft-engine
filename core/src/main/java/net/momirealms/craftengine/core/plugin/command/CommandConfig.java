@@ -3,8 +3,9 @@ package net.momirealms.craftengine.core.plugin.command;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CommandConfig<C> {
+public class CommandConfig {
     private boolean enable = false;
+    private boolean broadcastToAdmins;
     private List<String> usages = new ArrayList<>();
     private String permission = null;
 
@@ -21,6 +22,10 @@ public class CommandConfig<C> {
         return enable;
     }
 
+    public boolean broadcastToAdmins() {
+        return this.broadcastToAdmins;
+    }
+
     public List<String> getUsages() {
         return usages;
     }
@@ -29,29 +34,34 @@ public class CommandConfig<C> {
         return permission;
     }
 
-    public static class Builder<C> {
-        private final CommandConfig<C> config;
+    public static class Builder {
+        private final CommandConfig config;
 
         public Builder() {
-            this.config = new CommandConfig<>();
+            this.config = new CommandConfig();
         }
 
-        public Builder<C> usages(List<String> usages) {
+        public Builder usages(List<String> usages) {
             config.usages = usages;
             return this;
         }
 
-        public Builder<C> permission(String permission) {
+        public Builder permission(String permission) {
             config.permission = permission;
             return this;
         }
 
-        public Builder<C> enable(boolean enable) {
+        public Builder enable(boolean enable) {
             config.enable = enable;
             return this;
         }
 
-        public CommandConfig<C> build() {
+        public Builder broadcastToAdmins(boolean broadcastToAdmins) {
+            this.config.broadcastToAdmins = broadcastToAdmins;
+            return this;
+        }
+
+        public CommandConfig build() {
             return config;
         }
     }

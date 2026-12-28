@@ -7,9 +7,7 @@ import com.google.gson.JsonPrimitive;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import net.momirealms.craftengine.core.util.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 public final class Overlay {
     private final PackVersion minVersion;
@@ -93,29 +91,20 @@ public final class Overlay {
     }
 
     private static Pair<PackVersion, PackVersion> getSupportedVersions(JsonObject pack) {
-        List<PackVersion> minVersions = new ArrayList<>();
-        List<PackVersion> maxVersions = new ArrayList<>();
-        if (pack.has("min_format")) {
-            minVersions.add(getFormatVersion(pack.get("min_format")));
+        PackVersion min = pack.has("min_format") ? getFormatVersion(pack.get("min_format")) : null;
+        PackVersion max = pack.has("max_format") ? getFormatVersion(pack.get("max_format")) : null;
+        return resolveVersions(min, max, pack.has("formats") ? parseSupportedFormats(pack.get("formats")) : null);
+    }
+
+    public static Pair<PackVersion, PackVersion> resolveVersions(@Nullable PackVersion min, @Nullable PackVersion max, @Nullable Pair<PackVersion, PackVersion> legacy) {
+        if (legacy != null) {
+            // Legacy formats only carry the major version. Keep the precise lower bound for the same major.
+            if (min == null || legacy.left().major() < min.major()) {
+                min = legacy.left();
+            }
+            max = PackVersion.getHigher(max, legacy.right());
         }
-        if (pack.has("max_format")) {
-            maxVersions.add(getFormatVersion(pack.get("max_format")));
-        }
-        if (pack.has("formats")) {
-            Pair<PackVersion, PackVersion> supportedFormats = parseSupportedFormats(pack.get("formats"));
-            minVersions.add(supportedFormats.left());
-            maxVersions.add(supportedFormats.right());
-        }
-        if (maxVersions.isEmpty()) {
-            maxVersions.add(PackVersion.MAX_PACK_VERSION);
-        }
-        if (minVersions.isEmpty()) {
-            minVersions.add(PackVersion.MIN_OVERLAY_VERSION);
-        }
-        return Pair.of(
-                PackVersion.getLowest(minVersions),
-                PackVersion.getHighest(maxVersions)
-        );
+        return Pair.of(min == null ? PackVersion.MIN_OVERLAY_VERSION : min, max == null ? PackVersion.MAX_PACK_VERSION : max);
     }
 
     private static PackVersion getFormatVersion(JsonElement format) {

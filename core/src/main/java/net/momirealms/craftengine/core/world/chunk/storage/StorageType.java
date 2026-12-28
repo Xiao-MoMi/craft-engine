@@ -4,5 +4,9 @@ public enum StorageType {
     MCA,
     LINEAR,
     PDC,
-    NONE
+    NONE;
+
+    public boolean requiresWorldChunk() {
+        return this == PDC;
+    }
 }

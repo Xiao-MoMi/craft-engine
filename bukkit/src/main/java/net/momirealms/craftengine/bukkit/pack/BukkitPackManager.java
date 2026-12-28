@@ -9,6 +9,7 @@ import net.momirealms.craftengine.bukkit.pack.bedrock.block.BukkitWorldBlockSour
 import net.momirealms.craftengine.bukkit.pack.bedrock.item.BukkitItemBehaviorReader;
 import net.momirealms.craftengine.bukkit.pack.bedrock.item.BukkitItemRegistrationReader;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
+import net.momirealms.craftengine.bukkit.plugin.scheduler.EntityTask;
 import net.momirealms.craftengine.bukkit.util.EventUtils;
 import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.entity.player.Player;
@@ -48,6 +49,7 @@ import java.util.concurrent.CompletableFuture;
 
 public final class BukkitPackManager extends AbstractPackManager implements Listener {
     private final BukkitCraftEngine plugin;
+    private final CompletableFuture<Boolean> stopping = new CompletableFuture<>();
 
     public BukkitPackManager(BukkitCraftEngine plugin) {
         super(plugin);
@@ -56,6 +58,7 @@ public final class BukkitPackManager extends AbstractPackManager implements List
 
     @Override
     protected BedrockPackPlan prepareBedrockPack(JavaModelResources resources) throws IOException {
+        resources.indexArmor(this.plugin.itemManager().equipments().values());
         ItemRegistrationPlan items = this.planItems(resources);
         WorldBlockPlan blocks = BukkitWorldBlockSources.plan(this.plugin, resources.blockModels());
         return new BedrockPackPlan(items, blocks, this.collectNativeModels(), this.plugin.blockManager().soundReplacements());
@@ -149,32 +152,50 @@ public final class BukkitPackManager extends AbstractPackManager implements List
 
     @Override
     public CompletableFuture<Void> sendResourcePackAsync(Player player) {
-        return sendPreparedResourcePacks(player);
+        return this.sendPreparedResourcePacks(player).thenApply(sent -> null);
     }
 
-    private CompletableFuture<Void> sendPreparedResourcePacks(Player player) {
-        if (!player.isOnline()) return CompletableFuture.completedFuture(null);
-        CompletableFuture<List<ResourcePackDownloadData>> future = prepareResourcePacks(player);
-        return future.thenAccept(dataList -> {
-            if (player.isOnline()) {
-                player.unloadCurrentResourcePack();
-                if (dataList.isEmpty()) {
-                    return;
-                }
-                if (dataList.size() == 1 || !VersionHelper.isOrAbove1_20_3) { // 1.20~1.20.2 只支持一个服务器资源包
-                    ResourcePackDownloadData data = dataList.getFirst();
-                    player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
-                    player.addResourcePackUUID(data.uuid());
-                } else {
-                    List<Object> packets = new ArrayList<>();
-                    for (ResourcePackDownloadData data : dataList) {
-                        packets.add(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
-                        player.addResourcePackUUID(data.uuid());
-                    }
-                    player.sendPackets(packets, true);
-                }
+    public CompletableFuture<Boolean> sendPreparedResourcePacks(Player player) {
+        if (this.stopping.isDone() || !(player.platformPlayer() instanceof org.bukkit.entity.Player target) || !player.isOnline()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> send = this.prepareResourcePacks(player).thenCompose(packs -> {
+            if (this.stopping.isDone()) {
+                return CompletableFuture.completedFuture(false);
             }
+            return EntityTask.submit(this.plugin.scheduler().platform(), target, online -> {
+                if (this.stopping.isDone() || online != player.platformPlayer()) {
+                    return CompletableFuture.completedFuture(false);
+                }
+                return CompletableFuture.completedFuture(this.sendPacks(player, packs));
+            }, false);
         });
+        // 停服线程等待工作流结束时，已排队的实体任务可能不再执行。
+        return send.applyToEither(this.stopping, sent -> sent);
+    }
+
+    public void stopPendingSends() {
+        this.stopping.complete(false);
+    }
+
+    private boolean sendPacks(Player player, List<ResourcePackDownloadData> dataList) {
+        player.unloadCurrentResourcePack();
+        if (dataList.isEmpty()) {
+            return false;
+        }
+        if (dataList.size() == 1 || !VersionHelper.isOrAbove1_20_3) { // 1.20~1.20.2 只支持一个服务器资源包
+            ResourcePackDownloadData data = dataList.getFirst();
+            player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
+            player.addResourcePackUUID(data.uuid());
+        } else {
+            List<Object> packets = new ArrayList<>();
+            for (ResourcePackDownloadData data : dataList) {
+                packets.add(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
+                player.addResourcePackUUID(data.uuid());
+            }
+            player.sendPackets(packets, true);
+        }
+        return true;
     }
 
     @Override

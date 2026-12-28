@@ -10,4 +10,7 @@ public interface ChatFormattingProxy {
 
     @MethodInvoker(name = "valueOf", isStatic = true)
     Enum<?> valueOf(String name);
+
+    @MethodInvoker(name = "stripFormatting", isStatic = true)
+    String stripFormatting(String text);
 }
