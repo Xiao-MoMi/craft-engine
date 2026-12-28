@@ -4,12 +4,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.momirealms.craftengine.core.entity.EquipmentSlot;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
+import net.momirealms.craftengine.core.item.equipment.ModelBasedEquipment;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockInputException;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ResolvedItemBinding;
 import net.momirealms.craftengine.core.pack.bedrock.model.JavaModelResources;
 import net.momirealms.craftengine.core.pack.bedrock.texture.TextureData;
+import net.momirealms.craftengine.core.pack.equipment3d.BedrockArmor;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.ImageUtils;
 import net.momirealms.craftengine.core.util.Key;
@@ -55,62 +58,150 @@ final class BedrockEquipmentResources {
     private final JavaModelResources resources;
     private final Map<Key, JsonObject> definitions = new HashMap<>();
     private final Map<TextureKey, String> textures = new HashMap<>();
+    private final Map<ModelBasedEquipment, BedrockArmor> armor = new HashMap<>();
 
     BedrockEquipmentResources(JavaModelResources resources) {
         this.resources = resources;
     }
 
     Appearance resolve(ResolvedItemBinding entry, @Nullable String equipmentSlot, @Nullable Key asset, Path root) throws IOException {
-        if (asset == null) {
+        if (asset == null || equipmentSlot == null) {
             return Appearance.EMPTY;
         }
+        EquipmentSlot slot = EquipmentSlot.byId(equipmentSlot);
+        ModelBasedEquipment model = this.resources.armor(asset, slot);
+        BedrockArmor set = null;
+        Layer piece = null;
+        if (model != null) {
+            set = this.armor.computeIfAbsent(model, source -> BedrockArmor.write(source, root, this.resources.textures().rescale()));
+            JsonObject geometry = set.piece(slot);
+            if (geometry != null) {
+                piece = new Layer(Slot.valueOfPiece(slot), set.texture(), geometry);
+                if (slot != EquipmentSlot.CHEST || !set.hasWings()) {
+                    return new Appearance(List.of(piece));
+                }
+            } else if (!set.failed() && !(slot == EquipmentSlot.CHEST && set.hasWings())) {
+                TranslationManager.warn("resource_pack.equipment3d.failed", asset.asString(), model.blueprint().toString(), TranslationManager.message("resource_pack.equipment3d.no_bones"));
+            }
+            asset = ModelBasedEquipment.flatAsset(asset);
+        }
+
+        List<Layer> appearances = new ArrayList<>();
+        if (piece != null) {
+            appearances.add(piece);
+        }
+        JsonObject layers;
         try {
-            JsonObject definition = this.definitions.get(asset);
-            if (definition == null) {
-                try {
-                    definition = this.resources.pack().readJson("assets/" + asset.namespace() + "/equipment/" + asset.value() + ".json");
-                } catch (IOException | RuntimeException exception) {
-                    throw new BedrockInputException(exception);
-                }
-                if (definition == null) {
-                    throw new BedrockInputException("Missing equipment definition " + asset);
-                }
-                this.definitions.put(asset, definition);
+            layers = this.layers(asset, set != null);
+        } catch (BedrockInputException exception) {
+            if (set == null) {
+                throw exception;
             }
-            if (!definition.has("layers")) {
-                return Appearance.EMPTY;
-            }
-            if (!(definition.get("layers") instanceof JsonObject layers)) {
-                throw new BedrockInputException("Expected an object for layers in equipment " + asset);
-            }
-            Integer dye = dye(entry.clientProperties().components().get(DataComponentKeys.DYED_COLOR));
-            List<Layer> appearances = new ArrayList<>();
-            for (Slot slot : SLOTS) {
-                if (!slot.equipmentSlot.equals(equipmentSlot) || !layers.has(slot.layer)) {
-                    continue;
-                }
-                TextureKey key = new TextureKey(asset, slot.layer, dye);
-                String texture = this.textures.get(key);
-                if (texture == null) {
-                    if (!(layers.get(slot.layer) instanceof JsonArray parts)) {
-                        throw new BedrockInputException("Expected an array for layers." + slot.layer + " in equipment " + asset);
-                    }
-                    BufferedImage image = this.compose(parts, slot.layer, dye);
-                    texture = "textures/ce/equipment/" + asset.namespace() + '/' + asset.value() + '/' + slot.layer + (dye == null ? "_undyed" : "_" + Integer.toHexString(dye));
-                    ImageUtils.writePng(image, root.resolve(texture + ".png"));
-                    this.textures.put(key, texture);
-                }
-                appearances.add(new Layer(slot, texture));
-            }
-            return appearances.isEmpty() ? Appearance.EMPTY : new Appearance(List.copyOf(appearances));
-        } catch (BedrockResourceException exception) {
-            JsonElement equipment = entry.clientProperties().components().get(DataComponentKeys.EQUIPPABLE);
-            TranslationManager.warn("resource_pack.bedrock.item.armor_skipped", entry.bedrockId().asString(), equipment.toString(), exception.getLocalizedMessage());
+            warn(entry, exception);
+            layers = null;
+        }
+        if (layers == null && set == null) {
             return Appearance.EMPTY;
         }
+        Integer dye = dye(entry.clientProperties().components().get(DataComponentKeys.DYED_COLOR));
+        for (Slot target : SLOTS) {
+            if (!target.equipmentSlot.equals(equipmentSlot) || (piece != null && target == piece.slot)) {
+                continue;
+            }
+            // Chest armor and elytra can share an asset. A broken optional layer must not discard the other.
+            try {
+                TextureKey key = new TextureKey(asset, target.layer, dye);
+                Layer layer = this.flatLayer(key, target, layers, set, root, entry);
+                if (layer != null) {
+                    appearances.add(layer);
+                }
+            } catch (IOException | RuntimeException exception) {
+                if (set == null && !(exception instanceof BedrockResourceException)) {
+                    throw exception;
+                }
+                warn(entry, exception);
+                if (set == null) {
+                    return Appearance.EMPTY;
+                }
+            }
+        }
+        return appearances.isEmpty() ? Appearance.EMPTY : new Appearance(List.copyOf(appearances));
     }
 
-    BufferedImage compose(JsonArray layers, String layerType, @Nullable Integer dye) throws IOException {
+    private static void warn(ResolvedItemBinding entry, Exception exception) {
+        JsonElement equipment = entry.clientProperties().components().get(DataComponentKeys.EQUIPPABLE);
+        TranslationManager.warn("resource_pack.bedrock.item.armor_skipped", entry.bedrockId().asString(), equipment.toString(), exception.getLocalizedMessage());
+    }
+
+    @Nullable
+    private JsonObject layers(Key asset, boolean fallback) throws BedrockInputException {
+        JsonObject definition = this.definitions.get(asset);
+        if (definition == null) {
+            try {
+                definition = this.resources.pack().readJson("assets/" + asset.namespace() + "/equipment/" + asset.value() + ".json");
+            } catch (IOException | RuntimeException exception) {
+                throw new BedrockInputException(exception);
+            }
+            if (definition == null) {
+                if (fallback) {
+                    return null;
+                }
+                throw new BedrockInputException("Missing equipment definition " + asset);
+            }
+            this.definitions.put(asset, definition);
+        }
+        if (!definition.has("layers")) {
+            return null;
+        }
+        if (!(definition.get("layers") instanceof JsonObject layers)) {
+            throw new BedrockInputException("Expected an object for layers in equipment " + asset);
+        }
+        return layers;
+    }
+
+    @Nullable
+    private Layer flatLayer(
+            TextureKey key,
+            Slot slot,
+            @Nullable JsonObject layers,
+            @Nullable BedrockArmor set,
+            Path root,
+            ResolvedItemBinding entry
+    ) throws IOException {
+        String texture = this.textures.get(key);
+        if (texture == null) {
+            BufferedImage image = null;
+            if (layers != null && layers.has(slot.layer)) {
+                try {
+                    if (!(layers.get(slot.layer) instanceof JsonArray parts)) {
+                        throw new BedrockInputException("Expected an array for layers." + slot.layer + " in equipment " + key.asset);
+                    }
+                    image = this.compose(parts, slot.layer, key.dye, set != null);
+                } catch (IOException | RuntimeException exception) {
+                    if (set == null) {
+                        throw exception;
+                    }
+                    warn(entry, exception);
+                }
+            }
+            if (image == null && set != null) {
+                BufferedImage embedded = set.fallback(slot.layer);
+                if (embedded != null) {
+                    image = this.resources.textures().rescale().resize(embedded);
+                }
+            }
+            if (image == null) {
+                return null;
+            }
+            texture = "textures/ce/equipment/" + key.asset.namespace() + '/' + key.asset.value() + '/' + slot.layer + (key.dye == null ? "_undyed" : "_" + Integer.toHexString(key.dye));
+            ImageUtils.writePng(image, root.resolve(texture + ".png"));
+            this.textures.put(key, texture);
+        }
+        return new Layer(slot, texture, null);
+    }
+
+    @Nullable
+    private BufferedImage compose(JsonArray layers, String layerType, @Nullable Integer dye, boolean fallback) throws IOException {
         List<BufferedImage> images = new ArrayList<>(layers.size());
         boolean excluded = false;
         for (JsonElement element : layers) {
@@ -129,6 +220,10 @@ final class BedrockEquipmentResources {
             }
             BufferedImage image = data.image();
             boolean rectangular = !layerType.equals("horse_body");
+            // Mixed _2d assets can still reference the Java shader payload for layers without a fallback.
+            if (fallback && (data.isMissing() || BedrockArmor.isPacked(image))) {
+                return null;
+            }
             if (data.isMissing()) {
                 images.add(rectangular ? ImageUtils.resize(image, image.getWidth() * 2, image.getHeight()) : image);
                 continue;
@@ -192,12 +287,22 @@ final class BedrockEquipmentResources {
             this.visibility = visibility;
         }
 
-        boolean supportsTrim() {
-            return this == HELMET || this == CHESTPLATE || this == LEGGINGS || this == BOOTS;
+        static Slot valueOfPiece(EquipmentSlot slot) {
+            return switch (slot) {
+                case HEAD -> HELMET;
+                case CHEST -> CHESTPLATE;
+                case LEGS -> LEGGINGS;
+                case FEET -> BOOTS;
+                default -> throw new IllegalArgumentException("Unsupported armor slot " + slot);
+            };
         }
     }
 
-    record Layer(Slot slot, String texture) {
+    record Layer(Slot slot, String texture, @Nullable JsonObject model) {
+
+        boolean supportsTrim() {
+            return this.model == null && (this.slot == Slot.HELMET || this.slot == Slot.CHESTPLATE || this.slot == Slot.LEGGINGS || this.slot == Slot.BOOTS);
+        }
 
         String alias() {
             return "ce_equipment_" + this.slot.layer;
@@ -205,6 +310,9 @@ final class BedrockEquipmentResources {
 
         String condition() {
             String condition = "!(context.item_slot == 'main_hand' || context.item_slot == 'off_hand') && !query.is_owner_identifier_any('geyser:item_display', 'geyser:block_display')";
+            if (this.model != null) {
+                return condition + " && !query.is_baby";
+            }
             return this.slot == Slot.WOLF ? condition + " && query.is_owner_identifier_any('minecraft:wolf') && !query.is_baby" : condition;
         }
     }
@@ -229,7 +337,14 @@ final class BedrockEquipmentResources {
             }
         }
 
-        void addResources(String prefix, JsonObject textures, JsonObject geometries, JsonObject controllers, JsonArray active) {
+        void addResources(
+                String prefix,
+                JsonObject textures,
+                JsonObject geometries,
+                JsonArray models,
+                JsonObject controllers,
+                JsonArray active
+        ) {
             for (Layer layer : this.layers) {
                 if (layer.slot.geometry == null) {
                     continue;
@@ -237,8 +352,13 @@ final class BedrockEquipmentResources {
                 String alias = layer.alias();
                 textures.addProperty(alias, layer.texture);
                 textures.addProperty("ce_equipment_glint", "textures/misc/enchanted_actor_glint");
-                geometries.addProperty(alias, layer.slot.geometry);
-                if (layer.slot.supportsTrim()) {
+                if (layer.model != null) {
+                    models.add(layer.model);
+                    geometries.addProperty(alias, layer.model.getAsJsonObject("description").get("identifier").getAsString());
+                } else {
+                    geometries.addProperty(alias, layer.slot.geometry);
+                }
+                if (layer.supportsTrim()) {
                     // 客户端以 default 贴图合成 trim_path；护腿必须使用内层纹饰 UV，不能从自定义物品 ID 推断。
                     textures.addProperty("default", layer.texture);
                     geometries.addProperty("default", layer.slot.geometry);
@@ -254,7 +374,7 @@ final class BedrockEquipmentResources {
                 materials.add(material);
                 controller.add("materials", materials);
                 JsonArray textureList = new JsonArray();
-                textureList.add(layer.slot.supportsTrim() ? "variable.has_trim ? variable.trim_path : Texture." + alias : "Texture." + alias);
+                textureList.add(layer.supportsTrim() ? "variable.has_trim ? variable.trim_path : Texture." + alias : "Texture." + alias);
                 textureList.add("Texture.ce_equipment_glint");
                 controller.add("textures", textureList);
                 String name = "controller.render." + prefix + '.' + alias;

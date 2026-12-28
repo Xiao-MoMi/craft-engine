@@ -124,7 +124,14 @@ public final class BedrockItem3DAttachables {
             this.renderControllers.add(name, controller);
             this.activeControllers.add(name);
         }
-        this.equipmentAppearance.addResources(this.prefix, this.textureNames, this.geometryNames, this.renderControllers, this.activeControllers);
+        this.equipmentAppearance.addResources(
+                this.prefix,
+                this.textureNames,
+                this.geometryNames,
+                this.geometries,
+                this.renderControllers,
+                this.activeControllers
+        );
         this.assets.entityGeometries(this.id, this.geometries, this.geometryNames);
         this.assets.controllers(this.id, this.renderControllers, this.activeControllers);
     }

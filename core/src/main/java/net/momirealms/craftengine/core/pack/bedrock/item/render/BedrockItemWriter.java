@@ -34,7 +34,7 @@ public final class BedrockItemWriter {
     }
 
     public List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemGenerationContext context, int limit, boolean exclusiveBone) throws IOException {
-        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources.models(), limit);
+        BedrockItemPresentation.Plan plan = BedrockItemPresentation.plan(entry, this.resources, limit);
         List<GeneratedItemVariant> variants;
         context.assets().beginItem();
         try {

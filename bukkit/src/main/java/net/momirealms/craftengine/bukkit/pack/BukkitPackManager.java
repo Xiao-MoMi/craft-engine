@@ -58,6 +58,7 @@ public final class BukkitPackManager extends AbstractPackManager implements List
 
     @Override
     protected BedrockPackPlan prepareBedrockPack(JavaModelResources resources) throws IOException {
+        resources.indexArmor(this.plugin.itemManager().equipments().values());
         ItemRegistrationPlan items = this.planItems(resources);
         WorldBlockPlan blocks = BukkitWorldBlockSources.plan(this.plugin, resources.blockModels());
         return new BedrockPackPlan(items, blocks, this.collectNativeModels(), this.plugin.blockManager().soundReplacements());
