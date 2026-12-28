@@ -26,8 +26,10 @@ import static net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModelJ
 import static net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModelJson.vector;
 
 final class BedrockArmorGeometry {
-    private static final Bone[] BONES = Bone.values();
+    private static final Bone[] HUMANOID = {Bone.ROOT, Bone.WAIST, Bone.BODY, Bone.HEAD, Bone.RIGHT_ARM, Bone.LEFT_ARM, Bone.RIGHT_LEG, Bone.LEFT_LEG};
+    private static final Bone[] WINGS = {Bone.WING_BODY, Bone.LEFT_WING, Bone.RIGHT_WING, Bone.LEFT_WING_MODEL, Bone.RIGHT_WING_MODEL};
     private final Equipment3DModel model;
+    private final boolean wings;
     private final EquipmentSlot slot;
     private final BedrockArmorAtlas atlas;
     private final Map<Bone, JsonArray> cubes = new EnumMap<>(Bone.class);
@@ -36,14 +38,15 @@ final class BedrockArmorGeometry {
 
     private BedrockArmorGeometry(Equipment3DModel model, EquipmentSlot slot, BedrockArmorAtlas atlas) {
         this.model = model;
+        this.wings = model.type().equals("wings");
         this.slot = slot;
         this.atlas = atlas;
-        this.inferBodyPivot = (slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS) && !model.pivots().containsKey(Bone.BODY.part);
+        this.inferBodyPivot = !this.wings && (slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS) && !model.pivots().containsKey(Bone.BODY.part);
     }
 
     @Nullable
     static JsonObject create(Equipment3DModel model, EquipmentSlot slot, BedrockArmorAtlas atlas, String identifier) {
-        if (!model.type().equals("humanoid")) {
+        if (!model.type().equals("humanoid") && !(slot == EquipmentSlot.CHEST && model.type().equals("wings"))) {
             return null;
         }
         BedrockArmorGeometry geometry = new BedrockArmorGeometry(model, slot, atlas);
@@ -76,6 +79,13 @@ final class BedrockArmorGeometry {
 
     @Nullable
     private Bone bone(int part) {
+        if (this.wings) {
+            return switch (part) {
+                case 0 -> Bone.RIGHT_WING_MODEL;
+                case 1 -> Bone.LEFT_WING_MODEL;
+                default -> null;
+            };
+        }
         return switch (this.slot) {
             case HEAD -> part == 1 ? Bone.HEAD : null;
             case CHEST -> switch (part) {
@@ -178,9 +188,9 @@ final class BedrockArmorGeometry {
         }
         JsonArray bones = new JsonArray();
         double radius = 16;
-        for (Bone bone : BONES) {
+        for (Bone bone : this.wings ? WINGS : HUMANOID) {
             JsonArray geometry = this.cubes.get(bone);
-            if (geometry == null && bone != Bone.ROOT && bone != Bone.WAIST && bone != Bone.BODY) {
+            if (geometry == null && !this.wings && bone != Bone.ROOT && bone != Bone.WAIST && bone != Bone.BODY) {
                 continue;
             }
             JsonObject node = new JsonObject();
@@ -188,12 +198,16 @@ final class BedrockArmorGeometry {
             if (bone.parent != null) {
                 node.addProperty("parent", bone.parent.name);
             }
-            node.add("pivot", vector(bone.x, bone.y, 0));
+            // 原版动画将翼深度放大两倍。子骨骼绕翼盒中心压回一半，避免旋转方块变形。
+            node.add("pivot", vector(bone.x, bone.y, this.wings && bone.part >= 0 ? 1 : 0));
             if (geometry != null) {
                 radius = Math.max(radius, this.attach(bone, geometry));
                 node.add("cubes", geometry);
             }
             bones.add(node);
+        }
+        if (this.wings) {
+            radius = (radius + 8) * 1.067;
         }
         JsonObject description = new JsonObject();
         description.addProperty("identifier", identifier);
@@ -280,7 +294,12 @@ final class BedrockArmorGeometry {
         RIGHT_ARM("rightArm", BODY, 2, -5, 22),
         LEFT_ARM("leftArm", BODY, 3, 5, 22),
         RIGHT_LEG("rightLeg", ROOT, 4, -1.9, 12),
-        LEFT_LEG("leftLeg", ROOT, 5, 1.9, 12);
+        LEFT_LEG("leftLeg", ROOT, 5, 1.9, 12),
+        WING_BODY("body", null, -1, 0, 24),
+        LEFT_WING("left_wing", WING_BODY, -1, 0, 24),
+        RIGHT_WING("right_wing", WING_BODY, -1, 0, 24),
+        LEFT_WING_MODEL("ce_left_wing", LEFT_WING, 1, 0, 20),
+        RIGHT_WING_MODEL("ce_right_wing", RIGHT_WING, 0, 0, 20);
 
         private final String name;
         private final Bone parent;

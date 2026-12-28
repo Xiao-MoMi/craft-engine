@@ -24,7 +24,8 @@ public final class BedrockArmor {
     private final String texture;
     private final Map<EquipmentSlot, JsonObject> pieces = new EnumMap<>(EquipmentSlot.class);
     private final Map<String, Equipment3DModel.Texture> fallbacks = new HashMap<>();
-    private boolean wings;
+    private boolean hasWings;
+    private Wings wings;
     private boolean failed;
 
     private BedrockArmor(Key id) {
@@ -33,32 +34,44 @@ public final class BedrockArmor {
 
     public static BedrockArmor write(ModelBasedEquipment equipment, Path root, BedrockTextureRescaleSettings rescale) {
         BedrockArmor armor = new BedrockArmor(equipment.assetId());
+        List<Equipment3DModel> models;
         try {
             JsonObject source = GsonHelper.readJsonObjectFromFile(equipment.blueprint());
             if (source == null) {
                 throw new IOException(TranslationManager.message("resource_pack.equipment3d.invalid_project"));
             }
-            List<Equipment3DModel> models = Equipment3DModel.parse(source);
-            armor.wings = models.stream().anyMatch(model -> model.type().equals("wings"));
-            for (Equipment3DModel model : models) {
-                if (model.type().equals("humanoid")) {
+            models = Equipment3DModel.parse(source);
+        } catch (IOException | RuntimeException exception) {
+            armor.fail(equipment, exception);
+            return armor;
+        }
+        for (Equipment3DModel model : models) {
+            if (model.type().equals("humanoid") || model.type().equals("wings")) {
+                try {
                     armor.convert(model, equipment, root, rescale);
-                    break;
+                } catch (IOException | RuntimeException exception) {
+                    if (model.type().equals("humanoid")) {
+                        armor.pieces.clear();
+                    }
+                    armor.fail(equipment, exception);
                 }
             }
-        } catch (IOException | RuntimeException exception) {
-            armor.failed = true;
-            armor.pieces.clear();
-            String reason = exception.getLocalizedMessage();
-            TranslationManager.warn("resource_pack.equipment3d.failed", equipment.assetId().asString(), equipment.blueprint().toString(), reason == null ? exception.getClass().getSimpleName() : reason);
         }
         return armor;
     }
 
+    private void fail(ModelBasedEquipment equipment, Exception exception) {
+        this.failed = true;
+        String reason = exception.getLocalizedMessage();
+        TranslationManager.warn("resource_pack.equipment3d.failed", equipment.assetId().asString(), equipment.blueprint().toString(), reason == null ? exception.getClass().getSimpleName() : reason);
+    }
+
     private void convert(Equipment3DModel model, ModelBasedEquipment equipment, Path root, BedrockTextureRescaleSettings rescale) throws IOException {
         // Keep the embedded flat layers available even if the 3D atlas cannot be decoded.
+        boolean wings = model.type().equals("wings");
+        this.hasWings |= wings;
         Map<String, Integer> indices = Equipment3DTextures.indexTextures(model.textures());
-        for (String layer : List.of("humanoid", "humanoid_leggings")) {
+        for (String layer : wings ? List.of("wings") : List.of("humanoid", "humanoid_leggings")) {
             int index = Equipment3DTextures.fallbackIndex(indices, layer);
             if (index >= 0) {
                 this.fallbacks.put(layer, model.textures().get(index));
@@ -67,6 +80,18 @@ public final class BedrockArmor {
         BedrockArmorAtlas atlas = BedrockArmorAtlas.create(model);
         if (atlas == null) {
             throw new IOException(TranslationManager.message("resource_pack.equipment3d.texture.no_base"));
+        }
+        if (wings) {
+            Key id = equipment.assetId();
+            String texture = "textures/ce/elytra3d/" + id.namespace() + "/" + id.value();
+            String identifier = "geometry.ce.elytra3d." + ResourcePackUtils.bedrockResourceIdentifier(id);
+            JsonObject geometry = BedrockArmorGeometry.create(model, EquipmentSlot.CHEST, atlas, identifier);
+            if (geometry == null) {
+                throw new IOException(TranslationManager.message("resource_pack.equipment3d.no_bones"));
+            }
+            ImageUtils.writePng(rescale.resize(atlas.image()), root.resolve(texture + ".png"));
+            this.wings = new Wings(texture, geometry);
+            return;
         }
         for (Equipment3DProfile.Piece piece : model.profile().pieces()) {
             EquipmentSlot slot = Equipment3DPackGenerator.slot(piece.pieceKey());
@@ -91,7 +116,15 @@ public final class BedrockArmor {
     }
 
     public boolean hasWings() {
+        return this.hasWings;
+    }
+
+    @Nullable
+    public Wings wings() {
         return this.wings;
+    }
+
+    public record Wings(String texture, JsonObject geometry) {
     }
 
     public boolean failed() {

@@ -80,7 +80,18 @@ final class BedrockEquipmentResources {
                 if (slot != EquipmentSlot.CHEST || !set.hasWings()) {
                     return new Appearance(List.of(piece));
                 }
-            } else if (!set.failed() && !(slot == EquipmentSlot.CHEST && set.hasWings())) {
+            }
+            BedrockArmor.Wings wings = slot == EquipmentSlot.CHEST ? set.wings() : null;
+            if (wings != null) {
+                Layer wingLayer = new Layer(Slot.WINGS, wings.texture(), wings.geometry());
+                if (piece != null) {
+                    return new Appearance(List.of(piece, wingLayer));
+                }
+                if (!set.failed()) {
+                    return new Appearance(List.of(wingLayer));
+                }
+                piece = wingLayer;
+            } else if (piece == null && !set.failed()) {
                 TranslationManager.warn("resource_pack.equipment3d.failed", asset.asString(), model.blueprint().toString(), TranslationManager.message("resource_pack.equipment3d.no_bones"));
             }
             asset = ModelBasedEquipment.flatAsset(asset);
@@ -326,9 +337,8 @@ final class BedrockEquipmentResources {
                     case HORSE -> animals.registerHorse(id, layer.texture);
                     case WOLF -> animals.enableWolf();
                     case WINGS -> {
-                        // 鞘翅贴图绑定到已生成的物品 ID，供客户端切换穿戴外观
                         if (generated) {
-                            elytra.register(id, layer.texture);
+                            elytra.register(id, layer);
                         }
                     }
                     default -> {
@@ -410,6 +420,9 @@ final class BedrockEquipmentResources {
                     JsonObject selected = new JsonObject();
                     selected.addProperty("ce_elytra_controller", layer.condition());
                     scripts.getAsJsonArray("animate").add(selected);
+                    if (layer.model != null) {
+                        BedrockElytraEquipment.addScaleAnimation(animations, scripts, layer.condition());
+                    }
                 }
             }
             if (!parentSetup.isEmpty()) {
