@@ -25,7 +25,6 @@ import net.momirealms.craftengine.core.pack.workflow.PackWorkflowSequence;
 import net.momirealms.craftengine.core.painting.PaintingManager;
 import net.momirealms.craftengine.core.plugin.classpath.ClassPathAppender;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
-import net.momirealms.craftengine.core.plugin.command.sender.SenderFactory;
 import net.momirealms.craftengine.core.plugin.compatibility.CompatibilityManager;
 import net.momirealms.craftengine.core.plugin.compatibility.PluginTaskRegistry;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -97,7 +96,6 @@ public abstract class CraftEngine implements Plugin {
     protected WorldManager worldManager;
     protected FurnitureManager furnitureManager;
     protected CraftEngineCommandManager commandManager;
-    protected SenderFactory<? extends Plugin, ?> senderFactory;
     protected TemplateManager templateManager;
     protected ItemBrowserManager itemBrowserManager;
     protected GuiManager guiManager;
@@ -676,7 +674,6 @@ public abstract class CraftEngine implements Plugin {
         if (this.scheduler != null) this.scheduler.shutdownExecutor();
         if (this.storageManager != null) this.storageManager.close();
         if (this.commandManager != null) this.commandManager.unregisterFeatures();
-        if (this.senderFactory != null) this.senderFactory.close();
         if (this.dependencyManager != null) this.dependencyManager.close();
         this.isStopping = false;
         this.isDisabled = true;
@@ -877,12 +874,6 @@ public abstract class CraftEngine implements Plugin {
     @Override
     public RecipeManager recipeManager() {
         return this.recipeManager;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public <P extends Plugin, C> SenderFactory<P, C> senderFactory() {
-        return (SenderFactory<P, C>) this.senderFactory;
     }
 
     @Override

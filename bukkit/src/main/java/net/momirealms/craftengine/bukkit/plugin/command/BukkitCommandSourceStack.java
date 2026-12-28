@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin.command;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
@@ -9,9 +10,9 @@ import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.ComponentUtils;
 import net.momirealms.craftengine.bukkit.util.EntityUtils;
 import net.momirealms.craftengine.core.plugin.command.CommandSourceStack;
-import net.momirealms.craftengine.core.plugin.command.sender.Sender;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.WorldPosition;
+import net.momirealms.craftengine.proxy.adventure.audience.AudienceProxy;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.command.VanillaCommandWrapperProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.CommandSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.commands.CommandSourceStackProxy;
@@ -19,11 +20,16 @@ import net.momirealms.craftengine.proxy.minecraft.commands.arguments.EntityAncho
 import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec2Proxy;
 import net.momirealms.craftengine.proxy.minecraft.world.phys.Vec3Proxy;
+import org.bukkit.Bukkit;
+import org.bukkit.block.Block;
 import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.ProxiedCommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.minecart.CommandMinecart;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -31,11 +37,19 @@ import java.util.Locale;
 public final class BukkitCommandSourceStack implements CommandSourceStack {
     private final Object handle;
     private final @Nullable CommandSender sender;
-    private Sender feedback;
+    private final @Nullable CommandSender caller;
+    private final @Nullable Block senderBlock;
 
     private BukkitCommandSourceStack(Object handle, @Nullable CommandSender sender) {
         this.handle = handle;
         this.sender = sender;
+        CommandSender caller = sender;
+        while (caller instanceof ProxiedCommandSender proxy) {
+            caller = proxy.getCaller();
+        }
+        this.caller = caller;
+        // execute 可以改变执行位置，在异步回调前保留命令方块的实际位置。
+        this.senderBlock = VersionHelper.hasFoliaPatch && caller instanceof BlockCommandSender block ? block.getBlock() : null;
     }
 
     public static BukkitCommandSourceStack fromNative(Object handle) {
@@ -136,15 +150,32 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
     }
 
     public void runForSender(Runnable task) {
-        AbstractBukkitExecutor executor = BukkitCraftEngine.instance().scheduler().platform();
-        CommandSender owner = this.sender;
-        while (owner instanceof ProxiedCommandSender proxy) {
-            owner = proxy.getCaller();
+        if (this.isSenderThread()) {
+            task.run();
+        } else {
+            this.scheduleForSender(task);
         }
-        if (owner instanceof Entity entity) {
+    }
+
+    private boolean isSenderThread() {
+        if (!VersionHelper.hasFoliaPatch) {
+            return Bukkit.isPrimaryThread();
+        }
+        if (this.caller instanceof Entity entity) {
+            return Bukkit.isOwnedByCurrentRegion(entity);
+        }
+        if (this.senderBlock != null) {
+            return Bukkit.isOwnedByCurrentRegion(this.senderBlock);
+        }
+        return Bukkit.isGlobalTickThread();
+    }
+
+    private void scheduleForSender(Runnable task) {
+        AbstractBukkitExecutor executor = BukkitCraftEngine.instance().scheduler().platform();
+        if (this.caller instanceof Entity entity) {
             executor.run(task, null, entity);
-        } else if (owner instanceof BlockCommandSender block) {
-            executor.run(task, block.getBlock().getLocation());
+        } else if (this.senderBlock != null) {
+            executor.run(task, this.senderBlock.getWorld(), this.senderBlock.getX() >> 4, this.senderBlock.getZ() >> 4);
         } else {
             executor.execute(task);
         }
@@ -152,21 +183,47 @@ public final class BukkitCommandSourceStack implements CommandSourceStack {
 
     @Override
     public void sendMessage(Component message) {
-        if (this.sender == null || CommandSourceStackProxy.INSTANCE.isSilent(this.handle)) {
+        CommandSender caller = this.caller;
+        if (caller == null || CommandSourceStackProxy.INSTANCE.isSilent(this.handle) || message.equals(Component.empty())) {
             return;
         }
-        if (this.feedback == null) {
-            this.feedback = BukkitCraftEngine.instance().senderFactory().wrap(this.sender);
+        if (caller instanceof ConsoleCommandSender || caller instanceof RemoteConsoleCommandSender || this.isSenderThread()) {
+            this.sendFeedback(caller, message);
+        } else {
+            this.scheduleForSender(() -> this.sendFeedback(caller, message));
         }
-        this.feedback.sendMessage(message, true);
+    }
+
+    private void sendFeedback(CommandSender caller, Component message) {
+        if (caller instanceof Player player) {
+            BukkitServerPlayer serverPlayer = BukkitAdaptor.adapt(player);
+            if (serverPlayer != null) {
+                serverPlayer.sendMessage(message, false);
+            }
+        } else if (caller instanceof BlockCommandSender || caller instanceof CommandMinecart) {
+            Object source = CommandSourceStackProxy.INSTANCE.getSource(this.handle);
+            CommandSourceProxy.INSTANCE.sendSystemMessage(source, ComponentUtils.adventureToMinecraft(message));
+        } else if (VersionHelper.hasPaperPatch && caller instanceof ConsoleCommandSender) {
+            AudienceProxy.INSTANCE.sendMessage(caller, ComponentUtils.adventureToPaperAdventure(message));
+        } else {
+            caller.sendMessage(LegacyComponentSerializer.legacySection().serialize(message));
+        }
     }
 
     @Override
     public void broadcastToAdmins(Component message) {
-        CommandSourceStackProxy stack = CommandSourceStackProxy.INSTANCE;
-        if (stack.isSilent(this.handle) || message.equals(Component.empty())) {
+        if (CommandSourceStackProxy.INSTANCE.isSilent(this.handle) || message.equals(Component.empty())) {
             return;
         }
+        if (this.isSenderThread()) {
+            this.broadcastFeedback(message);
+        } else {
+            this.scheduleForSender(() -> this.broadcastFeedback(message));
+        }
+    }
+
+    private void broadcastFeedback(Component message) {
+        CommandSourceStackProxy stack = CommandSourceStackProxy.INSTANCE;
         Object source = stack.getSource(this.handle);
         if (!CommandSourceProxy.INSTANCE.shouldInformAdmins(source)) {
             return;
