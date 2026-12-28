@@ -2,11 +2,15 @@ package net.momirealms.craftengine.core.pack.equipment3d;
 
 import com.google.gson.JsonObject;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DProfile.Piece;
+import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
+import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
-record Equipment3DModel(
+public record Equipment3DModel(
         Equipment3DProfile profile,
         boolean grouped,
         List<Texture> textures,
@@ -16,11 +20,34 @@ record Equipment3DModel(
         double[] headPivot,
         int skippedNonCube
 ) {
+    public static List<Equipment3DModel> read(Path blueprint) throws IOException {
+        JsonObject source = GsonHelper.readJsonObjectFromFile(blueprint);
+        if (source == null) {
+            throw new IllegalArgumentException(TranslationManager.message("resource_pack.equipment3d.invalid_project"));
+        }
+        return parse(source);
+    }
+
+    public static Map<String, Texture> fallbackTextures(List<Equipment3DModel> models) {
+        List<Texture> textures = models.getFirst().textures;
+        Map<String, Integer> indices = Equipment3DTextures.indexTextures(textures);
+        Map<String, Texture> fallbacks = new HashMap<>();
+        for (Equipment3DModel model : models) {
+            for (Piece piece : model.profile.pieces()) {
+                int index = Equipment3DTextures.fallbackIndex(indices, piece.layer());
+                if (index >= 0) {
+                    fallbacks.put(piece.layer(), textures.get(index));
+                }
+            }
+        }
+        return fallbacks;
+    }
+
     static List<Equipment3DModel> parse(JsonObject root) {
         return new Equipment3DModelParser(root).parse();
     }
 
-    String type() {
+    public String type() {
         return this.profile.type();
     }
 
@@ -47,7 +74,7 @@ record Equipment3DModel(
         return false;
     }
 
-    record Texture(
+    public record Texture(
             int index,
             String name,
             @Nullable String source,
@@ -55,12 +82,15 @@ record Equipment3DModel(
             int uvHeight,
             @Nullable JsonObject mcmeta
     ) {
+        public boolean isBase() {
+            return Equipment3DTextures.isBase(this.name);
+        }
     }
 
-    sealed interface Node permits Group, Cube {
+    public sealed interface Node permits Group, Cube {
     }
 
-    record Group(
+    public record Group(
             String name,
             int part,
             int taggedPart,
@@ -72,8 +102,8 @@ record Equipment3DModel(
     ) implements Node {
     }
 
-    record Transform(double[] scale, double[] offset) {
-        static final Transform IDENTITY = new Transform(new double[]{1, 1, 1}, new double[3]);
+    public record Transform(double[] scale, double[] offset) {
+        public static final Transform IDENTITY = new Transform(new double[]{1, 1, 1}, new double[3]);
 
         double[] point(double[] point) {
             return this.delta(point, this.offset);
@@ -88,7 +118,7 @@ record Equipment3DModel(
         }
     }
 
-    record Cube(
+    public record Cube(
             String name,
             double[] from,
             double[] to,
@@ -100,7 +130,7 @@ record Equipment3DModel(
     ) implements Node {
     }
 
-    record FaceDef(double[] uv, int texture, int rotation) {
+    public record FaceDef(double[] uv, int texture, int rotation) {
         double[][] coordinates(Texture texture) {
             double u1 = this.uv[0] / texture.uvWidth;
             double u2 = this.uv[2] / texture.uvWidth;
@@ -130,7 +160,7 @@ record Equipment3DModel(
     ) {
     }
 
-    static boolean nonZero(double[] vector) {
+    public static boolean nonZero(double[] vector) {
         return Math.abs(vector[0]) > 1e-9 || Math.abs(vector[1]) > 1e-9 || Math.abs(vector[2]) > 1e-9;
     }
 

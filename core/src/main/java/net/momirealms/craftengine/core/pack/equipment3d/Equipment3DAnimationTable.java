@@ -1,11 +1,11 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Frame;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Step;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAtlas.Quad;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAtlas.Region;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Animation;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Frame;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Mask;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Step;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;

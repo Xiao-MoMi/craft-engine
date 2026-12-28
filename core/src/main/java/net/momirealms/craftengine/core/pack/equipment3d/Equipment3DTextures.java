@@ -1,8 +1,8 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Frame;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Step;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.util.GsonHelper;
@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.*;
 
 final class Equipment3DTextures {
-    private static final int SHADER_CLOCK_PERIOD = 24000;
     private static final int FALLBACK_MARKER = 0xfc0b2d0e;
     private static final int NEIGHBOUR_FALLBACK_MARKER = 0xfb0b2d0e;
     private final Key id;
@@ -163,14 +162,9 @@ final class Equipment3DTextures {
     }
 
     private Animation parseAnimation(int index, JsonObject config) {
-        Equipment3DImage image = this.images[index];
         String name = this.textures.get(index).name();
-        // 未指定帧尺寸时按短边切成方形，只指定一边时另一边取整张贴图的尺寸
-        int shortSide = Math.min(image.width(), image.height());
-        int frameWidth = positive(config.get("width"), config.has("height") ? image.width() : shortSide, name);
-        int frameHeight = positive(config.get("height"), config.has("width") ? image.height() : shortSide, name);
-        List<Frame> frames = this.split(index, frameWidth, frameHeight);
-        List<Step> steps = parseSteps(config, frames.size(), name);
+        List<Frame> frames = Equipment3DAnimation.animationFrames(this.images[index], config, name);
+        List<Step> steps = Equipment3DAnimation.parseSteps(config, frames.size(), name);
 
         // 播放顺序可以跳帧或重复，静态预览和遮罩都要跟随实际播放的第一帧
         int firstFrame = steps.getFirst().frame();
@@ -180,7 +174,7 @@ final class Equipment3DTextures {
         List<Frame> emissive = this.maskFrames(emissiveIndex, frames, firstFrame);
         List<Frame> tint = tintIndex == emissiveIndex ? emissive : this.maskFrames(tintIndex, frames, firstFrame);
         int duration = steps.getLast().end();
-        if (SHADER_CLOCK_PERIOD % duration != 0) {
+        if (Equipment3DAnimation.SHADER_CLOCK_PERIOD % duration != 0) {
             this.warn("resource_pack.equipment3d.animation.clock_reset", name);
         }
         return new Animation(
@@ -193,116 +187,18 @@ final class Equipment3DTextures {
         );
     }
 
-    private static List<Step> parseSteps(JsonObject config, int frameCount, String name) {
-        int defaultTime = positive(config.get("frametime"), 1, name);
-        JsonArray order = config.get("frames") instanceof JsonArray array ? array : null;
-        int count = order == null ? frameCount : order.size();
-        if (count == 0 || count > SHADER_CLOCK_PERIOD) {
-            throw new IllegalArgumentException("The animation sequence of '" + name + "' must contain between 1 and 24000 entries");
-        }
-        List<Step> steps = new ArrayList<>(count);
-        int endTick = 0;
-        for (int i = 0; i < count; i++) {
-            int frame = i;
-            int time = defaultTime;
-            if (order != null) {
-                JsonElement value = order.get(i);
-                if (value instanceof JsonObject entry) {
-                    time = positive(entry.get("time"), defaultTime, name);
-                    value = entry.get("index");
-                }
-                if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || value.getAsDouble() != value.getAsInt()) {
-                    throw new IllegalArgumentException("Frame indices in the animation of '" + name + "' must be integers");
-                }
-                frame = value.getAsInt();
-            }
-            if (frame < 0 || frame >= frameCount || time > SHADER_CLOCK_PERIOD - endTick) {
-                throw new IllegalArgumentException("The animation of '" + name + "' has an out-of-range frame index or lasts longer than 24000 ticks");
-            }
-            // 着色器按累计结束时间查找当前帧，最后一步的结束时间就是动画周期
-            endTick += time;
-            steps.add(new Step(frame, endTick));
-        }
-        return steps;
-    }
-
-    private static int positive(JsonElement value, int fallback, String name) {
-        if (value == null) {
-            return fallback;
-        }
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || value.getAsInt() < 1 || value.getAsInt() != value.getAsDouble()) {
-            throw new IllegalArgumentException("Frame dimensions and durations in the animation of '" + name + "' must be positive integers");
-        }
-        return value.getAsInt();
-    }
-
     @Nullable
     private List<Frame> maskFrames(int index, List<Frame> frames, int first) {
         if (index < 0) {
             return null;
         }
         Frame base = frames.getFirst();
-        List<Frame> masks = this.split(index, base.width(), base.height());
+        List<Frame> masks = Equipment3DAnimation.split(this.images[index], base.width(), base.height(), this.textures.get(index).name());
         if (masks.size() != 1 && masks.size() != frames.size()) {
             throw new IllegalArgumentException(TranslationManager.message("resource_pack.equipment3d.texture.mask_frames", this.textures.get(index).name(), Integer.toString(frames.size())));
         }
         this.snapshots[index] = masks.get(masks.size() == 1 ? 0 : first).snapshot();
         return masks;
-    }
-
-    private List<Frame> split(int index, int width, int height) {
-        Equipment3DImage image = this.images[index];
-        int count = (image.width() / width) * (image.height() / height);
-        if (image.width() % width != 0 || image.height() % height != 0 || count > 65536) {
-            throw new IllegalArgumentException("The frame dimensions do not divide the texture '" + this.textures.get(index).name() + "' evenly, or it contains more than 65536 frames");
-        }
-        if (count == 1) {
-            return List.of(new Frame(image, 0, width, height));
-        }
-        List<Frame> frames = new ArrayList<>(count);
-        for (int y = 0; y < image.height(); y += height) {
-            for (int x = 0; x < image.width(); x += width) {
-                frames.add(new Frame(image, y * image.width() + x, width, height));
-            }
-        }
-        return frames;
-    }
-
-    record Frame(Equipment3DImage source, int offset, int width, int height) {
-        Frame(Equipment3DImage image) {
-            this(image, 0, image.width(), image.height());
-        }
-
-        private boolean visible(int x, int y) {
-            return this.source.pixels()[this.offset + y * this.source.width() + x] >>> 24 != 0;
-        }
-
-        private Equipment3DImage snapshot() {
-            if (this.width == this.source.width() && this.height == this.source.height()) {
-                return this.source;
-            }
-            int[] pixels = new int[this.width * this.height];
-            this.copyTo(pixels, 0);
-            return new Equipment3DImage(this.width, this.height, pixels);
-        }
-
-        void copyTo(int[] output, int start) {
-            int stride = this.source.width();
-            if (this.width == stride) {
-                System.arraycopy(this.source.pixels(), this.offset, output, start, this.width * this.height);
-                return;
-            }
-            for (int y = 0; y < this.height; y++) {
-                System.arraycopy(this.source.pixels(), this.offset + y * stride, output, start + y * this.width, this.width);
-            }
-        }
-
-        void copyFlipped(int[] output, int stride, int top) {
-            for (int y = 0; y < this.height; y++) {
-                int row = this.offset + (this.height - 1 - y) * this.source.width();
-                System.arraycopy(this.source.pixels(), row, output, (top + y) * stride, this.width);
-            }
-        }
     }
 
     // 着色器只判断像素是否透明，每个像素用两位分别记录发光和染色，相同的遮罩可共用图集中的行
@@ -361,9 +257,6 @@ final class Equipment3DTextures {
         public boolean equals(Object obj) {
             return obj instanceof Mask other && this.width == other.width && this.height == other.height && Arrays.equals(this.bits, other.bits);
         }
-    }
-
-    record Step(int frame, int end) {
     }
 
     record Animation(

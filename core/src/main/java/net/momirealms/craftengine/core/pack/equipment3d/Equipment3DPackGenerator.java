@@ -1,7 +1,6 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
 import com.google.gson.JsonIOException;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
 import net.momirealms.craftengine.core.entity.EquipmentSlot;
@@ -13,7 +12,6 @@ import net.momirealms.craftengine.core.pack.mcmeta.Overlay;
 import net.momirealms.craftengine.core.pack.revision.Revision;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
-import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.MinecraftVersion;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
@@ -121,14 +119,6 @@ public final class Equipment3DPackGenerator {
         return this.root.resolve(overlay.directory());
     }
 
-    private static List<Equipment3DModel> readModels(Path blueprint) throws IOException {
-        JsonObject source = GsonHelper.readJsonObjectFromFile(blueprint);
-        if (source == null) {
-            throw new IllegalArgumentException(TranslationManager.message("resource_pack.equipment3d.invalid_project"));
-        }
-        return Equipment3DModel.parse(source);
-    }
-
     private static boolean helmetAsArmor(List<Equipment3DModel> models, boolean exportHelmetAsArmor) {
         return exportHelmetAsArmor || models.stream().anyMatch(model -> model.type().equals("humanoid_baby"));
     }
@@ -139,9 +129,9 @@ public final class Equipment3DPackGenerator {
         }
         try {
             // 服务器可能使用外部生成的资源包，加载装备时直接检查蓝图，无需解码 PNG
-            List<Equipment3DModel> models = readModels(blueprint);
+            List<Equipment3DModel> models = Equipment3DModel.read(blueprint);
             boolean helmetAsArmor = helmetAsArmor(models, exportHelmetAsArmor);
-            Map<String, Integer> textureIndices = Equipment3DTextures.indexTextures(models.getFirst().textures());
+            Map<String, Equipment3DModel.Texture> fallbacks = Equipment3DModel.fallbackTextures(models);
             Set<EquipmentSlot> slots = EnumSet.noneOf(EquipmentSlot.class);
             for (Equipment3DModel model : models) {
                 for (Equipment3DProfile.Piece piece : model.profile().pieces(helmetAsArmor)) {
@@ -150,7 +140,7 @@ public final class Equipment3DPackGenerator {
                         continue;
                     }
                     // 同一张回退贴图可能供多个部位共用，只为确实有可渲染面的部位启用 LOD
-                    if (Equipment3DTextures.fallbackIndex(textureIndices, piece.layer()) >= 0 && model.hasFallbackFace(piece)) {
+                    if (fallbacks.containsKey(piece.layer()) && model.hasFallbackFace(piece)) {
                         slots.add(slot);
                     }
                 }
@@ -163,7 +153,7 @@ public final class Equipment3DPackGenerator {
     }
 
     private boolean generateSet(ModelBasedEquipment equipment, Equipment3DCemWriter.Variants variants, Equipment3DLayerWriter writer) throws IOException {
-        List<Equipment3DModel> models = readModels(equipment.blueprint());
+        List<Equipment3DModel> models = Equipment3DModel.read(equipment.blueprint());
         boolean helmetAsArmor = helmetAsArmor(models, equipment.exportHelmetAsArmor());
         Key id = equipment.assetId();
         // 一个蓝图可包含多套骨骼，先按槽位对应的资源 ID 汇总各模型的装备层

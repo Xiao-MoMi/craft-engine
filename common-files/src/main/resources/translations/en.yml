@@ -403,6 +403,7 @@ resource_pack.bedrock.reason.tint_source: "Dynamic tint source <arg:0> is not su
 resource_pack.bedrock.item.display_skipped: "Skipped the Bedrock display model for <arg:0> in context <arg:1>: <arg:2>"
 resource_pack.bedrock.item.head_material: "Skipped dynamic skins for <arg:0> (variant <arg:1>) because the head has no independently replaceable material slot."
 resource_pack.bedrock.item.armor_skipped: "Skipped the Bedrock armor for <arg:0> with equipment <arg:1>: <arg:2>"
+resource_pack.bedrock.equipment_animation_fallback: "Using a static image for Bedrock equipment texture '<arg:0>' because its animation is invalid (<arg:1>)."
 resource_pack.bedrock.sidebar.match: "A sidebar profile requires objective-id or title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "Duplicate sidebar element id: <arg:0>"
 resource_pack.bedrock.sidebar.id: "Invalid sidebar element id <arg:0>. Use letters, digits, underscores or hyphens."

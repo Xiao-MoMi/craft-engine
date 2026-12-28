@@ -392,6 +392,7 @@ resource_pack.bedrock.item.variant_skipped: "Die Bedrock-Gegenstandsvariante <ar
 resource_pack.bedrock.item.display_skipped: "Das Bedrock-Anzeigemodell für <arg:0> im Kontext <arg:1> wurde übersprungen: <arg:2>"
 resource_pack.bedrock.item.head_material: "Dynamische Skins für <arg:0> (Variante <arg:1>) wurden übersprungen, da sich das Kopfmaterial nicht separat ersetzen lässt."
 resource_pack.bedrock.item.armor_skipped: "Die Bedrock-Rüstung für <arg:0> mit Ausrüstung <arg:1> wurde übersprungen: <arg:2>"
+resource_pack.bedrock.equipment_animation_fallback: "Für die Bedrock-Ausrüstungstextur „<arg:0>“ wird ein statisches Bild verwendet, da die Animation ungültig ist (<arg:1>)."
 resource_pack.bedrock.sidebar.match: "Ein Sidebar-Profil benötigt objective-id oder title-contains."
 resource_pack.bedrock.sidebar.duplicate_id: "Doppelte Sidebar-Element-ID: <arg:0>"
 resource_pack.bedrock.sidebar.id: "Ungültige Sidebar-Element-ID <arg:0>. Nur Buchstaben, Ziffern, Unterstriche oder Bindestriche verwenden."

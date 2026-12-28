@@ -1,4 +1,4 @@
-package net.momirealms.craftengine.core.pack.bedrock.item.render;
+package net.momirealms.craftengine.core.pack.bedrock.equipment;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -18,7 +18,7 @@ import java.util.Map;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
 import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 
-public final class BedrockAnimalEquipment {
+final class BedrockAnimalEquipment {
     private static final int HORSE_ITEMS_PER_QUERY = 16;
     private boolean wolf;
     private final Map<Key, String> horseTextures = new LinkedHashMap<>();
@@ -31,11 +31,11 @@ public final class BedrockAnimalEquipment {
         this.horseTextures.put(item, texture);
     }
 
-    public void discard(Key id) {
+    void discard(Key id) {
         this.horseTextures.remove(id);
     }
 
-    public void write(Path root) throws IOException {
+    void write(Path root) throws IOException {
         if (this.wolf) {
             Path geometry = root.resolve("models/entity/ce_wolf_armor.geo.json");
             Files.createDirectories(geometry.getParent());

@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.momirealms.craftengine.bedrock.BedrockTintSource;
 import net.momirealms.craftengine.core.entity.display.ItemDisplayContext;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockResourceException;
+import net.momirealms.craftengine.core.pack.bedrock.equipment.BedrockEquipmentAppearance;
 import net.momirealms.craftengine.core.pack.bedrock.item.BedrockItemGenerationContext;
 import net.momirealms.craftengine.core.pack.bedrock.item.GeneratedItemVariant;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemBindingCondition;
@@ -37,14 +38,12 @@ final class BedrockItemContextWriter {
     );
     private final JavaModelResources resources;
     private final BedrockItemIconRenderer renderer;
-    private final BedrockEquipmentResources equipmentResources;
     private final BedrockItemVisualWriter visuals;
 
     BedrockItemContextWriter(JavaModelResources resources, BedrockItemIconRenderer renderer, BedrockItemVisualWriter visuals) {
         this.resources = resources;
         this.renderer = renderer;
         this.visuals = visuals;
-        this.equipmentResources = new BedrockEquipmentResources(resources);
     }
 
     List<GeneratedItemVariant> write(ResolvedItemBinding entry, BedrockItemPresentation.Plan plan, BedrockItemGenerationContext context) throws IOException {
@@ -64,7 +63,7 @@ final class BedrockItemContextWriter {
 
         List<GeneratedItemVariant> output = new ObjectArrayList<>(variants.size());
         BedrockItemPresentation.ItemFeatures features = plan.features();
-        BedrockEquipmentResources.Appearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentResources.Appearance.EMPTY;
+        BedrockEquipmentAppearance equipmentAppearance = features.hasEquipmentAsset() ? null : BedrockEquipmentAppearance.EMPTY;
         for (int i = 0; i < variants.size(); i++) {
             Map<ItemDisplayContext, BedrockItemTint> tints = variantTints.get(i);
             if (tints == null) {
@@ -74,7 +73,7 @@ final class BedrockItemContextWriter {
             Key id = variant.id();
             Key headId = features.usesHeadModel() ? BedrockItemGenerationContext.headId(id) : null;
             if (equipmentAppearance == null) {
-                equipmentAppearance = this.equipmentResources.resolve(entry, features.equipmentSlot(), features.equipmentAssetId(), context.root());
+                equipmentAppearance = context.equipment().resolve(entry, features.equipmentSlot(), features.equipmentAssetId());
             }
             context.assets().identifiers().claimItem(id, entry.itemId());
             if (headId != null) {
@@ -85,7 +84,7 @@ final class BedrockItemContextWriter {
                 item = item.withTintSources(tintSources(tints));
             }
             this.visuals.writeWorldAliases(item, variant.separateWorldViews(), context, output);
-            equipmentAppearance.registerVariant(id, item.generated(), context.animalEquipment(), context.elytraEquipment());
+            context.equipment().registerVariant(id, item.generated(), equipmentAppearance);
             output.add(item);
         }
         return output;
@@ -146,7 +145,7 @@ final class BedrockItemContextWriter {
 
     private GeneratedItemVariant writeVariant(BedrockItemPresentation plan,
                                               @Nullable Key headId,
-                                              BedrockEquipmentResources.Appearance equipmentAppearance,
+                                              BedrockEquipmentAppearance equipmentAppearance,
                                               BedrockItemPresentation.ItemFeatures features,
                                               Map<ItemDisplayContext, BedrockItemTint> tints,
                                               BedrockItemGenerationContext context) throws IOException {
@@ -200,7 +199,7 @@ final class BedrockItemContextWriter {
     private void writeAttachables(
             BedrockItemPresentation plan,
             @Nullable Key headId,
-            BedrockEquipmentResources.Appearance equipmentAppearance,
+            BedrockEquipmentAppearance equipmentAppearance,
             boolean hasEquipmentAsset,
             Map<ItemDisplayContext, BedrockItemTint> tints,
             BedrockItemGenerationContext context,

@@ -392,6 +392,7 @@ resource_pack.bedrock.item.variant_skipped: "已略過模型 <arg:1> 在 <arg:2>
 resource_pack.bedrock.item.display_skipped: "已略過物品 <arg:0> 在 <arg:1> 情境中的基岩版展示模型：<arg:2>"
 resource_pack.bedrock.item.head_material: "物品 <arg:0> 的變體 <arg:1> 沒有可單獨替換的頭顱材質槽，已略過動態外觀替換。"
 resource_pack.bedrock.item.armor_skipped: "已略過物品 <arg:0> 的基岩版盔甲，裝備設定為 <arg:1>：<arg:2>"
+resource_pack.bedrock.equipment_animation_fallback: "基岩版裝備紋理「<arg:0>」的動畫無效，已改用靜態紋理（<arg:1>）。"
 resource_pack.bedrock.sidebar.match: "Sidebar profile 必須設定 objective-id 或 title-contains。"
 resource_pack.bedrock.sidebar.duplicate_id: "Sidebar 圖片元素 id 重複：<arg:0>"
 resource_pack.bedrock.sidebar.id: "Sidebar 圖片元素 id <arg:0> 無效，只能使用英文字母、數字、底線或連字號。"

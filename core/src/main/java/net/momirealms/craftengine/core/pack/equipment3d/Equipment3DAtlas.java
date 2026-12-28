@@ -1,7 +1,7 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Frame;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Face;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Frame;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Mask;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import org.jetbrains.annotations.Nullable;

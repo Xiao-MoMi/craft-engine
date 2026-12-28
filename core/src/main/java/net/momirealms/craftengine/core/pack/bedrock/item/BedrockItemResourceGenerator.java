@@ -43,7 +43,7 @@ public final class BedrockItemResourceGenerator {
     }
 
     public static Result write(JavaModelResources resources, ItemRegistrationPlan plan, BedrockItemAssets assets, BedrockTerrainAtlas atlas, BedrockBlockDefinitions blockDefinitions) throws IOException {
-        BedrockItemGenerationContext context = new BedrockItemGenerationContext(assets, atlas, blockDefinitions);
+        BedrockItemGenerationContext context = new BedrockItemGenerationContext(resources, assets, atlas, blockDefinitions);
         try (BedrockItemDisplayBlocks displays = context.itemDisplayBlocks()) {
             BedrockItemResourceGenerator generator = new BedrockItemResourceGenerator(resources, context, plan.size());
             generator.writeItems(plan.explicitItems(), false, plan.exclusiveBoneItems());
@@ -84,8 +84,7 @@ public final class BedrockItemResourceGenerator {
         // 所有变体生成后，将图标及其染色遮罩的纹理路径汇总到 textures/item_texture.json
         writeItemAtlas(context, items);
         context.playerAnimations().write(root);
-        context.animalEquipment().write(root);
-        return context.elytraEquipment().write(context.assets());
+        return context.equipment().writeShared();
     }
 
     private static void writeItemAtlas(BedrockItemGenerationContext context, Map<Key, List<GeneratedItemVariant>> items) throws IOException {

@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.pack.equipment3d;
 
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DTextures.Frame;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Frame;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DAnimation.Step;
 import net.momirealms.craftengine.core.util.Key;
 import org.jetbrains.annotations.Nullable;
 
@@ -123,7 +124,7 @@ record Equipment3DCemSkin(String name, int width, int height, Placement[] placem
         boolean ordered = true;
         StringBuilder sequence = new StringBuilder();
         for (int i = 0; i < animation.steps().size(); i++) {
-            Equipment3DTextures.Step step = animation.steps().get(i);
+            Step step = animation.steps().get(i);
             if (rows[step.frame()] == -1) {
                 ordered &= step.frame() == count;
                 rows[step.frame()] = count++;

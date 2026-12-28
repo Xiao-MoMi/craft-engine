@@ -2,16 +2,16 @@ package net.momirealms.craftengine.core.pack.equipment3d;
 
 import com.google.gson.JsonArray;
 
-final class Equipment3DModelJson {
+public final class Equipment3DModelJson {
 
     private Equipment3DModelJson() {
     }
 
-    static double rounded(double value) {
+    public static double rounded(double value) {
         return Math.round(value * 10000) / 10000d;
     }
 
-    static JsonArray vector(double... values) {
+    public static JsonArray vector(double... values) {
         JsonArray array = new JsonArray(values.length);
         for (double value : values) {
             array.add(rounded(value));
