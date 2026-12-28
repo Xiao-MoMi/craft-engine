@@ -5,10 +5,10 @@ import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 
-@ReflectionProxy(name = {"net.minecraft.network.chat.contents.PlainTextContents", "net.minecraft.network.chat.contents.LiteralContents"})
+@ReflectionProxy(name = {"net.minecraft.network.chat.contents.PlainTextContents", "net.minecraft.network.chat.contents.LiteralContents"}, activeIf = "min_version=1.20")
 public interface PlainTextContentsProxy {
     PlainTextContentsProxy INSTANCE = ASMProxyFactory.create(PlainTextContentsProxy.class);
-    Class<?> CLASS = SparrowClass.find("net.minecraft.network.chat.contents.PlainTextContents");
+    Class<?> CLASS = SparrowClass.find("net.minecraft.network.chat.contents.PlainTextContents", "net.minecraft.network.chat.contents.LiteralContents");
 
     @MethodInvoker(name = "text")
     String getText(Object target);

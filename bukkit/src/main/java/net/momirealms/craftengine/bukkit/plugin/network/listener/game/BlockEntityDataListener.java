@@ -3,7 +3,6 @@ package net.momirealms.craftengine.bukkit.plugin.network.listener.game;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
-import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.RegistryUtils;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.network.ItemPacketSource;
@@ -14,8 +13,6 @@ import net.momirealms.craftengine.core.plugin.network.listener.ByteBufferPacketL
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.BlockPos;
-import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
-import net.momirealms.craftengine.proxy.minecraft.core.registries.BuiltInRegistriesProxy;
 import net.momirealms.sparrow.nbt.CompoundTag;
 import net.momirealms.sparrow.nbt.ListTag;
 import net.momirealms.sparrow.nbt.Tag;
@@ -23,18 +20,13 @@ import org.jetbrains.annotations.Nullable;
 
 public final class BlockEntityDataListener implements ByteBufferPacketListener {
     public static final ByteBufferPacketListener INSTANCE = new BlockEntityDataListener();
-    private static final int BRUSHABLE_BLOCK_TYPE_ID = blockEntityTypeId("minecraft:brushable_block");
-    private static final int SPAWNER_TYPE_ID = blockEntityTypeId("minecraft:mob_spawner");
-    private static final int TRIAL_SPAWNER_TYPE_ID = VersionHelper.isOrAbove1_20_3 ? blockEntityTypeId("minecraft:trial_spawner") : -1;
-    private static final int VAULT_TYPE_ID = VersionHelper.isOrAbove1_20_5 ? blockEntityTypeId("minecraft:vault") : -1;
+    private static final int BRUSHABLE_BLOCK_TYPE_ID = RegistryUtils.blockEntityTypeId("minecraft:brushable_block");
+    private static final int SPAWNER_TYPE_ID = RegistryUtils.blockEntityTypeId("minecraft:mob_spawner");
+    private static final int TRIAL_SPAWNER_TYPE_ID = VersionHelper.isOrAbove1_20_3 ? RegistryUtils.blockEntityTypeId("minecraft:trial_spawner") : -1;
+    private static final int VAULT_TYPE_ID = VersionHelper.isOrAbove1_20_5 ? RegistryUtils.blockEntityTypeId("minecraft:vault") : -1;
     private static final String[] EQUIPMENT_SLOTS = {"mainhand", "offhand", "feet", "legs", "chest", "head", "body", "saddle"};
 
     private BlockEntityDataListener() {}
-
-    private static int blockEntityTypeId(String key) {
-        Object registry = BuiltInRegistriesProxy.BLOCK_ENTITY_TYPE;
-        return RegistryProxy.INSTANCE.getId(registry, RegistryUtils.getRegistryValue(registry, KeyUtils.toIdentifier(key)));
-    }
 
     @Override
     public void onPacketSend(NetWorkUser user, ByteBufPacketEvent event) {

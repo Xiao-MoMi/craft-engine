@@ -2,16 +2,22 @@ package net.momirealms.craftengine.bukkit.plugin.network.listener.game;
 
 import io.netty.buffer.PooledByteBufAllocator;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import net.momirealms.craftengine.bukkit.block.entity.SignBlockEntityController;
 import net.momirealms.craftengine.bukkit.entity.furniture.behavior.GlowingFurnitureBehaviorTemplate;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
+import net.momirealms.craftengine.bukkit.util.RegistryUtils;
+import net.momirealms.craftengine.core.block.ImmutableBlockState;
+import net.momirealms.craftengine.core.block.entity.BlockEntity;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
+import net.momirealms.craftengine.core.plugin.network.ProtocolVersion;
 import net.momirealms.craftengine.core.plugin.network.event.ByteBufPacketEvent;
 import net.momirealms.craftengine.core.plugin.network.listener.ByteBufferPacketListener;
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.IntIdentityList;
 import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.CEWorld;
 import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.SectionPos;
@@ -32,6 +38,7 @@ import java.util.List;
 import java.util.function.IntPredicate;
 
 public final class LevelChunkWithLightListener implements ByteBufferPacketListener {
+    private static final int HANGING_SIGN_TYPE_ID = RegistryUtils.blockEntityTypeId("minecraft:hanging_sign");
     private static BiomeRemapper biomeRemapper = BiomeRemapper.DUMMY;
     private final int[] blockStateMapper;
     private final int[] modBlockStateMapper;
@@ -53,7 +60,8 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
         int chunkZ = buf.readInt();
         long chunkKey = ChunkPos.asLong(chunkX, chunkZ);
 
-        int[] remapper = user.clientCustomBlockEnabled() ? this.modBlockStateMapper : this.blockStateMapper;
+        boolean clientCustomBlocks = user.clientCustomBlockEnabled();
+        int[] remapper = clientCustomBlocks ? this.modBlockStateMapper : this.blockStateMapper;
         IntIdentityList clientBlockList = user.clientBlockList();
         IntIdentityList clientBiomeList = user.clientBiomeList();
         boolean needsBitWidthConversion = user.needsBlockStateBitWidthConversion();
@@ -162,15 +170,23 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
             }
         }
 
+        // 26.2 之前的客户端只为区块包中列出的悬挂告示牌渲染原版吊链。
+        CEWorld ceWorld = clientSideWorld.storageWorld();
+        CEChunk ceChunk = ceWorld == null ? null : ceWorld.getChunkAtIfLoaded(chunkKey);
+        List<ParsedBlockEntity> hangingSigns = List.of();
+        if (hasChanges && ceChunk != null && !clientCustomBlocks && !user.protocolVersion().isVersionNewerThan(ProtocolVersion.V26_2)) {
+            hangingSigns = this.collectHangingSigns(ceChunk, worldHeight, sections);
+        }
+
         // 区块加载路径的容器方块实体(shelf等)不会另行发包,必须在这里应用物品客户端侧组件
         boolean named = !VersionHelper.isOrAbove1_20_2;
         boolean blockEntityChanged = false;
         List<ParsedBlockEntity> blockEntities = null;
-        int blockEntityStart = 0;
-        int blockEntityLength = 0;
-        if (Config.interceptItem()) {
-            blockEntityStart = buf.readerIndex();
-            int blockEntityCount = buf.readVarInt();
+        boolean interceptItems = Config.interceptItem();
+        boolean readBlockEntityCount = interceptItems || !hangingSigns.isEmpty();
+        int blockEntityCount = readBlockEntityCount ? buf.readVarInt() : 0;
+        int blockEntityStart = buf.readerIndex();
+        if (interceptItems) {
             blockEntities = new ObjectArrayList<>(blockEntityCount);
             for (int i = 0; i < blockEntityCount; i++) {
                 byte packedXZ = buf.readByte();
@@ -182,7 +198,6 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
                 }
                 blockEntities.add(new ParsedBlockEntity(packedXZ, y, typeId, tag));
             }
-            blockEntityLength = buf.readerIndex() - blockEntityStart;
         }
 
         // 只有被修改了才改写; 光照数据原样透传, 不做解析
@@ -199,15 +214,18 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
                 }
                 // 其他数据
                 int newChunkDataLength = staging.writerIndex() - writtenHeightmapsLength;
-                if (blockEntities != null) {
+                if (readBlockEntityCount) {
+                    staging.writeVarInt(blockEntityCount + hangingSigns.size());
+                    for (int i = 0; i < hangingSigns.size(); i++) {
+                        hangingSigns.get(i).write(staging, named);
+                    }
                     // 未变化时按原始字节原样拷贝,避免NBT重序列化
                     if (blockEntityChanged) {
-                        staging.writeVarInt(blockEntities.size());
                         for (int i = 0; i < blockEntities.size(); i++) {
                             blockEntities.get(i).write(staging, named);
                         }
-                    } else {
-                        staging.writeBytes(buf, blockEntityStart, blockEntityLength);
+                    } else if (interceptItems) {
+                        staging.writeBytes(buf, blockEntityStart, buf.readerIndex() - blockEntityStart);
                     }
                 }
                 staging.writeBytes(buf, tailLength);
@@ -229,16 +247,35 @@ public final class LevelChunkWithLightListener implements ByteBufferPacketListen
         // 记录加载的区块
         player.addTrackedChunk(chunkKey, new ClientChunk(occludingSections, lightSections, worldHeight));
 
-        // 生成方块实体
-        CEWorld ceWorld = clientSideWorld.storageWorld();
-        // 世界可能被卸载，因为包滞后
-        if (ceWorld != null) {
-            CEChunk ceChunk = ceWorld.getChunkAtIfLoaded(chunkKey);
-            if (ceChunk != null) {
-                // 生成方块实体
-                ceChunk.spawnBlockEntities(player);
-            }
+        if (ceChunk != null) {
+            ceChunk.spawnBlockEntities(player);
         }
+    }
+
+    private List<ParsedBlockEntity> collectHangingSigns(CEChunk chunk, WorldHeight worldHeight, PacketSection[] sections) {
+        List<ParsedBlockEntity> signs = null;
+        for (BlockEntity entity : chunk.blockEntities()) {
+            SignBlockEntityController sign = entity.controller.get(SignBlockEntityController.class, 0);
+            if (sign == null || !sign.behavior.hanging() || !entity.isValid()) {
+                continue;
+            }
+            BlockPos pos = entity.pos;
+            if (worldHeight.isOutsideBuildHeight(pos)) {
+                continue;
+            }
+            // 区块包可能滞后于世界状态，只为本次实际发送的对应方块补充空方块实体。
+            ImmutableBlockState state = entity.blockState;
+            int source = sections[worldHeight.getSectionIndex(pos.y)].sourceBlockState(pos.toSectionBlockIndex());
+            if (source != state.customBlockState().registryId() || this.blockStateMapper[source] != state.visualBlockState().registryId()) {
+                continue;
+            }
+            if (signs == null) {
+                signs = new ObjectArrayList<>();
+            }
+            byte packedXZ = (byte) ((pos.x & 15) << 4 | (pos.z & 15));
+            signs.add(new ParsedBlockEntity(packedXZ, (short) pos.y, HANGING_SIGN_TYPE_ID, null));
+        }
+        return signs == null ? List.of() : signs;
     }
 
     private record ParsedBlockEntity(byte packedXZ, short y, int typeId, CompoundTag tag) {

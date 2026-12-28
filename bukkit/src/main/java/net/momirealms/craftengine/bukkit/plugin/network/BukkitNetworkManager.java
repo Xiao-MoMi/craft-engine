@@ -594,6 +594,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         BukkitServerPlayer serverPlayer = this.onlineUsers.remove(player.getUniqueId());
         if (serverPlayer != null) {
             serverPlayer.retireUiWindow();
+            serverPlayer.closeSignEditor();
             serverPlayer.clearDestroyStageDisplay();
             this.resetUserArray();
             this.saveCooldown(player, serverPlayer.cooldown());

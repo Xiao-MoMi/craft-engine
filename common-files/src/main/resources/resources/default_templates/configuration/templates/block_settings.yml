@@ -63,6 +63,19 @@ templates#settings:
       instrument: bass
       tags: ["minecraft:mineable/axe"]
       map_color: wood
+  default:settings/sign:
+    template:
+      - default:settings/transparent_1x1x1
+      - default:sound/block_template
+    arguments:
+      block_type: wood
+    hardness: 1.0
+    resistance: 1.0
+    instrument: bass
+    burnable: true
+    push_reaction: popped
+    tags:
+      - minecraft:mineable/axe
   default:settings/ore:
     template:
       - default:sound/stone
