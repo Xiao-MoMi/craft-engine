@@ -7,7 +7,6 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.Manageable;
 import net.momirealms.craftengine.core.plugin.text.component.ComponentProvider;
 import net.momirealms.sparrow.nbt.Tag;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -30,8 +29,6 @@ public interface NetworkManager extends Manageable {
     int remapBlockState(int stateId, boolean enableMod);
 
     Player[] onlineUsers();
-
-    void simulatePacket(@NotNull NetWorkUser player, Object packet);
 
     boolean hasNetworkTag(String text);
 

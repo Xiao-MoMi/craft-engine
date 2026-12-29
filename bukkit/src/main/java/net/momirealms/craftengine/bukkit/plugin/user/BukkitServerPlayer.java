@@ -9,6 +9,9 @@ import com.mojang.authlib.properties.PropertyMap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPipeline;
+import io.netty.util.ReferenceCountUtil;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.kyori.adventure.text.Component;
@@ -690,7 +693,29 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     @Override
     public void simulatePacket(Object packet) {
-        this.plugin.networkManager().simulatePacket(this, packet);
+        if (this.channel == null || !this.channel.isOpen()) {
+            ReferenceCountUtil.release(packet);
+            return;
+        }
+        ChannelPipeline pipeline = this.channel.pipeline();
+        ChannelHandlerContext context = pipeline.get("via-encoder") != null ? pipeline.context("via-decoder") : null;
+        if (context == null) {
+            context = pipeline.context("ps_decoder_transformer");
+        }
+        if (context == null) {
+            context = pipeline.context("decompress");
+        }
+        if (context == null) {
+            context = pipeline.context("decrypt");
+        }
+        if (context == null) {
+            context = pipeline.context("splitter");
+        }
+        if (context == null) {
+            ReferenceCountUtil.release(packet);
+            return;
+        }
+        context.fireChannelRead(packet);
     }
 
     @Override

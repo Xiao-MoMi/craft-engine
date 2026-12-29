@@ -649,29 +649,6 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         return ConnectionProxy.INSTANCE.getChannel(connection);
     }
 
-    @Override
-    public void simulatePacket(@NotNull NetWorkUser player, Object packet) {
-        Channel channel = player.nettyChannel();
-        if (channel != null && channel.isOpen()) {
-            List<String> handlerNames = channel.pipeline().names();
-            if (handlerNames.contains("via-encoder")) {
-                channel.pipeline().context("via-decoder").fireChannelRead(packet);
-            } else if (handlerNames.contains("ps_decoder_transformer")) {
-                channel.pipeline().context("ps_decoder_transformer").fireChannelRead(packet);
-            } else if (handlerNames.contains("decompress")) {
-                channel.pipeline().context("decompress").fireChannelRead(packet);
-            } else {
-                if (handlerNames.contains("decrypt")) {
-                    channel.pipeline().context("decrypt").fireChannelRead(packet);
-                } else {
-                    channel.pipeline().context("splitter").fireChannelRead(packet);
-                }
-            }
-        } else {
-            ((ByteBuf) packet).release();
-        }
-    }
-
     private void injectServerChannel(Channel serverChannel) {
         ChannelPipeline pipeline = serverChannel.pipeline();
         ChannelHandler connectionHandler = pipeline.get(CONNECTION_HANDLER_NAME);
