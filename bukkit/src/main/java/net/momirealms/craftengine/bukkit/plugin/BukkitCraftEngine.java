@@ -63,6 +63,7 @@ import net.momirealms.craftengine.proxy.adventure.text.event.RelocatedClickEvent
 import net.momirealms.sparrow.nbt.adventure.NBTComponentSerializer;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -77,7 +78,6 @@ import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-@SuppressWarnings("unchecked")
 public final class BukkitCraftEngine extends CraftEngine {
     private static final String COMPATIBILITY_CLASS = "net.momirealms.craftengine.bukkit.compatibility.BukkitCompatibilityManager";
     private static BukkitCraftEngine instance;
@@ -322,6 +322,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();
         if (this.asyncTickTask != null) this.asyncTickTask.cancel();
+        if (this.serverEventListener != null) HandlerList.unregisterAll(this.serverEventListener);
         if (VersionHelper.hasPaperPatch && ServerUtils.isRunning()) {
             logger().error(" ");
             logger().error(" ");

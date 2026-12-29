@@ -17,7 +17,7 @@ public class ServerEventListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onTickEnd(PluginDisableEvent event) {
+    public void onPluginDisable(PluginDisableEvent event) {
         if (!ServerUtils.isRunning() && !this.shutdown) {
             this.shutdown = true;
             Bukkit.getPluginManager().callEvent(new ServerPreShutdownEvent());
