@@ -47,7 +47,7 @@ public final class SignEditor {
         Object open = VersionHelper.isOrAbove26_3
                 ? ClientboundOpenSignEditorPacketProxy.INSTANCE.newInstance(editor.minecraftPos, front ? SignTextSlotProxy.INSTANCE.getFront() : SignTextSlotProxy.INSTANCE.getBack())
                 : ClientboundOpenSignEditorPacketProxy.INSTANCE.newInstance(editor.minecraftPos, front);
-        player.sendPackets(List.of(editor.textPacket(controller.lines(front)), open), true);
+        player.sendPackets(editor.textPacket(controller.lines(front)), open);
     }
 
     public BlockPos pos() {
@@ -104,7 +104,7 @@ public final class SignEditor {
         // 原版编辑界面会就地改写客户端告示牌，只给编辑者清除临时文字。
         BlockEntity blockEntity = this.controller.blockEntity();
         if (blockEntity.isValid() && this.player.isOnline() && this.player.world().storageWorld() == blockEntity.world) {
-            this.player.sendPacket(this.textPacket(EMPTY_LINES), true);
+            this.player.sendPacket(this.textPacket(EMPTY_LINES));
         }
     }
 

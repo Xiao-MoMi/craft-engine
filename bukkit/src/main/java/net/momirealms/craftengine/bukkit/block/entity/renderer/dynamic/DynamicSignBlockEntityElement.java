@@ -84,17 +84,17 @@ public final class DynamicSignBlockEntityElement implements BlockEntityElement {
         }
         float range = (float) player.displayEntityViewDistance();
         if (range == 1f) {
-            player.sendPackets(List.of(this.spawnPacket, metadata), false);
+            player.sendBundlePacket(List.of(this.spawnPacket, metadata));
         } else {
             Object viewRange = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, List.of(DisplayData.ViewRange.createEntityData(range)));
-            player.sendPackets(List.of(this.spawnPacket, metadata, viewRange), false);
+            player.sendBundlePacket(List.of(this.spawnPacket, metadata, viewRange));
         }
     }
 
     @Override
     public void hide(@NotNull Player player) {
         if (this.despawnPacket != null) {
-            player.sendPacket(this.despawnPacket, false);
+            player.sendPacket(this.despawnPacket);
         }
     }
 
@@ -102,7 +102,7 @@ public final class DynamicSignBlockEntityElement implements BlockEntityElement {
     public void update(@NotNull Player player) {
         Object metadata = this.metadataPacket;
         if (metadata != null) {
-            player.sendPacket(metadata, false);
+            player.sendPacket(metadata);
         }
     }
 

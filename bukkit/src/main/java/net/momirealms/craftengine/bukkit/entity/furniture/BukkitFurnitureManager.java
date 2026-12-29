@@ -396,7 +396,7 @@ public final class BukkitFurnitureManager extends AbstractFurnitureManager {
                 EntityTypesProxy.ITEM_DISPLAY, 0, Vec3Proxy.ZERO, 0
         );
         for (Player player : trackedBy) {
-            player.sendPacket(packet, false);
+            player.sendPacket(packet);
         }
     }
 

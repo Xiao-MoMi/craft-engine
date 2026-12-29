@@ -81,7 +81,7 @@ public final class InteractionFurnitureHitbox extends AbstractFurnitureHitBox {
 
     @Override
     public void show(Player player) {
-        player.sendPacket(this.spawnPacket, false);
+        player.sendBundlePacket(this.spawnPacket);
     }
 
     @Override
@@ -101,6 +101,6 @@ public final class InteractionFurnitureHitbox extends AbstractFurnitureHitBox {
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.despawnPacket, false);
+        player.sendPacket(this.despawnPacket);
     }
 }

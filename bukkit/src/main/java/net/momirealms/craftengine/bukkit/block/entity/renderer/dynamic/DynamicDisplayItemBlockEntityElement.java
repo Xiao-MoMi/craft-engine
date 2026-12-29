@@ -82,39 +82,27 @@ public final class DynamicDisplayItemBlockEntityElement implements BlockEntityEl
     @Override
     public void show(@NotNull Player player) {
         if (!this.controller.displayItem().isEmpty()) {
-            player.sendPackets(List.of(
-                    this.spawnVehiclePacket,
-                    this.spawnPassengerPacket,
-                    this.ridePacket,
-                    this.changeDisplayItemPacket
-            ), false);
+            this.showDisplayItem(player);
         }
     }
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.despawnAllPacket, false);
+        player.sendPacket(this.despawnAllPacket);
     }
 
     // 展示最新的展示物品
     public void showDisplayItem(Player player) {
-        player.sendPackets(List.of(
-                this.spawnVehiclePacket,
-                this.spawnPassengerPacket,
-                this.ridePacket,
-                this.changeDisplayItemPacket
-        ), false);
+        player.sendBundlePacket(List.of(this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, this.changeDisplayItemPacket));
     }
 
     // 刷新物品
     public void refreshDisplayItem(Player player) {
-        player.sendPackets(List.of(
-                this.despawnPassengerPacket, this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, this.changeDisplayItemPacket
-        ), false);
+        player.sendPackets(new Object[]{this.despawnPassengerPacket, this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, this.changeDisplayItemPacket});
     }
 
     // 变更位置
     public void updateElementPos(Player player) {
-        player.sendPacket(this.updatePosPacket, false);
+        player.sendPacket(this.updatePosPacket);
     }
 }

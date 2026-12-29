@@ -296,6 +296,6 @@ public final class PlayerChatListener {
         }
         Object decorate = ChatTypeProxy.BoundProxy.INSTANCE.decorate(chatType, content);
         Object systemChatPacket = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(decorate, false);
-        user.sendPacket(systemChatPacket, false);
+        user.sendPacket(systemChatPacket);
     }
 }

@@ -81,7 +81,7 @@ public final class BukkitGuiManager implements GuiManager, Listener {
         int containerId = AbstractContainerMenuProxy.INSTANCE.getContainerId(containerMenu);
         Object menuType = AbstractContainerMenuProxy.INSTANCE.getMenuType(containerMenu);
         Object packet = ClientboundOpenScreenPacketProxy.INSTANCE.newInstance(containerId, menuType, ComponentUtils.adventureToMinecraft(component));
-        player.sendPacket(packet, false);
+        player.sendPacket(packet);
     }
 
     @Override

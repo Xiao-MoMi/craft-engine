@@ -28,7 +28,6 @@ import net.momirealms.craftengine.bukkit.pack.BukkitPackManager;
 import net.momirealms.craftengine.bukkit.painting.BukkitPaintingManager;
 import net.momirealms.craftengine.bukkit.plugin.agent.RuntimePatcher;
 import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandManager;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitSenderFactory;
 import net.momirealms.craftengine.bukkit.plugin.command.registrar.BukkitCommandRegistrar;
 import net.momirealms.craftengine.bukkit.plugin.command.registrar.CommandRegistrar;
 import net.momirealms.craftengine.bukkit.plugin.command.registrar.PaperCommandRegistrar;
@@ -49,7 +48,6 @@ import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.classpath.ClassPathAppender;
 import net.momirealms.craftengine.core.plugin.classpath.ReflectionClassPathAppender;
 import net.momirealms.craftengine.core.plugin.classpath.URLClassPathAppender;
-import net.momirealms.craftengine.core.plugin.command.sender.SenderFactory;
 import net.momirealms.craftengine.core.plugin.compatibility.CompatibilityManager;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CommonConditions;
@@ -65,7 +63,6 @@ import net.momirealms.craftengine.proxy.adventure.text.event.RelocatedClickEvent
 import net.momirealms.sparrow.nbt.adventure.NBTComponentSerializer;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -294,8 +291,6 @@ public final class BukkitCraftEngine extends CraftEngine {
             Bukkit.getServer().shutdown();
             return;
         }
-        // 初始化指令发送者工厂
-        super.senderFactory = new BukkitSenderFactory(this);
         this.commandRegistrar.enable(this.javaPlugin);
         // 初始化代理消息管理器
         super.proxyMessageManager = new BukkitProxyMessageManager(this);
@@ -497,11 +492,6 @@ public final class BukkitCraftEngine extends CraftEngine {
     @Override
     public BukkitWorldManager worldManager() {
         return (BukkitWorldManager) this.worldManager;
-    }
-
-    @Override
-    public SenderFactory<CraftEngine, CommandSender> senderFactory() {
-        return (SenderFactory<CraftEngine, CommandSender>) this.senderFactory;
     }
 
     @Override

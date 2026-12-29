@@ -50,7 +50,6 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityPro
 import net.momirealms.craftengine.proxy.leaves.bot.BotListProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.registries.RegistriesProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.ConnectionProxy;
-import net.momirealms.craftengine.proxy.minecraft.network.PacketSendListenerProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.BundlePacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundResourcePackPushPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ServerboundResourcePackPacketProxy;
@@ -122,10 +121,6 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     private static final String HTTP_DECODER = "craftengine_http_decoder";
     private static BukkitNetworkManager instance;
     private final BukkitCraftEngine plugin;
-    private final TriConsumer<ChannelHandler, Object, Object> packetConsumer;
-    private final TriConsumer<ChannelHandler, List<Object>, Object> packetsConsumer;
-    private final TriConsumer<Channel, Object, Runnable> immediatePacketConsumer;
-    private final TriConsumer<Channel, List<Object>, Runnable> immediatePacketsConsumer;
     private final Map<ChannelPipeline, BukkitServerPlayer> users = new ConcurrentHashMap<>();
     private final ConcurrentChainedUUID2ReferenceHashTable<BukkitServerPlayer> onlineUsers = ConcurrentChainedUUID2ReferenceHashTable.createWithCapacity(30);
     private final HashSet<Channel> injectedChannels = new HashSet<>();
@@ -144,28 +139,6 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         this.hasCompressionThreshold = checkHasCompressionThreshold();
         // register packet handlers
         this.registerPacketListeners();
-        // set up packet senders
-        this.packetConsumer = VersionHelper.isOrAbove1_21_6
-                ? (target, packet, sendListener) -> ConnectionProxy.INSTANCE.send$0(target, packet, (ChannelFutureListener) sendListener)
-                : ConnectionProxy.INSTANCE::send$1;
-        this.packetsConsumer = (connection, packets, sendListener) -> {
-            Object bundle = ClientboundBundlePacketProxy.INSTANCE.newInstance(packets);
-            this.packetConsumer.accept(connection, bundle, sendListener);
-        };
-        this.immediatePacketConsumer = (channel, packet, sendListener) -> {
-            ChannelFuture future = channel.writeAndFlush(packet);
-            if (sendListener == null) return;
-            future.addListener((ChannelFutureListener) channelFuture -> {
-                sendListener.run();
-                if (!channelFuture.isSuccess()) {
-                    channelFuture.channel().pipeline().fireExceptionCaught(channelFuture.cause());
-                }
-            });
-        };
-        this.immediatePacketsConsumer = (channel, packets, sendListener) -> {
-            Object bundle = ClientboundBundlePacketProxy.INSTANCE.newInstance(packets);
-            this.immediatePacketConsumer.accept(channel, bundle, sendListener);
-        };
         // Inject server channel
         {
             Object server = MinecraftServerProxy.INSTANCE.getServer();
@@ -343,7 +316,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
                 TagNetworkSerializationProxy.INSTANCE.serializeTagsToNetwork(MinecraftServerProxy.INSTANCE.registries(MinecraftServerProxy.INSTANCE.getServer()))
         );
         for (BukkitServerPlayer player : onlineUsers()) {
-            player.sendPacket(packet, false);
+            player.sendPacket(packet);
         }
     }
 
@@ -563,12 +536,13 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
             if (VersionHelper.hasFoliaPatch) {
                 this.plugin.scheduler().platform().runRepeating(user::tick, null, 1, 1, player);
             }
-            // 发送修复图腾音效
-            user.sendPacket(TotemAnimationCommand.fixTotemSoundPacket(), false);
-            // 发送颜色队伍
-            for (ByteBuf packet : TeamManagerImpl.instance().addTeamsPackets()) {
-                user.sendByteBufPacket(packet.copy(), false);
+            List<ByteBuf> teamPackets = TeamManagerImpl.instance().addTeamsPackets();
+            Object[] packets = new Object[teamPackets.size() + 1];
+            packets[0] = TotemAnimationCommand.fixTotemSoundPacket();
+            for (int i = 0; i < teamPackets.size(); i++) {
+                packets[i + 1] = teamPackets.get(i).copy();
             }
+            user.sendPackets(packets);
             if (user.hasClientMod() && user.protocolVersion().isVersionNewerThan(ProtocolVersion.V1_20_2)) {
                 user.sendCustomPackets(ClientboundCreativeModeTabItemsPacket.create(user));
             }
@@ -673,34 +647,6 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
             connection = ServerGamePacketListenerImplProxy.INSTANCE.getConnection(ServerPlayerProxy.INSTANCE.getConnection(CraftEntityProxy.INSTANCE.getEntity(player)));
         }
         return ConnectionProxy.INSTANCE.getChannel(connection);
-    }
-
-    @Override
-    public void sendPacket(@NotNull NetWorkUser player, Object packet, boolean immediately, Runnable sendListener) {
-        if (player.isFakePlayer()) return;
-        if (immediately) {
-            this.immediatePacketConsumer.accept(player.nettyChannel(), packet, sendListener);
-        } else {
-            if (VersionHelper.isOrAbove1_21_6) {
-                this.packetConsumer.accept(player.connection(), packet, sendListener != null ? (ChannelFutureListener) $ -> sendListener.run() : null);
-            } else {
-                this.packetConsumer.accept(player.connection(), packet, sendListener != null ? PacketSendListenerProxy.INSTANCE.thenRun(sendListener) : null);
-            }
-        }
-    }
-
-    @Override
-    public void sendPackets(@NotNull NetWorkUser player, List<Object> packet, boolean immediately, Runnable sendListener) {
-        if (player.isFakePlayer()) return;
-        if (immediately) {
-            this.immediatePacketsConsumer.accept(player.nettyChannel(), packet, sendListener);
-        } else {
-            if (VersionHelper.isOrAbove1_21_6) {
-                this.packetsConsumer.accept(player.connection(), packet, sendListener != null ? (ChannelFutureListener) $ -> sendListener.run() : null);
-            } else {
-                this.packetsConsumer.accept(player.connection(), packet, sendListener != null ? PacketSendListenerProxy.INSTANCE.thenRun(sendListener) : null);
-            }
-        }
     }
 
     @Override

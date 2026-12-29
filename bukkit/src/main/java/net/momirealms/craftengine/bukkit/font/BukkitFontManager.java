@@ -87,7 +87,7 @@ public final class BukkitFontManager extends AbstractFontManager implements List
                 ClientboundCustomChatCompletionsPacketProxy.ActionProxy.ADD,
                 super.getEmojiSuggestions(player)
         );
-        player.sendPacket(packet, false);
+        player.sendPacket(packet);
     }
 
     @Override
@@ -97,7 +97,7 @@ public final class BukkitFontManager extends AbstractFontManager implements List
                 ClientboundCustomChatCompletionsPacketProxy.ActionProxy.REMOVE,
                 super.allEmojiSuggestions
         );
-        player.sendPacket(packet, false);
+        player.sendPacket(packet);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

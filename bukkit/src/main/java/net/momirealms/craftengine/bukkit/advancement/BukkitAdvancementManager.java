@@ -144,7 +144,7 @@ public final class BukkitAdvancementManager extends AbstractAdvancementManager {
             grantPacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(advancement), Set.of(), advancementsToGrant);
             removePacket = ClientboundUpdateAdvancementsPacketProxy.INSTANCE.newInstance(false, List.of(), Set.of(identifier), Map.of());
         }
-        player.sendPackets(List.of(grantPacket, removePacket), false);
+        player.sendPackets(grantPacket, removePacket);
     }
 
     private final class AdvancementParser extends IdSectionConfigParser {

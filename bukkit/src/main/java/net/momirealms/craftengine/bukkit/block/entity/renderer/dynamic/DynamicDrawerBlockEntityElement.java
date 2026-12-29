@@ -100,46 +100,36 @@ public final class DynamicDrawerBlockEntityElement implements BlockEntityElement
     @Override
     public void show(@NotNull Player player) {
         if (!this.controller.item().isEmpty()) {
-            player.sendPackets(List.of(
-                    this.spawnItemPacket,
-                    this.spawnTextPacket,
-                    this.changeItemDataPacket,
-                    this.changeTextContentDataPacket
-            ), false);
+            this.updateItemAndText(player, true);
         }
     }
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.despawnAllPacket, false);
+        player.sendPacket(this.despawnAllPacket);
     }
 
     // 更新整套展示实体
     public void updateItemAndText(Player player, boolean spawn) {
         if (spawn) {
-            player.sendPackets(List.of(
-                    this.spawnItemPacket, this.spawnTextPacket,
-                    this.changeItemDataPacket, this.changeTextContentDataPacket
-            ), false);
+            player.sendBundlePacket(List.of(this.spawnItemPacket, this.spawnTextPacket, this.changeItemDataPacket, this.changeTextContentDataPacket));
         } else {
-            player.sendPackets(List.of(
-                    this.changeItemDataPacket, this.changeTextContentDataPacket
-            ), false);
+            player.sendPackets(this.changeItemDataPacket, this.changeTextContentDataPacket);
         }
     }
 
     // 更新文本展示实体的文本
     public void updateDisplayItem(Player player) {
-        player.sendPacket(this.changeItemDataPacket, false);
+        player.sendPacket(this.changeItemDataPacket);
     }
 
     // 更新文本展示实体的文本
     public void updateTextContent(Player player) {
-        player.sendPacket(this.changeTextContentDataPacket, false);
+        player.sendPacket(this.changeTextContentDataPacket);
     }
 
     // 更新元素展示位置
     public void updateElementPos(Player player) {
-        player.sendPackets(List.of(this.updateItemPosPacket, this.updateTextPosPacket), false);
+        player.sendPackets(this.updateItemPosPacket, this.updateTextPosPacket);
     }
 }

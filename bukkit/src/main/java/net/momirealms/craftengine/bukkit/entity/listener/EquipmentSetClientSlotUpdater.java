@@ -53,7 +53,7 @@ public final class EquipmentSetClientSlotUpdater {
                     PlayerInventorySlotMapper.toMenuSlot(inventorySlot),
                     CraftItemStackProxy.INSTANCE.asNMSCopy(stack)
             );
-            serverPlayer.sendPacket(packet, false);
+            serverPlayer.sendPacket(packet);
         }
     }
 

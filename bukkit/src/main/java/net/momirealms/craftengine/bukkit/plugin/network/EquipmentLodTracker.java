@@ -159,7 +159,7 @@ public final class EquipmentLodTracker {
                 changes.add(Pair.of(EquipmentSlotProxy.VALUES[slot], current.original.copy().minecraftItem()));
             }
             if (changes != null && state.slots == slots && this.entities.get(state.entityId) == state) {
-                this.player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(state.entityId, changes), true);
+                this.player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(state.entityId, changes));
             }
         }
     }

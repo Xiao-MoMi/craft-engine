@@ -231,8 +231,7 @@ public final class BukkitFurniture extends Furniture {
         List<Player> trackedBy = trackedBy();
         for (int playerIndex = 0, playerCount = trackedBy.size(); playerIndex < playerCount; playerIndex++) {
             Player player = trackedBy.get(playerIndex);
-            player.sendPacket(removePacket, false);
-            player.sendPacket(addPacket, false);
+            player.sendPackets(removePacket, addPacket);
         }
     }
 
@@ -244,8 +243,7 @@ public final class BukkitFurniture extends Furniture {
         Location displayLocation = itemDisplay.getLocation();
         Object addPacket = ClientboundAddEntityPacketProxy.INSTANCE.newInstance(itemDisplay.getEntityId(), itemDisplay.getUniqueId(),
                 displayLocation.getX(), displayLocation.getY(), displayLocation.getZ(), displayLocation.getPitch(), displayLocation.getYaw(), EntityTypesProxy.ITEM_DISPLAY, 0, Vec3Proxy.ZERO, 0);
-        player.sendPacket(removePacket, false);
-        player.sendPacket(addPacket, false);
+        player.sendPackets(removePacket, addPacket);
     }
 
     private void detachVariant() {

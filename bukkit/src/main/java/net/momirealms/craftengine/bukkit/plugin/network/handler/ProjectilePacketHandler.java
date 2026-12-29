@@ -138,7 +138,7 @@ public final class ProjectilePacketHandler implements EntityPacketHandler {
             buf.writeShort(ya);
             buf.writeShort(za);
         }
-        user.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, new ArrayList<>(4)), false);
+        user.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, new ArrayList<>(4)));
     }
 
     public List<Object> createCustomProjectileEntityDataValues(Player player) {

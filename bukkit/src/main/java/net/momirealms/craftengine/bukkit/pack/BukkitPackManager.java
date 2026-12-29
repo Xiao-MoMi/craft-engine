@@ -185,15 +185,16 @@ public final class BukkitPackManager extends AbstractPackManager implements List
         }
         if (dataList.size() == 1 || !VersionHelper.isOrAbove1_20_3) { // 1.20~1.20.2 只支持一个服务器资源包
             ResourcePackDownloadData data = dataList.getFirst();
-            player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
+            player.sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
             player.addResourcePackUUID(data.uuid());
         } else {
-            List<Object> packets = new ArrayList<>();
+            Object[] packets = new Object[dataList.size()];
+            int index = 0;
             for (ResourcePackDownloadData data : dataList) {
-                packets.add(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
+                packets[index++] = ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1());
                 player.addResourcePackUUID(data.uuid());
             }
-            player.sendPackets(packets, true);
+            player.sendPackets(packets);
         }
         return true;
     }

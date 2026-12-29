@@ -69,22 +69,18 @@ public final class ItemFurnitureElement extends AbstractConditionalFurnitureElem
 
     @Override
     public void showInternal(Player player) {
-        player.sendPackets(List.of(
-                this.cachedSpawnPacket1,
-                this.cachedSpawnPacket2,
-                this.cachedRidePacket,
-                ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadata.apply(player, this.itemPatch)
-        )), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadata.apply(player, this.itemPatch));
+        player.sendBundlePacket(List.of(this.cachedSpawnPacket1, this.cachedSpawnPacket2, this.cachedRidePacket, metadata));
     }
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.despawnPacket, false);
+        player.sendPacket(this.despawnPacket);
     }
 
     @Override
     public void update(Player player) {
-        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadata.apply(player, this.itemPatch)), false);
+        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadata.apply(player, this.itemPatch)));
     }
 
     @Override
@@ -101,7 +97,15 @@ public final class ItemFurnitureElement extends AbstractConditionalFurnitureElem
     public void update(Player player, TransformableFurnitureElement previous) {
         // 按玩家实际已显示的位置比较，允许跳过中间变体快照。
         if (!this.position.equals(previous.position())) {
-            player.sendPacket(EntityUtils.createUpdatePosPacket(this.entityId1, this.position.x, this.position.y, this.position.z, 0, 0, false), false);
+            player.sendPacket(EntityUtils.createUpdatePosPacket(
+                    this.entityId1,
+                    this.position.x,
+                    this.position.y,
+                    this.position.z,
+                    0,
+                    0,
+                    false
+            ));
         }
         this.update(player);
     }

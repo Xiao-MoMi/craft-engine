@@ -78,28 +78,31 @@ public final class ArmorStandFurnitureElement extends AbstractConditionalFurnitu
 
     @Override
     public void showInternal(Player player) {
-        player.sendPackets(List.of(this.cachedSpawnPacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player))), false);
-        player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(
-                Pair.of(EquipmentSlotProxy.HEAD, this.config.item(player, this.itemPatch).minecraftItem())
-        )), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player));
+        Object equipment = this.createEquipmentPacket(player);
         if (this.cachedScalePacket != null) {
-            player.sendPacket(this.cachedScalePacket, false);
+            player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata, equipment, this.cachedScalePacket));
+        } else {
+            player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata, equipment));
         }
         if (this.cachedTeamPacket != null) {
-            player.sendPacket(this.cachedTeamPacket, false);
+            player.sendPacket(this.cachedTeamPacket);
         }
     }
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
+    }
+
+    private Object createEquipmentPacket(Player player) {
+        Object item = this.config.item(player, this.itemPatch).minecraftItem();
+        return ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(Pair.of(EquipmentSlotProxy.HEAD, item)));
     }
 
     @Override
     public void update(Player player) {
-        player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(
-                Pair.of(EquipmentSlotProxy.HEAD, this.config.item(player, this.itemPatch).minecraftItem())
-        )), false);
+        player.sendPacket(this.createEquipmentPacket(player));
     }
 
     @Override
@@ -116,7 +119,15 @@ public final class ArmorStandFurnitureElement extends AbstractConditionalFurnitu
     public void update(Player player, TransformableFurnitureElement previous) {
         // 按玩家实际已显示的位置比较，允许跳过中间变体快照。
         if (!this.position.equals(previous.position())) {
-            player.sendPacket(EntityUtils.createUpdatePosPacket(this.entityId, this.position.x, this.position.y, this.position.z, this.position.yRot, this.position.xRot, false), false);
+            player.sendPacket(EntityUtils.createUpdatePosPacket(
+                    this.entityId,
+                    this.position.x,
+                    this.position.y,
+                    this.position.z,
+                    this.position.yRot,
+                    this.position.xRot,
+                    false
+            ));
         }
         this.update(player);
     }
