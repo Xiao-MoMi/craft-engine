@@ -60,6 +60,8 @@ vec2 equipment3dGlintJitter;
 #include <minecraft:equipment3d_tools.glsl>
 #include <minecraft:equipment3d_animation.glsl>
 
+invariant gl_Position;
+
 void main() {
     vec3 transformedPosition = Position;
     vec3 equipment3dFaceNormal = Normal;
