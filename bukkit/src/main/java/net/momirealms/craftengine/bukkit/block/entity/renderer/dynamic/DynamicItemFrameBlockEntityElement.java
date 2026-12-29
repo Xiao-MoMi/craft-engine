@@ -58,18 +58,18 @@ public final class DynamicItemFrameBlockEntityElement implements BlockEntityElem
 
     @Override
     public void show(@NotNull Player player) {
-        player.sendPacket(this.cachedSpawnPacket, false);
+        player.sendPacket(this.cachedSpawnPacket);
         update(player);
     }
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
     }
 
     @Override
     public void update(@NotNull Player player) {
-        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.controller.cacheMetadata()), false);
+        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.controller.cacheMetadata()));
         if (this.controller.behavior.renderMapItem) {
             updateMapItem(player);
         }
@@ -111,7 +111,7 @@ public final class DynamicItemFrameBlockEntityElement implements BlockEntityElem
             } else {
                 packet = ClientboundMapItemDataPacketProxy.INSTANCE.newInstance$1((Integer) mapId, scale, locked, null, patch);
             }
-            player.sendPacket(packet, false);
+            player.sendPacket(packet);
         } catch (Throwable e) {
             CraftEngine.instance().logger().warn("Cannot update map item for player " + player.name(), e);
         }

@@ -76,7 +76,7 @@ public final class LevelEventListener implements ByteBufferPacketListener {
                                 blockPos.x() + 0.5, blockPos.y() + 0.5, blockPos.z() + 0.5, 1f, 0.8F,
                                 RandomUtils.generateRandomLong()
                         );
-                        user.sendPacket(packet, true);
+                        user.sendPacket(packet);
                     }
                 }
             }
@@ -93,7 +93,7 @@ public final class LevelEventListener implements ByteBufferPacketListener {
                         }
                         Object particles = ParticleUtils.createParticlePacket(particle, blockPos.x(), blockPos.y(), blockPos.z());
                         if (particles != null) {
-                            user.sendPacket(particles, true);
+                            user.sendPacket(particles);
                             event.setCancelled(true);
                             return;
                         }

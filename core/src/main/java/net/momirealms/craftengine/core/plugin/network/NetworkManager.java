@@ -10,7 +10,6 @@ import net.momirealms.sparrow.nbt.Tag;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -31,26 +30,6 @@ public interface NetworkManager extends Manageable {
     int remapBlockState(int stateId, boolean enableMod);
 
     Player[] onlineUsers();
-
-    default void sendPacket(@NotNull NetWorkUser player, Object packet) {
-        sendPacket(player, packet, false, null);
-    }
-
-    default void sendPacket(@NotNull NetWorkUser player, Object packet, boolean immediately) {
-        sendPacket(player, packet, immediately, null);
-    }
-
-    void sendPacket(@NotNull NetWorkUser player, Object packet, boolean immediately, Runnable sendListener);
-
-    default void sendPackets(@NotNull NetWorkUser player, List<Object> packet) {
-        sendPackets(player, packet, false, null);
-    }
-
-    default void sendPackets(@NotNull NetWorkUser player, List<Object> packet, boolean immediately) {
-        sendPackets(player, packet, immediately, null);
-    }
-
-    void sendPackets(@NotNull NetWorkUser player, List<Object> packet, boolean immediately, Runnable sendListener);
 
     void simulatePacket(@NotNull NetWorkUser player, Object packet);
 

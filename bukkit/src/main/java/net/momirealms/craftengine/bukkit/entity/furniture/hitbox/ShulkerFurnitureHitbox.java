@@ -168,7 +168,7 @@ public final class ShulkerFurnitureHitbox extends AbstractFurnitureHitBox {
 
     @Override
     public void show(Player player) {
-        player.sendPacket(player.isBedrockPlayer() ? this.bedrockSpawnPacket : this.spawnPacket, false);
+        player.sendBundlePacket(player.isBedrockPlayer() ? this.bedrockSpawnPacket : this.spawnPacket);
     }
 
     @Override
@@ -176,27 +176,27 @@ public final class ShulkerFurnitureHitbox extends AbstractFurnitureHitBox {
         if (this.config.invisible) {
             this.show(player);
         } else {
-            player.sendPacket(player.isBedrockPlayer() ? this.bedrockCulledSpawnPacket : this.culledSpawnPacket, false);
+            player.sendBundlePacket(player.isBedrockPlayer() ? this.bedrockCulledSpawnPacket : this.culledSpawnPacket);
         }
     }
 
     @Override
     public void cull(Player player) {
         if (!this.config.invisible && this.interactionDespawnPacket != null) {
-            player.sendPacket(this.interactionDespawnPacket, false);
+            player.sendPacket(this.interactionDespawnPacket);
         }
     }
 
     @Override
     public void restore(Player player) {
         if (!this.config.invisible && this.interactionSpawnPacket != null) {
-            player.sendPacket(this.interactionSpawnPacket, false);
+            player.sendBundlePacket(this.interactionSpawnPacket);
         }
     }
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.despawnPacket, false);
+        player.sendPacket(this.despawnPacket);
     }
 
     @Override

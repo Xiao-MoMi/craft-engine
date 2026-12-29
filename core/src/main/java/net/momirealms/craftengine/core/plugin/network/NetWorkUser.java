@@ -2,7 +2,6 @@ package net.momirealms.craftengine.core.plugin.network;
 
 import ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ObjectHashTable;
 import com.mojang.authlib.properties.PropertyMap;
-import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import net.kyori.adventure.text.Component;
@@ -55,19 +54,25 @@ public interface NetWorkUser {
 
     void setPropertyMap(PropertyMap map);
 
-    void sendPacket(Object packet, boolean immediately);
+    void sendPacket(Object packet);
 
-    void sendPacket(Object packet, boolean immediately, Runnable sendListener);
+    void sendPackets(Object[] packets);
 
-    void sendPackets(List<Object> packet, boolean immediately);
+    void sendPackets(Object first, Object second);
 
-    void sendPackets(List<Object> packet, boolean immediately, Runnable sendListener);
+    void sendPackets(Object first, Object second, Object third);
+
+    void sendPackets(Object first, Object second, Object third, Object fourth);
+
+    void sendBundlePacket(List<?> packets);
+
+    default void sendBundlePacket(Object bundlePacket) {
+        this.sendPacket(bundlePacket);
+    }
 
     void sendCustomPacket(ClientCustomPacket packet);
 
     void sendCustomPackets(List<? extends ClientCustomPacket> packets);
-
-    void sendByteBufPacket(ByteBuf buf, boolean immediately);
 
     void kick(@Nullable Component message);
 

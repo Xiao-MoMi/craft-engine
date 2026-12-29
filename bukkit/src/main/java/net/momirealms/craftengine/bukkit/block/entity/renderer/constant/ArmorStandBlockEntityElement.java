@@ -82,38 +82,36 @@ public final class ArmorStandBlockEntityElement extends AbstractConstantBlockEnt
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
     }
 
     @Override
     public void showInternal(Player player) {
-        player.sendPackets(List.of(this.cachedSpawnPacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, false))), false);
-        player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(
-                Pair.of(EquipmentSlotProxy.HEAD, this.config.item(player, this.tintSource).minecraftItem())
-        )), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, false));
+        Object equipment = this.createEquipmentPacket(player);
         if (this.cachedScalePacket != null) {
-            player.sendPacket(this.cachedScalePacket, false);
+            player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata, equipment, this.cachedScalePacket));
+        } else {
+            player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata, equipment));
         }
         if (this.cachedTeamPacket != null) {
-            player.sendPacket(this.cachedTeamPacket, false);
+            player.sendPacket(this.cachedTeamPacket);
         }
+    }
+
+    private Object createEquipmentPacket(Player player) {
+        Object item = this.config.item(player, this.tintSource).minecraftItem();
+        return ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(Pair.of(EquipmentSlotProxy.HEAD, item)));
     }
 
     @Override
     public void update(@NotNull Player player) {
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true));
+        Object equipment = this.createEquipmentPacket(player);
         if (this.cachedUpdatePosPacket != null) {
-            player.sendPackets(List.of(
-                    this.cachedUpdatePosPacket,
-                    ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true)),
-                    ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(
-                            Pair.of(EquipmentSlotProxy.HEAD, this.config.item(player, this.tintSource).minecraftItem())
-                    ))
-            ), false);
+            player.sendPackets(this.cachedUpdatePosPacket, metadata, equipment);
         } else {
-            player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true)), false);
-            player.sendPacket(ClientboundSetEquipmentPacketProxy.INSTANCE.newInstance(this.entityId, List.of(
-                    Pair.of(EquipmentSlotProxy.HEAD, this.config.item(player, this.tintSource).minecraftItem())
-            )), false);
+            player.sendPackets(metadata, equipment);
         }
     }
 

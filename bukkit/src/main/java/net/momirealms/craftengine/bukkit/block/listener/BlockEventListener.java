@@ -285,7 +285,7 @@ public final class BlockEventListener implements Listener {
         if (packet == null) {
             return;
         }
-        breaker.sendPacket(packet, false);
+        breaker.sendPacket(packet);
         Object level = world.minecraftWorld();
         Object breakerEntity = breaker.minecraftPlayer();
         BukkitNetworkManager network = BukkitNetworkManager.instance();
@@ -306,7 +306,7 @@ public final class BlockEventListener implements Listener {
             }
             // The native break event follows this particle packet and still carries the break sound.
             LevelEventListener.markPlayerBreakEffect(world.uuid(), pos, stateId, viewerId);
-            viewer.sendPacket(packet, false);
+            viewer.sendPacket(packet);
         }
     }
 
@@ -362,7 +362,7 @@ public final class BlockEventListener implements Listener {
                         0.15f, 1f,
                         RandomUtils.generateRandomLong()
                 );
-                serverPlayer.sendPacket(packet, false);
+                serverPlayer.sendPacket(packet);
             }
         }
     }
@@ -484,7 +484,7 @@ public final class BlockEventListener implements Listener {
             if (properties.isEmpty()) {
                 Object systemChatPacket = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(
                         ComponentUtils.adventureToMinecraft(Component.translatable("item.minecraft.debug_stick.empty").arguments(Component.text(block.id().asString()))), true);
-                player.sendPacket(systemChatPacket, false);
+                player.sendPacket(systemChatPacket);
             } else {
                 BlockDebugStickData debugStickData = Optional.ofNullable(itemInHand.getCustomData(BlockDebugStickData.class, DEBUG_STICK_TAG, "block")).orElseGet(BlockDebugStickData::new);
                 Property<?> currentProperty = debugStickData.getProperty(block);
@@ -497,7 +497,7 @@ public final class BlockEventListener implements Listener {
                                             Component.text(currentProperty.name()),
                                             Component.text(getNameHelper(nextState, currentProperty))
                                     )), true);
-                    player.sendPacket(systemChatPacket, false);
+                    player.sendPacket(systemChatPacket);
                 } else {
                     currentProperty = getRelative(properties, currentProperty, player.isSecondaryUseActive());
                     debugStickData.setProperty(block, currentProperty);
@@ -508,7 +508,7 @@ public final class BlockEventListener implements Listener {
                                             Component.text(currentProperty.name()),
                                             Component.text(getNameHelper(customState, currentProperty))
                                     )), true);
-                    player.sendPacket(systemChatPacket, false);
+                    player.sendPacket(systemChatPacket);
                 }
             }
         });

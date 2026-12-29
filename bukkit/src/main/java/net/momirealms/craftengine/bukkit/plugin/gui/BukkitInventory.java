@@ -31,7 +31,7 @@ public final class BukkitInventory implements Inventory {
         AbstractContainerMenuProxy.INSTANCE.setCheckReachable(menu, false);
         CraftEventFactoryProxy.INSTANCE.callInventoryOpenEvent(nmsPlayer, menu);
         Object packet = ClientboundOpenScreenPacketProxy.INSTANCE.newInstance(nextId, menuType, ComponentUtils.adventureToMinecraft(title));
-        serverPlayer.sendPacket(packet, false);
+        serverPlayer.sendPacket(packet);
         PlayerProxy.INSTANCE.setContainerMenu(nmsPlayer, menu);
         ServerPlayerProxy.INSTANCE.initMenu(nmsPlayer, menu);
     }

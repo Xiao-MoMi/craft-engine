@@ -6,8 +6,8 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Lists;
 import com.mojang.authlib.properties.PropertyMap;
-import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandler;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -444,7 +444,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     @Override
     public void sendActionBar(Component text) {
         Object packet = ClientboundSetActionBarTextPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(text));
-        sendPacket(packet, false);
+        sendPacket(packet);
     }
 
     @Override
@@ -452,13 +452,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         Object titlePacket = ClientboundSetTitleTextPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(title));
         Object subtitlePacket = ClientboundSetSubtitleTextPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(subtitle));
         Object timePacket = ClientboundSetTitlesAnimationPacketProxy.INSTANCE.newInstance(fadeIn, stay, fadeOut);
-        sendPackets(List.of(titlePacket, subtitlePacket, timePacket), false);
+        sendPackets(titlePacket, subtitlePacket, timePacket);
     }
 
     @Override
     public void sendMessage(Component text, boolean overlay) {
         Object packet = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(text), overlay);
-        sendPacket(packet, false);
+        sendPacket(packet);
     }
 
     @Override
@@ -634,7 +634,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
                 volume, pitch,
                 RandomUtils.generateRandomLong()
         );
-        sendPacket(packet, false);
+        sendPacket(packet);
     }
 
     @Override
@@ -689,28 +689,66 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     @Override
-    public void sendPacket(Object packet, boolean immediately) {
-        this.plugin.networkManager().sendPacket(this, packet, immediately);
-    }
-
-    @Override
-    public void sendPacket(Object packet, boolean immediately, Runnable sendListener) {
-        this.plugin.networkManager().sendPacket(this, packet, immediately, sendListener);
-    }
-
-    @Override
-    public void sendPackets(List<Object> packet, boolean immediately) {
-        this.plugin.networkManager().sendPackets(this, packet, immediately);
-    }
-
-    @Override
-    public void sendPackets(List<Object> packet, boolean immediately, Runnable sendListener) {
-        this.plugin.networkManager().sendPackets(this, packet, immediately, sendListener);
-    }
-
-    @Override
     public void simulatePacket(Object packet) {
         this.plugin.networkManager().simulatePacket(this, packet);
+    }
+
+    @Override
+    public void sendPacket(Object packet) {
+        if (this.channel != null) {
+            this.channel.writeAndFlush(packet);
+        }
+    }
+
+    @Override
+    public void sendPackets(Object[] packets) {
+        if (this.channel == null || packets.length == 0) {
+            return;
+        }
+        for (Object packet : packets) {
+            this.channel.write(packet);
+        }
+        this.channel.flush();
+    }
+
+    @Override
+    public void sendPackets(Object first, Object second) {
+        if (this.channel == null) {
+            return;
+        }
+        this.channel.write(first);
+        this.channel.write(second);
+        this.channel.flush();
+    }
+
+    @Override
+    public void sendPackets(Object first, Object second, Object third) {
+        if (this.channel == null) {
+            return;
+        }
+        this.channel.write(first);
+        this.channel.write(second);
+        this.channel.write(third);
+        this.channel.flush();
+    }
+
+    @Override
+    public void sendPackets(Object first, Object second, Object third, Object fourth) {
+        if (this.channel == null) {
+            return;
+        }
+        this.channel.write(first);
+        this.channel.write(second);
+        this.channel.write(third);
+        this.channel.write(fourth);
+        this.channel.flush();
+    }
+
+    @Override
+    public void sendBundlePacket(List<?> packets) {
+        if (this.channel != null) {
+            this.channel.writeAndFlush(ClientboundBundlePacketProxy.INSTANCE.newInstance(packets));
+        }
     }
 
     @Override
@@ -719,23 +757,13 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (type == null || !type.checkPermission(this)) {
             return;
         }
-        // 交给 Connection 排队和 NMS 编码器选择协议包 ID，与普通实体包使用相同发送路径。
-        this.sendPacket(PacketUtils.createClientboundCustomPayloadPacket(packet.id(), packet.encode()), false);
+        this.sendPacket(PacketUtils.createClientboundCustomPayloadPacket(packet.id(), packet.encode()));
     }
 
     @Override
     public void sendCustomPackets(List<? extends ClientCustomPacket> packets) {
         for (ClientCustomPacket packet : packets) {
             sendCustomPacket(packet);
-        }
-    }
-
-    @Override
-    public void sendByteBufPacket(ByteBuf buf, boolean immediately) {
-        if (immediately) {
-            this.channel.writeAndFlush(buf);
-        } else {
-            this.channel.write(buf);
         }
     }
 
@@ -747,12 +775,14 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             return;
         }
         if (this.encoderState == ConnectionState.LOGIN) {
-            this.sendPacket(ClientboundLoginDisconnectPacketProxy.INSTANCE.newInstance(reason), false);
+            this.sendPacket(ClientboundLoginDisconnectPacketProxy.INSTANCE.newInstance(reason));
             ConnectionProxy.INSTANCE.disconnect(this.connection(), reason);
             return;
         }
         Object kickPacket = ClientboundDisconnectPacketProxy.INSTANCE.newInstance(reason);
-        this.sendPacket(kickPacket, false, () -> ConnectionProxy.INSTANCE.disconnect(this.connection(), reason));
+        this.channel.writeAndFlush(kickPacket)
+                .addListener(future -> ConnectionProxy.INSTANCE.disconnect(this.connection(), reason))
+                .addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
         this.channel.config().setAutoRead(false);
         Runnable handleDisconnection = () -> ConnectionProxy.INSTANCE.handleDisconnection(this.connection());
         if (VersionHelper.hasFoliaPatch) {
@@ -826,7 +856,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             int chunkZ = (int) (chunkPos >> 32);
             Object levelChunk = ChunkSourceProxy.INSTANCE.getChunk(chunkSource, chunkX, chunkZ, false);
             Object packet = ClientboundLevelChunkWithLightPacketProxy.INSTANCE.newInstance(levelChunk, lightEngine, null, null);
-            sendPacket(packet, true);
+            sendPacket(packet);
         }
     }
 
@@ -1150,7 +1180,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
                     // 2. 客户端侧的方块就是不能秒破
                     if (attributeCannotBreak || getDestroyProgress(vanillaBlockState.minecraftState(), pos) < 1f) {
                         Object levelEventPacket = ClientboundLevelEventPacketProxy.INSTANCE.newInstance(WorldEvents.BLOCK_BREAK_EFFECT, LocationUtils.toBlockPos(pos), BlockStateUtils.blockStateToId(state), false);
-                        sendPacket(levelEventPacket, false);
+                        sendPacket(levelEventPacket);
                     }
                 }
             }
@@ -1159,7 +1189,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             if (canInstantBreak && VersionHelper.isOrAbove1_20_5 && !this.clientSideCanBreak) {
                 Object levelEventPacket = ClientboundLevelEventPacketProxy.INSTANCE.newInstance(
                         WorldEvents.BLOCK_BREAK_EFFECT, LocationUtils.toBlockPos(pos), BlockStateUtils.blockStateToId(state), false);
-                sendPacket(levelEventPacket, false);
+                sendPacket(levelEventPacket);
             }
         }
 
@@ -1177,7 +1207,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (VersionHelper.isOrAbove1_20_5) {
             Object serverPlayer = minecraftPlayer();
             Object attributeInstance = LivingEntityProxy.INSTANCE.getAttribute(serverPlayer, AttributesProxy.BLOCK_BREAK_SPEED);
-            sendPacket(ClientboundUpdateAttributesPacketProxy.INSTANCE.newInstance$0(entityId(), Lists.newArrayList(attributeInstance)), true);
+            sendPacket(ClientboundUpdateAttributesPacketProxy.INSTANCE.newInstance$0(entityId(), Lists.newArrayList(attributeInstance)));
         } else {
             if (canBreak) {
                 resetEffect(MobEffectsProxy.MINING_FATIGUE);
@@ -1185,7 +1215,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             } else {
                 Object fatiguePacket = MobEffectUtils.createPacket(MobEffectsProxy.MINING_FATIGUE, entityId(), (byte) 9, -1, false, false, false);
                 Object hastePacket = MobEffectUtils.createPacket(MobEffectsProxy.HASTE, entityId(), (byte) 0, -1, false, false, false);
-                sendPackets(List.of(fatiguePacket, hastePacket), true);
+                sendPackets(fatiguePacket, hastePacket);
             }
         }
     }
@@ -1253,7 +1283,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         } else {
             packet = ClientboundRemoveMobEffectPacketProxy.INSTANCE.newInstance$legacy(entityId(), mobEffect);
         }
-        sendPacket(packet, true);
+        sendPacket(packet);
     }
 
     private boolean sendMiningHitParticle(ParticleConfig particle, Object player, Object blockState, Object hitResult) {
@@ -1264,7 +1294,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (packet == null) {
             return false;
         }
-        this.sendPacket(packet, false);
+        this.sendPacket(packet);
         return true;
     }
 
@@ -1317,7 +1347,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
                             0.5F, 0.5F,
                             RandomUtils.generateRandomLong()
                     );
-                    sendPacket(soundPacket, true);
+                    sendPacket(soundPacket);
                 }
                 if (this.serverControlledMining && customState != null) {
                     ParticleConfig hitParticle = customState.settings().particles().hitParticle();
@@ -1371,7 +1401,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
         if (customState == null || customState.settings().particles().breakParticle() == null) {
             int stateId = BlockStateUtils.blockStateToId(destroyedState);
-            this.sendPacket(ClientboundLevelEventPacketProxy.INSTANCE.newInstance(WorldEvents.BLOCK_BREAK_EFFECT, blockPos, stateId, false), false);
+            this.sendPacket(ClientboundLevelEventPacketProxy.INSTANCE.newInstance(WorldEvents.BLOCK_BREAK_EFFECT, blockPos, stateId, false));
         }
         this.clearActiveDestroyProgress(true);
         this.destroyPos = null;
@@ -1415,10 +1445,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     private void broadcastDestroyProgressVanilla(BlockPos hitPos, int stage) {
         Object packet = ClientboundBlockDestructionPacketProxy.INSTANCE.newInstance(Integer.MAX_VALUE - entityId(), LocationUtils.toBlockPos(hitPos), stage);
-        this.sendPacket(packet, false);
+        this.sendPacket(packet);
         for (Player other : getTrackedBy()) {
             if (isWithinDestroyRange(hitPos, other)) {
-                other.sendPacket(packet, false);
+                other.sendPacket(packet);
             }
         }
     }
@@ -1566,7 +1596,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             if (viewerId.equals(this.uuid)) return;
             BukkitServerPlayer serverPlayer = BukkitNetworkManager.instance().getOnlineUser(viewerId);
             if (serverPlayer == null) return;
-            serverPlayer.sendPacket(removePacket, false);
+            serverPlayer.sendPacket(removePacket);
         });
         showDestroyStageDisplayTo(this, entity, newIndex);
         for (Player other : trackedPlayers) {
@@ -1576,7 +1606,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     private void showDestroyStageDisplayTo(Player viewer, DestroyStageDisplayEntity entity, int index) {
-        entity.ensureSpawned(viewer, index, packet -> viewer.sendPacket(packet, false));
+        entity.ensureSpawned(viewer, index, viewer::sendPacket);
     }
 
     public void clearDestroyStageDisplay() {
@@ -1880,7 +1910,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         }
         if (decoderState() == ConnectionState.PLAY && !this.resourcePackUUID.isEmpty()) {
             for (UUID u : this.resourcePackUUID) {
-                sendPacket(ClientboundResourcePackPopPacketProxy.INSTANCE.newInstance(Optional.ofNullable(u)), true);
+                sendPacket(ClientboundResourcePackPopPacketProxy.INSTANCE.newInstance(Optional.ofNullable(u)));
             }
             this.resourcePackUUID.clear();
         }
@@ -2280,7 +2310,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             Object level = EntityProxy.INSTANCE.getLevel(player);
             ServerLevelProxy.INSTANCE.sendParticlesToPlayer(level, player, false, x, y, z, packet);
         } else {
-            this.sendPacket(packet, false);
+            this.sendPacket(packet);
         }
     }
 
@@ -2347,7 +2377,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             }
         } else {
             ResourcePackDownloadData data = dataList.getFirst();
-            sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()), true);
+            sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
         }
     }
 

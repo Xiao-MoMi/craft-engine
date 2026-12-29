@@ -10,7 +10,6 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.util.MiscUtils;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundAddEntityPacketProxy;
-import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundBundlePacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundSetEntityDataPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityTypesProxy;
@@ -55,27 +54,25 @@ public final class TextDisplayFurnitureElement extends AbstractConditionalFurnit
 
     @Override
     public void showInternal(Player player) {
-        player.sendPacket(ClientboundBundlePacketProxy.INSTANCE.newInstance(List.of(
-                this.cachedSpawnPacket,
-                ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player, null, false))
-        )), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player, null, false));
+        player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata));
     }
 
     @Override
     public void setCulled(Player player, boolean culled) {
         List<Object> values = new ArrayList<>(1);
         DisplayData.ViewRange.addEntityData(culled ? 0f : (float) (this.config.viewRange * player.displayEntityViewDistance()), values, true);
-        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, values), false);
+        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, values));
     }
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
     }
 
     @Override
     public void update(Player player) {
-        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player, null, true)), false);
+        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadata.apply(player, null, true)));
     }
 
     @Override
@@ -91,7 +88,15 @@ public final class TextDisplayFurnitureElement extends AbstractConditionalFurnit
     public void update(Player player, TransformableFurnitureElement previous) {
         // 按玩家实际已显示的位置比较，允许跳过中间变体快照。
         if (!this.position.equals(previous.position())) {
-            player.sendPacket(EntityUtils.createUpdatePosPacket(this.entityId, this.position.x, this.position.y, this.position.z, this.position.yRot, this.position.xRot, false), false);
+            player.sendPacket(EntityUtils.createUpdatePosPacket(
+                    this.entityId,
+                    this.position.x,
+                    this.position.y,
+                    this.position.z,
+                    this.position.yRot,
+                    this.position.xRot,
+                    false
+            ));
         }
         this.update(player);
     }

@@ -61,7 +61,7 @@ public abstract class DestroyStageDisplayRecorder {
         for (UUID viewerId : entry.entity.spawnedViewers()) {
             Player player = CraftEngine.instance().platform().getPlayer(viewerId);
             if (player == null) continue;
-            player.sendPacket(removePacket, false);
+            player.sendPacket(removePacket);
         }
     }
 

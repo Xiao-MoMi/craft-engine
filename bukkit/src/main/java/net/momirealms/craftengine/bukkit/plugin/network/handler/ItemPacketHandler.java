@@ -122,7 +122,7 @@ public final class ItemPacketHandler implements EntityPacketHandler {
                     Object level = user.clientSideWorld().minecraftWorld();
                     Object entity = EntityLookupProxy.INSTANCE.get(LevelUtils.getEntityLookup(level), id);
                     if (entity != null) {
-                        user.sendPacket(ClientboundSetPlayerTeamPacketProxy.INSTANCE.newInstance(teamName, 3, Optional.empty(), ImmutableList.of(EntityProxy.INSTANCE.getUUID(entity).toString())), false);
+                        user.sendPacket(ClientboundSetPlayerTeamPacketProxy.INSTANCE.newInstance(teamName, 3, Optional.empty(), ImmutableList.of(EntityProxy.INSTANCE.getUUID(entity).toString())));
                     }
                 }
             }

@@ -76,13 +76,13 @@ public final class HappyGhastFurnitureHitbox extends AbstractFurnitureHitBox {
 
     @Override
     public void show(Player player) {
-        List<Object> packets = new ArrayList<>();
+        List<Object> packets = new ArrayList<>(this.packets.size() + 1);
         packets.add(ClientboundAddEntityPacketProxy.INSTANCE.newInstance(
                 this.entityId, UUID.randomUUID(), this.pos.x, player.y() - (this.config.scale * 4 + 16), this.pos.z, 0, this.yaw,
                 EntityTypesProxy.HAPPY_GHAST, 0, Vec3Proxy.ZERO, 0
         ));
         packets.addAll(this.packets);
-        player.sendPacket(ClientboundBundlePacketProxy.INSTANCE.newInstance(packets), false);
+        player.sendBundlePacket(packets);
     }
 
     @Override
@@ -102,7 +102,7 @@ public final class HappyGhastFurnitureHitbox extends AbstractFurnitureHitBox {
 
     @Override
     public void hide(Player player) {
-        player.sendPacket(this.despawnPacket, false);
+        player.sendPacket(this.despawnPacket);
     }
 
     @Override

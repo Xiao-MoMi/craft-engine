@@ -95,10 +95,10 @@ public final class PlayerUtils {
                 itemMetadata.add(ItemEntityData.Item.createEntityData(original.copyWithCount(1).minecraftItem()));
                 Object itemMetaPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(entityId, itemMetadata);
 
-                player.sendPackets(List.of(addEntityPacket, itemMetaPacket), false);
+                player.sendBundlePacket(List.of(addEntityPacket, itemMetaPacket));
                 player.world().playSound(player.position(), Sounds.ENTITY_ITEM_PICKUP, 0.2F, ((RandomUtils.generateRandomFloat() - RandomUtils.generateRandomFloat()) * 0.7F + 1.0F) * 2.0F, SoundSource.PLAYER);
                 BukkitCraftEngine.instance().scheduler().platform().runDelayed(() -> {
-                    player.sendPacket(ClientboundRemoveEntitiesPacketProxy.INSTANCE.newInstance(MiscUtils.init(new IntArrayList(), k -> k.add(entityId))), false);
+                    player.sendPacket(ClientboundRemoveEntitiesPacketProxy.INSTANCE.newInstance(MiscUtils.init(new IntArrayList(), k -> k.add(entityId))));
                 }, null, (org.bukkit.entity.Player) player.platformPlayer());
             }
             AbstractContainerMenuProxy.INSTANCE.broadcastChanges(PlayerProxy.INSTANCE.getContainerMenu(serverPlayer));
@@ -172,6 +172,6 @@ public final class PlayerUtils {
                     RandomUtils.generateRandomLong()
             ));
         }
-        player.sendPackets(packets, false);
+        player.sendPackets(packets.toArray());
     }
 }

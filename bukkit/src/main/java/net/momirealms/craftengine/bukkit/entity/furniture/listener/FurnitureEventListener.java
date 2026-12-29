@@ -192,7 +192,7 @@ public final class FurnitureEventListener implements Listener {
                                 Component.text(state.propertyName()),
                                 Component.text(state.format(furniture))
                         )), true);
-        player.sendPacket(systemChatPacket, false);
+        player.sendPacket(systemChatPacket);
     }
 
     @SuppressWarnings("DuplicatedCode")
@@ -217,11 +217,11 @@ public final class FurnitureEventListener implements Listener {
                                     Component.text(s1),
                                     Component.text(s2)
                             )), true);
-            player.sendPacket(systemChatPacket, false);
+            player.sendPacket(systemChatPacket);
         }, () -> {
             Object systemChatPacket = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(
                     ComponentUtils.adventureToMinecraft(Component.translatable("item.minecraft.debug_stick.empty").arguments(Component.text(furniture.id().asString()))), true);
-            player.sendPacket(systemChatPacket, false);
+            player.sendPacket(systemChatPacket);
         });
     }
 }

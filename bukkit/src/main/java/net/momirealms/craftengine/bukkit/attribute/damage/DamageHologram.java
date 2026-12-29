@@ -58,7 +58,7 @@ public final class DamageHologram {
         );
         Object dataPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, dataValues);
         for (Player viewer : this.viewers) {
-            viewer.sendPackets(List.of(spawnPacket, dataPacket), false);
+            viewer.sendBundlePacket(List.of(spawnPacket, dataPacket));
         }
 
         SchedulerAdapter scheduler = CraftEngine.instance().scheduler();
@@ -83,14 +83,14 @@ public final class DamageHologram {
         DisplayData.Scale.addEntityData(new Vector3f(scale), dataValues);
         Object packet = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, dataValues);
         for (Player viewer : this.viewers) {
-            viewer.sendPacket(packet, false);
+            viewer.sendPacket(packet);
         }
     }
 
     private void remove() {
         Object packet = ClientboundRemoveEntitiesPacketProxy.INSTANCE.newInstance(new IntArrayList(new int[]{this.entityId}));
         for (Player viewer : this.viewers) {
-            viewer.sendPacket(packet, false);
+            viewer.sendPacket(packet);
         }
     }
 

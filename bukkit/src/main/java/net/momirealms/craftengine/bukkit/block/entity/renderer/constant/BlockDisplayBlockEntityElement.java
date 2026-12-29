@@ -57,25 +57,27 @@ public final class BlockDisplayBlockEntityElement extends AbstractConstantBlockE
     public void setCulled(Player player, boolean culled) {
         List<Object> values = new ArrayList<>(1);
         DisplayData.ViewRange.addEntityData(culled ? 0f : (float) (this.config.viewRange * player.displayEntityViewDistance()), values, true);
-        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, values), false);
+        player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, values));
     }
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
     }
 
     @Override
     public void showInternal(Player player) {
-        player.sendPackets(List.of(this.cachedSpawnPacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, false))), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, false));
+        player.sendBundlePacket(List.of(this.cachedSpawnPacket, metadata));
     }
 
     @Override
     public void update(@NotNull Player player) {
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true));
         if (this.cachedUpdatePosPacket != null) {
-            player.sendPackets(List.of(this.cachedUpdatePosPacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true))), false);
+            player.sendPackets(this.cachedUpdatePosPacket, metadata);
         } else {
-            player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId, this.config.metadataValues(player, true)), false);
+            player.sendPacket(metadata);
         }
     }
 

@@ -841,14 +841,14 @@ public final class ItemEventListener implements Listener {
             if (!EnchantmentMenuProxy.CLASS.isInstance(container)) return;
             Object secondSlotItem = SlotProxy.INSTANCE.getItem(AbstractContainerMenuProxy.INSTANCE.getSlot(container, 1));
             if (secondSlotItem == null || ItemStackProxy.INSTANCE.isEmpty(secondSlotItem)) return;
-            Object[] dataSlots = AbstractContainerMenuProxy.INSTANCE.getDataSlots(container).toArray();
-            List<Object> packets = new ArrayList<>(dataSlots.length);
-            for (int i = 0; i < dataSlots.length; i++) {
-                Object dataSlot = dataSlots[i];
-                int data = DataSlotProxy.INSTANCE.get(dataSlot);
-                packets.add(ClientboundContainerSetDataPacketProxy.INSTANCE.newInstance(AbstractContainerMenuProxy.INSTANCE.getContainerId(container), i, data));
+            List<Object> dataSlots = AbstractContainerMenuProxy.INSTANCE.getDataSlots(container);
+            Object[] packets = new Object[dataSlots.size()];
+            int containerId = AbstractContainerMenuProxy.INSTANCE.getContainerId(container);
+            for (int i = 0; i < packets.length; i++) {
+                int data = DataSlotProxy.INSTANCE.get(dataSlots.get(i));
+                packets[i] = ClientboundContainerSetDataPacketProxy.INSTANCE.newInstance(containerId, i, data);
             }
-            serverPlayer.sendPackets(packets, false);
+            serverPlayer.sendPackets(packets);
         }, null, serverPlayer.platformPlayer());
     }
 

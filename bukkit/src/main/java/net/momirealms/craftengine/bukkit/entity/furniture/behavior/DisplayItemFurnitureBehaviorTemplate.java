@@ -275,18 +275,13 @@ public final class DisplayItemFurnitureBehaviorTemplate extends FurnitureBehavio
                 List<Object> list = new ArrayList<>();
                 ItemEntityData.Item.addEntityData(this.furnitureHandler.savedItem.minecraftItem(), list);
                 Object setEntityDataPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.passengerId, list);
-                player.sendPackets(List.of(
-                        this.spawnVehiclePacket,
-                        this.spawnPassengerPacket,
-                        this.ridePacket,
-                        setEntityDataPacket
-                ), false);
+                player.sendBundlePacket(List.of(this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, setEntityDataPacket));
             }
         }
 
         @Override
         public void hide(Player player) {
-            player.sendPacket(this.despawnAllPacket, false);
+            player.sendPacket(this.despawnAllPacket);
         }
 
         @Override
@@ -300,9 +295,7 @@ public final class DisplayItemFurnitureBehaviorTemplate extends FurnitureBehavio
                     ItemEntityData.NoGravity.addEntityData(true, it);
                 });
                 Object changeDisplayItemPacket = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.passengerId, list);
-                player.sendPackets(List.of(
-                        this.despawnPassengerPacket, this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, changeDisplayItemPacket
-                ), false);
+                player.sendPackets(new Object[]{this.despawnPassengerPacket, this.spawnVehiclePacket, this.spawnPassengerPacket, this.ridePacket, changeDisplayItemPacket});
             }
         }
     }

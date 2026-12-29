@@ -67,20 +67,22 @@ public final class ItemBlockEntityElement extends AbstractConstantBlockEntityEle
 
     @Override
     public void hide(@NotNull Player player) {
-        player.sendPacket(this.cachedDespawnPacket, false);
+        player.sendPacket(this.cachedDespawnPacket);
     }
 
     @Override
     public void showInternal(Player player) {
-        player.sendPackets(List.of(this.cachedSpawnPacket1, this.cachedSpawnPacket2, this.cachedRidePacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadataValues(player, this.tintSource))), false);
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadataValues(player, this.tintSource));
+        player.sendBundlePacket(List.of(this.cachedSpawnPacket1, this.cachedSpawnPacket2, this.cachedRidePacket, metadata));
     }
 
     @Override
     public void update(@NotNull Player player) {
+        Object metadata = ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadataValues(player, this.tintSource));
         if (this.cachedUpdatePosPacket != null) {
-            player.sendPackets(List.of(this.cachedUpdatePosPacket, ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadataValues(player, this.tintSource))), false);
+            player.sendPackets(this.cachedUpdatePosPacket, metadata);
         } else {
-            player.sendPacket(ClientboundSetEntityDataPacketProxy.INSTANCE.newInstance(this.entityId2, this.config.metadataValues(player, this.tintSource)), false);
+            player.sendPacket(metadata);
         }
     }
 
