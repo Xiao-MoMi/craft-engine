@@ -98,6 +98,7 @@ public final class BedrockGuiWriter {
         this.controls.add("native_background@common.dialog_background_opaque", BedrockContainerTitle.nativeBackground());
         GsonHelper.writeJsonFile(this.controls, ui.resolve("ce/menus.json"));
         GsonHelper.writeJsonFile(this.chestScreens(), ui.resolve("chest_screen.json"));
+        GsonHelper.writeJsonFile(pocketChests(), ui.resolve("pocket_containers.json"));
         new BedrockNativeMenus(this.pocketClassicMenus).write(ui);
         GsonHelper.writeJsonFile(createObject("ui_defs", createArray("ui/ce/menus.json")), ui.resolve("_ui_defs.json"));
     }
@@ -112,6 +113,28 @@ public final class BedrockGuiWriter {
         chest.add("ender_chest_screen", smallChest);
         chest.add("shulker_box_screen", smallChest);
         return chest;
+    }
+
+    private static JsonObject pocketChests() {
+        JsonObject pocket = new JsonObject();
+        pocket.addProperty("namespace", "pocket_containers");
+        JsonObject small = pocketChestPanel(1);
+        pocket.add("small_chest_panel", small);
+        pocket.add("ender_chest_panel", small);
+        pocket.add("large_chest_panel", pocketChestPanel(4));
+        return pocket;
+    }
+
+    private static JsonObject pocketChestPanel(int firstRow) {
+        // Pocket 按屏幕宽度自动换行。只缩减 Geyser 补齐的槽位，完整箱子和无前缀标题沿用原版容量。
+        JsonArray sizes = new JsonArray(2);
+        for (int rows = firstRow; rows < firstRow + 2; rows++) {
+            JsonObject size = new JsonObject();
+            size.addProperty("requires", BedrockContainerTitle.geyserRowCondition(rows));
+            size.addProperty("$container_size", rows * 9);
+            sizes.add(size);
+        }
+        return createObject("variables", sizes);
     }
 
     private JsonObject chestScreen(String name, int firstRow) {

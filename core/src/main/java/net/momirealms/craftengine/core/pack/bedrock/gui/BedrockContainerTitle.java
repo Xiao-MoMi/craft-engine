@@ -40,6 +40,11 @@ final class BedrockContainerTitle {
         return "§z§" + rows + RESET;
     }
 
+    static String geyserRowCondition(int rows) {
+        String prefix = chestPrefix(rows);
+        return "(" + take("$ce_0_title", ContainerTitleCodec.utf8Length(prefix, 0)) + " = '" + prefix + "')";
+    }
+
     static JsonObject screenHeader(JsonObject screen, int firstRow) {
         // 普通标题只检查定长前缀。标记可能出现在正文，匹配后仍要按顺序校验完整头部。
         String prefix = firstRow == 0 ? RESET + NATIVE_MENU_MARKER : chestPrefix(firstRow) + RESET + ContainerTitleCodec.chestMarker(firstRow);
