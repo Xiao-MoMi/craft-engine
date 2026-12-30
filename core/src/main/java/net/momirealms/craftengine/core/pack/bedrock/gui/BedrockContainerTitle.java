@@ -14,6 +14,7 @@ import static net.momirealms.craftengine.core.util.GsonHelper.createArray;
 import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 final class BedrockContainerTitle {
+    static final String VALID_TITLE = "$ce_5_valid_title";
     private static final String COLLECTION = "ce_title_layers";
     private static final String RESET = "§r";
     private static final int RESET_BYTES = ContainerTitleCodec.utf8Length(RESET, 0);
@@ -31,8 +32,8 @@ final class BedrockContainerTitle {
         return "$ce_6_row_" + rows;
     }
 
-    static String nativeCondition() {
-        return "$ce_5_valid_title";
+    static String screenCondition(boolean pocketClassicMenus) {
+        return pocketClassicMenus ? VALID_TITLE : "($desktop_screen and " + VALID_TITLE + ")";
     }
 
     private static String chestPrefix(int rows) {
@@ -47,8 +48,8 @@ final class BedrockContainerTitle {
         JsonObject header = new JsonObject();
         header.addProperty("requires", "(not (($ce_1_preview - '" + ContainerTitleCodec.MENU_MARKER + "') = $ce_1_preview))");
         // 同一组内基岩版按变量名排序求值，后续步骤只能引用编号更小的变量。
+        screen.addProperty(VALID_TITLE + "|default", false);
         if (firstRow == 0) {
-            screen.addProperty(nativeCondition() + "|default", false);
             header.addProperty("$ce_2_head", nativeHeader("$ce_1_preview"));
         } else {
             StringBuilder head = new StringBuilder("(('^' + $ce_1_preview)");
@@ -66,7 +67,7 @@ final class BedrockContainerTitle {
             for (int rows = firstRow; rows < firstRow + 3; rows++) {
                 String marker = ContainerTitleCodec.chestMarker(rows) + ContainerTitleCodec.COUNT_PREFIX;
                 screen.addProperty(chestCondition(rows) + "|default", false);
-                header.addProperty(chestCondition(rows), "(" + nativeCondition() + " and (not (($ce_1_preview - '" + marker + "') = $ce_1_preview)))");
+                header.addProperty(chestCondition(rows), "(" + VALID_TITLE + " and (not (($ce_1_preview - '" + marker + "') = $ce_1_preview)))");
             }
         }
         return header;

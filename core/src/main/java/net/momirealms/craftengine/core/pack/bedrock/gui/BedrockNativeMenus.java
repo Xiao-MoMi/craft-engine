@@ -18,8 +18,7 @@ final class BedrockNativeMenus {
 
     BedrockNativeMenus(boolean pocketClassicMenus) {
         this.pocketClassicMenus = pocketClassicMenus;
-        String match = BedrockContainerTitle.nativeCondition();
-        this.condition = pocketClassicMenus ? match : "($desktop_screen and " + match + ")";
+        this.condition = BedrockContainerTitle.screenCondition(pocketClassicMenus);
     }
 
     void write(Path ui) throws IOException {

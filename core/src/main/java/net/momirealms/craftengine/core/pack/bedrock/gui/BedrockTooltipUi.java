@@ -344,11 +344,6 @@ final class BedrockTooltipUi {
         for (String panel : new String[]{"small_chest", "ender_chest", "shulker_box", "barrel"}) {
             screens.add(chest("chest." + panel + "_panel", -53, 12, 69));
         }
-        // 与 BedrockGuiWriter 的面板及槽位中心对齐，菜单每增加一行，上下各扩展半格。
-        for (int rows = 1; rows <= 6; rows++) {
-            int halfGrid = rows * GRID_STEP / 2;
-            screens.add(chest("ce_gui.container_" + rows, -31 - halfGrid, halfGrid - 18, halfGrid + 40));
-        }
         JsonObject sidebar = new JsonObject();
         sidebar.addProperty("requires", "(($screen_content = 'loom.loom_panel') or ($screen_content = 'stonecutter.stonecutter_panel') or ($screen_content = 'trade2.screen_panel'))");
         sidebar.addProperty("$ce_sidebar", 75);
@@ -360,11 +355,15 @@ final class BedrockTooltipUi {
     private static JsonObject chest(String name, int containerY, int inventoryY, int hotbarY) {
         JsonObject screen = new JsonObject();
         screen.addProperty("requires", "($screen_content = '" + name + "')");
+        chestOffsets(screen, containerY, inventoryY, hotbarY);
+        return screen;
+    }
+
+    static void chestOffsets(JsonObject screen, int containerY, int inventoryY, int hotbarY) {
         screen.addProperty("$ce_chest", true);
         screen.addProperty("$ce_container_y", containerY);
         screen.addProperty("$ce_inventory_y", inventoryY);
         screen.addProperty("$ce_hotbar_y", hotbarY);
-        return screen;
     }
 
     private static JsonObject cursorRenderer(JsonArray backgrounds) {

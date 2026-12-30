@@ -14,8 +14,8 @@ import static net.momirealms.craftengine.core.util.GsonHelper.createObject;
 
 public final class BedrockGuiWriter {
     private final JsonObject controls = new JsonObject();
-    private final JsonArray largeRoutes = new JsonArray();
-    private final JsonArray smallRoutes = new JsonArray();
+    private final JsonArray smallRoutes = new JsonArray(3);
+    private final JsonArray largeRoutes = new JsonArray(3);
     private final boolean pocketClassicMenus;
 
     BedrockGuiWriter(boolean images, boolean pocketClassicMenus) {
@@ -33,18 +33,11 @@ public final class BedrockGuiWriter {
 
     public void add(int rows, String texture) {
         String id = "container_" + rows;
-        String matchesTitle = BedrockContainerTitle.chestCondition(rows);
-        JsonArray screenRoutes = rows <= 3 ? this.smallRoutes : this.largeRoutes;
+        JsonArray routes = rows <= 3 ? this.smallRoutes : this.largeRoutes;
         JsonObject route = new JsonObject();
-        route.addProperty("requires", "($desktop_screen and " + matchesTitle + ")");
-        route.addProperty("$screen_content", "ce_gui." + id);
-        screenRoutes.add(route);
-        if (this.pocketClassicMenus) {
-            JsonObject pocket = route.deepCopy();
-            pocket.addProperty("requires", "($pocket_screen and " + matchesTitle + ")");
-            classicPocketBackground(pocket);
-            screenRoutes.add(pocket);
-        }
+        route.addProperty("requires", BedrockContainerTitle.chestCondition(rows));
+        route.addProperty("$ce_selected_panel", "ce_gui." + id);
+        routes.add(route);
         this.addPanel(id, rows, texture);
     }
 
@@ -89,6 +82,8 @@ public final class BedrockGuiWriter {
         JsonObject panel = new JsonObject();
         panel.addProperty("type", "panel");
         panel.add("controls", children);
+        int halfGrid = gridHeight / 2;
+        BedrockTooltipUi.chestOffsets(panel, -31 - halfGrid, halfGrid - 18, halfGrid + 40);
         this.controls.add(id, panel);
     }
 
@@ -98,6 +93,8 @@ public final class BedrockGuiWriter {
         }
         Path ui = root.resolve("ui");
         Files.createDirectories(ui.resolve("ce"));
+        this.controls.add("small_chest", chestPanel(this.smallRoutes));
+        this.controls.add("large_chest", chestPanel(this.largeRoutes));
         this.controls.add("native_background@common.dialog_background_opaque", BedrockContainerTitle.nativeBackground());
         GsonHelper.writeJsonFile(this.controls, ui.resolve("ce/menus.json"));
         GsonHelper.writeJsonFile(this.chestScreens(), ui.resolve("chest_screen.json"));
@@ -108,13 +105,37 @@ public final class BedrockGuiWriter {
     private JsonObject chestScreens() {
         JsonObject chest = new JsonObject();
         chest.addProperty("namespace", "chest");
-        chest.add("large_chest_screen", screenPatch(this.largeRoutes, 4));
-        JsonObject smallChest = screenPatch(this.smallRoutes, 1);
+        chest.add("large_chest_screen", this.chestScreen("large_chest", 4));
+        JsonObject smallChest = this.chestScreen("small_chest", 1);
         chest.add("small_chest_screen", smallChest);
         chest.add("barrel_screen", smallChest);
         chest.add("ender_chest_screen", smallChest);
         chest.add("shulker_box_screen", smallChest);
         return chest;
+    }
+
+    private JsonObject chestScreen(String name, int firstRow) {
+        JsonObject route = new JsonObject();
+        route.addProperty("requires", BedrockContainerTitle.screenCondition(this.pocketClassicMenus));
+        route.addProperty("$screen_content", "ce_gui." + name);
+        JsonArray routes = createArray(route);
+        if (this.pocketClassicMenus) {
+            JsonObject pocket = new JsonObject();
+            pocket.addProperty("requires", "($pocket_screen and " + BedrockContainerTitle.VALID_TITLE + ")");
+            classicPocketBackground(pocket);
+            routes.add(pocket);
+        }
+        return screenPatch(routes, firstRow);
+    }
+
+    private static JsonObject chestPanel(JsonArray routes) {
+        // 多次设置 $screen_content 会使最后一行覆盖前面的行。每组只创建一个控件，按标题选择模板。
+        JsonObject panel = new JsonObject();
+        panel.addProperty("type", "panel");
+        panel.addProperty("$ce_selected_panel|default", "ce_gui.empty");
+        panel.add("variables", routes);
+        panel.add("controls", createArray(createObject("active_panel@$ce_selected_panel", new JsonObject())));
+        return panel;
     }
 
     private static JsonObject grid(int x, int y, int rows, String collection, String template) {
