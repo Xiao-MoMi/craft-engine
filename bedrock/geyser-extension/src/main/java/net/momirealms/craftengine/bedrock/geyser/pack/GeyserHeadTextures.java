@@ -14,10 +14,25 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Map;
 
 public final class GeyserHeadTextures {
     private GeyserHeadTextures() {
+    }
+
+    @Nullable
+    public static ResourcePack shared(Map<String, byte[]> heads, GeyserPackMetadata pack) {
+        if (heads.isEmpty()) {
+            return null;
+        }
+        Map<String, byte[]> files = pack.newFiles();
+        files.putAll(heads);
+        try {
+            return GeyserMemoryPack.create(files, pack.metadata());
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
     @Nullable

@@ -22,20 +22,20 @@ import org.geysermc.geyser.api.entity.property.type.GeyserIntEntityProperty;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomItemsEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinition;
-import org.geysermc.geyser.api.item.custom.v2.component.geyser.GeyserBlockPlacer;
-import org.geysermc.geyser.api.item.custom.v2.component.geyser.GeyserItemDataComponents;
 import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.*;
 
 public final class GeyserItemManager {
     private final CraftEngineGeyserExtension extension;
-    private final Map<String, Boolean> blockIconsByItem = new HashMap<>();
+    private final Set<String> registeredItems = new HashSet<>();
     private final GeyserWorldItemViews worldItemViews = new GeyserWorldItemViews();
     private GeyserItemBindingPlan bindingPlan;
     private GeyserItemBindingPlan tooltipPlan;
@@ -106,11 +106,10 @@ public final class GeyserItemManager {
         CustomItemDefinition definition = variant.definition();
         String primaryId = definition.bedrockIdentifier().toString();
         try {
-            boolean inventory = variant.worldView() == null;
             Integer elytra = registration.elytra(primaryId);
             Integer headElytra = variant.head() == null ? null : registration.elytra(variant.head().bedrockIdentifier().toString());
             GeyserItemTints tints = variant.tintSources().isEmpty() ? null : GeyserItemTints.from(variant.tintSources());
-            this.registerDefinition(item, definition, registration, inventory, elytra);
+            this.registerDefinition(item, definition, registration, elytra);
             if (variant.headModel() != null || variant.heldHead() != null) {
                 registration.headModels.put(primaryId, variant);
             }
@@ -125,7 +124,7 @@ public final class GeyserItemManager {
             }
             if (variant.head() != null) {
                 definition = variant.head();
-                this.registerDefinition(item, definition, registration, inventory, headElytra);
+                this.registerDefinition(item, definition, registration, headElytra);
                 registration.headIdentifiers.put(primaryId, definition.bedrockIdentifier().toString());
             }
         } catch (RuntimeException exception) {
@@ -210,14 +209,13 @@ public final class GeyserItemManager {
         try {
             CustomItemDefinition definition = GeyserItemRegistrationAdapter.heldHead(Identifier.of(item), template.resources(), block, this.extension.blockManager().displayBlocks());
             registration.event.register(playerHead, definition);
-            GeyserBlockPlacer placer = definition.components().get(GeyserItemDataComponents.BLOCK_PLACER);
-            this.blockIconsByItem.put(item, placer != null && placer.useBlockIcon());
         } catch (RuntimeException exception) {
             registration.failed++;
             GeyserTranslationManager.error("item.register_failed", exception, item, playerHead, template.model());
             return null;
         }
         registration.registered++;
+        this.registeredItems.add(item);
         heads.textures().put("attachables/ce/h" + index + ".json", template.attachable(item, texture));
         return item;
     }
@@ -242,17 +240,16 @@ public final class GeyserItemManager {
             return null;
         }
         registration.registered++;
-        this.blockIconsByItem.put(item, true);
+        this.registeredItems.add(item);
         itemsByBlock.put(block, item);
         return item;
     }
 
-    private void registerDefinition(ConvertedItem item, CustomItemDefinition definition, Registration registration, boolean inventory, @Nullable Integer elytraVariant) {
+    private void registerDefinition(ConvertedItem item, CustomItemDefinition definition, Registration registration, @Nullable Integer elytraVariant) {
         String identifier = definition.bedrockIdentifier().toString();
         registration.event.register(item.itemType(), definition);
         registration.registered++;
-        GeyserBlockPlacer placer = definition.components().get(GeyserItemDataComponents.BLOCK_PLACER);
-        this.blockIconsByItem.put(identifier, inventory && placer != null && placer.useBlockIcon());
+        this.registeredItems.add(identifier);
         if (elytraVariant != null) {
             registration.elytraVariants.put(identifier, elytraVariant);
         }
@@ -347,15 +344,11 @@ public final class GeyserItemManager {
     }
 
     public boolean hasRegisteredItems() {
-        return !this.blockIconsByItem.isEmpty();
+        return !this.registeredItems.isEmpty();
     }
 
     public boolean isRegisteredItem(String identifier) {
-        return this.blockIconsByItem.containsKey(identifier);
-    }
-
-    public boolean usesBlockIcon(String identifier) {
-        return Boolean.TRUE.equals(this.blockIconsByItem.get(identifier));
+        return this.registeredItems.contains(identifier);
     }
 
     public void disable() {
@@ -364,7 +357,7 @@ public final class GeyserItemManager {
     }
 
     private void clearRegistrations() {
-        this.blockIconsByItem.clear();
+        this.registeredItems.clear();
         this.bindingPlan = null;
         this.tooltipPlan = null;
         this.creativeVariants = Map.of();

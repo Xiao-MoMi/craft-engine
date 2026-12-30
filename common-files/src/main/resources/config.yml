@@ -822,7 +822,7 @@ bedrock:
     name: "CraftEngine Main Pack"
     description: "Generated from the Java resource pack"
     icon: ""
-  # Inventory layouts and shared head textures
+  # Shared head models and textures
   shared-pack:
     name: "CraftEngine Shared Pack"
     description: ""

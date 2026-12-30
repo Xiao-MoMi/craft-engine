@@ -33,14 +33,12 @@ import org.geysermc.geyser.api.pack.option.PriorityOption;
 import org.geysermc.geyser.pack.SkullResourcePackManager;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
-import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.function.Consumer;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -63,9 +61,8 @@ public final class CraftEngineGeyserExtension implements Extension {
     private GeyserCustomPayloads customPayloads;
     private ResourcePack clientPack;
     private ResourcePack skullPack;
-    private boolean sharedPackHasHeadModels;
+    private ResourcePack headModelsPack;
     private boolean hudUsesViewerHead;
-    private Map<ItemMappings, ResourcePack> sharedPacks = Map.of();
 
     @Subscribe
     public void onPreInitialize(GeyserPreInitializeEvent event) {
@@ -130,9 +127,7 @@ public final class CraftEngineGeyserExtension implements Extension {
         }
         // Geyser 重载只重新定义资源包，方块和物品映射仍沿用启动时的注册结果。
         this.duringStartup(data -> {
-            Map<String, byte[]> heads = data.items().headModels().textures();
-            this.sharedPacks = GeyserSharedPacks.createPacks(data.runtime().sharedPack(), heads, this.itemManager::usesBlockIcon);
-            this.sharedPackHasHeadModels = !heads.isEmpty();
+            this.headModelsPack = GeyserHeadTextures.shared(data.items().headModels().textures(), data.runtime().sharedPack());
             this.hudUsesViewerHead = data.hudUsesViewerHead();
         });
     }
@@ -148,13 +143,11 @@ public final class CraftEngineGeyserExtension implements Extension {
             player.expectPacks(null, null, null, this.skullPack);
             return;
         }
-        GeyserSession session = player.session();
-        ResourcePack shared = this.sharedPacks.get(Registries.ITEMS.forVersion(session.protocolVersion()));
-        if (shared != null) {
-            event.register(shared, PriorityOption.NORMAL);
+        ResourcePack heads = this.headModelsPack;
+        if (heads != null) {
+            event.register(heads, PriorityOption.NORMAL);
         }
-        ResourcePack heads = this.sharedPackHasHeadModels ? shared : null;
-        ResourcePack viewer = heads != null || this.hudUsesViewerHead ? this.viewerPack(session) : null;
+        ResourcePack viewer = heads != null || this.hudUsesViewerHead ? this.viewerPack(player.session()) : null;
         if (viewer != null) {
             event.register(viewer, PriorityOption.HIGH);
         }
@@ -233,9 +226,8 @@ public final class CraftEngineGeyserExtension implements Extension {
         this.startup = null;
         this.clientPack = null;
         this.skullPack = null;
-        this.sharedPackHasHeadModels = false;
+        this.headModelsPack = null;
         this.hudUsesViewerHead = false;
-        this.sharedPacks = Map.of();
         if (this.playerManager != null) {
             this.playerManager.disable();
         }
