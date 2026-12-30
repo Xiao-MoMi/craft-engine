@@ -56,6 +56,12 @@ public interface LevelProxy extends LevelAccessorProxy {
     @FieldGetter(name = "random")
     Object getRandom(Object target);
 
+    @MethodInvoker(name = "isRaining")
+    boolean isRaining(Object target);
+
+    @MethodInvoker(name = "isThundering")
+    boolean isThundering(Object target);
+
     @MethodInvoker(name = "checkEntityCollision", activeIf = "has_patch=paper")
     boolean checkEntityCollision(
             Object target,

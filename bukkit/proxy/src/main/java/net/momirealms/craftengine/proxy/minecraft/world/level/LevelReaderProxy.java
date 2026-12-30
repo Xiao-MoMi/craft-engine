@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.proxy.minecraft.world.level;
 
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.levelgen.HeightmapProxy;
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
@@ -14,6 +15,9 @@ public interface LevelReaderProxy extends BlockAndLightGetterProxy, CollisionGet
 
     @MethodInvoker(name = "dimensionType")
     Object dimensionType(Object target);
+
+    @MethodInvoker(name = "getHeight")
+    int getHeight(Object target, @Type(clazz = HeightmapProxy.TypesProxy.class) Object type, int x, int z);
 
     @MethodInvoker(name = "getBiome", activeIf = "min_version=26.4")
     Object getBiome(Object target, int x, int y, int z);

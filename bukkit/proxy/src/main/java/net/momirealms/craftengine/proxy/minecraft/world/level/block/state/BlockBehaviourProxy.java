@@ -19,6 +19,7 @@ import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.*;
 import org.bukkit.block.data.BlockData;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -313,6 +314,30 @@ public interface BlockBehaviourProxy {
 
         @MethodInvoker(name = "isSignalSource")
         boolean isSignalSource(Object target);
+
+        @MethodInvoker(name = "isRedstoneConductor")
+        boolean isRedstoneConductor(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos);
+
+        @MethodInvoker(name = "shouldRedstoneWireConnectTo", activeIf = "min_version=26.3")
+        boolean shouldRedstoneWireConnectTo(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Nullable @Type(clazz = DirectionProxy.class) Object direction);
+
+        @MethodInvoker(name = "getOwnSignal", activeIf = "min_version=26.2")
+        int getOwnSignal(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos);
+
+        @MethodInvoker(name = "getSignal")
+        int getSignal(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = DirectionProxy.class) Object direction);
+
+        @MethodInvoker(name = "getDirectSignal")
+        int getDirectSignal(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = DirectionProxy.class) Object direction);
+
+        @MethodInvoker(name = "hasAnalogOutputSignal")
+        boolean hasAnalogOutputSignal(Object target);
+
+        @MethodInvoker(name = "getAnalogOutputSignal", activeIf = "min_version=1.21.9")
+        int getAnalogOutputSignal(Object target, @Type(clazz = LevelProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = DirectionProxy.class) Object direction);
+
+        @MethodInvoker(name = "getAnalogOutputSignal", activeIf = "max_version=1.21.8")
+        int getAnalogOutputSignal(Object target, @Type(clazz = LevelProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos);
 
         @MethodInvoker(name = "getShape")
         Object getShape(Object target, @Type(clazz = BlockGetterProxy.class) Object world, @Type(clazz = BlockPosProxy.class) Object pos, @Type(clazz = CollisionContextProxy.class) Object context);
