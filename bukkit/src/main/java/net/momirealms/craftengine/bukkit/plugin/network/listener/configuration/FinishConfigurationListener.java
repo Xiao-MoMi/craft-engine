@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.network.listener.configuration;
 
+import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.core.plugin.network.ConnectionState;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
 import net.momirealms.craftengine.core.plugin.network.event.ByteBufPacketEvent;
@@ -11,7 +12,16 @@ public final class FinishConfigurationListener implements ByteBufferPacketListen
     private FinishConfigurationListener() {}
 
     @Override
+    public void onPacketSend(NetWorkUser user, ByteBufPacketEvent event) {
+        ((BukkitServerPlayer) user).finishConfiguration();
+    }
+
+    @Override
     public void onPacketReceive(NetWorkUser user, ByteBufPacketEvent event) {
+        if (((BukkitServerPlayer) user).isConfiguring()) {
+            event.setCancelled(true);
+            return;
+        }
         /*
         1.20.2+
         1. receive ServerboundFinishConfigurationPacket

@@ -28,7 +28,7 @@ public final class LoginFinishedListener implements ByteBufferPacketListener {
             user.setConnectionState(ConnectionState.PLAY);
         }
         FriendlyByteBuf buffer = event.getBuffer();
-        user.setVerifiedUUID(buffer.readUUID());
+        user.setUUID(buffer.readUUID());
         user.setVerifiedName(buffer.readUtf(16));
         int count = buffer.readVarInt();
         PropertyMap propertyMap;

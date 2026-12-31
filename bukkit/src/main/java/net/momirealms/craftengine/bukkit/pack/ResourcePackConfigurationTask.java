@@ -1,126 +1,126 @@
 package net.momirealms.craftengine.bukkit.pack;
 
+import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.bukkit.plugin.network.configuration.ConfigurationTasks;
+import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
-import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
-import net.momirealms.craftengine.core.util.ReflectionUtils;
-import net.momirealms.craftengine.proxy.minecraft.network.ConfigurationTaskProxy;
-import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ServerboundResourcePackPacketProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.network.ServerConfigurationPacketListenerImplProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.network.config.ServerResourcePackConfigurationTaskProxy;
+import net.momirealms.craftengine.core.pack.host.ResourcePackResponseAction;
+import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
+import net.momirealms.craftengine.core.plugin.logger.Debugger;
+import net.momirealms.craftengine.core.plugin.network.configuration.ConfigurationTask;
+import net.momirealms.craftengine.core.util.VersionHelper;
+import net.momirealms.craftengine.proxy.minecraft.network.ConnectionProxy;
+import net.momirealms.craftengine.proxy.minecraft.server.network.ServerCommonPacketListenerImplProxy;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/**
- * 将一批资源包作为一个配置任务：start 连续发送所有下载请求，全部收到允许的终态后才结束任务。
- * 服务端的配置队列串行执行；若每个包各占一个任务，下一个包只能等上一个加载结束后才发送。
- * 使用运行时代理适配各版本的 NMS ConfigurationTask 接口。
- */
-public final class ResourcePackConfigurationTask implements InvocationHandler {
-    private final List<ResourcePackDownloadData> packs;
-    // 按 UUID 等待成功或配置允许的拒绝/失败，允许乱序响应，避免重复结束任务。
-    // 网络线程会读取待加载状态，平台线程会更新状态，因此状态访问统一加锁。
+public final class ResourcePackConfigurationTask implements Consumer<ConfigurationTask> {
+    private final BukkitServerPlayer player;
+    private final Object listener;
     private final Set<UUID> pending = new HashSet<>();
-    // 失败后即使断线尚未完成，也不允许迟到的成功响应放行。
-    private boolean failed;
-
-    private ResourcePackConfigurationTask(List<ResourcePackDownloadData> packs) {
-        this.packs = List.copyOf(packs);
-        for (ResourcePackDownloadData pack : packs) {
-            this.pending.add(pack.uuid());
-        }
-    }
-
-    public static Object create(NetWorkUser user, List<ResourcePackDownloadData> packs) {
-        ResourcePackConfigurationTask task = new ResourcePackConfigurationTask(packs);
-        Object proxy = Proxy.newProxyInstance(ConfigurationTaskProxy.CLASS.getClassLoader(), new Class<?>[]{ConfigurationTaskProxy.CLASS}, task);
-        // 必须先登记整批 UUID，再允许任务发送请求，避免快速响应被当成其他插件的资源包。
-        for (ResourcePackDownloadData pack : packs) {
-            user.addResourcePackUUID(pack.uuid());
-        }
-        return proxy;
-    }
-
     @Nullable
-    public static ResourcePackConfigurationTask from(Object task) {
-        if (task != null && Proxy.isProxyClass(task.getClass()) && Proxy.getInvocationHandler(task) instanceof ResourcePackConfigurationTask batch) {
-            return batch;
-        }
-        return null;
-    }
+    private volatile ConfigurationTask waiting;
 
-    public synchronized boolean isPending(UUID id) {
-        return !this.failed && this.pending.contains(id);
-    }
-
-    // 仅首次收齐整批允许的终态时返回 true；中间态和要求断线的失败不能调用此方法。
-    public synchronized boolean markCompleted(UUID id) {
-        return !this.failed && this.pending.remove(id) && this.pending.isEmpty();
-    }
-
-    public synchronized void fail() {
-        this.failed = true;
+    public ResourcePackConfigurationTask(BukkitServerPlayer player) {
+        this.player = player;
+        this.listener = ConnectionProxy.INSTANCE.getPacketListener(player.connection());
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        if (method.getDeclaringClass() == Object.class) {
-            return switch (method.getName()) {
-                case "equals" -> proxy == args[0];
-                case "hashCode" -> System.identityHashCode(proxy);
-                case "toString" -> "CraftEngine resource pack batch";
-                default -> throw new UnsupportedOperationException(method.toString());
-            };
-        }
-        // Paper 26.2 的 tick() 是返回 false 的默认方法，返回 true 会由服务端自动结束当前任务。
-        // 保留接口默认实现，让整批完成逻辑独占放行入口；不能把所有无参方法都当成 type()。
-        if (method.isDefault()) {
-            return InvocationHandler.invokeDefault(proxy, method, args);
-        }
-        // 按签名识别 type()，兼容方法名映射；复用原版资源包任务类型供 finishCurrentTask 校验。
-        if (method.getParameterCount() == 0 && method.getReturnType() == ServerResourcePackConfigurationTaskProxy.TYPE.getClass()) {
-            return ServerResourcePackConfigurationTaskProxy.TYPE;
-        }
-        if (method.getParameterCount() == 1 && method.getParameterTypes()[0] == Consumer.class && method.getReturnType() == void.class) {
-            Consumer<Object> sender = (Consumer<Object>) args[0];
-            // startNextTask 会先设置 currentTask 再调用 start，因此首个响应也能找到本批任务。
-            // 在同一次 start 中按原顺序发送全部 push，不等待单包响应，保留资源包的叠加顺序。
-            for (ResourcePackDownloadData pack : this.packs) {
-                sender.accept(ResourcePackUtils.createPacket(pack.uuid(), pack.url(), pack.sha1()));
+    public void accept(ConfigurationTask task) {
+        this.player.plugin().packManager().prepareResourcePacks(this.player).whenComplete((packs, error) -> {
+            if (!this.isCurrent()) {
+                return;
             }
-            return null;
-        }
-        throw new UnsupportedOperationException(method.toString());
+            if (error != null) {
+                this.player.plugin().logger().warn(TranslationManager.message("host.get_url_failed", this.player.name()), error);
+                task.disconnect(Component.translatable("multiplayer.requiredTexturePrompt.disconnect"));
+            } else if (packs.isEmpty()) {
+                task.complete();
+            } else {
+                this.player.plugin().scheduler().platform().run(() -> this.send(task, packs));
+            }
+        });
     }
 
-    public static void handleResponse(Object listener, Object packet) throws Throwable {
-        ResponseHandler.HANDLE.invoke(listener, packet);
+    private boolean isCurrent() {
+        ConfigurationTasks tasks = this.player.configurationTasks();
+        return tasks != null
+                && tasks.currentAction() == this
+                && this.player.isConfiguring()
+                && ConnectionProxy.INSTANCE.getPacketListener(this.player.connection()) == this.listener;
     }
 
-    private static final class ResponseHandler {
-        private static final MethodHandle HANDLE;
-
-        static {
-            try {
-                Class<?> commonListener = ServerConfigurationPacketListenerImplProxy.CLASS.getSuperclass();
-                Method method = ReflectionUtils.getMethod(commonListener, void.class, ServerboundResourcePackPacketProxy.CLASS);
-                // 配置监听器的覆写会在单包终态时尝试结束任务，不能直接调用该覆写。
-                // 用 invokespecial 只执行父类处理，保留必选包拒绝检查和 Paper 的逐包回调。
-                // 普通反射 invoke 仍会动态分派到子类；这里必须使用 unreflectSpecial。
-                HANDLE = ReflectionUtils.LOOKUP.unreflectSpecial(method, commonListener);
-            } catch (IllegalAccessException e) {
-                throw new ExceptionInInitializerError(e);
-            }
+    private void send(ConfigurationTask task, List<ResourcePackDownloadData> packs) {
+        if (!this.isCurrent()) {
+            return;
         }
+        try {
+            // 1.20.2 has no pack IDs. Later clients can acknowledge a batch in any order.
+            int count = VersionHelper.isOrAbove1_20_3 ? packs.size() : 1;
+            for (int i = 0; i < count; i++) {
+                UUID id = packs.get(i).uuid();
+                this.pending.add(VersionHelper.isOrAbove1_20_3 ? id : null);
+                this.player.addResourcePackUUID(id);
+            }
+            this.waiting = task;
+            for (int i = 0; i < count; i++) {
+                ResourcePackDownloadData pack = packs.get(i);
+                this.player.sendPacket(ResourcePackUtils.createPacket(pack.uuid(), pack.url(), pack.sha1()));
+            }
+            Debugger.RESOURCE_PACK.debug(() -> "[RP-TRACE] player=" + this.player.name() + " PACKS_SENT count=" + count);
+        } catch (Throwable cause) {
+            this.fail(task, cause);
+        }
+    }
+
+    public void handleResponse(@Nullable UUID id, ResourcePackResponseAction action, Object packet) {
+        ConfigurationTask task = this.waiting;
+        if (task != null) {
+            this.player.plugin().scheduler().platform().run(() -> this.applyResponse(task, id, action, packet));
+        }
+    }
+
+    private void applyResponse(ConfigurationTask task, @Nullable UUID id, ResourcePackResponseAction action, Object packet) {
+        if (!this.isCurrent() || !this.pending.contains(id)) {
+            return;
+        }
+        try {
+            handleCommonResponse(this.player, this.listener, action, packet);
+            if (action.intermediate() || !this.isCurrent()) {
+                return;
+            }
+            if (action == ResourcePackResponseAction.UNKNOWN || action.shouldDisconnect(Config.kickOnDeclined(), Config.kickOnFailedApply())) {
+                task.disconnect(Component.translatable("multiplayer.requiredTexturePrompt.disconnect"));
+                return;
+            }
+            this.pending.remove(id);
+            if (this.pending.isEmpty()) {
+                Debugger.RESOURCE_PACK.debug(() -> "[RP-TRACE] player=" + this.player.name() + " BATCH_COMPLETE");
+                task.complete();
+            }
+        } catch (Throwable cause) {
+            this.fail(task, cause);
+        }
+    }
+
+    public static void handleCommonResponse(BukkitServerPlayer player, Object listener, ResourcePackResponseAction action, Object packet) {
+        ServerCommonPacketListenerImplProxy.INSTANCE.handleResourcePackResponse(listener, packet);
+        if (VersionHelper.hasPaperPatch && action != ResourcePackResponseAction.UNKNOWN) {
+            ConnectionProxy.INSTANCE.setResourcePackStatus(player.connection(), PlayerResourcePackStatusEvent.Status.valueOf(action.name()));
+        }
+    }
+
+    private void fail(ConfigurationTask task, Throwable cause) {
+        this.player.plugin().logger().warn("Failed to deliver resource packs to " + this.player.name(), cause);
+        task.disconnect(Component.translatable("multiplayer.requiredTexturePrompt.disconnect"));
     }
 }

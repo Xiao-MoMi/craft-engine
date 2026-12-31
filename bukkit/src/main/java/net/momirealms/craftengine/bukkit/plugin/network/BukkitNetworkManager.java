@@ -294,9 +294,12 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         for (Channel channel : this.injectedChannels) {
             uninjectServerChannel(channel);
         }
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            handleDisconnection(getChannel(player));
-        }
+        this.users.forEach((pipeline, player) -> {
+            if (player.configurationTasks() != null) {
+                pipeline.channel().close();
+            }
+            this.handleDisconnection(pipeline.channel());
+        });
         this.injectedChannels.clear();
     }
 
@@ -413,6 +416,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
 
     private void registerPacketListeners() {
         // 状态切换相关监听器 - 开始
+        registerByteBufferPacketListener(FinishConfigurationListener.INSTANCE, PACKET_IDS.clientboundFinishConfigurationPacket(), "ClientboundFinishConfigurationPacket", ConnectionState.CONFIGURATION, PacketFlow.CLIENTBOUND);
         registerByteBufferPacketListener(FinishConfigurationListener.INSTANCE, PACKET_IDS.serverboundFinishConfigurationPacket(), "ServerboundFinishConfigurationPacket", ConnectionState.CONFIGURATION, PacketFlow.SERVERBOUND); // 1.20.2+ s2c to play (configuration)
         registerByteBufferPacketListener(LoginListener.INSTANCE, PACKET_IDS.clientboundLoginPacket(), "ClientboundLoginPacket", ConnectionState.PLAY, PacketFlow.CLIENTBOUND); // 1.20.2+ c2s to play (configuration -> play)
         registerByteBufferPacketListener(LoginAcknowledgedListener.INSTANCE, PACKET_IDS.serverboundLoginAcknowledgedPacket(), "ServerboundLoginAcknowledgedPacket", ConnectionState.LOGIN, PacketFlow.SERVERBOUND); // 1.20.2+ to configuration (login)
@@ -677,7 +681,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         if (user == null) {
             return;
         }
-        user.discardDialog();
+        user.finishConfiguration();
         if (channel.pipeline().get(PLAYER_CHANNEL_HANDLER_NAME) != null) {
             channel.pipeline().remove(PLAYER_CHANNEL_HANDLER_NAME);
         }

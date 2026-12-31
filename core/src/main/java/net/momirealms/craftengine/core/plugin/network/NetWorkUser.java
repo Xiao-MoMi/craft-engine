@@ -6,7 +6,6 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
-import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.Plugin;
 import net.momirealms.craftengine.core.plugin.dialog.Dialog;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
@@ -46,11 +45,7 @@ public interface NetWorkUser {
 
     UUID uuid();
 
-    boolean isUUIDVerified();
-
-    void setUnverifiedUUID(UUID uuid);
-
-    void setVerifiedUUID(UUID uuid);
+    void setUUID(UUID uuid);
 
     PropertyMap propertyMap();
 
@@ -154,8 +149,6 @@ public interface NetWorkUser {
     void setEncoderState(ConnectionState encoderState);
 
     void resendChunks();
-
-    void addResourcePackTasks(List<ResourcePackDownloadData> dataList);
 
     @Nullable
     InetAddress address();

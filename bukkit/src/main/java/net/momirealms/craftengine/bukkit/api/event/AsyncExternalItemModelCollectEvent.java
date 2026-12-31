@@ -11,14 +11,14 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 
 @ApiStatus.Experimental
-public final class AsyncExternalItemModelsCollectEvent extends Event {
+public final class AsyncExternalItemModelCollectEvent extends Event {
     private static final HandlerList HANDLERS = new HandlerList();
     private final MinecraftVersion targetVersion;
     private final Map<String, List<ExternalItemModel>> contributions = new LinkedHashMap<>();
     private boolean frozen;
 
     @ApiStatus.Internal
-    public AsyncExternalItemModelsCollectEvent(MinecraftVersion targetVersion) {
+    public AsyncExternalItemModelCollectEvent(MinecraftVersion targetVersion) {
         super(true);
         this.targetVersion = targetVersion;
     }

@@ -11,6 +11,7 @@ import net.momirealms.craftengine.core.plugin.dialog.DialogResponse;
 import net.momirealms.craftengine.core.plugin.dialog.action.DialogAction;
 import net.momirealms.craftengine.core.plugin.dialog.action.DialogCallback;
 import net.momirealms.craftengine.core.plugin.dialog.input.DialogInput;
+import net.momirealms.craftengine.core.plugin.network.ConnectionState;
 import net.momirealms.craftengine.core.util.FriendlyByteBuf;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.sparrow.nbt.CompoundTag;
@@ -20,6 +21,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -32,6 +35,9 @@ public final class DialogSession {
     private volatile ActiveDialog current;
     @Nullable
     private volatile LinkedHashMap<String, DialogLink> links;
+    @Nullable
+    private ScheduledFuture<?> expiry;
+    private boolean configurationDialog;
 
     public DialogSession(Player viewer) {
         this(viewer, System::nanoTime);
@@ -42,26 +48,45 @@ public final class DialogSession {
         this.clock = clock;
     }
 
+    public static boolean available(Player viewer, ConnectionState state) {
+        if (state != viewer.encoderState() || state != viewer.decoderState()) {
+            return false;
+        }
+        if (state == ConnectionState.CONFIGURATION) {
+            return viewer.isConfiguring() && viewer.isJavaPlayer();
+        }
+        return state == ConnectionState.PLAY && viewer.isOnline() && viewer.isJavaPlayer();
+    }
+
     public boolean show(Dialog dialog) {
-        int packetId = this.viewer.plugin().platform().packetIds().clientboundShowDialogPacket$play();
+        ConnectionState state = this.viewer.encoderState();
+        if (!available(this.viewer, state)) {
+            return false;
+        }
+        boolean configuration = state == ConnectionState.CONFIGURATION;
+        int packetId = configuration
+                ? this.viewer.plugin().platform().packetIds().clientboundShowDialogPacket$configuration()
+                : this.viewer.plugin().platform().packetIds().clientboundShowDialogPacket$play();
         if (packetId < 0) {
             return false;
         }
         FriendlyByteBuf packet = new FriendlyByteBuf(Unpooled.buffer());
         boolean sent = false;
         try {
-            // PLAY encodes an inline dialog as holder id zero followed by an unnamed compound.
             packet.writeVarInt(packetId);
-            packet.writeVarInt(0);
+            // Only PLAY uses a registry holder prefix. Configuration starts directly with the NBT.
+            if (!configuration) {
+                packet.writeVarInt(0);
+            }
             packet.writeByte(Tag.TAG_COMPOUND_ID);
             ActiveDialog activeDialog = dialog.hasCallbacks() ? new ActiveDialog() : null;
-            DialogPacketWriter writer = new DialogPacketWriter(packet, activeDialog);
+            DialogPacketWriter writer = new DialogPacketWriter(packet, activeDialog, configuration);
             dialog.write(writer);
             writer.end();
             if (!writer.valid()) {
                 return false;
             }
-            sent = this.submit(packet, activeDialog);
+            sent = this.submit(packet, activeDialog, state);
             return sent;
         } catch (IOException e) {
             throw new EncoderException("Failed to encode dialog", e);
@@ -73,6 +98,9 @@ public final class DialogSession {
     }
 
     public boolean show(Key key) {
+        if (!available(this.viewer, ConnectionState.PLAY)) {
+            return false;
+        }
         int packetId = this.viewer.plugin().platform().packetIds().clientboundShowDialogPacket$play();
         if (packetId < 0) {
             return false;
@@ -86,7 +114,7 @@ public final class DialogSession {
         try {
             packet.writeVarInt(packetId);
             packet.writeVarInt(dialogId + 1);
-            sent = this.submit(packet, null);
+            sent = this.submit(packet, null, ConnectionState.PLAY);
             return sent;
         } finally {
             if (!sent) {
@@ -95,18 +123,67 @@ public final class DialogSession {
         }
     }
 
-    private synchronized boolean submit(FriendlyByteBuf packet, @Nullable ActiveDialog activeDialog) {
+    private synchronized boolean submit(FriendlyByteBuf packet, @Nullable ActiveDialog activeDialog, ConnectionState state) {
+        if (state != this.viewer.encoderState() || state != this.viewer.decoderState()) {
+            return false;
+        }
+        if (state == ConnectionState.CONFIGURATION && !this.viewer.isConfiguring()) {
+            return false;
+        }
         if (activeDialog != null) {
             activeDialog.startedAt = this.clock.getAsLong();
         }
         this.viewer.sendPacket(packet);
+        this.clearCurrent();
+        this.configurationDialog = state == ConnectionState.CONFIGURATION;
         this.current = activeDialog;
+        if (this.configurationDialog && activeDialog != null) {
+            this.scheduleExpiry(activeDialog);
+        }
         return true;
     }
 
     public synchronized void close(Object clearDialogPacket) {
-        this.current = null;
+        this.clearCurrent();
+        this.configurationDialog = false;
         this.viewer.sendPacket(clearDialogPacket);
+    }
+
+    public synchronized void closeConfiguration(Object clearDialogPacket) {
+        if (this.configurationDialog && this.viewer.isConfiguring()) {
+            this.close(clearDialogPacket);
+        }
+    }
+
+    private void clearCurrent() {
+        this.current = null;
+        ScheduledFuture<?> expiry = this.expiry;
+        if (expiry != null) {
+            expiry.cancel(false);
+            this.expiry = null;
+        }
+    }
+
+    private void scheduleExpiry(ActiveDialog activeDialog) {
+        long elapsed = this.clock.getAsLong() - activeDialog.startedAt;
+        try {
+            this.expiry = this.viewer.nettyChannel().eventLoop().schedule(() -> this.expireConfiguration(activeDialog), activeDialog.nextExpiry - elapsed, TimeUnit.NANOSECONDS);
+        } catch (RejectedExecutionException ignored) {
+            this.clearCurrent();
+        }
+    }
+
+    private synchronized void expireConfiguration(ActiveDialog activeDialog) {
+        if (this.current != activeDialog) {
+            return;
+        }
+        this.expiry = null;
+        activeDialog.removeExpired(this.clock.getAsLong() - activeDialog.startedAt);
+        if (activeDialog.callbacks == 0) {
+            this.current = null;
+        } else {
+            this.scheduleExpiry(activeDialog);
+        }
     }
 
     public synchronized ClickEvent<?> bindLink(Dialog dialog) {
@@ -141,7 +218,7 @@ public final class DialogSession {
         DialogLink link;
         synchronized (this) {
             link = this.getLink(path);
-            if (link == null || link.expired(this.clock.getAsLong())) {
+            if (link == null || link.expired(this.clock.getAsLong()) || this.viewer.encoderState() != ConnectionState.PLAY) {
                 return;
             }
         }
@@ -155,10 +232,15 @@ public final class DialogSession {
         ActiveDialog activeDialog;
         ActionBinding binding;
         DialogResponse response;
+        boolean configuration;
         synchronized (this) {
+            configuration = this.configurationDialog;
             activeDialog = this.current;
             binding = activeDialog == null ? null : activeDialog.actions.get(id.value());
             if (binding == null) {
+                if (this.viewer.decoderState() != ConnectionState.PLAY) {
+                    return false;
+                }
                 DialogLink link = this.getLink(id.value());
                 if (link == null) {
                     return false;
@@ -189,11 +271,15 @@ public final class DialogSession {
                 }
                 binding.pending++;
             }
-            if (binding.closeOnSubmit) {
+            if (binding.afterAction != DialogBase.AfterAction.NONE) {
                 activeDialog.closing = binding;
             }
         }
-        this.viewer.plugin().scheduler().platform().run(() -> this.complete(activeDialog, id, binding, response), null, this.viewer);
+        if (configuration) {
+            this.complete(activeDialog, id, binding, response);
+        } else {
+            this.viewer.plugin().scheduler().platform().run(() -> this.complete(activeDialog, id, binding, response), null, this.viewer);
+        }
         return true;
     }
 
@@ -202,15 +288,18 @@ public final class DialogSession {
             if (this.current != activeDialog || binding.expired(this.clock.getAsLong() - activeDialog.startedAt)) {
                 return;
             }
-            if (binding.closeOnSubmit) {
+            if (binding.afterAction != DialogBase.AfterAction.NONE) {
                 // Release the previous dialog before a callback can show its replacement.
-                this.current = null;
+                this.clearCurrent();
+                if (binding.afterAction == DialogBase.AfterAction.CLOSE) {
+                    this.configurationDialog = false;
+                }
             } else {
                 binding.pending--;
                 if (binding.pending == 0 && binding.remaining == 0) {
                     activeDialog.actions.remove(id.value());
                     if (--activeDialog.callbacks == 0) {
-                        this.current = null;
+                        this.clearCurrent();
                     }
                 }
             }
@@ -261,7 +350,8 @@ public final class DialogSession {
     }
 
     public synchronized void clear() {
-        this.current = null;
+        this.clearCurrent();
+        this.configurationDialog = false;
         this.links = null;
     }
 
@@ -319,7 +409,7 @@ public final class DialogSession {
         private final DialogCallback callback;
         private final List<DialogInput<?>> inputs;
         private final long lifetimeNanos;
-        private final boolean closeOnSubmit;
+        private final DialogBase.AfterAction afterAction;
         private int remaining;
         private int pending;
 
@@ -327,14 +417,14 @@ public final class DialogSession {
             this.callback = null;
             this.inputs = List.of();
             this.lifetimeNanos = Long.MAX_VALUE;
-            this.closeOnSubmit = true;
+            this.afterAction = DialogBase.AfterAction.CLOSE;
         }
 
         private ActionBinding(DialogAction.CustomClickAction action, DialogBase base) {
             this.callback = action.callback();
             this.inputs = base.inputs();
             this.lifetimeNanos = action.lifetimeNanos();
-            this.closeOnSubmit = base.afterAction() != DialogBase.AfterAction.NONE;
+            this.afterAction = base.afterAction();
             this.remaining = action.uses();
         }
 

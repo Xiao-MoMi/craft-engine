@@ -22,15 +22,17 @@ public final class HelloListener implements ByteBufferPacketListener {
         FriendlyByteBuf buf = event.getBuffer();
         String name = buf.readUtf(16);
         player.setUnverifiedName(name);
+        if (player.uuid() != null) {
+            return;
+        }
         if (VersionHelper.isOrAbove1_20_2) {
-            UUID uuid = buf.readUUID();
-            player.setUnverifiedUUID(uuid);
+            player.setUUID(buf.readUUID());
         } else {
             Optional<UUID> uuid = buf.readOptional(FriendlyByteBuf::readUUID);
             if (uuid.isPresent()) {
-                player.setUnverifiedUUID(uuid.get());
+                player.setUUID(uuid.get());
             } else {
-                player.setUnverifiedUUID(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)));
+                player.setUUID(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)));
             }
         }
     }

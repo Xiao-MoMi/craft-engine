@@ -48,6 +48,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -166,7 +167,7 @@ public final class Config {
     private boolean resource_pack$delivery$kick_if_declined;
     private boolean resource_pack$delivery$kick_if_failed_to_apply;
     private boolean resource_pack$delivery$send_on_join;
-    private boolean resource_pack$delivery$strict_player_uuid_validation;
+    private Duration resource_pack$delivery$timeout;
     private boolean resource_pack$delivery$proxy$enable;
     private int resource_pack$delivery$proxy$port;
     private String resource_pack$delivery$proxy$host;
@@ -551,9 +552,9 @@ public final class Config {
         this.resource_pack$follow_symbolic_links = config.getBoolean("resource-pack.follow-symbolic-links", true);
         this.resource_pack$cache_resource_files = config.getBoolean("resource-pack.cache-resource-files", true);
         this.resource_pack$delivery$send_on_join = config.getBoolean("resource-pack.delivery.send-on-join", true);
+        this.resource_pack$delivery$timeout = Duration.ofSeconds(config.getInt("resource-pack.delivery.timeout-seconds", 600, 1, Integer.MAX_VALUE));
         this.resource_pack$delivery$kick_if_declined = config.getBoolean("resource-pack.delivery.kick-if-declined", true);
         this.resource_pack$delivery$kick_if_failed_to_apply = config.getBoolean("resource-pack.delivery.kick-if-failed-to-apply", true);
-        this.resource_pack$delivery$strict_player_uuid_validation = config.getBoolean("resource-pack.delivery.strict-player-uuid-validation", true);
         this.resource_pack$delivery$proxy$enable = config.getBoolean("resource-pack.delivery.proxy.enable", false);
         this.resource_pack$delivery$proxy$port = config.getInt("resource-pack.delivery.proxy.port", 7890, 0, 65535);
         this.resource_pack$delivery$proxy$host = config.getString("resource-pack.delivery.proxy.host", "localhost");
@@ -1319,8 +1320,8 @@ public final class Config {
         return instance.resource_pack$delivery$send_on_join;
     }
 
-    public static boolean strictPlayerUuidValidation() {
-        return instance.resource_pack$delivery$strict_player_uuid_validation;
+    public static Duration resourcePackTimeout() {
+        return instance.resource_pack$delivery$timeout;
     }
 
     public static List<ConditionalResolution> resolutions() {

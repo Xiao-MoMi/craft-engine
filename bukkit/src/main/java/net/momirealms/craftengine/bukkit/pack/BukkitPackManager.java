@@ -1,15 +1,13 @@
 package net.momirealms.craftengine.bukkit.pack;
 
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.api.event.AsyncExternalItemModelsCollectEvent;
-import net.momirealms.craftengine.bukkit.api.event.AsyncResourcePackCacheEvent;
-import net.momirealms.craftengine.bukkit.api.event.AsyncResourcePackGenerateEvent;
-import net.momirealms.craftengine.bukkit.api.event.AsyncResourcePackPrepareEvent;
+import net.momirealms.craftengine.bukkit.api.event.*;
 import net.momirealms.craftengine.bukkit.pack.bedrock.block.BukkitWorldBlockSources;
 import net.momirealms.craftengine.bukkit.pack.bedrock.item.BukkitItemBehaviorReader;
 import net.momirealms.craftengine.bukkit.pack.bedrock.item.BukkitItemRegistrationReader;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.EntityTask;
+import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.EventUtils;
 import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
 import net.momirealms.craftengine.core.entity.player.Player;
@@ -65,7 +63,7 @@ public final class BukkitPackManager extends AbstractPackManager implements List
     }
 
     private ItemRegistrationPlan planItems(JavaModelResources resources) throws IOException {
-        AsyncExternalItemModelsCollectEvent event = new AsyncExternalItemModelsCollectEvent(resources.pack().version());
+        AsyncExternalItemModelCollectEvent event = new AsyncExternalItemModelCollectEvent(resources.pack().version());
         EventUtils.fireAndForget(event);
         Map<String, List<ExternalItemModel>> externalModels = event.freeze();
         List<ExternalItemModel> configuredModels = Config.bedrockExternalItemModels();
@@ -111,6 +109,13 @@ public final class BukkitPackManager extends AbstractPackManager implements List
     public void delayedInit() {
         super.delayedInit();
         Bukkit.getPluginManager().registerEvents(this, this.plugin.javaPlugin());
+    }
+
+    @EventHandler
+    public void onPlayerConfiguration(AsyncPlayerConfigurationEvent event) {
+        if (Config.sendPackOnJoin()) {
+            event.enqueue(100, Config.resourcePackTimeout(), new ResourcePackConfigurationTask((BukkitServerPlayer) event.player()));
+        }
     }
 
     @EventHandler(priority = EventPriority.LOW)

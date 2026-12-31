@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.bukkit.plugin.network.listener.common;
 
+import net.momirealms.craftengine.bukkit.plugin.network.configuration.ConfigurationTasks;
 import net.momirealms.craftengine.bukkit.plugin.user.BukkitServerPlayer;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
 import net.momirealms.craftengine.bukkit.util.RegistryOps;
@@ -20,10 +21,12 @@ public final class NMSCustomClickActionListener implements NMSPacketListener {
 
     @Override
     public void onPacketReceive(NetWorkUser user, NMSPacketEvent event, Object packet) {
-        if (user.decoderState() != ConnectionState.PLAY) {
+        BukkitServerPlayer player = (BukkitServerPlayer) user;
+        ConnectionState state = player.decoderState();
+        if (state != player.encoderState() || (state != ConnectionState.PLAY && !player.isConfiguring())) {
             return;
         }
-        DialogSession session = ((BukkitServerPlayer) user).dialogSession();
+        DialogSession session = player.dialogSession();
         if (session == null) {
             return;
         }
@@ -31,10 +34,23 @@ public final class NMSCustomClickActionListener implements NMSPacketListener {
         if (!session.hasAction(id)) {
             return;
         }
+        ConfigurationTasks tasks = state == ConnectionState.CONFIGURATION ? player.configurationTasks() : null;
+        if (tasks != null && tasks.currentAction() == null) {
+            event.setCancelled(true);
+            return;
+        }
         Object payload = ServerboundCustomClickActionPacketProxy.INSTANCE.payload(packet).orElse(null);
         Tag tag = payload == null ? null : RegistryOps.NBT.convertTo(RegistryOps.SPARROW_NBT, payload);
-        if (session.handleClick(id, tag)) {
+        try {
+            if (session.handleClick(id, tag)) {
+                event.setCancelled(true);
+            }
+        } catch (Throwable cause) {
+            if (tasks == null) {
+                throw cause;
+            }
             event.setCancelled(true);
+            tasks.fail(cause);
         }
     }
 }

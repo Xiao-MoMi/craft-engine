@@ -46,6 +46,9 @@ public interface Player extends NetWorkUser, LivingEntity {
     @ApiStatus.Internal
     DialogSession getOrCreateDialogSession();
 
+    @ApiStatus.Internal
+    boolean isConfiguring();
+
     @Override
     default <T> Optional<T> getParameter(ContextKey<T> key) {
         return PlayerParameterProvider.INSTANCE.getOptionalParameter(key, this);

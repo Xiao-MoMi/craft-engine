@@ -22,16 +22,15 @@ import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurniture;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.item.recipe.BukkitRecipeManager;
-import net.momirealms.craftengine.bukkit.pack.ResourcePackConfigurationTask;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.gui.CraftEngineGUIHolder;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.network.EquipmentLodTracker;
+import net.momirealms.craftengine.bukkit.plugin.network.configuration.ConfigurationTasks;
 import net.momirealms.craftengine.bukkit.plugin.network.handler.SelfPlayerPacketHandler;
 import net.momirealms.craftengine.bukkit.plugin.ui.BukkitUiWindow;
 import net.momirealms.craftengine.bukkit.util.*;
 import net.momirealms.craftengine.bukkit.util.KeyUtils;
-import net.momirealms.craftengine.bukkit.util.ResourcePackUtils;
 import net.momirealms.craftengine.bukkit.world.BukkitContainer;
 import net.momirealms.craftengine.bukkit.world.DelegatingContainer;
 import net.momirealms.craftengine.bukkit.world.WorldlyContainerHolder;
@@ -57,7 +56,6 @@ import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.pack.bedrock.hud.BetterHudSession;
-import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.compatibility.BetterHudProvider;
 import net.momirealms.craftengine.core.plugin.config.Config;
@@ -93,19 +91,14 @@ import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.Client
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundResourcePackPopPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.*;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.login.ClientboundLoginDisconnectPacketProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.MinecraftServerProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerGameModeProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerPlayerProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.network.ServerCommonPacketListenerImplProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.network.ServerConfigurationPacketListenerImplProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.network.ServerGamePacketListenerImplProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.network.config.JoinWorldTaskProxy;
-import net.momirealms.craftengine.proxy.minecraft.server.network.config.ServerResourcePackConfigurationTaskProxy;
 import net.momirealms.craftengine.proxy.minecraft.sounds.SoundSourceProxy;
 import net.momirealms.craftengine.proxy.minecraft.stats.RecipeBookProxy;
 import net.momirealms.craftengine.proxy.minecraft.stats.ServerRecipeBookProxy;
-import net.momirealms.craftengine.proxy.minecraft.util.thread.BlockableEventLoopProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.InteractionHandProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.effect.MobEffectsProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.EntityProxy;
@@ -175,10 +168,12 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private int entityId;
     private PropertyMap propertyMap;
     private boolean isNameVerified;
-    private boolean isUUIDVerified;
-    private ConnectionState decoderState = ConnectionState.HANDSHAKING; // inbound(decode|c2s)
-    private ConnectionState encoderState = ConnectionState.HANDSHAKING; // outbound(encode|s2c)
+    private volatile ConnectionState decoderState = ConnectionState.HANDSHAKING; // inbound(decode|c2s)
+    private volatile ConnectionState encoderState = ConnectionState.HANDSHAKING; // outbound(encode|s2c)
     private boolean shouldProcessFinishConfiguration = true;
+    private volatile boolean configurationFinished;
+    @Nullable
+    private volatile ConfigurationTasks configurationTasks;
     private boolean recipeBookResendPending;
     // some references
     private org.bukkit.entity.Player bukkitPlayer;
@@ -337,7 +332,6 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         this.bukkitPlayer = player;
         this.nmsPlayer = CraftEntityProxy.INSTANCE.getEntity(player);
         this.uuid = player.getUniqueId();
-        this.isUUIDVerified = true;
         this.name = player.getName();
         this.entityId = player.getEntityId();
         this.isNameVerified = true;
@@ -493,7 +487,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     @Override
     public void closeDialog() {
-        if (!VersionHelper.isOrAbove1_21_6 || this.encoderState != ConnectionState.PLAY) {
+        if (!VersionHelper.isOrAbove1_21_6 || !DialogSession.available(this, this.encoderState)) {
             return;
         }
         Object packet = ClientboundClearDialogPacketProxy.PACKET;
@@ -528,6 +522,44 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         if (session != null) {
             session.clear();
         }
+    }
+
+    @Override
+    @ApiStatus.Internal
+    public boolean isConfiguring() {
+        return this.encoderState == ConnectionState.CONFIGURATION
+                && this.decoderState == ConnectionState.CONFIGURATION
+                && !this.configurationFinished;
+    }
+
+    @Nullable
+    @ApiStatus.Internal
+    public ConfigurationTasks configurationTasks() {
+        return this.configurationTasks;
+    }
+
+    @ApiStatus.Internal
+    public void setConfigurationTasks(@Nullable ConfigurationTasks tasks) {
+        this.configurationTasks = tasks;
+    }
+
+    @ApiStatus.Internal
+    public void clearConfigurationDialog() {
+        DialogSession session = this.dialogs;
+        if (session != null && VersionHelper.isOrAbove1_21_6) {
+            session.closeConfiguration(ClientboundClearDialogPacketProxy.PACKET);
+        }
+    }
+
+    @ApiStatus.Internal
+    public void finishConfiguration() {
+        this.configurationFinished = true;
+        ConfigurationTasks tasks = this.configurationTasks;
+        if (tasks != null) {
+            this.configurationTasks = null;
+            tasks.cancel();
+        }
+        this.discardDialog();
     }
 
     @Override
@@ -658,21 +690,8 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     @Override
-    public boolean isUUIDVerified() {
-        return this.isUUIDVerified;
-    }
-
-    @Override
-    public void setUnverifiedUUID(UUID uuid) {
-        if (this.isUUIDVerified) return;
+    public void setUUID(UUID uuid) {
         this.uuid = uuid;
-    }
-
-    @Override
-    public void setVerifiedUUID(UUID uuid) {
-        if (this.isUUIDVerified) return;
-        this.uuid = uuid;
-        this.isUUIDVerified = true;
     }
 
     @Override
@@ -875,17 +894,15 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
                 .addListener(future -> ConnectionProxy.INSTANCE.disconnect(this.connection(), reason))
                 .addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
         this.channel.config().setAutoRead(false);
+        if (this.encoderState == ConnectionState.CONFIGURATION || !VersionHelper.hasPaperPatch) {
+            return;
+        }
         Runnable handleDisconnection = () -> ConnectionProxy.INSTANCE.handleDisconnection(this.connection());
-        if (VersionHelper.hasFoliaPatch) {
-            org.bukkit.entity.Player player = platformPlayer();
-            if (player == null) {
-                // 配置阶段尚未绑定玩家实体，连接清理由全局线程处理。
-                this.plugin.scheduler().platform().run(handleDisconnection);
-            } else {
-                this.plugin.scheduler().platform().run(handleDisconnection, null, player);
-            }
+        org.bukkit.entity.Player player = this.bukkitPlayer;
+        if (VersionHelper.hasFoliaPatch && player != null) {
+            this.plugin.scheduler().platform().run(handleDisconnection, null, player);
         } else {
-            BlockableEventLoopProxy.INSTANCE.scheduleOnMain(MinecraftServerProxy.INSTANCE.getServer(), handleDisconnection);
+            this.plugin.scheduler().platform().runDelayed(handleDisconnection);
         }
     }
 
@@ -918,7 +935,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     public void setConnectionState(ConnectionState connectionState) {
-        this.encoderState = connectionState;
+        this.setEncoderState(connectionState);
         this.decoderState = connectionState;
     }
 
@@ -927,9 +944,16 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     }
 
     public void setEncoderState(ConnectionState encoderState) {
+        ConnectionState previous = this.encoderState;
         this.encoderState = encoderState;
-        if (encoderState != ConnectionState.PLAY) {
+        if (previous == encoderState) {
+            return;
+        }
+        if (previous == ConnectionState.CONFIGURATION && !this.configurationFinished) {
+            this.finishConfiguration();
+        } else if (encoderState == ConnectionState.CONFIGURATION) {
             this.discardDialog();
+            this.configurationFinished = false;
         }
     }
 
@@ -969,7 +993,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
         }
         if (this.gameTicks % 20 == 0) {
             DialogSession session = this.dialogs;
-            if (session != null) {
+            if (session != null && this.encoderState == ConnectionState.PLAY) {
                 session.expire();
             }
             this.updateGUI(serverPlayer);
@@ -2449,34 +2473,6 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     public Set<UniqueKey> obtainedItems() {
         return this.obtainedItems;
-    }
-
-    @Override
-    public void addResourcePackTasks(List<ResourcePackDownloadData> dataList) {
-        if (dataList.isEmpty()) return;
-        if (VersionHelper.isOrAbove1_20_2) {
-            ChannelHandler connection = connection();
-            if (connection == null) return;
-            Object packetListener = ConnectionProxy.INSTANCE.getPacketListener(connection);
-            if (!ServerConfigurationPacketListenerImplProxy.CLASS.isInstance(packetListener)) return;
-            Queue<Object> tasks = ServerConfigurationPacketListenerImplProxy.INSTANCE.getConfigurationTasks(packetListener);
-            // JoinWorldTask 必须排在资源包之后，否则客户端会先切换到游玩阶段。
-            boolean removed = tasks.removeIf(JoinWorldTaskProxy.CLASS::isInstance);
-            if (VersionHelper.isOrAbove1_20_3) {
-                // 一个批量任务连续发送整批资源包，全部收到允许的终态后才推进配置队列。
-                tasks.add(ResourcePackConfigurationTask.create(this, dataList));
-            } else {
-                // 1.20.2 不支持按 UUID 区分多个资源包，保留原版的单包配置任务。
-                ResourcePackDownloadData data = dataList.getFirst();
-                tasks.add(ServerResourcePackConfigurationTaskProxy.INSTANCE.newInstance(ResourcePackUtils.createServerResourcePackInfo(data.uuid(), data.url(), data.sha1())));
-            }
-            if (removed) {
-                tasks.add(JoinWorldTaskProxy.INSTANCE.newInstance());
-            }
-        } else {
-            ResourcePackDownloadData data = dataList.getFirst();
-            sendPacket(ResourcePackUtils.createPacket(data.uuid(), data.url(), data.sha1()));
-        }
     }
 
     @Override

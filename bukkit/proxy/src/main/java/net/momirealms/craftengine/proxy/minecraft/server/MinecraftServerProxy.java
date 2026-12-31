@@ -1,15 +1,14 @@
 package net.momirealms.craftengine.proxy.minecraft.server;
 
 import net.momirealms.craftengine.proxy.minecraft.core.BlockPosProxy;
-import net.momirealms.craftengine.proxy.minecraft.network.chat.ComponentProxy;
 import net.momirealms.craftengine.proxy.minecraft.resources.ResourceKeyProxy;
 import net.momirealms.craftengine.proxy.minecraft.server.level.ServerLevelProxy;
 import net.momirealms.craftengine.proxy.minecraft.world.entity.player.PlayerProxy;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
-import net.momirealms.sparrow.reflection.proxy.annotation.*;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
+import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
+import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
+import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
+import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 
 @ReflectionProxy(name = "net.minecraft.server.MinecraftServer")
 public interface MinecraftServerProxy {
@@ -65,15 +64,4 @@ public interface MinecraftServerProxy {
 
     @FieldGetter(name = "structureTemplateManager")
     Object getStructureTemplateManager(Object target);
-
-    @ReflectionProxy(name = "net.minecraft.server.MinecraftServer$ServerResourcePackInfo")
-    interface ServerResourcePackInfoProxy {
-        ServerResourcePackInfoProxy INSTANCE = ASMProxyFactory.create(ServerResourcePackInfoProxy.class);
-
-        @ConstructorInvoker(activeIf = "min_version=1.20.3")
-        Object newInstance(UUID id, String url, String hash, boolean isRequired, @Nullable @Type(clazz = ComponentProxy.class) Object prompt);
-
-        @ConstructorInvoker(activeIf = "max_version=1.20.2")
-        Object newInstance(String url, String hash, boolean isRequired, @Nullable @Type(clazz = ComponentProxy.class) Object prompt);
-    }
 }

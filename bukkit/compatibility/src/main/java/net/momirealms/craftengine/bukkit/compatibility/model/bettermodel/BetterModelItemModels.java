@@ -4,7 +4,7 @@ import kr.toxicity.model.api.BetterModel;
 import kr.toxicity.model.api.bukkit.platform.BukkitItemStack;
 import kr.toxicity.model.api.data.renderer.ModelRenderer;
 import kr.toxicity.model.api.data.renderer.RendererGroup;
-import net.momirealms.craftengine.bukkit.api.event.AsyncExternalItemModelsCollectEvent;
+import net.momirealms.craftengine.bukkit.api.event.AsyncExternalItemModelCollectEvent;
 import net.momirealms.craftengine.bukkit.util.ItemStackUtils;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelIntegration;
@@ -27,7 +27,7 @@ public final class BetterModelItemModels implements Listener {
     }
 
     @EventHandler
-    public void collect(AsyncExternalItemModelsCollectEvent event) {
+    public void collect(AsyncExternalItemModelCollectEvent event) {
         if (!Config.bedrockEntities().uses("bettermodel", BedrockModelIntegration.DISPLAY_ENTITY) || !this.owner.isEnabled()) {
             return;
         }

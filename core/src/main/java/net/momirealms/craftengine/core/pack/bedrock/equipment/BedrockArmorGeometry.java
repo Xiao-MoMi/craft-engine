@@ -102,7 +102,7 @@ final class BedrockArmorGeometry {
         for (Node node : nodes) {
             if (node instanceof Group group) {
                 Matrix4d child = pose;
-                if (!group.restPose() && nonZero(group.rotation())) {
+                if (!group.restPose() && Equipment3DModel.nonZero(group.rotation())) {
                     double[] origin = group.origin();
                     double[] rotation = group.rotation();
                     child = pose == null ? new Matrix4d() : new Matrix4d(pose);
@@ -144,7 +144,7 @@ final class BedrockArmorGeometry {
         }
         Matrix3d matrix = null;
         double[] angles = cube.rotation();
-        if (pose != null || nonZero(angles)) {
+        if (pose != null || Equipment3DModel.nonZero(angles)) {
             matrix = pose == null ? new Matrix3d() : new Matrix3d(pose);
             matrix.rotateZYX(-Math.toRadians(angles[2]), -Math.toRadians(angles[1]), Math.toRadians(angles[0]));
         }

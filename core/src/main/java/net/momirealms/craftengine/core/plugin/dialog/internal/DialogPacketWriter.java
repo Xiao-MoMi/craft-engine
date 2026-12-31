@@ -18,12 +18,14 @@ final class DialogPacketWriter extends ByteBufOutputStream implements DialogWrit
     private final String prefix;
     @Nullable
     private final DialogSession.ActiveDialog activeDialog;
+    private final boolean configuration;
     private boolean valid = true;
 
-    DialogPacketWriter(FriendlyByteBuf buffer, @Nullable DialogSession.ActiveDialog activeDialog) {
+    DialogPacketWriter(FriendlyByteBuf buffer, @Nullable DialogSession.ActiveDialog activeDialog, boolean configuration) {
         super(buffer);
         this.prefix = activeDialog == null ? "" : "dialog/" + UUID.randomUUID() + "/";
         this.activeDialog = activeDialog;
+        this.configuration = configuration;
     }
 
     boolean valid() {
@@ -47,7 +49,7 @@ final class DialogPacketWriter extends ByteBufOutputStream implements DialogWrit
     }
 
     private void writeKey(Key key) throws IOException {
-        if (!CraftEngine.instance().platform().hasDialog(key)) {
+        if (!this.configuration && !CraftEngine.instance().platform().hasDialog(key)) {
             this.valid = false;
             return;
         }

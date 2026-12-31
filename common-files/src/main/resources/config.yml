@@ -243,11 +243,9 @@ resource-pack:
 
     # Send the resource pack on joining the server
     send-on-join: true
+    timeout-seconds: 600
     kick-if-declined: true
     kick-if-failed-to-apply: false
-
-    # Whether a verified player UUID is required to download the resource pack
-    strict-player-uuid-validation: true
 
     # HTTP proxy settings for routing resource pack download requests. For most users, this option is unnecessary.
     proxy:
