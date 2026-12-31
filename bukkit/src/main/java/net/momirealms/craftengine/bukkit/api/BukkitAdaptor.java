@@ -1,6 +1,5 @@
 package net.momirealms.craftengine.bukkit.api;
 
-import io.netty.channel.Channel;
 import net.momirealms.craftengine.bukkit.entity.BukkitEntity;
 import net.momirealms.craftengine.bukkit.item.BukkitItem;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -37,10 +36,6 @@ public final class BukkitAdaptor {
     @Nullable
     public static BukkitServerPlayer adapt(@NotNull final Player player) {
         return BukkitNetworkManager.instance().getOnlineUser(player.getUniqueId());
-    }
-
-    public static NetWorkUser adapt(@NotNull final Channel channel) {
-        return BukkitNetworkManager.instance().getUser(channel);
     }
 
     /**
