@@ -43,6 +43,9 @@ public interface RegistriesProxy {
     @FieldGetter(name = "BIOME", isStatic = true)
     Object getBiome();
 
+    @FieldGetter(name = "DIALOG", isStatic = true, activeIf = "min_version=1.21.6")
+    Object getDialog();
+
     @FieldGetter(name = "MOB_EFFECT", isStatic = true)
     Object getMobEffect();
 

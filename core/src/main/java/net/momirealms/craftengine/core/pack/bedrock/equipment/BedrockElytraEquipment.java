@@ -3,8 +3,8 @@ package net.momirealms.craftengine.core.pack.bedrock.equipment;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.pack.bedrock.equipment.BedrockArmor.Layer;
+import net.momirealms.craftengine.core.pack.bedrock.output.BedrockItemAssets;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.ResourcePackUtils;
@@ -13,18 +13,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.ELYTRA_VARIANT_PROPERTY;
 import static net.momirealms.craftengine.bedrock.BedrockPackLayout.FORMAT_VERSION;
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.ANIMATION;
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.ATTACHABLE;
-import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.RENDER_CONTROLLER;
+import static net.momirealms.craftengine.core.pack.bedrock.BedrockFormatVersions.*;
 
 final class BedrockElytraEquipment {
     private static final String VARIANT = "variable.ce_elytra_variant";

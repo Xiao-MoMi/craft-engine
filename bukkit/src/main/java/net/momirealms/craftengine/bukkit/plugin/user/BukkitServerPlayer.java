@@ -6,11 +6,8 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Lists;
 import com.mojang.authlib.properties.PropertyMap;
-import io.netty.channel.Channel;
-import io.netty.channel.ChannelFutureListener;
-import io.netty.channel.ChannelHandler;
-import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelPipeline;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.*;
 import io.netty.util.ReferenceCountUtil;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -67,6 +64,8 @@ import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.context.CooldownData;
 import net.momirealms.craftengine.core.plugin.context.PlayerContext;
 import net.momirealms.craftengine.core.plugin.context.PlayerOptionalContext;
+import net.momirealms.craftengine.core.plugin.dialog.Dialog;
+import net.momirealms.craftengine.core.plugin.dialog.internal.DialogSession;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.plugin.network.ConnectionState;
 import net.momirealms.craftengine.core.plugin.network.EntityPacketHandler;
@@ -90,6 +89,7 @@ import net.momirealms.craftengine.proxy.bukkit.craftbukkit.entity.CraftEntityPro
 import net.momirealms.craftengine.proxy.minecraft.core.HolderProxy;
 import net.momirealms.craftengine.proxy.minecraft.core.particles.ParticleOptionsProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.ConnectionProxy;
+import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundClearDialogPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundResourcePackPopPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.*;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.login.ClientboundLoginDisconnectPacketProxy;
@@ -137,6 +137,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -295,6 +296,7 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
     private final PlayerOptionalContext constantContext;
     // 正在打开的 UI
     private BukkitUiWindow uiWindow;
+    private volatile DialogSession dialogs;
     // 当前编辑中的告示牌
     private SignEditor signEditor;
 
@@ -460,8 +462,72 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     @Override
     public void sendMessage(Component text, boolean overlay) {
-        Object packet = ClientboundSystemChatPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(text), overlay);
-        sendPacket(packet);
+        if (this.channel == null) {
+            return;
+        }
+        if (!VersionHelper.isOrAbove1_21_6) {
+            this.sendPacket(ClientboundSystemChatPacketProxy.INSTANCE.newInstance(ComponentUtils.adventureToMinecraft(text), overlay));
+            return;
+        }
+        FriendlyByteBuf packet = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            packet.writeVarInt(this.plugin.platform().packetIds().clientboundSystemChatPacket());
+            packet.writeComponent(text);
+            packet.writeBoolean(overlay);
+            this.sendPacket(packet);
+        } catch (Throwable t) {
+            packet.release();
+            throw t;
+        }
+    }
+
+    @Override
+    public boolean showDialog(Dialog dialog) {
+        return this.getOrCreateDialogSession().show(dialog);
+    }
+
+    @Override
+    public boolean showDialog(Key key) {
+        return this.getOrCreateDialogSession().show(key);
+    }
+
+    @Override
+    public void closeDialog() {
+        if (!VersionHelper.isOrAbove1_21_6 || this.encoderState != ConnectionState.PLAY) {
+            return;
+        }
+        Object packet = ClientboundClearDialogPacketProxy.PACKET;
+        DialogSession session = this.dialogs;
+        if (session == null) {
+            this.sendPacket(packet);
+            return;
+        }
+        session.close(packet);
+    }
+
+    @Override
+    @ApiStatus.Internal
+    public synchronized DialogSession getOrCreateDialogSession() {
+        DialogSession session = this.dialogs;
+        if (session == null) {
+            session = new DialogSession(this);
+            this.dialogs = session;
+        }
+        return session;
+    }
+
+    @Nullable
+    @ApiStatus.Internal
+    public DialogSession dialogSession() {
+        return this.dialogs;
+    }
+
+    @ApiStatus.Internal
+    public void discardDialog() {
+        DialogSession session = this.dialogs;
+        if (session != null) {
+            session.clear();
+        }
     }
 
     @Override
@@ -862,6 +928,9 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
 
     public void setEncoderState(ConnectionState encoderState) {
         this.encoderState = encoderState;
+        if (encoderState != ConnectionState.PLAY) {
+            this.discardDialog();
+        }
     }
 
     @Override
@@ -899,6 +968,10 @@ public class BukkitServerPlayer extends BukkitLivingEntity implements Player {
             window.tick();
         }
         if (this.gameTicks % 20 == 0) {
+            DialogSession session = this.dialogs;
+            if (session != null) {
+                session.expire();
+            }
             this.updateGUI(serverPlayer);
             if (this.signEditor != null) {
                 this.signEditor.checkDistance();

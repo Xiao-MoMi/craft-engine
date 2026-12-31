@@ -52,6 +52,7 @@ import net.momirealms.craftengine.proxy.minecraft.core.registries.RegistriesProx
 import net.momirealms.craftengine.proxy.minecraft.network.ConnectionProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.BundlePacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ClientboundResourcePackPushPacketProxy;
+import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ServerboundCustomClickActionPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.common.ServerboundResourcePackPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacketProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.*;
@@ -335,6 +336,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
             return false;
         }
         this.onlineUsers.remove(player.getUniqueId());
+        fakePlayer.discardDialog();
         fakePlayer.retireUiWindow();
         this.resetUserArray();
         this.saveCooldown(player, fakePlayer.cooldown());
@@ -423,6 +425,9 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         // nms - 需要在服务器处理前处理的请放这里
         if (VersionHelper.isOrAbove1_21_5) {
             HashedStackGenerator.init();
+        }
+        if (VersionHelper.isOrAbove1_21_6) {
+            registerNMSPacketConsumer(NMSCustomClickActionListener.INSTANCE, ServerboundCustomClickActionPacketProxy.CLASS);
         }
         registerNMSPacketConsumer(NMSContainerClickListener.INSTANCE, ServerboundContainerClickPacketProxy.CLASS);
         registerNMSPacketConsumer(NMSContainerButtonClickListener.INSTANCE, ServerboundContainerButtonClickPacketProxy.CLASS);
@@ -567,6 +572,7 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
         Player player = event.getPlayer();
         BukkitServerPlayer serverPlayer = this.onlineUsers.remove(player.getUniqueId());
         if (serverPlayer != null) {
+            serverPlayer.discardDialog();
             serverPlayer.retireUiWindow();
             serverPlayer.closeSignEditor();
             serverPlayer.clearDestroyStageDisplay();
@@ -667,8 +673,11 @@ public final class BukkitNetworkManager extends AbstractNetworkManager implement
     }
 
     private void handleDisconnection(Channel channel) {
-        NetWorkUser user = removeUser(channel);
-        if (user == null) return;
+        BukkitServerPlayer user = (BukkitServerPlayer) removeUser(channel);
+        if (user == null) {
+            return;
+        }
+        user.discardDialog();
         if (channel.pipeline().get(PLAYER_CHANNEL_HANDLER_NAME) != null) {
             channel.pipeline().remove(PLAYER_CHANNEL_HANDLER_NAME);
         }

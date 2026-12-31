@@ -8,8 +8,10 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bedrock.network.BedrockProtocol.BetterHudCapability;
 import net.momirealms.craftengine.core.pack.host.ResourcePackDownloadData;
 import net.momirealms.craftengine.core.plugin.Plugin;
+import net.momirealms.craftengine.core.plugin.dialog.Dialog;
 import net.momirealms.craftengine.core.plugin.network.mod.ClientCustomPacket;
 import net.momirealms.craftengine.core.util.IntIdentityList;
+import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.chunk.client.ClientChunk;
 import org.jetbrains.annotations.ApiStatus;
@@ -73,6 +75,12 @@ public interface NetWorkUser {
     void sendCustomPacket(ClientCustomPacket packet);
 
     void sendCustomPackets(List<? extends ClientCustomPacket> packets);
+
+    boolean showDialog(Dialog dialog);
+
+    boolean showDialog(Key key);
+
+    void closeDialog();
 
     void kick(@Nullable Component message);
 

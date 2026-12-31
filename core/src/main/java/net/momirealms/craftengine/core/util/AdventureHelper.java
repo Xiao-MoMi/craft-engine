@@ -16,9 +16,6 @@ import net.momirealms.craftengine.core.plugin.text.component.ComponentProvider;
 import net.momirealms.craftengine.core.plugin.text.minimessage.CraftEngineTags;
 import net.momirealms.sparrow.message.MiniMessage;
 import net.momirealms.sparrow.message.tag.resolver.TagResolver;
-import net.momirealms.sparrow.nbt.CompoundTag;
-import net.momirealms.sparrow.nbt.ListTag;
-import net.momirealms.sparrow.nbt.StringTag;
 import net.momirealms.sparrow.nbt.Tag;
 import net.momirealms.sparrow.nbt.adventure.NBTComponentSerializer;
 import net.momirealms.sparrow.nbt.adventure.NBTSerializerOptions;
@@ -183,7 +180,7 @@ public final class AdventureHelper {
     }
 
     public static Tag componentToNbt(Component component) {
-        return getInstance().nbtComponentSerializer.serialize(component);
+        return componentToTag(component);
     }
 
     /**
@@ -205,49 +202,7 @@ public final class AdventureHelper {
     }
 
     public static Component tagToComponent(Tag tag) {
-        return getNBT().deserialize(VersionHelper.isOrAbove26_1 ? normalizeObjectFallbacks(tag) : tag);
-    }
-
-    private static Tag normalizeObjectFallbacks(Tag tag) {
-        if (tag instanceof ListTag list) {
-            ListTag result = list;
-            for (int i = 0; i < list.size(); i++) {
-                Tag child = list.get(i);
-                Tag normalized = normalizeObjectFallbacks(child);
-                if (normalized != child) {
-                    if (result == list) {
-                        result = new ListTag(new ArrayList<>(list));
-                    }
-                    result.set(i, normalized);
-                }
-            }
-            return result;
-        }
-        if (!(tag instanceof CompoundTag component)) {
-            return tag;
-        }
-        // Sparrow 0.25 reads object fallbacks only as compounds. Leave translation fallbacks and item data untouched.
-        CompoundTag result = component;
-        for (Map.Entry<String, Tag> entry : component.entrySet()) {
-            Tag child = entry.getValue();
-            Tag normalized = switch (entry.getKey()) {
-                case "extra", "with", "separator", "hover_event", "value", "name" -> normalizeObjectFallbacks(child);
-                case "fallback" -> {
-                    if (child instanceof StringTag && (component.containsKey("sprite") || component.containsKey("player"))) {
-                        yield new CompoundTag(Map.of("text", child));
-                    }
-                    yield normalizeObjectFallbacks(child);
-                }
-                default -> child;
-            };
-            if (normalized != child) {
-                if (result == component) {
-                    result = new CompoundTag(new HashMap<>(component.tags));
-                }
-                result.put(entry.getKey(), normalized);
-            }
-        }
-        return result;
+        return getNBT().deserialize(tag);
     }
 
     public static Component stripStyles(Component component) {

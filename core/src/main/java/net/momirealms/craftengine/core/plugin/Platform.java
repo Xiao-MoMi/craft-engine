@@ -30,6 +30,12 @@ public interface Platform {
 
     ParticleType getParticleType(Key name);
 
+    int dialogId(Key key);
+
+    default boolean hasDialog(Key key) {
+        return this.dialogId(key) >= 0;
+    }
+
     int biomeCount();
 
     Object createContainer(Container container);

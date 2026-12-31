@@ -8,11 +8,7 @@ import net.momirealms.craftengine.core.entity.EquipmentSlot;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockElementGeometry;
 import net.momirealms.craftengine.core.pack.bedrock.model.BedrockModelTransform;
 import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Cube;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.FaceDef;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Group;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Node;
-import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.Transform;
+import net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.*;
 import net.momirealms.craftengine.core.util.GsonHelper;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3d;
@@ -24,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModel.nonZero;
 import static net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModelJson.rounded;
 import static net.momirealms.craftengine.core.pack.equipment3d.Equipment3DModelJson.vector;
 

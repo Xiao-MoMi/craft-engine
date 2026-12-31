@@ -16,6 +16,8 @@ import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.World;
 import net.momirealms.craftengine.core.world.particle.ParticleType;
+import net.momirealms.craftengine.proxy.minecraft.core.RegistryProxy;
+import net.momirealms.craftengine.proxy.minecraft.core.registries.RegistriesProxy;
 import net.momirealms.craftengine.proxy.paper.configuration.GlobalConfigurationProxy;
 import net.momirealms.craftengine.proxy.spigotmc.SpigotConfigProxy;
 import net.momirealms.sparrow.nbt.Tag;
@@ -76,6 +78,16 @@ public final class BukkitPlatform implements Platform {
             throw new IllegalArgumentException("Invalid particle: " + name);
         }
         return new BukkitParticleType(particle, name);
+    }
+
+    @Override
+    public int dialogId(Key key) {
+        if (!VersionHelper.isOrAbove1_21_6) {
+            return -1;
+        }
+        Object registry = RegistryUtils.lookupOrThrow(RegistriesProxy.INSTANCE.getDialog());
+        Object dialog = RegistryUtils.getRegistryValue(registry, KeyUtils.toIdentifier(key));
+        return dialog == null ? -1 : RegistryProxy.INSTANCE.getId(registry, dialog);
     }
 
     @Override

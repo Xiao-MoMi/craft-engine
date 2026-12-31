@@ -16,6 +16,7 @@ import net.momirealms.craftengine.core.plugin.context.ContextKey;
 import net.momirealms.craftengine.core.plugin.context.CooldownData;
 import net.momirealms.craftengine.core.plugin.context.PlayerContext;
 import net.momirealms.craftengine.core.plugin.context.parameter.PlayerParameterProvider;
+import net.momirealms.craftengine.core.plugin.dialog.internal.DialogSession;
 import net.momirealms.craftengine.core.plugin.network.NetWorkUser;
 import net.momirealms.craftengine.core.sound.SoundData;
 import net.momirealms.craftengine.core.sound.SoundSource;
@@ -26,6 +27,7 @@ import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.Position;
 import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.World;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,6 +42,9 @@ public interface Player extends NetWorkUser, LivingEntity {
     Key TYPE = Key.of("minecraft:player");
 
     PlayerContext constantContext();
+
+    @ApiStatus.Internal
+    DialogSession getOrCreateDialogSession();
 
     @Override
     default <T> Optional<T> getParameter(ContextKey<T> key) {
