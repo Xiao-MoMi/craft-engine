@@ -83,6 +83,7 @@ public final class RuntimePatcher {
 
         boolean registryInjection = !isDatapackDiscoveryAvailable();
         boolean chunkDataWarmup = VersionHelper.hasPaperPatch && VersionHelper.isOrAbove1_21_4;
+        boolean forceTimedCache = Config.forceTimedChunkCache();
         if (!chunkDataWarmup) {
             lifecycleCacheUnavailableReason = "requires Paper 1.21.4+";
         }
@@ -103,7 +104,7 @@ public final class RuntimePatcher {
             BlocksAgent.install(inst);
         }
 
-        if (chunkDataWarmup) {
+        if (chunkDataWarmup && !forceTimedCache) {
             try {
                 Class<?> bridge = injectedBridge;
                 BukkitChunkLifecycle.initialize();
@@ -126,7 +127,11 @@ public final class RuntimePatcher {
                 plugin.logger().info("Patching the server...");
                 ChunkLoadWarmupAgent.install(instrumentation);
             } catch (Throwable t) {
-                lifecycleCacheUnavailableReason += "; asynchronous warmup is also unavailable, using synchronous chunk reads: " + t;
+                if (forceTimedCache) {
+                    plugin.logger().warn("Failed to install asynchronous chunk warmup, using synchronous chunk reads", t);
+                } else {
+                    lifecycleCacheUnavailableReason += "; asynchronous warmup is also unavailable, using synchronous chunk reads: " + t;
+                }
             }
         }
 
@@ -137,7 +142,7 @@ public final class RuntimePatcher {
             return;
         }
         chunkCacheAvailabilityChecked = true;
-        if (!ChunkLifecycleAgent.installed()) {
+        if (!Config.forceTimedChunkCache() && !ChunkLifecycleAgent.installed()) {
             plugin.logger().warn("Lifecycle chunk cache unavailable: " + lifecycleCacheUnavailableReason + "; using timed caching for this startup");
         }
     }

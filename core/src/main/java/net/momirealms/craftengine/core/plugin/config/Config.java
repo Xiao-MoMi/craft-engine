@@ -176,6 +176,7 @@ public final class Config {
     private Component resource_pack$delivery$prompt;
 
     private int chunk_system$compression_method;
+    private boolean chunk_system$force_timed_cache;
     private volatile boolean chunk_system$async_snapshot_save;
     private boolean chunk_system$restore_vanilla_blocks_on_chunk_unload;
     private boolean chunk_system$restore_custom_blocks_on_chunk_load;
@@ -642,6 +643,7 @@ public final class Config {
         this.chunk_system$sync_custom_blocks_on_chunk_load = config.getBoolean("chunk-system.sync-custom-blocks-on-chunk-load", false);
 
         if (this.firstTime) {
+            this.chunk_system$force_timed_cache = config.getBoolean("chunk-system.force-timed-cache", false);
             this.chunk_system$injection$target = config.getString("chunk-system.injection.target", "palette").equalsIgnoreCase("palette") || (VersionHelper.hasLeafPatch && !VersionHelper.isOrAbove1_21_11);
         }
 
@@ -1525,6 +1527,10 @@ public final class Config {
 
     public static StorageType chunkStorageType() {
         return instance.chunk_system$storage_type;
+    }
+
+    public static boolean forceTimedChunkCache() {
+        return instance.chunk_system$force_timed_cache;
     }
 
     public static boolean asyncSnapshotSave() {

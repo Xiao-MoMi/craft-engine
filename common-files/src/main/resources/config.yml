@@ -732,6 +732,8 @@ chunk-system:
   # After a 'to' migration, switch the storage type in the configuration and restart the server.
   #
   storage-type: linear
+  # Enforce a 30-second caching mechanism. This is a legacy block caching scheme and is generally not recommended to be enabled.
+  force-timed-cache: false
   # Serialize chunk snapshots in the background during world saves and chunk unloads.
   # Reduces main thread work at the cost of temporary memory.
   async-snapshot-save: false
