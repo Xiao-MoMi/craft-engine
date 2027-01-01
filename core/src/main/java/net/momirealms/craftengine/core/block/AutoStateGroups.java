@@ -63,6 +63,7 @@ public final class AutoStateGroups {
     public static final AutoStateGroup KELP = register(Key.ce("kelp"), Set.of(BlockKeys.KELP), ANY);
     public static final AutoStateGroup CHORUS = register(Key.ce("chorus"), Set.of(BlockKeys.CHORUS_PLANT), ANY);
     public static final AutoStateGroup PRESSURE_PLATE = register(Key.ce("pressure_plate"), Set.of(BlockKeys.LIGHT_WEIGHTED_PRESSURE_PLATE, BlockKeys.HEAVY_WEIGHTED_PRESSURE_PLATE), ANY);
+    public static final AutoStateGroup DAYLIGHT_DETECTOR = register(Key.ce("daylight_detector"), Set.of(BlockKeys.DAYLIGHT_DETECTOR), ANY);
     public static final AutoStateGroup SAPLING = register(Key.ce("sapling"), SAPLING_BLOCKS, ANY);
     public static final AutoStateGroup MUSHROOM = register(Key.ce("mushroom"), Set.of(BlockKeys.BROWN_MUSHROOM_BLOCK, BlockKeys.RED_MUSHROOM_BLOCK, BlockKeys.MUSHROOM_STEM), ANY);
     public static final AutoStateGroup SOLID = register(Key.ce("solid"), Set.of(BlockKeys.BROWN_MUSHROOM_BLOCK, BlockKeys.RED_MUSHROOM_BLOCK, BlockKeys.MUSHROOM_STEM, BlockKeys.NOTE_BLOCK), ANY);
