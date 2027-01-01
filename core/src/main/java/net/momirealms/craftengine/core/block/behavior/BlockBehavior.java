@@ -307,6 +307,10 @@ public abstract class BlockBehavior {
         return false;
     }
 
+    public boolean shouldRedstoneWireConnectTo(Object thisBlock, Object[] args) {
+        return args[3] != null && this.isSignalSource(thisBlock, args);
+    }
+
     /**
      * <code>args[0]</code>: Level (level)<br>
      * <code>args[1]</code>: BlockPos (pos)<br>

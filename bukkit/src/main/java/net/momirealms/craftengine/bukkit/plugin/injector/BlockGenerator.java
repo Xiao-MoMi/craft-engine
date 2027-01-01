@@ -111,6 +111,9 @@ public final class BlockGenerator {
                 .method(is(BlockReflections.ATTACK)).intercept(forward("attack"))
                 .method(is(BlockReflections.TRIGGER_EVENT)).intercept(forward("triggerEvent"))
                 .method(is(BlockReflections.HANDLE_PRECIPITATION)).intercept(forward("handlePrecipitation"));
+        if (BlockReflections.SHOULD_REDSTONE_WIRE_CONNECT_TO != null) {
+            builder = builder.method(is(BlockReflections.SHOULD_REDSTONE_WIRE_CONNECT_TO)).intercept(forward("shouldRedstoneWireConnectTo"));
+        }
         if (BlockReflections.UPDATE_ENTITY_MOVEMENT_AFTER_FALL_ON != null) {
             builder = builder.method(is(BlockReflections.UPDATE_ENTITY_MOVEMENT_AFTER_FALL_ON)).intercept(forward("updateEntityMovementAfterFallOn"));
         }

@@ -70,6 +70,10 @@ final class BlockReflections {
 
     static final Method IS_SIGNAL_SOURCE = method(BlockBehaviourProxy.CLASS, "isSignalSource", boolean.class,
             takeArguments(BlockStateProxy.CLASS));
+    @Nullable
+    static final Method SHOULD_REDSTONE_WIRE_CONNECT_TO = VersionHelper.isOrAbove26_3
+            ? method(BlockBehaviourProxy.CLASS, "shouldRedstoneWireConnectTo", boolean.class, takeArguments(BlockStateProxy.CLASS, BlockGetterProxy.CLASS, BlockPosProxy.CLASS, DirectionProxy.CLASS))
+            : null;
     static final Method GET_SIGNAL = method(BlockBehaviourProxy.CLASS, "getSignal", int.class,
             takeArguments(BlockStateProxy.CLASS, BlockGetterProxy.CLASS, BlockPosProxy.CLASS, DirectionProxy.CLASS));
     static final Method GET_DIRECT_SIGNAL = method(BlockBehaviourProxy.CLASS, "getDirectSignal", int.class,

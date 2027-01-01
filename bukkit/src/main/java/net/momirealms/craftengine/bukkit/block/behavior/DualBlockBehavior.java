@@ -326,6 +326,11 @@ public final class DualBlockBehavior extends BukkitBlockBehavior implements Comb
     }
 
     @Override
+    public boolean shouldRedstoneWireConnectTo(Object thisBlock, Object[] args) {
+        return this.first.shouldRedstoneWireConnectTo(thisBlock, args) || this.second.shouldRedstoneWireConnectTo(thisBlock, args);
+    }
+
+    @Override
     public boolean hasAnalogOutputSignal(Object thisBlock, Object[] args) {
         return this.first.hasAnalogOutputSignal(thisBlock, args) || this.second.hasAnalogOutputSignal(thisBlock, args);
     }

@@ -380,6 +380,16 @@ public final class CompositeBlockBehavior extends BukkitBlockBehavior implements
     }
 
     @Override
+    public boolean shouldRedstoneWireConnectTo(Object thisBlock, Object[] args) {
+        for (BlockBehavior behavior : this.behaviors) {
+            if (behavior.shouldRedstoneWireConnectTo(thisBlock, args)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean hasAnalogOutputSignal(Object thisBlock, Object[] args) {
         for (BlockBehavior behavior : this.behaviors) {
             if (behavior.hasAnalogOutputSignal(thisBlock, args)) {
