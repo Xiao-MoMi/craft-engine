@@ -1,33 +1,14 @@
 argument.entity.notfound.entity: <red>未找到实体</red>
 argument.entity.notfound.player: <red>未找到玩家</red>
-argument.parse.failure.aggregate.failure: <red>无效的“<arg:0>”组件：<arg:1></red>
-argument.parse.failure.aggregate.missing: <red>缺少“<arg:0>”组件</red>
 argument.parse.failure.boolean: <red>无法从“<arg:0>”解析布尔值</red>
 argument.parse.failure.char: <red>“<arg:0>”不是有效字符</red>
-argument.parse.failure.color: <red>“<arg:0>”不是有效的颜色</red>
-argument.parse.failure.duration: <red>“<arg:0>”不是时间长度格式</red>
-argument.parse.failure.either: <red>无法从“<arg:0>”解析出<arg:1>或<arg:2></red>
-argument.parse.failure.enchantment: <red>“<arg:0>”不是有效的魔咒</red>
 argument.parse.failure.enum: <red>“<arg:0>”不是以下选项之一：<arg:1></red>
 argument.parse.failure.flag.duplicate_flag: <red>重复的“<arg:0>”标志</red>
 argument.parse.failure.flag.missing_argument: <red>缺少“<arg:0>”参数</red>
 argument.parse.failure.flag.no_flag_started: <red>“<arg:0>”前缺少标志</red>
-argument.parse.failure.flag.no_permission: <red>你没有权限使用“<arg:0>”标志</red>
 argument.parse.failure.flag.unknown: <red>未知的“<arg:0>”标志</red>
-argument.parse.failure.location.invalid_format: <red>“<arg:0>”不是有效的位置格式。所需格式为“<arg:1> <arg:2> <arg:3>”</red>
-argument.parse.failure.location.mixed_local_absolute: <red>不能混用相对和绝对坐标。（要么所有坐标都使用“^”，要么都不使用）</red>
-argument.parse.failure.material: <red>“<arg:0>”不是有效的材料名称</red>
-argument.parse.failure.namedtextcolor: <red>“<arg:0>”不是命名的文本颜色</red>
 argument.parse.failure.namespacedkey.key: <red>命名空间ID“<arg:0>”无效。必须由[a-z0-9._-]组成</red>
-argument.parse.failure.namespacedkey.namespace: <red>命名空间“<arg:0>”无效。必须由[a-z0-9._-]组成</red>
-argument.parse.failure.namespacedkey.need_namespace: <red>输入“<arg:0>”无效，需要显式命名空间</red>
 argument.parse.failure.number: <red>“<arg:0>”不在<arg:1>到<arg:2>的范围内</red>
-argument.parse.failure.offlineplayer: <red>输入的玩家“<arg:0>”已离线</red>
-argument.parse.failure.player: <red>找不到输入的玩家“<arg:0>”</red>
-argument.parse.failure.regex: <red>“<arg:0>”与“<arg:1>”不匹配</red>
-argument.parse.failure.string: <red>“<arg:0>”不是<arg:1>类型的有效字符串</red>
-argument.parse.failure.time: <red>“<arg:0>”不是有效的时间格式</red>
-argument.parse.failure.uuid: <red>“<arg:0>”不是有效的UUID</red>
 argument.parse.failure.world: <red>“<arg:0>”不是有效的Minecraft世界</red>
 attribute.base_value_source.unknown_type: 未知的属性基础值来源类型“<arg:0>”
 attribute.damage_effect.unknown_target: 未知的伤害后置效果目标“<arg:0>”
@@ -132,12 +113,9 @@ command.resource.create.failure.exists: <red>名为“<arg:0>”的资源已经�
 command.resource.create.failure.invalid_namespace: <red>无法创建名为“<arg:0>”的资源，命名空间“<arg:1>”中包含无效字符</red>
 command.resource.create.failure.unknown: <red>无法创建名为“<arg:0>”的资源，错误消息：<arg:1></red>
 command.resource.create.success: '<white>已创建资源包 <color:#FFD700><arg:0></color></white>'
-command.resource.disable.failure.unknown: <red>未知的资源 “<arg:0>”</red>
 command.resource.disable.success: '<white>已禁用资源包 <color:#FFD700><arg:0></color></white><newline>  <gray>运行 <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> 使更改生效</gray>'
-command.resource.enable.failure.unknown: <red>未知的资源 “<arg:0>”</red>
 command.resource.enable.success: '<white>已启用资源包 <color:#FFD700><arg:0></color></white><newline>  <gray>运行 <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> 使更改生效</gray>'
 command.resource.invalid_name: '<red>无效的资源包名称“<arg:0>”</red>'
-command.resource.list: <white>已启用的资源（<arg:0>）：<green><arg:1></green><newline>已禁用的资源（<arg:2>）：<red><arg:3></red></white>
 command.resource.changed: '<red>资源包 <arg:0> 的原路径已不可编辑，请重载后重试</red>'
 command.resource.check.failure: '<red>预检失败，请查看控制台日志</red>'
 command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'

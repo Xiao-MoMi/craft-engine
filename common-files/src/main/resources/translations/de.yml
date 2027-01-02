@@ -1,33 +1,14 @@
 argument.entity.notfound.entity: <red>Keine Entity gefunden</red>
 argument.entity.notfound.player: <red>Kein Spieler gefunden</red>
-argument.parse.failure.aggregate.failure: "<red>Ungültige Komponente '<arg:0>': <arg:1></red>"
-argument.parse.failure.aggregate.missing: <red>Fehlende Komponente '<arg:0>'</red>
 argument.parse.failure.boolean: <red>Konnte Boolean aus '<arg:0>' nicht parsen</red>
 argument.parse.failure.char: <red>'<arg:0>' ist kein gültiges Zeichen</red>
-argument.parse.failure.color: <red>'<arg:0>' ist keine gültige Farbe</red>
-argument.parse.failure.duration: <red>'<arg:0>' ist kein Zeitformat</red>
-argument.parse.failure.either: <red>Konnte <arg:1> oder <arg:2> nicht aus '<arg:0>' auflösen</red>
-argument.parse.failure.enchantment: <red>'<arg:0>' ist kein gültiges Enchantment</red>
 argument.parse.failure.enum: "<red>'<arg:0>' ist nicht einer der folgenden Werte: <arg:1></red>"
 argument.parse.failure.flag.duplicate_flag: <red>Doppeltes Flag '<arg:0>'</red>
 argument.parse.failure.flag.missing_argument: <red>Fehlendes Argument für '<arg:0>'</red>
 argument.parse.failure.flag.no_flag_started: <red>Kein Flag gestartet. Ich weiß nicht, was ich mit '<arg:0>' tun soll</red>
-argument.parse.failure.flag.no_permission: <red>Du hast keine Berechtigung, '<arg:0>' zu verwenden</red>
 argument.parse.failure.flag.unknown: <red>Unbekanntes Flag '<arg:0>'</red>
-argument.parse.failure.location.invalid_format: "<red>'<arg:0>' ist kein gültiger Ort. Erforderliches Format: '<arg:1> <arg:2> <arg:3>'</red>"
-argument.parse.failure.location.mixed_local_absolute: <red>Lokale und absolute Koordinaten können nicht gemischt werden. (entweder nutzen alle Koordinaten '^' oder keine)</red>
-argument.parse.failure.material: <red>'<arg:0>' ist kein gültiger Material-Name</red>
-argument.parse.failure.namedtextcolor: <red>'<arg:0>' ist keine benannte Textfarbe</red>
 argument.parse.failure.namespacedkey.key: <red>Ungültiger Key '<arg:0>'. Muss [a-z0-9/._-] sein</red>
-argument.parse.failure.namespacedkey.namespace: <red>Ungültiger Namespace '<arg:0>'. Muss [a-z0-9._-] sein</red>
-argument.parse.failure.namespacedkey.need_namespace: <red>Ungültige Eingabe '<arg:0>', erfordert einen expliziten Namespace</red>
 argument.parse.failure.number: <red>'<arg:0>' ist keine gültige Zahl im Bereich <arg:1> bis <arg:2></red>
-argument.parse.failure.offlineplayer: <red>Kein Spieler für die Eingabe '<arg:0>' gefunden</red>
-argument.parse.failure.player: <red>Kein Spieler für die Eingabe '<arg:0>' gefunden</red>
-argument.parse.failure.regex: <red>'<arg:0>' entspricht nicht '<arg:1>'</red>
-argument.parse.failure.string: <red>'<arg:0>' ist kein gültiger String vom Typ <arg:1></red>
-argument.parse.failure.time: <red>'<arg:0>' ist kein gültiges Zeitformat</red>
-argument.parse.failure.uuid: <red>'<arg:0>' ist keine gültige UUID</red>
 argument.parse.failure.world: <red>'<arg:0>' ist keine gültige Minecraft-Welt</red>
 attribute.base_value_source.unknown_type: 'Unbekannter Basiswertquellentyp ''<arg:0>'''
 attribute.damage_effect.unknown_target: 'Unbekanntes Ziel für Effekt nach Schaden ''<arg:0>'''
@@ -132,12 +113,9 @@ command.resource.create.failure.exists: <red>Ressource <arg:0> existiert bereits
 command.resource.create.failure.invalid_namespace: <red>Fehler beim Erstellen der Ressource <arg:0>, der Namespace <arg:1> ist ungültig.</red>
 command.resource.create.failure.unknown: '<red>Fehler beim Erstellen der Ressource <arg:0>, Fehler: <arg:1></red>'
 command.resource.create.success: '<white>Ressourcenpaket <color:#FFD700><arg:0></color> erstellt</white>'
-command.resource.disable.failure.unknown: <red>Unbekannte Ressource <arg:0></red>
 command.resource.disable.success: '<white>Ressourcenpaket <color:#FFD700><arg:0></color> deaktiviert</white><newline>  <gray>Mit <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> die Änderungen übernehmen</gray>'
-command.resource.enable.failure.unknown: <red>Unbekannte Ressource <arg:0></red>
 command.resource.enable.success: '<white>Ressourcenpaket <color:#FFD700><arg:0></color> aktiviert</white><newline>  <gray>Mit <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> die Änderungen übernehmen</gray>'
 command.resource.invalid_name: '<red>Ungültiger Ressourcenpaketname <arg:0></red>'
-command.resource.list: '<white>Aktivierte Ressourcen(<arg:0>): <green><arg:1></green><newline>Deaktivierte Ressourcen(<arg:2>): <red><arg:3></red></white>'
 command.resource.changed: '<red>Paket <arg:0> lässt sich unter dem gespeicherten Pfad nicht mehr bearbeiten. Lade die Konfiguration neu und versuche es erneut</red>'
 command.resource.check.failure: '<red>Die Paketprüfung ist fehlgeschlagen. Weitere Informationen findest du in der Konsole</red>'
 command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'

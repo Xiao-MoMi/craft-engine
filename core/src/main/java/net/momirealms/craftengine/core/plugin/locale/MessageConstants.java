@@ -74,10 +74,7 @@ public interface MessageConstants {
     TranslatableComponent COMMAND_SEARCH_USAGE_NO_ITEM = Component.translatable("command.search_usage.no_item");
     TranslatableComponent COMMAND_TOTEM_NOT_TOTEM = Component.translatable("command.totem_animation.failure.not_totem");
     TranslatableComponent COMMAND_RESOURCE_ENABLE_SUCCESS = Component.translatable("command.resource.enable.success");
-    TranslatableComponent COMMAND_RESOURCE_ENABLE_FAILURE = Component.translatable("command.resource.enable.failure.unknown");
     TranslatableComponent COMMAND_RESOURCE_DISABLE_SUCCESS = Component.translatable("command.resource.disable.success");
-    TranslatableComponent COMMAND_RESOURCE_DISABLE_FAILURE = Component.translatable("command.resource.disable.failure.unknown");
-    TranslatableComponent COMMAND_RESOURCE_LIST = Component.translatable("command.resource.list");
     TranslatableComponent COMMAND_RESOURCE_UNKNOWN = Component.translatable("command.resource.unknown");
     TranslatableComponent COMMAND_RESOURCE_READ_ONLY = Component.translatable("command.resource.read_only");
     TranslatableComponent COMMAND_RESOURCE_CHANGED = Component.translatable("command.resource.changed");

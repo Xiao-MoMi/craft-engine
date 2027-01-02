@@ -1,33 +1,14 @@
 argument.entity.notfound.entity: <red>No entity was found</red>
 argument.entity.notfound.player: <red>No player was found</red>
-argument.parse.failure.aggregate.failure: '<red>Invalid component ''<arg:0>'': <arg:1></red>'
-argument.parse.failure.aggregate.missing: <red>Missing component '<arg:0>'</red>
 argument.parse.failure.boolean: <red>Could not parse boolean from '<arg:0>'</red>
 argument.parse.failure.char: <red>'<arg:0>' is not a valid character</red>
-argument.parse.failure.color: <red>'<arg:0>' is not a valid color</red>
-argument.parse.failure.duration: <red>'<arg:0>' is not a duration format</red>
-argument.parse.failure.either: <red>Could not resolve <arg:1> or <arg:2> from '<arg:0>'</red>
-argument.parse.failure.enchantment: <red>'<arg:0>' is not a valid enchantment</red>
 argument.parse.failure.enum: '<red>''<arg:0>'' is not one of the following: <arg:1></red>'
 argument.parse.failure.flag.duplicate_flag: <red>Duplicate flag '<arg:0>'</red>
 argument.parse.failure.flag.missing_argument: <red>Missing argument for '<arg:0>'</red>
 argument.parse.failure.flag.no_flag_started: <red>No flag started. Don't know what to do with '<arg:0>'</red>
-argument.parse.failure.flag.no_permission: <red>You don't have permission to use '<arg:0>'</red>
 argument.parse.failure.flag.unknown: <red>Unknown flag '<arg:0>'</red>
-argument.parse.failure.location.invalid_format: <red>'<arg:0>' is not a valid location. Required format is '<arg:1> <arg:2> <arg:3></red>
-argument.parse.failure.location.mixed_local_absolute: <red>Cannot mix local and absolute coordinates. (either all coordinates use '^' or none do)</red>
-argument.parse.failure.material: <red>'<arg:0>' is not a valid material name</red>
-argument.parse.failure.namedtextcolor: <red>'<arg:0>' is not a named text color</red>
 argument.parse.failure.namespacedkey.key: <red>Invalid key '<arg:0>'. Must be [a-z0-9/._-]</red>
-argument.parse.failure.namespacedkey.namespace: <red>Invalid namespace '<arg:0>'. Must be [a-z0-9._-]</red>
-argument.parse.failure.namespacedkey.need_namespace: <red>Invalid input '<arg:0>', requires an explicit namespace</red>
 argument.parse.failure.number: <red>'<arg:0>' is not a valid number in the range <arg:1> to <arg:2></red>
-argument.parse.failure.offlineplayer: <red>No player found for input '<arg:0>'</red>
-argument.parse.failure.player: <red>No player found for input '<arg:0>'</red>
-argument.parse.failure.regex: <red>'<arg:0>' does not match '<arg:1>'</red>
-argument.parse.failure.string: <red>'<arg:0>' is not a valid string of type <arg:1></red>
-argument.parse.failure.time: <red>'<arg:0>' is not a valid time format</red>
-argument.parse.failure.uuid: <red>'<arg:0>' is not a valid UUID</red>
 argument.parse.failure.world: <red>'<arg:0>' is not a valid Minecraft world</red>
 attribute.base_value_source.unknown_type: Unknown base value source type '<arg:0>'
 attribute.damage_effect.unknown_target: Unknown post-damage effect target '<arg:0>'
@@ -132,12 +113,9 @@ command.resource.create.failure.exists: <red>Resource <arg:0> already exists.</r
 command.resource.create.failure.invalid_namespace: <red>Failed to create resource <arg:0>, The namespace <arg:1> is invalid.</red>
 command.resource.create.failure.unknown: '<red>Failed to create resource <arg:0>, Error: <arg:1></red>'
 command.resource.create.success: '<white>Created pack <color:#FFD700><arg:0></color></white>'
-command.resource.disable.failure.unknown: <red>Unknown resource <arg:0></red>
 command.resource.disable.success: '<white>Disabled pack <color:#FFD700><arg:0></color></white><newline>  <gray>Run <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> to apply changes</gray>'
-command.resource.enable.failure.unknown: <red>Unknown resource <arg:0></red>
 command.resource.enable.success: '<white>Enabled pack <color:#FFD700><arg:0></color></white><newline>  <gray>Run <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> to apply changes</gray>'
 command.resource.invalid_name: '<red>Invalid resource pack name <arg:0></red>'
-command.resource.list: '<white>Enabled resources(<arg:0>): <green><arg:1></green><newline>Disabled resources(<arg:2>): <red><arg:3></red></white>'
 command.resource.changed: '<red>Pack <arg:0> is no longer editable at its recorded path. Reload and try again</red>'
 command.resource.check.failure: '<red>Pack check failed. See the console for details</red>'
 command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'

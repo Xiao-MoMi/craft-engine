@@ -1,33 +1,14 @@
 argument.entity.notfound.entity: <red>No se encontró ninguna entidad</red>
 argument.entity.notfound.player: <red>No se encontró ningún jugador</red>
-argument.parse.failure.aggregate.failure: '<red>Componente no válido ''<arg:0>'': <arg:1></red>'
-argument.parse.failure.aggregate.missing: <red>Falta el componente '<arg:0>'</red>
 argument.parse.failure.boolean: <red>No se pudo interpretar el valor booleano de '<arg:0>'</red>
 argument.parse.failure.char: <red>'<arg:0>' no es un carácter válido</red>
-argument.parse.failure.color: <red>'<arg:0>' no es un color válido</red>
-argument.parse.failure.duration: <red>'<arg:0>' no es un formato de duración</red>
-argument.parse.failure.either: <red>No se pudo resolver <arg:1> o <arg:2> desde '<arg:0>'</red>
-argument.parse.failure.enchantment: <red>'<arg:0>' no es un encantamiento válido</red>
 argument.parse.failure.enum: '<red>''<arg:0>'' no es uno de los siguientes: <arg:1></red>'
 argument.parse.failure.flag.duplicate_flag: <red>Flag duplicado '<arg:0>'</red>
 argument.parse.failure.flag.missing_argument: <red>Falta argumento para '<arg:0>'</red>
 argument.parse.failure.flag.no_flag_started: <red>Ningún flag iniciado. No se sabe qué hacer con '<arg:0>'</red>
-argument.parse.failure.flag.no_permission: <red>No tienes permiso para usar '<arg:0>'</red>
 argument.parse.failure.flag.unknown: <red>Flag desconocido '<arg:0>'</red>
-argument.parse.failure.location.invalid_format: <red>'<arg:0>' no es una ubicación válida. El formato requerido es '<arg:1> <arg:2> <arg:3>'</red>
-argument.parse.failure.location.mixed_local_absolute: <red>No se pueden mezclar coordenadas locales y absolutas. (o todas las coordenadas usan '^' o ninguna lo usa)</red>
-argument.parse.failure.material: <red>'<arg:0>' no es un nombre de material válido</red>
-argument.parse.failure.namedtextcolor: <red>'<arg:0>' no es un nombre de color de texto válido</red>
 argument.parse.failure.namespacedkey.key: <red>Clave no válida '<arg:0>'. Debe ser [a-z0-9/._-]</red>
-argument.parse.failure.namespacedkey.namespace: <red>Espacio de nombres no válido '<arg:0>'. Debe ser [a-z0-9._-]</red>
-argument.parse.failure.namespacedkey.need_namespace: <red>Entrada no válida '<arg:0>', requiere un espacio de nombres explícito</red>
 argument.parse.failure.number: <red>'<arg:0>' no es un número válido en el rango de <arg:1> a <arg:2></red>
-argument.parse.failure.offlineplayer: <red>No se encontró ningún jugador para la entrada '<arg:0>'</red>
-argument.parse.failure.player: <red>No se encontró ningún jugador para la entrada '<arg:0>'</red>
-argument.parse.failure.regex: <red>'<arg:0>' no coincide con '<arg:1>'</red>
-argument.parse.failure.string: <red>'<arg:0>' no es una cadena válida de tipo <arg:1></red>
-argument.parse.failure.time: <red>'<arg:0>' no es un formato de tiempo válido</red>
-argument.parse.failure.uuid: <red>'<arg:0>' no es un UUID válido</red>
 argument.parse.failure.world: <red>'<arg:0>' no es un mundo de Minecraft válido</red>
 attribute.base_value_source.unknown_type: Tipo de fuente de valor base desconocido '<arg:0>'
 attribute.damage_effect.unknown_target: 'Objetivo de efecto posterior al daño desconocido ''<arg:0>'''
@@ -132,12 +113,9 @@ command.resource.create.failure.exists: <red>El recurso <arg:0> ya existe.</red>
 command.resource.create.failure.invalid_namespace: <red>Error al crear el recurso <arg:0>, El espacio de nombres <arg:1> no es válido.</red>
 command.resource.create.failure.unknown: '<red>Error al crear el recurso <arg:0>, Error: <arg:1></red>'
 command.resource.create.success: '<white>Se creó el paquete <color:#FFD700><arg:0></color></white>'
-command.resource.disable.failure.unknown: <red>Recurso desconocido <arg:0></red>
 command.resource.disable.success: '<white>Se deshabilitó el paquete <color:#FFD700><arg:0></color></white><newline>  <gray>Ejecuta <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> para aplicar los cambios</gray>'
-command.resource.enable.failure.unknown: <red>Recurso desconocido <arg:0></red>
 command.resource.enable.success: '<white>Se habilitó el paquete <color:#FFD700><arg:0></color></white><newline>  <gray>Ejecuta <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> para aplicar los cambios</gray>'
 command.resource.invalid_name: '<red>Nombre de paquete de recursos no válido «<arg:0>»</red>'
-command.resource.list: '<white>Recursos habilitados(<arg:0>): <green><arg:1></green><newline>Recursos deshabilitados(<arg:2>): <red><arg:3></red></white>'
 command.resource.changed: '<red>Ya no se puede editar el paquete <arg:0> en la ruta guardada. Vuelve a cargar la configuración e inténtalo de nuevo</red>'
 command.resource.check.failure: '<red>No se pudieron comprobar los paquetes. Consulta la consola para más detalles</red>'
 command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
