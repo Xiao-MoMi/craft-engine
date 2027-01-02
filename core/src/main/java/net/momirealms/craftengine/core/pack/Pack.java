@@ -1,27 +1,19 @@
 package net.momirealms.craftengine.core.pack;
 
-import net.momirealms.craftengine.core.plugin.config.ConfigSection;
-import net.momirealms.craftengine.core.plugin.config.yaml.StringKeyConstructor;
 import org.jetbrains.annotations.Nullable;
-import org.snakeyaml.engine.v2.api.Load;
-import org.snakeyaml.engine.v2.api.LoadSettings;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class Pack extends PackRoot {
     private final PackSource source;
     private final PackMeta meta;
     private final String id;
     private final boolean configuredEnabled;
-    private final String blockedReason;
+    private final PackDiagnostic blockingIssue;
     private final List<PackRoot> subpacks;
+    private final List<String> disabledSubpacks;
 
     public Pack(Path folder, PackMeta meta, boolean enabled) {
         this(new PackSource(folder), folder, meta, enabled, List.of());
@@ -31,13 +23,19 @@ public final class Pack extends PackRoot {
         this(new PackSource(folder), folder, meta, enabled, subpacks);
     }
 
-    private Pack(PackSource source, Path folder, PackMeta meta, boolean enabled, List<String> subpacks) {
+    Pack(PackSource source, Path folder, PackMeta meta, boolean enabled, List<String> subpacks) {
+        this(source, folder, new PackManifest(meta, enabled, subpacks, List.of()));
+    }
+
+    Pack(PackSource source, Path folder, PackManifest manifest) {
         super(folder);
         this.source = source;
-        this.meta = meta;
-        this.id = meta.id() == null ? source.defaultId() : meta.id();
-        this.configuredEnabled = enabled;
-        this.blockedReason = null;
+        this.meta = manifest.meta();
+        this.id = this.meta.id() == null ? source.defaultId() : this.meta.id();
+        this.configuredEnabled = manifest.enabled();
+        this.disabledSubpacks = manifest.disabledSubpacks();
+        List<String> subpacks = manifest.subpacks();
+        this.blockingIssue = null;
         if (subpacks.isEmpty()) {
             this.subpacks = List.of();
         } else {
@@ -50,69 +48,22 @@ public final class Pack extends PackRoot {
         }
     }
 
-    private Pack(Pack pack, String reason) {
+    private Pack(Pack pack, PackDiagnostic reason) {
         super(pack);
         this.source = pack.source;
         this.meta = pack.meta;
         this.id = pack.id;
         this.configuredEnabled = pack.configuredEnabled;
-        this.blockedReason = reason;
+        this.blockingIssue = reason;
         this.subpacks = pack.subpacks;
+        this.disabledSubpacks = pack.disabledSubpacks;
     }
 
-    static Pack read(PackSource source, Path folder) throws IOException {
-        String defaultId = source.defaultId();
-        String namespace = Identifier.isValidNamespace(defaultId) ? defaultId : "minecraft";
-        ConfigSection section = readMetadata(folder.resolve("pack.yml"));
-        String id = section.getString("id", defaultId);
-        if (id.isBlank() || id.contains("\n") || id.contains("\r")) {
-            throw new IOException("Invalid pack ID in " + source.path());
-        }
-        PackMeta meta = new PackMeta(
-                id,
-                section.getString("namespace", namespace),
-                section.getStringList("dependencies"),
-                section.getString("author"),
-                section.getString("description"),
-                section.getString("version")
-        );
-        ConfigSection subpacks = section.getSection("subpacks");
-        List<String> enabled = List.of();
-        if (subpacks != null) {
-            enabled = new ArrayList<>();
-            for (String name : subpacks.keySet()) {
-                if (subpacks.getBoolean(name)) {
-                    enabled.add(name);
-                }
-            }
-        }
-        return new Pack(source, folder, meta, section.getBoolean("enable", true), enabled);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ConfigSection readMetadata(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            return ConfigSection.ofRoot(Map.of());
-        }
-        LoadSettings settings = LoadSettings.builder().setLabel(file.toAbsolutePath().toString()).build();
-        Load load = new Load(settings, new StringKeyConstructor(settings, file));
-        try (InputStream input = Files.newInputStream(file)) {
-            Object raw = load.loadFromInputStream(input);
-            if (raw == null) {
-                return ConfigSection.ofRoot(Map.of());
-            }
-            if (!(raw instanceof Map<?, ?> map)) {
-                throw new IOException("Expected a mapping in " + file);
-            }
-            return ConfigSection.ofRoot((Map<String, Object>) map);
-        }
-    }
-
-    PackSource source() {
+    public PackSource source() {
         return this.source;
     }
 
-    Pack blocked(String reason) {
+    Pack blocked(PackDiagnostic reason) {
         return new Pack(this, reason);
     }
 
@@ -137,16 +88,32 @@ public final class Pack extends PackRoot {
     }
 
     public boolean enabled() {
-        return this.configuredEnabled && this.blockedReason == null;
+        return this.configuredEnabled && this.blockingIssue == null;
     }
 
     @Nullable
     public String blockedReason() {
-        return this.blockedReason;
+        return this.blockingIssue == null ? null : this.blockingIssue.message();
+    }
+
+    @Nullable
+    public PackDiagnostic blockingIssue() {
+        return this.blockingIssue;
+    }
+
+    public PackStatus status() {
+        if (!this.configuredEnabled) {
+            return PackStatus.DISABLED;
+        }
+        return this.blockingIssue == null ? PackStatus.ENABLED : PackStatus.BLOCKED;
     }
 
     public PackMeta meta() {
         return this.meta;
+    }
+
+    public List<String> disabledSubpacks() {
+        return this.disabledSubpacks;
     }
 
     public int rootCount() {

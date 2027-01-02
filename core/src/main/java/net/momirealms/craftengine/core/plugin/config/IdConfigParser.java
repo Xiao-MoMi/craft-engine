@@ -21,8 +21,12 @@ public abstract class IdConfigParser extends AbstractConfigParser {
         return true;
     }
 
+    public final boolean checksDuplicateIds() {
+        return this.checkDuplicated();
+    }
+
     protected boolean isDuplicate(final Key id, final Path filePath, String currentNode) {
-        Path duplicatedPath = this.idToPath.put(id, filePath);
+        Path duplicatedPath = this.idToPath.putIfAbsent(id, filePath);
         if (duplicatedPath != null) {
             error(new KnownResourceException(filePath, "resource.duplicated_id", currentNode, duplicatedPath.toString()));
             return true;

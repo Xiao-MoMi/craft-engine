@@ -75,7 +75,6 @@ public final class SearchResourceCommand extends BukkitCommandFeature {
                     String shortenPath = this.shortenPath(absolute);
                     String absolutePath = absolute.toString();
                     Component clickablePath = Component.text(shortenPath)
-                            .color(NamedTextColor.GOLD)
                             .hoverEvent(HoverEvent.showText(Component.translatable("chat.copy.click", NamedTextColor.WHITE)))
                             .clickEvent(ClickEvent.copyToClipboard(absolutePath));
                     handleFeedback(context, MessageConstants.COMMAND_RESOURCE_SEARCH_SUCCESS, Component.text(resourceKey.toString()), clickablePath);

@@ -15,6 +15,7 @@ import net.momirealms.craftengine.core.item.ItemBuildContext;
 import net.momirealms.craftengine.core.pack.AbstractPackManager;
 import net.momirealms.craftengine.core.pack.ExternalItemModel;
 import net.momirealms.craftengine.core.pack.PackCacheData;
+import net.momirealms.craftengine.core.pack.PackEnvironment;
 import net.momirealms.craftengine.core.pack.bedrock.BedrockPackPlan;
 import net.momirealms.craftengine.core.pack.bedrock.block.WorldBlockPlan;
 import net.momirealms.craftengine.core.pack.bedrock.item.plan.ItemRegistrationPlan;
@@ -35,6 +36,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +47,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 public final class BukkitPackManager extends AbstractPackManager implements Listener {
     private final BukkitCraftEngine plugin;
@@ -90,8 +93,21 @@ public final class BukkitPackManager extends AbstractPackManager implements List
     }
 
     @Override
-    protected void dispatchPackLoadEvent(Consumer<Path> addPack) {
+    protected void dispatchPackLoadEvent(BiConsumer<Path, @Nullable String> addPack) {
         EventUtils.fireAndForget(new ResourceLoadEvent(addPack));
+    }
+
+    public boolean registerExternalPack(Plugin plugin, Path path) {
+        return super.registerExternalPack(path, plugin.getName());
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected PackEnvironment packEnvironment() {
+        return new PackEnvironment(this.plugin.serverVersion(), name -> {
+            Plugin dependency = Bukkit.getPluginManager().getPlugin(name);
+            return dependency == null ? null : dependency.getDescription().getVersion();
+        });
     }
 
     private List<NativeModelSource> collectNativeModels() throws IOException {

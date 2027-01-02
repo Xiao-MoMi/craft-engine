@@ -1,8 +1,9 @@
 package net.momirealms.craftengine.bukkit.plugin.command.feature;
 
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.plugin.command.BukkitCommandFeature;
+import net.momirealms.craftengine.bukkit.plugin.command.ResourceCommand;
 import net.momirealms.craftengine.core.pack.Identifier;
+import net.momirealms.craftengine.core.pack.PackEntry;
 import net.momirealms.craftengine.core.pack.PackSource;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.Command;
@@ -25,7 +26,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-public final class CreateResourceCommand extends BukkitCommandFeature {
+public final class CreateResourceCommand extends ResourceCommand {
 
     public CreateResourceCommand(CraftEngineCommandManager commandManager, CraftEngine plugin) {
         super(commandManager, plugin);
@@ -49,6 +50,11 @@ public final class CreateResourceCommand extends BukkitCommandFeature {
                     Path packPath = this.plugin().dataFolderPath().resolve("resources").resolve(packFolder);
                     if (Files.exists(packPath, LinkOption.NOFOLLOW_LINKS)) {
                         this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_FAILURE_EXISTS, Component.text(packFolder));
+                        return;
+                    }
+                    PackEntry existing = this.plugin().packManager().registry().entry(packFolder);
+                    if (existing != null) {
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_CREATE_ID_EXISTS, Component.text(packFolder), this.path(existing.path()));
                         return;
                     }
                     Path configurationPath = packPath.resolve("configuration");

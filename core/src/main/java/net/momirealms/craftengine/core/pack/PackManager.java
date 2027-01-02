@@ -30,6 +30,31 @@ public interface PackManager extends Manageable {
     @NotNull
     Collection<Pack> loadedPacks();
 
+    PackRegistry registry();
+
+    @Nullable
+    default Pack pack(String id) {
+        return this.registry().pack(id);
+    }
+
+    default boolean isPackEnabled(String id) {
+        return this.registry().isPackEnabled(id);
+    }
+
+    default List<String> dependencies(String id) {
+        return this.registry().dependencies(id);
+    }
+
+    default List<String> dependents(String id) {
+        return this.registry().dependents(id);
+    }
+
+    default List<PackDiagnostic> diagnostics() {
+        return this.registry().diagnostics();
+    }
+
+    PackCheckResult checkPacks() throws IOException;
+
     boolean registerConfigSectionParser(ConfigParser parser);
 
     default void registerConfigSectionParsers(ConfigParser[] parsers) {

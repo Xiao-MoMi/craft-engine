@@ -1,32 +1,28 @@
 package net.momirealms.craftengine.core.pack;
 
+import net.momirealms.craftengine.core.plugin.config.ConfigSection;
+import org.jetbrains.annotations.Nullable;
+
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.FileVisitResult;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
+import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Consumer;
+import java.util.*;
 
 final class PackDiscovery extends SimpleFileVisitor<Path> {
     private final List<Candidate> candidates = new ArrayList<>();
-    private final Consumer<String> warn;
+    private final List<PackEntry> skipped = new ArrayList<>();
+    private final List<PackDiagnostic> diagnostics = new ArrayList<>();
     private final Path resources;
+    private final PackArchiveCache archives;
     private Path root;
+    private String owner;
 
-    PackDiscovery(Path resources, Consumer<String> warn) {
-        this.resources = resources;
-        this.warn = warn;
+    PackDiscovery(Path resources, PackArchiveCache archives) {
+        this.resources = resources.toAbsolutePath().normalize();
+        this.archives = archives;
     }
 
-    Map<String, Pack> scan(Collection<Path> external, Loader loader) throws IOException {
+    PackRegistry scan(Map<Path, @Nullable String> external, PackEnvironment environment) throws IOException {
         this.root = this.resources;
         // Only the configured root may itself be a link. Never follow links between groups.
         try (DirectoryStream<Path> children = Files.newDirectoryStream(this.resources)) {
@@ -34,28 +30,30 @@ final class PackDiscovery extends SimpleFileVisitor<Path> {
                 Files.walkFileTree(child, this);
             }
         }
-        for (Path path : external) {
-            if (path.getFileName() == null) {
-                this.warn.accept("Skipping invalid external pack " + path);
+        for (Map.Entry<Path, @Nullable String> registration : external.entrySet()) {
+            this.root = registration.getKey();
+            this.owner = registration.getValue();
+            if (this.root.getFileName() == null) {
+                this.skip(new PackSource(this.root, PackSourceType.EXTERNAL_DIRECTORY, this.owner), PackStatus.INVALID,
+                        PackDiagnostic.error(this.root.toString(), this.root, "resource.pack.invalid_root"));
                 continue;
             }
-            this.root = path;
-            Files.walkFileTree(path, this);
+            if (!this.root.equals(this.resources)) {
+                Files.walkFileTree(this.root, this);
+            }
         }
-        return this.select(loader);
+        Map<String, Pack> selected = this.select();
+        Map<String, Pack> ordered = PackDependencies.resolve(selected, environment, this.diagnostics::add);
+        return new PackRegistry(ordered, this.skipped, this.diagnostics);
     }
 
     @Override
     public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-        if (attrs.isOther()) {
-            return FileVisitResult.SKIP_SUBTREE;
-        }
-        if (!PackSource.isValidName(dir.getFileName().toString())) {
+        if (attrs.isOther() || !PackSource.isValidName(dir.getFileName().toString())) {
             return FileVisitResult.SKIP_SUBTREE;
         }
         if (PackSource.isPackDirectory(dir)) {
-            this.add(dir, false);
-            // Assets, scripts and subpacks below this point belong to the enclosing pack.
+            this.add(dir, attrs);
             return FileVisitResult.SKIP_SUBTREE;
         }
         return FileVisitResult.CONTINUE;
@@ -65,55 +63,80 @@ final class PackDiscovery extends SimpleFileVisitor<Path> {
     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
         String name = file.getFileName().toString();
         if (attrs.isRegularFile() && PackSource.isZipName(name) && PackSource.isValidName(name)) {
-            this.add(file, true);
+            this.add(file, attrs);
         } else if (file.equals(this.root) && !name.startsWith(".")) {
-            this.warn.accept("Skipping invalid pack source " + file);
+            this.skip(new PackSource(file, PackSourceType.EXTERNAL_DIRECTORY, this.owner), PackStatus.INVALID,
+                    PackDiagnostic.error(name, file, "resource.pack.invalid_root"));
         }
         return FileVisitResult.CONTINUE;
     }
 
     @Override
     public FileVisitResult visitFileFailed(Path file, IOException failure) {
-        this.warn.accept("Skipping unreadable pack path " + file + ": " + failure.getMessage());
+        String name = file.getFileName().toString();
+        if (!name.startsWith(".")) {
+            PackSourceType type = PackSourceType.of(!this.root.equals(this.resources), PackSource.isZipName(name));
+            PackSource source = new PackSource(file, type, this.owner);
+            this.skip(source, PackStatus.INVALID, PackDiagnostic.error(source.defaultId(), file, "resource.pack.read_failed", failure.toString()));
+        }
         return FileVisitResult.CONTINUE;
     }
 
-    private void add(Path path, boolean archive) {
+    private void add(Path path, BasicFileAttributes attributes) {
         int depth = path.getNameCount() - this.root.getNameCount();
-        this.candidates.add(new Candidate(new PackSource(path), !this.root.equals(this.resources), depth, archive));
+        PackSourceType type = PackSourceType.of(!this.root.equals(this.resources), attributes.isRegularFile());
+        this.candidates.add(new Candidate(new PackSource(path, type, this.owner), depth, attributes));
     }
 
-    private Map<String, Pack> select(Loader loader) {
+    private Map<String, Pack> select() {
         this.candidates.sort(Candidate.ORDER);
         Map<String, Pack> selected = new LinkedHashMap<>();
+        Set<Path> seen = new HashSet<>();
         for (Candidate candidate : this.candidates) {
             PackSource source = candidate.source;
-            Pack pack;
-            try {
-                pack = loader.load(source, candidate.archive);
-            } catch (IOException | RuntimeException e) {
-                this.warn.accept("Skipping invalid resource pack " + source.path() + ": " + e.getMessage());
+            if (!seen.add(source.path())) {
                 continue;
             }
-            // Only the resolved ID is unique. Different groups may use the same physical folder name.
-            Pack previous = selected.putIfAbsent(pack.id(), pack);
-            if (previous != null && !previous.source().path().toAbsolutePath().normalize().equals(source.path().toAbsolutePath().normalize())) {
-                String reason = candidate.external ? "Skipping external pack " : "Skipping pack ";
-                this.warn.accept(reason + source.path() + " (id=" + pack.id() + "): " + previous.source().path() + " takes precedence");
+            boolean archive = source.type().archive();
+            String id = source.defaultId();
+            try {
+                Pack pack = archive ? this.archives.find(source, candidate.attributes) : null;
+                PackManifest manifest = null;
+                if (pack == null) {
+                    ConfigSection section = archive ? source.archiveMetadata() : PackManifest.readMetadata(source.path().resolve("pack.yml"));
+                    id = section.getString("id", id);
+                    manifest = PackManifest.read(source, section);
+                } else {
+                    id = pack.id();
+                }
+                Pack previous = selected.get(id);
+                if (previous != null) {
+                    PackDiagnostic issue = PackDiagnostic.warning(id, source.path(), "resource.pack.conflict", previous.source().path().toString());
+                    this.skip(source, PackStatus.CONFLICTED, issue);
+                    continue;
+                }
+                // A manifest can change the ID. Extract only the first valid ZIP claiming that ID.
+                if (pack == null) {
+                    pack = archive ? this.archives.open(source, candidate.attributes, this.resources, manifest) : manifest.bind(source, source.path());
+                }
+                selected.put(id, pack);
+            } catch (IOException | RuntimeException e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                this.skip(source, PackStatus.INVALID, PackDiagnostic.error(id, source.path(), "resource.pack.read_failed", detail));
             }
         }
         return selected;
     }
 
-    @FunctionalInterface
-    interface Loader {
-        Pack load(PackSource source, boolean archive) throws IOException;
+    private void skip(PackSource source, PackStatus status, PackDiagnostic reason) {
+        this.skipped.add(new PackEntry(source, status, null, reason));
+        this.diagnostics.add(reason);
     }
 
-    private record Candidate(PackSource source, boolean external, int depth, boolean archive) {
-        private static final Comparator<Candidate> ORDER = Comparator.comparing(Candidate::external)
+    private record Candidate(PackSource source, int depth, BasicFileAttributes attributes) {
+        private static final Comparator<Candidate> ORDER = Comparator.comparing((Candidate candidate) -> candidate.source.type().external())
                 .thenComparingInt(Candidate::depth)
-                .thenComparing(Candidate::archive)
+                .thenComparing(candidate -> candidate.source.type().archive())
                 .thenComparing(candidate -> candidate.source.path().toString());
     }
 }

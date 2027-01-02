@@ -131,19 +131,62 @@ command.resource.busy: '<red>A reload or resource pack workflow is already runni
 command.resource.create.failure.exists: <red>Resource <arg:0> already exists.</red>
 command.resource.create.failure.invalid_namespace: <red>Failed to create resource <arg:0>, The namespace <arg:1> is invalid.</red>
 command.resource.create.failure.unknown: '<red>Failed to create resource <arg:0>, Error: <arg:1></red>'
-command.resource.create.success: <white>Created resource <arg:0>.</white>
+command.resource.create.success: '<white>Created pack <color:#FFD700><arg:0></color></white>'
 command.resource.disable.failure.unknown: <red>Unknown resource <arg:0></red>
-command.resource.disable.success: <white>Disabled resource <arg:0>. Run <click:run_command:/ce reload all><u>/ce reload all</u></click> to apply changes</white>
+command.resource.disable.success: '<white>Disabled pack <color:#FFD700><arg:0></color></white><newline>  <gray>Run <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> to apply changes</gray>'
 command.resource.enable.failure.unknown: <red>Unknown resource <arg:0></red>
-command.resource.enable.success: <white>Enabled resource <arg:0>. Run <click:run_command:/ce reload all><u>/ce reload all</u></click> to apply changes</white>
+command.resource.enable.success: '<white>Enabled pack <color:#FFD700><arg:0></color></white><newline>  <gray>Run <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> to apply changes</gray>'
 command.resource.invalid_name: '<red>Invalid resource pack name <arg:0></red>'
 command.resource.list: '<white>Enabled resources(<arg:0>): <green><arg:1></green><newline>Disabled resources(<arg:2>): <red><arg:3></red></white>'
+command.resource.changed: '<red>Pack <arg:0> is no longer editable at its recorded path. Reload and try again</red>'
+command.resource.check.failure: '<red>Pack check failed. See the console for details</red>'
+command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.warning: '<#F4A460>⚠ <arg:0></#F4A460> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.issues: '<arg:0>'
+command.resource.check.more: '<gray><i>See the console for <color:#F4A460><arg:0></color> more issues</i></gray>'
+command.resource.check.report: '<white>Checked <color:#FFD700><arg:0></color> resource packs</white><newline>  <gray>Passed <color:#FFD700><arg:1></color>  Warnings <color:#F4A460><arg:2></color>  Errors <#FF5555><arg:3></#FF5555></gray>'
+command.resource.check.start: '<white>Checking resource packs…</white>'
+command.resource.create.failure.id: '<red>Pack ID “<arg:0>” is already in use by <arg:1></red>'
+command.resource.impact: '<#F4A460>⚠ Reloading will also block <color:#FFD700><arg:0></color> dependent packs</#F4A460><newline>  <white><arg:1></white>'
+command.resource.info: '<white>Resource pack <color:#FFD700><arg:0></color></white><newline><arg:1>'
+command.resource.info.after: '  <gray>Load after</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.author: '  <gray>Author</gray>  <white><arg:0></white>'
+command.resource.info.before: '  <gray>Load before</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependencies: '  <gray>Requires</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependents: '  <gray>Required by</gray>  <color:#F4A460><arg:0></color>  <arg:1>'
+command.resource.info.description: '  <gray><arg:0></gray>'
+command.resource.info.namespace: '  <gray>Namespace</gray>  <white><arg:0></white>'
+command.resource.info.optional: '  <gray>Optional dependencies</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.path: '  <gray>Path</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.requirements: '  <gray>Requirements</gray>  <white><arg:0></white>'
+command.resource.info.source: '  <gray>Source</gray>  <white><arg:0></white>'
+command.resource.info.status: '  <gray>Status</gray>  <arg:0>'
+command.resource.info.subpacks: '  <gray>Enabled subpacks</gray>  <white><arg:0></white>'
+command.resource.info.disabled_subpacks: '  <gray>Disabled subpacks</gray>  <white><arg:0></white>'
+command.resource.info.tree: '<color:#FFD700>[View tree]</color>'
+command.resource.list.invalid_page: '<red>Page numbers range from 1 to <arg:0></red>'
+command.resource.list.page: '<white>Resource packs</white><gray> (<color:#FFD700><arg:0></color>)</gray>  <color:#F4A460><arg:1></color><newline><arg:2>'
+command.resource.list.row: '  <white><arg:0></white> <dark_gray>·</dark_gray> <gray><arg:2></gray> <dark_gray>•</dark_gray> <arg:1>'
+command.resource.read_only: '<color:#F4A460>⚠ Pack <color:#FFD700><arg:0></color> is managed externally. Configure it at its source</color><newline>  <color:#F4A460><arg:1></color>'
+command.resource.source.directory: 'Local folder'
+command.resource.source.external_directory: 'External folder'
+command.resource.source.external_zip: 'External ZIP'
+command.resource.source.zip: 'Local ZIP'
+command.resource.status.blocked: '<color:#F4A460>Blocked</color>'
+command.resource.status.conflicted: '<color:#F4A460>Conflicting ID</color>'
+command.resource.status.disabled: '<gray>Disabled</gray>'
+command.resource.status.enabled: '<green>Enabled</green>'
+command.resource.status.invalid: '<red>Invalid</red>'
+command.resource.tree: '<white>Dependent packs</white><newline><white><arg:0></white>'
+command.resource.tree.truncated: '  <gray><i>… Select a pack to see more details</i></gray>'
+command.resource.unknown: '<red>Unknown pack ID “<arg:0>”</red>'
+command.resource.write_failed: '<red>Could not write pack.yml for <arg:0> in <arg:1>. Check the console for details</red>'
 command.resource.save_default.failure: <red>An unknown error occurred while saving the default assets. Please check the console
-command.resource.save_default.success: <white>Successfully saved default assets from '<arg:0>'</white>
-command.resource.save_default.unchanged: '<yellow>All default assets in <arg:0> already exist</yellow>'
+command.resource.save_default.success: '<white>Saved default resources to <color:#F4A460><arg:0></color></white>'
+command.resource.save_default.unchanged: '<color:#F4A460>⚠ All default resources in <color:#FFD700><arg:0></color> already exist</color>'
 command.resource.search.parser.not_found: <red>Cannot found config type '<arg:0>'</red>
 command.resource.search.resource.not_found: <red>Cannot found any resource with id '<arg:0>'</red>
-command.resource.search.success: <white>The path of '<arg:0>' is <arg:1></white>
+command.resource.search.success: '<white>Resource <color:#FFD700><arg:0></color></white><newline>  <color:#F4A460><arg:1></color>'
 command.search_recipe.no_item: <red>Please hold an item before running this command</red>
 command.search_recipe.not_found: <red>No recipe found for this item</red>
 command.search_recipe.success.multiple: <white>Showed <arg:0> players the recipes for <arg:1></white>
@@ -162,8 +205,8 @@ command.totem_animation.failure.not_totem: <red>Item '<arg:0>' is not minecraft:
 command.totem_animation.success.multiple: <white>Played totem animation <arg:0> to <arg:1> players</white>
 command.totem_animation.success.single: <white>Played totem animation <arg:0> to <arg:1></white>
 command.workflow.failure: '<red>Failed to run resource pack workflow <arg:0>. Please check console logs</red>'
-command.workflow.started: '<dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>Running resource pack workflow <color:#FFD700><arg:0></color>…</white>'
-command.workflow.success: '<dark_gray>» </dark_gray><gradient:#F4A460:#FFD700><b>CraftEngine</b></gradient> <gray>•</gray> <white>Resource pack workflow <color:#FFD700><arg:0></color> completed</white> <gray>(<hover:show_text:"<gray>Async Process"><color:#FFD700><arg:1></color> ms</hover>)</gray>'
+command.workflow.started: '<white>Running resource pack workflow <color:#FFD700><arg:0></color>…</white>'
+command.workflow.success: '<white>Resource pack workflow <color:#FFD700><arg:0></color> completed</white> <gray>(<hover:show_text:"<gray>Async Process"><color:#FFD700><arg:1></color> ms</hover>)</gray>'
 command.workflow.unknown: '<red>Unknown resource pack workflow: <arg:0></red>'
 command.world_settings.failure: "<red>Cannot find world setting <arg:0>"
 command.world_settings.get.success: "<white>World setting <arg:0> is currently set to: <arg:1>"
@@ -322,6 +365,22 @@ resource.missing_argument: 'Required argument ''<arg:0>'' is missing. Expected: 
 resource.model.bbmodel.invalid_file: Failed to read or parse bbmodel file '<arg:0>'
 resource.model.generation.conflict: Failed to generate model for '<arg:0>' as two or more configurations attempt to generate different json models with the same path
 resource.pack_loaded: 'Loaded pack: <arg:0>. Default namespace: <arg:1>'
+resource.pack.issue: 'Pack <arg:0> (<arg:1>) — <arg:2>'
+resource.pack.invalid_root: 'Expected a pack directory or ZIP archive'
+resource.pack.conflict: 'Duplicate pack ID, using <arg:0>'
+resource.pack.missing_dependency: 'Missing dependency <arg:0>'
+resource.pack.disabled_dependency: 'Dependency <arg:0> is disabled'
+resource.pack.blocked_dependency: 'Dependency <arg:0> could not load'
+resource.pack.cycle: 'Dependency cycle <arg:0>'
+resource.pack.ignored_order: 'Ignoring cyclic load order <arg:0> → <arg:1>'
+resource.pack.version: 'Requires <arg:0> <arg:1>, found <arg:2>'
+resource.pack.missing_plugin: 'Missing plugin <arg:0>'
+resource.pack.syntax_error: 'Invalid <arg:0> syntax (<arg:1>)'
+resource.pack.invalid_config_root: 'Expected a mapping at the configuration root'
+resource.pack.duplicate_resource_id: 'Duplicate <arg:0> ID <arg:1>, first defined in <arg:2>'
+resource.pack.asset_conflict: 'Conflicts with resource file <arg:0>'
+resource.pack.invalid_subpack: 'Missing or invalid subpack directory'
+resource.pack.read_failed: 'Could not read resource (<arg:0>)'
 resource.placed_feature.invalid_placement: 'Invalid placement modifier. Input: ''<arg:0>''. Cause: ''<arg:1>'''
 resource.recipe.ingredient.invalid_tag: Item tag '<arg:0>' doesn't contain any item
 resource.recipe.ingredient.item_not_exist: Ingredient item '<arg:0>' doesn't exist

@@ -131,19 +131,62 @@ command.resource.busy: "<red>Ya hay una recarga o un flujo de trabajo de paquete
 command.resource.create.failure.exists: <red>El recurso <arg:0> ya existe.</red>
 command.resource.create.failure.invalid_namespace: <red>Error al crear el recurso <arg:0>, El espacio de nombres <arg:1> no es válido.</red>
 command.resource.create.failure.unknown: '<red>Error al crear el recurso <arg:0>, Error: <arg:1></red>'
-command.resource.create.success: <white>Se creó el recurso <arg:0>.</white>
+command.resource.create.success: '<white>Se creó el paquete <color:#FFD700><arg:0></color></white>'
 command.resource.disable.failure.unknown: <red>Recurso desconocido <arg:0></red>
-command.resource.disable.success: <white>Se deshabilitó el recurso <arg:0>. Ejecuta <click:run_command:/ce reload all><u>/ce reload all</u></click> para aplicar los cambios</white>
+command.resource.disable.success: '<white>Se deshabilitó el paquete <color:#FFD700><arg:0></color></white><newline>  <gray>Ejecuta <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> para aplicar los cambios</gray>'
 command.resource.enable.failure.unknown: <red>Recurso desconocido <arg:0></red>
-command.resource.enable.success: <white>Se habilitó el recurso <arg:0>. Ejecuta <click:run_command:/ce reload all><u>/ce reload all</u></click> para aplicar los cambios</white>
+command.resource.enable.success: '<white>Se habilitó el paquete <color:#FFD700><arg:0></color></white><newline>  <gray>Ejecuta <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> para aplicar los cambios</gray>'
 command.resource.invalid_name: '<red>Nombre de paquete de recursos no válido «<arg:0>»</red>'
 command.resource.list: '<white>Recursos habilitados(<arg:0>): <green><arg:1></green><newline>Recursos deshabilitados(<arg:2>): <red><arg:3></red></white>'
+command.resource.changed: '<red>Ya no se puede editar el paquete <arg:0> en la ruta guardada. Vuelve a cargar la configuración e inténtalo de nuevo</red>'
+command.resource.check.failure: '<red>No se pudieron comprobar los paquetes. Consulta la consola para más detalles</red>'
+command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.warning: '<#F4A460>⚠ <arg:0></#F4A460> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.issues: '<arg:0>'
+command.resource.check.more: '<gray><i>Consulta la consola para ver los demás problemas (<color:#F4A460><arg:0></color>)</i></gray>'
+command.resource.check.report: '<white>Paquetes comprobados <color:#FFD700><arg:0></color></white><newline>  <gray>Correctos <color:#FFD700><arg:1></color>  Avisos <color:#F4A460><arg:2></color>  Errores <#FF5555><arg:3></#FF5555></gray>'
+command.resource.check.start: '<white>Comprobando paquetes de recursos…</white>'
+command.resource.create.failure.id: '<red>El ID de paquete «<arg:0>» ya está en uso en <arg:1></red>'
+command.resource.impact: '<#F4A460>⚠ Al recargar también se bloquearán los paquetes dependientes (<color:#FFD700><arg:0></color>)</#F4A460><newline>  <white><arg:1></white>'
+command.resource.info: '<white>Paquete de recursos <color:#FFD700><arg:0></color></white><newline><arg:1>'
+command.resource.info.after: '  <gray>Cargar después de</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.author: '  <gray>Autor</gray>  <white><arg:0></white>'
+command.resource.info.before: '  <gray>Cargar antes de</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependencies: '  <gray>Requiere</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependents: '  <gray>Paquetes dependientes</gray>  <color:#F4A460><arg:0></color>  <arg:1>'
+command.resource.info.description: '  <gray><arg:0></gray>'
+command.resource.info.namespace: '  <gray>Espacio de nombres</gray>  <white><arg:0></white>'
+command.resource.info.optional: '  <gray>Dependencias opcionales</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.path: '  <gray>Ruta</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.requirements: '  <gray>Requisitos</gray>  <white><arg:0></white>'
+command.resource.info.source: '  <gray>Origen</gray>  <white><arg:0></white>'
+command.resource.info.status: '  <gray>Estado</gray>  <arg:0>'
+command.resource.info.subpacks: '  <gray>Subpaquetes activados</gray>  <white><arg:0></white>'
+command.resource.info.disabled_subpacks: '  <gray>Subpaquetes desactivados</gray>  <white><arg:0></white>'
+command.resource.info.tree: '<color:#FFD700>[Ver árbol]</color>'
+command.resource.list.invalid_page: '<red>El número de página debe estar entre 1 y <arg:0></red>'
+command.resource.list.page: '<white>Paquetes de recursos</white><gray> (<color:#FFD700><arg:0></color>)</gray>  <color:#F4A460><arg:1></color><newline><arg:2>'
+command.resource.list.row: '  <white><arg:0></white> <dark_gray>·</dark_gray> <gray><arg:2></gray> <dark_gray>•</dark_gray> <arg:1>'
+command.resource.read_only: '<color:#F4A460>⚠ El paquete <color:#FFD700><arg:0></color> se gestiona externamente. Configúralo en su ubicación de origen</color><newline>  <color:#F4A460><arg:1></color>'
+command.resource.source.directory: 'Carpeta local'
+command.resource.source.external_directory: 'Carpeta externa'
+command.resource.source.external_zip: 'ZIP externo'
+command.resource.source.zip: 'ZIP local'
+command.resource.status.blocked: '<color:#F4A460>Bloqueado</color>'
+command.resource.status.conflicted: '<color:#F4A460>Conflicto de ID</color>'
+command.resource.status.disabled: '<gray>Desactivado</gray>'
+command.resource.status.enabled: '<green>Activado</green>'
+command.resource.status.invalid: '<red>No válido</red>'
+command.resource.tree: '<white>Paquetes dependientes</white><newline><white><arg:0></white>'
+command.resource.tree.truncated: '  <gray><i>… Selecciona un paquete para ver más detalles</i></gray>'
+command.resource.unknown: '<red>ID de paquete desconocido «<arg:0>»</red>'
+command.resource.write_failed: '<red>No se pudo guardar el archivo pack.yml de <arg:0> en <arg:1>. Consulta la consola para más detalles</red>'
 command.resource.save_default.failure: <red>Ocurrió un error desconocido al guardar los elementos predeterminados. Por favor, revisa la consola
-command.resource.save_default.success: <white>Se guardaron con éxito los elementos predeterminados desde '<arg:0>'</white><newline><gray><i>Haz clic <green><u><b><click:run_command:'/ce reload all'><hover:show_text:'Recargar el plugin'>AQUÍ</hover></click></b></u></green> para aplicar los cambios</i></gray>
-command.resource.save_default.unchanged: '<yellow>Todos los recursos predeterminados de <arg:0> ya existen</yellow>'
+command.resource.save_default.success: '<white>Se guardaron los recursos predeterminados en <color:#F4A460><arg:0></color></white>'
+command.resource.save_default.unchanged: '<color:#F4A460>⚠ Todos los recursos predeterminados de <color:#FFD700><arg:0></color> ya existen</color>'
 command.resource.search.parser.not_found: <red>No se encontró el tipo de configuración '<arg:0>'</red>
 command.resource.search.resource.not_found: <red>No se encontró ningún recurso con el id '<arg:0>'</red>
-command.resource.search.success: <white>La ruta de '<arg:0>' es <arg:1></white>
+command.resource.search.success: '<white>Recurso <color:#FFD700><arg:0></color></white><newline>  <color:#F4A460><arg:1></color>'
 command.search_recipe.no_item: <red>Por favor, ten un objeto en la mano antes de ejecutar este comando</red>
 command.search_recipe.not_found: <red>No se encontró ninguna receta para este objeto</red>
 command.search_recipe.success.multiple: <white>Se abrió la página de recetas de <arg:1> para <arg:0> jugadores</white>
@@ -268,6 +311,14 @@ resource.configured_feature.invalid_feature: 'Característica configurada no vá
 resource.duplicated_id: Otro archivo ('<arg:0>') contiene una sección con el mismo ID
 resource.emoji.invalid_image_format: Formato de imagen no válido '<arg:0>'
 resource.emoji.unknown_image: Imagen desconocida '<arg:0>'
+resource.entity.behavior.unsupported_base: 'El comportamiento «<arg:0>» no admite el tipo de entidad base «<arg:1>»'
+resource.entity.selector.requires_mob: 'Los selectores de objetivos requieren una criatura. El tipo base es «<arg:0>»'
+resource.entity.unsupported_base: 'Tipo base no admitido para una entidad personalizada «<arg:0>»'
+resource.entity.vanilla_id: 'El ID de entidad personalizada «<arg:0>» ya corresponde a un tipo de entidad de Minecraft'
+resource.entity.behavior.unknown_type: 'Tipo de comportamiento de entidad desconocido «<arg:0>»'
+resource.entity.goal.unknown_type: 'Tipo de objetivo desconocido «<arg:0>»'
+resource.entity.goal.unsupported_selector: 'El objetivo «<arg:0>» no admite el selector «<arg:1>»'
+resource.entity.goal.unsupported_base: 'El objetivo «<arg:0>» no admite el tipo de entidad base «<arg:1>»'
 resource.equipment.invalid_sacrificed_armor: Tipo de armadura vanilla no válido '<arg:0>'
 resource.equipment.unknown_type: Tipo de equipamiento desconocido '<arg:0>'
 resource.equipment.3d_version: "El equipamiento 3D requiere Minecraft 1.21.6 o posterior"
@@ -314,6 +365,22 @@ resource.missing_argument: 'Falta el argumento requerido ''<arg:0>''. Se esperab
 resource.model.bbmodel.invalid_file: Error al leer o interpretar el archivo bbmodel '<arg:0>'
 resource.model.generation.conflict: Error al generar el modelo para '<arg:0>' ya que dos o más configuraciones intentan generar diferentes modelos json con la misma ruta
 resource.pack_loaded: 'Paquete cargado: <arg:0>. Espacio de nombres predeterminado: <arg:1>'
+resource.pack.issue: 'Paquete <arg:0> (<arg:1>) — <arg:2>'
+resource.pack.invalid_root: 'Se esperaba una carpeta de paquete o un archivo ZIP'
+resource.pack.conflict: 'ID de paquete duplicado, se usará <arg:0>'
+resource.pack.missing_dependency: 'Falta la dependencia <arg:0>'
+resource.pack.disabled_dependency: 'La dependencia <arg:0> está desactivada'
+resource.pack.blocked_dependency: 'No se pudo cargar la dependencia <arg:0>'
+resource.pack.cycle: 'Ciclo de dependencias <arg:0>'
+resource.pack.ignored_order: 'Se ignora el orden de carga cíclico <arg:0> → <arg:1>'
+resource.pack.version: 'Se requiere <arg:0> <arg:1>, se encontró <arg:2>'
+resource.pack.missing_plugin: 'Falta el plugin <arg:0>'
+resource.pack.syntax_error: 'Sintaxis de <arg:0> no válida (<arg:1>)'
+resource.pack.invalid_config_root: 'Se esperaban pares clave-valor en la raíz de la configuración'
+resource.pack.duplicate_resource_id: 'ID de <arg:0> duplicado «<arg:1>», definido por primera vez en <arg:2>'
+resource.pack.asset_conflict: 'Conflicto con el archivo de recursos <arg:0>'
+resource.pack.invalid_subpack: 'Falta la carpeta del subpaquete o no es válida'
+resource.pack.read_failed: 'No se pudo leer el recurso (<arg:0>)'
 resource.placed_feature.invalid_placement: 'Modificador de ubicación no válido. Entrada: ''<arg:0>''. Causa: ''<arg:1>'''
 resource.recipe.ingredient.invalid_tag: La etiqueta de objeto '<arg:0>' no contiene ningún objeto
 resource.recipe.ingredient.item_not_exist: El objeto ingrediente '<arg:0>' no existe
@@ -372,6 +439,7 @@ resource_pack.bedrock.font.skipped_provider: "Se omitió el proveedor no compati
 resource_pack.bedrock.font.space: "El avance del carácter «<arg:0>» no es válido"
 resource_pack.bedrock.font.spacing: "No se admite el espaciado vacío o inferior a un píxel en mapas de bits"
 resource_pack.bedrock.item.binding: "No se pudo vincular el objeto <arg:0> (material <arg:1>) para Bedrock: <arg:2>"
+resource_pack.bedrock.item.vanilla_occupied: 'Se omitió la sustitución en Bedrock del objeto original <arg:0> porque el modelo <arg:1> entra en conflicto con un registro existente'
 resource_pack.bedrock.reason.armor_animation: "No se admiten texturas de armadura animadas: <arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "Relación de aspecto inesperada en la textura de equipamiento: <arg:0>"
 resource_pack.bedrock.reason.render_target: "Objetivo de renderizado no compatible: <arg:0>"
@@ -383,12 +451,14 @@ resource_pack.bedrock.reason.display_scale: "La escala de visualización en <arg
 resource_pack.bedrock.reason.affine_transform: "La transformación del modelo requiere una matriz afín finita (no se admite perspectiva)"
 resource_pack.bedrock.reason.nonuniform_transform: "Esta ruta de geometría compacta requiere una escala uniforme positiva"
 resource_pack.bedrock.reason.head_texture: "Textura de cabeza de jugador ausente o no válida: <arg:0>"
-resource_pack.bedrock.item.tint_fallback: "Item <arg:0> uses multiple dynamic tint sources in <arg:1>; using each material's default color."
+resource_pack.bedrock.item.tint_fallback: "El objeto <arg:0> usa varias fuentes de color dinámicas en <arg:1>. Se usará el color predeterminado de cada material."
 resource_pack.bedrock.item.variant_limit: "Se omitió el objeto de Bedrock <arg:0> (modelo <arg:1>): supera el límite de <arg:2> variantes de registro (bedrock.item.max-variants)."
 resource_pack.bedrock.item.missing_model: "Se omitió el objeto de Bedrock <arg:0>. La definición <arg:1> hace referencia al modelo de Java ausente <arg:2>."
 resource_pack.bedrock.flipbook.resized: "Se redujo el lado de cada fotograma de <arg:0> de <arg:1> a <arg:2> píxeles (altura máxima de la tira: <arg:3> píxeles)."
 resource_pack.bedrock.flipbook.skipped: "Se omitió el recurso de Bedrock <arg:0>. <arg:1>"
 resource_pack.bedrock.item.variant_skipped: "Se omitió la variante de objeto de Bedrock <arg:0> del modelo <arg:1> en <arg:2>: <arg:3>"
+resource_pack.bedrock.item.condition_fallback: 'El objeto de Bedrock <arg:0> en <arg:1> no puede evaluar <arg:2>. Se usará el estado predeterminado (false, el valor alternativo de select o el número 0).'
+resource_pack.bedrock.reason.tint_source: 'La fuente de tinte dinámica <arg:0> aún no es compatible'
 resource_pack.bedrock.item.display_skipped: "Se omitió el modelo de visualización de Bedrock para <arg:0> en el contexto <arg:1>: <arg:2>"
 resource_pack.bedrock.item.head_material: "Se omitió el cambio de apariencia de <arg:0> (variante <arg:1>) porque la cabeza no tiene una ranura de material que se pueda sustituir por separado."
 resource_pack.bedrock.item.armor_skipped: "Se omitió la armadura de Bedrock para <arg:0> con el equipamiento <arg:1>: <arg:2>"

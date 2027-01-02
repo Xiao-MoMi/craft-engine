@@ -131,19 +131,62 @@ command.resource.busy: "<red>正在重新載入或執行資源包工作流程，
 command.resource.create.failure.exists: <red>名為 '<arg:0>' 的資源已經存在</red>
 command.resource.create.failure.invalid_namespace: <red>無法建立名為 '<arg:0>' 的資源，命名空間 '<arg:1>' 中包含無效字元</red>
 command.resource.create.failure.unknown: <red>無法建立名為 '<arg:0>' 的資源，錯誤訊息：<arg:1></red>
-command.resource.create.success: <white>已建立名為 '<arg:0>' 的空資源</white>
+command.resource.create.success: '<white>已建立資源包 <color:#FFD700><arg:0></color></white>'
 command.resource.disable.failure.unknown: <red>未知的資源 '<arg:0>'</red>
-command.resource.disable.success: <white>已停用資源 <arg:0>。執行 <click:run_command:/ce reload all><u>/ce reload all</u></click> 以應用更改</white>
+command.resource.disable.success: '<white>已停用資源包 <color:#FFD700><arg:0></color></white><newline>  <gray>執行 <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> 以套用變更</gray>'
 command.resource.enable.failure.unknown: <red>未知的資源 '<arg:0>'</red>
-command.resource.enable.success: <white>已啟用資源 <arg:0>。執行 <click:run_command:/ce reload all><u>/ce reload all</u></click> 以應用更改</white>
+command.resource.enable.success: '<white>已啟用資源包 <color:#FFD700><arg:0></color></white><newline>  <gray>執行 <click:run_command:"/ce reload all"><color:#F4A460><u>/ce reload all</u></color></click> 以套用變更</gray>'
 command.resource.invalid_name: '<red>無效的資源包名稱「<arg:0>」</red>'
 command.resource.list: <white>已啟用的資源（<arg:0>）：<green><arg:1></green><newline>已停用的資源（<arg:2>）：<red><arg:3></red></white>
+command.resource.changed: '<red>無法再從原路徑編輯資源包 <arg:0>，請重新載入後再試</red>'
+command.resource.check.failure: '<red>資源包預檢失敗，請查看控制台日誌</red>'
+command.resource.check.error: '<#FF5555>⚠ <arg:0></#FF5555> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.warning: '<#F4A460>⚠ <arg:0></#F4A460> <dark_gray>•</dark_gray> <white><arg:1></white> <gray>(<arg:2>)</gray>'
+command.resource.check.issues: '<arg:0>'
+command.resource.check.more: '<gray><i>另有 <color:#F4A460><arg:0></color> 個問題，詳情請查看控制台</i></gray>'
+command.resource.check.report: '<white>已預檢 <color:#FFD700><arg:0></color> 個資源包</white><newline>  <gray>通過 <color:#FFD700><arg:1></color>  警告 <color:#F4A460><arg:2></color>  錯誤 <#FF5555><arg:3></#FF5555></gray>'
+command.resource.check.start: '<white>正在預檢資源包…</white>'
+command.resource.create.failure.id: '<red>資源包 ID「<arg:0>」已由 <arg:1> 使用</red>'
+command.resource.impact: '<#F4A460>⚠ 重新載入後，以下 <color:#FFD700><arg:0></color> 個資源包也會因缺少依賴而無法載入</#F4A460><newline>  <white><arg:1></white>'
+command.resource.info: '<white>資源包 <color:#FFD700><arg:0></color></white><newline><arg:1>'
+command.resource.info.after: '  <gray>載入順序晚於</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.author: '  <gray>作者</gray>  <white><arg:0></white>'
+command.resource.info.before: '  <gray>載入順序早於</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependencies: '  <gray>依賴項目</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.dependents: '  <gray>依賴此包</gray>  <color:#F4A460><arg:0></color>  <arg:1>'
+command.resource.info.description: '  <gray><arg:0></gray>'
+command.resource.info.namespace: '  <gray>命名空間</gray>  <white><arg:0></white>'
+command.resource.info.optional: '  <gray>選用依賴項目</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.path: '  <gray>路徑</gray>  <color:#F4A460><arg:0></color>'
+command.resource.info.requirements: '  <gray>環境需求</gray>  <white><arg:0></white>'
+command.resource.info.source: '  <gray>來源</gray>  <white><arg:0></white>'
+command.resource.info.status: '  <gray>狀態</gray>  <arg:0>'
+command.resource.info.subpacks: '  <gray>已啟用的子包</gray>  <white><arg:0></white>'
+command.resource.info.disabled_subpacks: '  <gray>已停用的子包</gray>  <white><arg:0></white>'
+command.resource.info.tree: '<color:#FFD700>[查看依賴樹]</color>'
+command.resource.list.invalid_page: '<red>頁碼範圍為 1 到 <arg:0></red>'
+command.resource.list.page: '<white>資源包</white><gray>（共 <color:#FFD700><arg:0></color> 個）</gray>  <color:#F4A460><arg:1></color><newline><arg:2>'
+command.resource.list.row: '  <white><arg:0></white> <dark_gray>·</dark_gray> <gray><arg:2></gray> <dark_gray>•</dark_gray> <arg:1>'
+command.resource.read_only: '<color:#F4A460>⚠ 資源包 <color:#FFD700><arg:0></color> 由外部插件管理，請在來源處修改設定</color><newline>  <color:#F4A460><arg:1></color>'
+command.resource.source.directory: '本機資料夾'
+command.resource.source.external_directory: '外部資料夾'
+command.resource.source.external_zip: '外部 ZIP'
+command.resource.source.zip: '本機 ZIP'
+command.resource.status.blocked: '<color:#F4A460>依賴條件未滿足</color>'
+command.resource.status.conflicted: '<color:#F4A460>ID 衝突</color>'
+command.resource.status.disabled: '<gray>已停用</gray>'
+command.resource.status.enabled: '<green>已啟用</green>'
+command.resource.status.invalid: '<red>無效</red>'
+command.resource.tree: '<white>反向依賴樹</white><newline><white><arg:0></white>'
+command.resource.tree.truncated: '  <gray><i>… 僅顯示部分結果，點選資源包名稱可查看詳情</i></gray>'
+command.resource.unknown: '<red>找不到 ID 為「<arg:0>」的資源包</red>'
+command.resource.write_failed: '<red>無法寫入資源包 <arg:0> 的 pack.yml，請檢查 <arg:1> 和控制台日誌</red>'
 command.resource.save_default.failure: '<red>儲存預設資源時發生未知錯誤，請查看控制台</red>'
-command.resource.save_default.success: '<white>已儲存''<arg:0>''中的預設資源</white>'
-command.resource.save_default.unchanged: '<yellow>「<arg:0>」中的預設資源均已存在</yellow>'
+command.resource.save_default.success: '<white>已將預設資源儲存至 <color:#F4A460><arg:0></color></white>'
+command.resource.save_default.unchanged: '<color:#F4A460>⚠ <color:#FFD700><arg:0></color> 中的預設資源均已存在</color>'
 command.resource.search.parser.not_found: '<red>找不到設定類型''<arg:0>''</red>'
 command.resource.search.resource.not_found: '<red>找不到ID為''<arg:0>''的資源</red>'
-command.resource.search.success: '<white>''<arg:0>''的路徑為<arg:1></white>'
+command.resource.search.success: '<white>資源 <color:#FFD700><arg:0></color></white><newline>  <color:#F4A460><arg:1></color>'
 command.search_recipe.no_item: <red>請手持物品後再執行此指令</red>
 command.search_recipe.not_found: <red>找不到此物品的配方</red>
 command.search_recipe.success.multiple: <white>已為 <arg:0> 名玩家開啟 <arg:1> 的配方頁面</white>
@@ -268,6 +311,14 @@ resource.configured_feature.invalid_feature: 無效的已配置的地物。輸�
 resource.duplicated_id: 另一個檔案（'<arg:0>'）包含一個具有相同 ID 的部分
 resource.emoji.invalid_image_format: 無效的圖像格式 '<arg:0>'
 resource.emoji.unknown_image: 未知的圖像 '<arg:0>'
+resource.entity.behavior.unsupported_base: '行為「<arg:0>」不支援基礎實體「<arg:1>」'
+resource.entity.selector.requires_mob: 'Goal 選擇器需要 Mob，目前的基礎實體為「<arg:0>」'
+resource.entity.unsupported_base: '目前不支援自訂實體的基底類別「<arg:0>」'
+resource.entity.vanilla_id: '自訂實體 ID「<arg:0>」已由原版實體類型使用'
+resource.entity.behavior.unknown_type: '尚未註冊實體行為類型「<arg:0>」'
+resource.entity.goal.unknown_type: '尚未註冊 Goal 類型「<arg:0>」'
+resource.entity.goal.unsupported_selector: 'Goal「<arg:0>」不支援選擇器「<arg:1>」'
+resource.entity.goal.unsupported_base: 'Goal「<arg:0>」不支援基礎實體「<arg:1>」'
 resource.equipment.invalid_sacrificed_armor: 無效的原版盔甲類型 '<arg:0>'
 resource.equipment.unknown_type: 未知的裝備類型 '<arg:0>'
 resource.equipment.3d_version: "3D 裝備需要 Minecraft 1.21.6 或更新版本"
@@ -314,6 +365,22 @@ resource.missing_argument: 缺少必要的引數 '<arg:0>'。預期引數為：'
 resource.model.bbmodel.invalid_file: 無法讀取或解析 bbmodel 檔案 '<arg:0>'
 resource.model.generation.conflict: 無法為 '<arg:0>' 生成模型，因為有兩個或多個配置試圖使用相同的路徑生成不同的 json 模型
 resource.pack_loaded: 已載入的包：<arg:0>。預設命名空間：<arg:1>
+resource.pack.issue: '資源包 <arg:0>（<arg:1>）— <arg:2>'
+resource.pack.invalid_root: '需要資源包資料夾或 ZIP 檔案'
+resource.pack.conflict: '資源包 ID 重複，優先使用 <arg:0>'
+resource.pack.missing_dependency: '缺少依賴的資源包 <arg:0>'
+resource.pack.disabled_dependency: '依賴的資源包 <arg:0> 已停用'
+resource.pack.blocked_dependency: '依賴的資源包 <arg:0> 無法載入'
+resource.pack.cycle: '循環依賴 <arg:0>'
+resource.pack.ignored_order: '已忽略會造成循環的載入順序 <arg:0> → <arg:1>'
+resource.pack.version: '需要 <arg:0> <arg:1>，目前版本為 <arg:2>'
+resource.pack.missing_plugin: '缺少插件 <arg:0>'
+resource.pack.syntax_error: '<arg:0> 語法錯誤（<arg:1>）'
+resource.pack.invalid_config_root: '設定檔的根節點應為鍵值對映'
+resource.pack.duplicate_resource_id: '<arg:0> ID <arg:1> 重複，首次定義於 <arg:2>'
+resource.pack.asset_conflict: '與資源檔案 <arg:0> 衝突'
+resource.pack.invalid_subpack: '子包資料夾不存在或無效'
+resource.pack.read_failed: '無法讀取資源（<arg:0>）'
 resource.placed_feature.invalid_placement: 無效的放置修飾器。輸入：'<arg:0>'。原因：'<arg:1>'
 resource.recipe.ingredient.invalid_tag: 物品標籤 '<arg:0>' 不包含任何物品
 resource.recipe.ingredient.item_not_exist: 原料物品 '<arg:0>' 不存在
@@ -372,6 +439,7 @@ resource_pack.bedrock.font.skipped_provider: "字型 <arg:0> 的 providers[<arg:
 resource_pack.bedrock.font.space: "字元「<arg:0>」的前進寬度無效"
 resource_pack.bedrock.font.spacing: "不支援空白或小於一個像素的點陣圖間距"
 resource_pack.bedrock.item.binding: "無法為基岩版綁定物品 <arg:0>（材質 <arg:1>）：<arg:2>"
+resource_pack.bedrock.item.vanilla_occupied: '已略過原版物品 <arg:0> 的基岩版覆寫，模型 <arg:1> 與已註冊的模型衝突'
 resource_pack.bedrock.reason.armor_animation: "不支援動畫盔甲紋理：<arg:0>"
 resource_pack.bedrock.reason.armor_aspect_ratio: "裝備紋理長寬比不符合要求：<arg:0>"
 resource_pack.bedrock.reason.render_target: "不支援的算繪目標：<arg:0>"
@@ -383,12 +451,14 @@ resource_pack.bedrock.reason.display_scale: "<arg:0> 位置的顯示縮放超出
 resource_pack.bedrock.reason.affine_transform: "模型變換需要有限的仿射矩陣（不支援透視變換）"
 resource_pack.bedrock.reason.nonuniform_transform: "此精簡幾何路徑需要正值等比縮放"
 resource_pack.bedrock.reason.head_texture: "玩家頭顱材質缺失或無效：<arg:0>"
-resource_pack.bedrock.item.tint_fallback: "物品 <arg:0> 在 <arg:1> 中使用多个动态染色源，已按各材质的默认颜色生成。"
+resource_pack.bedrock.item.tint_fallback: "物品 <arg:0> 在 <arg:1> 中使用多個動態著色來源，已套用各材質的預設顏色。"
 resource_pack.bedrock.item.variant_limit: "已略過基岩版物品 <arg:0>（模型 <arg:1>）：註冊變體數超過上限 <arg:2>（bedrock.item.max-variants）。"
 resource_pack.bedrock.item.missing_model: "已略過基岩版物品 <arg:0>。物品定義 <arg:1> 引用的 Java 模型 <arg:2> 不存在。"
 resource_pack.bedrock.flipbook.resized: "基岩版動畫材質 <arg:0> 的單幀邊長已從 <arg:1> 像素縮至 <arg:2> 像素（整條材質上限 <arg:3> 像素）。"
 resource_pack.bedrock.flipbook.skipped: "已略過基岩版資源 <arg:0>。<arg:1>"
 resource_pack.bedrock.item.variant_skipped: "已略過模型 <arg:1> 在 <arg:2> 處的基岩版物品變體 <arg:0>：<arg:3>"
+resource_pack.bedrock.item.condition_fallback: '基岩版物品 <arg:0> 在 <arg:1> 情境下無法判斷條件 <arg:2>，已使用預設狀態（布林值 false、選擇項目 fallback、數值 0）。'
+resource_pack.bedrock.reason.tint_source: '目前不支援動態著色來源 <arg:0>'
 resource_pack.bedrock.item.display_skipped: "已略過物品 <arg:0> 在 <arg:1> 情境中的基岩版展示模型：<arg:2>"
 resource_pack.bedrock.item.head_material: "物品 <arg:0> 的變體 <arg:1> 沒有可單獨替換的頭顱材質槽，已略過動態外觀替換。"
 resource_pack.bedrock.item.armor_skipped: "已略過物品 <arg:0> 的基岩版盔甲，裝備設定為 <arg:1>：<arg:2>"

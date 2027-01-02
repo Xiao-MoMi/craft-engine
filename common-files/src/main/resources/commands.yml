@@ -181,6 +181,27 @@ list_resource:
     - /craftengine resource list
     - /ce resource list
 
+info_resource:
+  enable: true
+  permission: ce.command.admin.resource
+  usage:
+    - /craftengine resource info
+    - /ce resource info
+
+tree_resource:
+  enable: true
+  permission: ce.command.admin.resource
+  usage:
+    - /craftengine resource tree
+    - /ce resource tree
+
+check_resource:
+  enable: true
+  permission: ce.command.admin.resource
+  usage:
+    - /craftengine resource check
+    - /ce resource check
+
 create_resource:
   enable: true
   broadcast-to-admins: true
