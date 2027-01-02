@@ -23,20 +23,23 @@ public final class DisableResourceCommand extends BukkitCommandFeature {
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .flag(FlagKeys.SILENT_FLAG)
-                .required("pack", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> plugin().packManager().loadedPacks().stream().filter(Pack::enabled).map(pack -> Suggestion.suggestion(pack.name())).toList())
+                .required("pack", StringParser.GREEDY_FLAG_YIELDING, (context, input) -> this.plugin().packManager().loadedPacks().stream()
+                        .filter(Pack::configuredEnabled)
+                        .map(pack -> Suggestion.suggestion(pack.id()))
+                        .toList())
                 .handler(this.resourceChange(context -> {
-                    String packFolder = context.get("pack");
+                    String packId = context.get("pack");
                     try {
-                        if (!plugin().packManager().setPackEnabled(packFolder, false)) {
-                            this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
+                        if (!this.plugin().packManager().setPackEnabled(packId, false)) {
+                            this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packId));
                             return;
                         }
                     } catch (IOException e) {
-                        plugin().logger().warn("Could not update pack.yml for resource " + packFolder, e);
-                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packFolder));
+                        this.plugin().logger().warn("Could not update pack.yml for resource " + packId, e);
+                        this.handleFailure(context, MessageConstants.COMMAND_RESOURCE_DISABLE_FAILURE, Component.text(packId));
                         return;
                     }
-                    this.handleSuccess(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packFolder));
+                    this.handleSuccess(context, MessageConstants.COMMAND_RESOURCE_DISABLE_SUCCESS, Component.text(packId));
                 }));
     }
 

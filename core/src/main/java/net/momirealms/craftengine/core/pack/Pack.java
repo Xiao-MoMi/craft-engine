@@ -1,116 +1,160 @@
 package net.momirealms.craftengine.core.pack;
 
+import net.momirealms.craftengine.core.plugin.config.ConfigSection;
+import net.momirealms.craftengine.core.plugin.config.yaml.StringKeyConstructor;
+import org.jetbrains.annotations.Nullable;
+import org.snakeyaml.engine.v2.api.Load;
+import org.snakeyaml.engine.v2.api.LoadSettings;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
-/**
- * Represents a folder under the user's resources directory,
- * designed to simplify the installation of third-party resource packs.
- * <p>
- * The folder structure allows users to organize and manage
- * resource packs and configurations provided by external sources.
- * <p>
- * This class provides access to the resource pack folder
- * and configuration folder within the specified directory.
- */
-public final class Pack {
-    private final Path folder;
+public final class Pack extends PackRoot {
+    private final PackSource source;
     private final PackMeta meta;
-    private final boolean enabled;
-    private final String[] subpacks;
-    private final Path[] resourcePackFolders;
-    private final Path[] configurationFolders;
-    private final Path[] blueprintFolders;
-    private final Path[] scriptFolders;
+    private final String id;
+    private final boolean configuredEnabled;
+    private final String blockedReason;
+    private final List<PackRoot> subpacks;
 
-    public Pack(Path folder, PackMeta meta, boolean enabled, String[] subpacks) {
-        this.folder = folder;
+    public Pack(Path folder, PackMeta meta, boolean enabled) {
+        this(new PackSource(folder), folder, meta, enabled, List.of());
+    }
+
+    public Pack(Path folder, PackMeta meta, boolean enabled, List<String> subpacks) {
+        this(new PackSource(folder), folder, meta, enabled, subpacks);
+    }
+
+    private Pack(PackSource source, Path folder, PackMeta meta, boolean enabled, List<String> subpacks) {
+        super(folder);
+        this.source = source;
         this.meta = meta;
-        this.enabled = enabled;
-        this.subpacks = subpacks;
-        this.resourcePackFolders = expandFolders("resourcepack");
-        this.configurationFolders = expandFolders("configuration");
-        this.blueprintFolders = expandFolders("blueprint");
-        this.scriptFolders = expandFolders("script");
+        this.id = meta.id() == null ? source.defaultId() : meta.id();
+        this.configuredEnabled = enabled;
+        this.blockedReason = null;
+        if (subpacks.isEmpty()) {
+            this.subpacks = List.of();
+        } else {
+            Path parent = folder.resolve("subpacks");
+            List<PackRoot> roots = new ArrayList<>(subpacks.size());
+            for (String subpack : subpacks) {
+                roots.add(new PackRoot(parent.resolve(subpack)));
+            }
+            this.subpacks = roots;
+        }
+    }
+
+    private Pack(Pack pack, String reason) {
+        super(pack);
+        this.source = pack.source;
+        this.meta = pack.meta;
+        this.id = pack.id;
+        this.configuredEnabled = pack.configuredEnabled;
+        this.blockedReason = reason;
+        this.subpacks = pack.subpacks;
+    }
+
+    static Pack read(PackSource source, Path folder) throws IOException {
+        String defaultId = source.defaultId();
+        String namespace = Identifier.isValidNamespace(defaultId) ? defaultId : "minecraft";
+        ConfigSection section = readMetadata(folder.resolve("pack.yml"));
+        String id = section.getString("id", defaultId);
+        if (id.isBlank() || id.contains("\n") || id.contains("\r")) {
+            throw new IOException("Invalid pack ID in " + source.path());
+        }
+        PackMeta meta = new PackMeta(
+                id,
+                section.getString("namespace", namespace),
+                section.getStringList("dependencies"),
+                section.getString("author"),
+                section.getString("description"),
+                section.getString("version")
+        );
+        ConfigSection subpacks = section.getSection("subpacks");
+        List<String> enabled = List.of();
+        if (subpacks != null) {
+            enabled = new ArrayList<>();
+            for (String name : subpacks.keySet()) {
+                if (subpacks.getBoolean(name)) {
+                    enabled.add(name);
+                }
+            }
+        }
+        return new Pack(source, folder, meta, section.getBoolean("enable", true), enabled);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConfigSection readMetadata(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return ConfigSection.ofRoot(Map.of());
+        }
+        LoadSettings settings = LoadSettings.builder().setLabel(file.toAbsolutePath().toString()).build();
+        Load load = new Load(settings, new StringKeyConstructor(settings, file));
+        try (InputStream input = Files.newInputStream(file)) {
+            Object raw = load.loadFromInputStream(input);
+            if (raw == null) {
+                return ConfigSection.ofRoot(Map.of());
+            }
+            if (!(raw instanceof Map<?, ?> map)) {
+                throw new IOException("Expected a mapping in " + file);
+            }
+            return ConfigSection.ofRoot((Map<String, Object>) map);
+        }
+    }
+
+    PackSource source() {
+        return this.source;
+    }
+
+    Pack blocked(String reason) {
+        return new Pack(this, reason);
     }
 
     public String name() {
-        return this.folder.getFileName().toString();
+        return this.source.name();
+    }
+
+    public String id() {
+        return this.id;
+    }
+
+    public List<String> dependencies() {
+        return this.meta.dependencies();
     }
 
     public String namespace() {
         return this.meta.namespace();
     }
 
+    public boolean configuredEnabled() {
+        return this.configuredEnabled;
+    }
+
     public boolean enabled() {
-        return this.enabled;
+        return this.configuredEnabled && this.blockedReason == null;
+    }
+
+    @Nullable
+    public String blockedReason() {
+        return this.blockedReason;
     }
 
     public PackMeta meta() {
         return this.meta;
     }
 
-    public Path folder() {
-        return this.folder;
+    public int rootCount() {
+        return 1 + this.subpacks.size();
     }
 
-    /**
-     * Returns the 'resourcepack' folder within the specified directory,
-     * used for storing third-party resource packs.
-     */
-    public Path resourcePackFolder() {
-        return this.resourcePackFolders[0];
-    }
-
-    /**
-     * Returns the 'configuration' folder within the specified directory,
-     * used for storing configuration files related to the resource packs.
-     */
-    public Path configurationFolder() {
-        return this.configurationFolders[0];
-    }
-
-    /**
-     * Returns the 'blueprint' folder within the specified directory,
-     * used for storing Blockbench .bbmodel files referenced by 'blueprint' options.
-     */
-    public Path blueprintFolder() {
-        return this.blueprintFolders[0];
-    }
-
-    /**
-     * Returns the 'script' folder within the specified directory,
-     * used for storing js scripts.
-     */
-    public Path scriptFolder() {
-        return this.scriptFolders[0];
-    }
-
-    public Path[] resourcePackFolders() {
-        return this.resourcePackFolders;
-    }
-
-    public Path[] configurationFolders() {
-        return this.configurationFolders;
-    }
-
-    public Path[] blueprintFolders() {
-        return this.blueprintFolders;
-    }
-
-    public Path[] scriptFolders() {
-        return this.scriptFolders;
-    }
-
-    /**
-     * Returns the named folder of this pack and of every subpack,
-     * main pack first.
-     */
-    private Path[] expandFolders(String name) {
-        Path[] folders = new Path[1 + this.subpacks.length];
-        folders[0] = this.folder.resolve(name);
-        for (int i = 1; i <= this.subpacks.length; i++) {
-            folders[i] = this.folder.resolve("subpacks").resolve(this.subpacks[i - 1]).resolve(name);
-        }
-        return folders;
+    /** Index zero is the pack itself, followed by enabled subpacks in configuration order. */
+    public PackRoot root(int index) {
+        return index == 0 ? this : this.subpacks.get(index - 1);
     }
 }

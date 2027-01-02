@@ -14,6 +14,9 @@ import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 public interface CollisionGetterProxy extends BlockGetterProxy {
     CollisionGetterProxy INSTANCE = ASMProxyFactory.create(CollisionGetterProxy.class);
 
+    @MethodInvoker(name = "noCollision")
+    boolean noCollision(Object target, @Type(clazz = EntityProxy.class) Object entity, @Type(clazz = AABBProxy.class) Object aabb);
+
     @MethodInvoker(name = "getBlockCollisions")
     Iterable<Object> getBlockCollisions(Object target,
                                         @Type(clazz = EntityProxy.class) Object entity,

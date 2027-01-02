@@ -8,11 +8,27 @@ import net.momirealms.sparrow.yaml.route.Route;
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public record PackSource(Path path) {
+
+    private static final List<String> CONTENT_FOLDERS = List.of("configuration", "resourcepack", "script", "blueprint");
+
+    static boolean isPackDirectory(Path folder) {
+        if (Files.isRegularFile(folder.resolve("pack.yml"), LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        for (String name : CONTENT_FOLDERS) {
+            if (Files.isDirectory(folder.resolve(name), LinkOption.NOFOLLOW_LINKS)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static boolean isValidName(String name) {
         if (name.isBlank() || name.startsWith(".") || name.contains("/") || name.contains("\\") || name.contains(":")) {
@@ -34,25 +50,78 @@ public record PackSource(Path path) {
         return this.path.getFileName().toString();
     }
 
+    static boolean isZipName(String name) {
+        return name.toLowerCase(Locale.ROOT).endsWith(".zip");
+    }
+
     public boolean isArchive() {
-        return Files.isRegularFile(this.path) && name().toLowerCase(Locale.ROOT).endsWith(".zip");
+        return isZipName(this.name()) && Files.isRegularFile(this.path, LinkOption.NOFOLLOW_LINKS);
     }
 
     public String defaultNamespace() {
-        String name = name();
-        return isArchive() ? name.substring(0, name.length() - 4) : name;
+        return this.defaultId();
+    }
+
+    public String defaultId() {
+        String name = this.name();
+        return this.isArchive() ? name.substring(0, name.length() - 4) : name;
+    }
+
+    void checkArchive() throws IOException {
+        if (this.path.getFileSystem() != FileSystems.getDefault()) {
+            try (FileSystem archive = FileSystems.newFileSystem(this.path)) {
+                if (!isPackDirectory(archive.getPath("/"))) {
+                    throw new IOException("No pack metadata or content folders at ZIP root");
+                }
+            }
+            return;
+        }
+        try (ZipFile archive = new ZipFile(this.path.toFile())) {
+            ZipEntry metadata = archive.getEntry("pack.yml");
+            if (metadata != null && !metadata.isDirectory()) {
+                return;
+            }
+            // ZIP writers may omit directory entries entirely.
+            Enumeration<? extends ZipEntry> entries = archive.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                int slash = name.indexOf('/');
+                if (slash > 0 && CONTENT_FOLDERS.contains(name.substring(0, slash))) {
+                    return;
+                }
+            }
+            throw new IOException("No pack metadata or content folders at ZIP root");
+        }
     }
 
     public Path loadArchive(FileSystem fileSystem) throws IOException {
-        try (ZipFile archive = new ZipFile(this.path.toFile())) {
-            ZipEntry metadata = archive.getEntry("pack.yml");
-            if (metadata == null || metadata.isDirectory()) {
-                throw new IOException("ZIP root must contain pack.yml");
-            }
-            Path folder = fileSystem.getPath("resources", name()).toAbsolutePath();
-            ZipUtils.decompress(this.path, folder);
-            return folder;
+        return this.loadArchive(fileSystem, this.name());
+    }
+
+    Path loadArchive(FileSystem fileSystem, String relativePath) throws IOException {
+        this.checkArchive();
+        Path folder = fileSystem.getPath("resources", relativePath).toAbsolutePath();
+        ZipUtils.decompress(this.path, folder);
+        return folder;
+    }
+
+    boolean isEditableIn(Path resources) throws IOException {
+        Path root = resources.toAbsolutePath().normalize();
+        Path file = this.path.toAbsolutePath().normalize();
+        if (!file.startsWith(root) || file.equals(root) || !Files.isDirectory(root)) {
+            return false;
         }
+        // Recheck each component before writing. An administrator may have moved a group since the scan.
+        Path parent = root;
+        Path relative = root.relativize(file);
+        for (int index = 0; index < relative.getNameCount() - 1; index++) {
+            String segment = relative.getName(index).toString();
+            parent = parent.resolve(segment);
+            if (!isValidName(segment) || !isPlainDirectory(parent) || isPackDirectory(parent)) {
+                return false;
+            }
+        }
+        return isValidName(this.name()) && (this.isArchive() || (isPlainDirectory(file) && isPackDirectory(file)));
     }
 
     public void setEnabled(Config config, boolean enabled) throws IOException {
@@ -60,26 +129,27 @@ public record PackSource(Path path) {
         if (attributes.isOther() || attributes.isSymbolicLink()) {
             throw new IOException("Cannot modify a linked resource pack " + this.path);
         }
-        if (isArchive()) {
+        if (this.isArchive()) {
             try (FileSystem archive = FileSystems.newFileSystem(this.path)) {
-                Path metadata = archive.getPath("/pack.yml");
-                if (!Files.isRegularFile(metadata)) {
-                    throw new IOException("ZIP root must contain pack.yml");
-                }
-                writeEnabled(config, metadata, enabled);
+                this.writeEnabled(config, archive.getPath("/"), enabled);
             }
         } else {
-            Path metadata = this.path.resolve("pack.yml");
-            if (Files.notExists(metadata, LinkOption.NOFOLLOW_LINKS)) {
-                Files.createFile(metadata);
-            } else if (!Files.isRegularFile(metadata, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("Invalid resource pack metadata " + metadata);
-            }
-            writeEnabled(config, metadata, enabled);
+            this.writeEnabled(config, this.path, enabled);
         }
     }
 
-    private void writeEnabled(Config config, Path metadata, boolean enabled) throws IOException {
+    private void writeEnabled(Config config, Path root, boolean enabled) throws IOException {
+        Path metadata = root.resolve("pack.yml");
+        if (Files.notExists(metadata, LinkOption.NOFOLLOW_LINKS)) {
+            if (!isPackDirectory(root)) {
+                throw new IOException("Missing pack content in " + this.path);
+            }
+            Files.writeString(metadata, "enable: " + enabled + "\n", StandardOpenOption.CREATE_NEW);
+            return;
+        }
+        if (!Files.isRegularFile(metadata, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Invalid resource pack metadata " + metadata);
+        }
         YamlDocument document = config.loadYamlData(metadata);
         if (document == null) {
             throw new IOException("Failed to read " + metadata);

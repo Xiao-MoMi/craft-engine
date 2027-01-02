@@ -153,6 +153,7 @@ public abstract class AbstractPackManager implements PackManager {
     private final CraftEngine plugin;
     private final PlayerHeadUsage playerHeadUsage;
     private volatile Map<String, Pack> loadedPacks = Map.of();
+    private final Set<Path> externalPacks = new CopyOnWriteArraySet<>();
     private final Map<String, ConfigParser> sectionParsers = new HashMap<>();
     public final JsonObject vanillaBlockAtlas;
     public final JsonObject vanillaItemAtlas;
@@ -199,6 +200,8 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     protected abstract void dispatchCacheEvent(PackCacheData cacheData);
+
+    protected abstract void dispatchPackLoadEvent(Consumer<Path> addPack);
 
     protected abstract void dispatchGenerationEvent(Path resourceFolder, Path zipPath);
 
@@ -439,6 +442,7 @@ public abstract class AbstractPackManager implements PackManager {
     @Override
     public void disable() {
         this.loadedPacks = Map.of();
+        this.externalPacks.clear();
         this.playerHeadUsage.close();
         this.closeResourceArchives();
         this.optimizationCache.clear();
@@ -477,7 +481,7 @@ public abstract class AbstractPackManager implements PackManager {
         }
     }
 
-    private Pack loadResourceArchive(PackSource source) throws IOException {
+    private Pack loadResourceArchive(PackSource source, Path resources) throws IOException {
         Path sourcePath = source.path().toAbsolutePath().normalize();
         CachedResourceArchive cached = this.resourceArchives.get(sourcePath);
         BasicFileAttributes attributes = Files.readAttributes(sourcePath, BasicFileAttributes.class);
@@ -490,8 +494,10 @@ public abstract class AbstractPackManager implements PackManager {
         }
         FileSystem fileSystem = Jimfs.newFileSystem(Configuration.forCurrentPlatform());
         try {
-            Path folder = source.loadArchive(fileSystem);
-            Pack pack = this.readPack(folder, source.defaultNamespace());
+            Path root = resources.toAbsolutePath().normalize();
+            String relative = sourcePath.startsWith(root) ? root.relativize(sourcePath).toString() : source.name();
+            Path folder = source.loadArchive(fileSystem, relative);
+            Pack pack = Pack.read(source, folder);
             this.resourceArchives.put(sourcePath, new CachedResourceArchive(attributes.lastModifiedTime(), attributes.size(), pack));
             return pack;
         } catch (IOException | RuntimeException e) {
@@ -508,7 +514,8 @@ public abstract class AbstractPackManager implements PackManager {
         Iterator<CachedResourceArchive> archives = this.resourceArchives.values().iterator();
         while (archives.hasNext()) {
             CachedResourceArchive archive = archives.next();
-            if (this.loadedPacks.get(archive.pack().name()) != archive.pack()) {
+            Pack selected = this.loadedPacks.get(archive.pack().id());
+            if (selected == null || !selected.folder().equals(archive.pack().folder())) {
                 archives.remove();
                 this.closeResourceArchive(archive);
             }
@@ -568,22 +575,28 @@ public abstract class AbstractPackManager implements PackManager {
     }
 
     @Override
-    public boolean setPackEnabled(String name, boolean enabled) throws IOException {
-        if (!PackSource.isValidName(name)) {
+    public boolean setPackEnabled(String id, boolean enabled) throws IOException {
+        Pack pack = this.loadedPacks.get(id);
+        if (pack == null || !pack.source().isEditableIn(this.plugin.dataFolderPath().resolve("resources"))) {
             return false;
         }
-        Path path = this.plugin.dataFolderPath().resolve("resources").resolve(name);
-        PackSource source = new PackSource(path);
-        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && (!source.isArchive() || Files.isDirectory(path.resolveSibling(source.defaultNamespace())))) {
-            return false;
-        }
-        source.setEnabled(this.plugin.config(), enabled);
+        pack.source().setEnabled(this.plugin.config(), enabled);
         return true;
     }
 
     @Override
+    public boolean registerExternalPack(Path path) {
+        return this.externalPacks.add(path.toAbsolutePath().normalize());
+    }
+
+    @Override
+    public boolean unregisterExternalPack(Path path) {
+        return this.externalPacks.remove(path.toAbsolutePath().normalize());
+    }
+
+    @Override
     public void loadPacks() {
-        Map<String, Pack> packs = new LinkedHashMap<>();
+        Map<String, Pack> packs;
         Path resourcesFolder = this.plugin.dataFolderPath().resolve("resources");
         try {
             if (Files.notExists(resourcesFolder)) {
@@ -593,90 +606,23 @@ public abstract class AbstractPackManager implements PackManager {
         } catch (IOException e) {
             this.plugin.logger().error("Error saving default configs", e);
         }
+        Set<Path> external = new LinkedHashSet<>(this.externalPacks);
+        this.dispatchPackLoadEvent(path -> external.add(path.toAbsolutePath().normalize()));
         try {
-            try (DirectoryStream<Path> paths = Files.newDirectoryStream(resourcesFolder)) {
-                for (Path path : paths) {
-                    PackSource source = new PackSource(path);
-                    String packName = source.name();
-                    if (!PackSource.isValidName(packName)) {
-                        continue;
-                    }
-                    String namespace = source.defaultNamespace();
-                    Pack pack;
-                    if (!Files.isDirectory(path)) {
-                        if (!source.isArchive()) {
-                            continue;
-                        }
-                        if (Files.isDirectory(resourcesFolder.resolve(namespace))) {
-                            this.plugin.logger().warn("Skipping " + packName + ": resource folder " + namespace + " takes precedence");
-                            continue;
-                        }
-                        try {
-                            pack = this.loadResourceArchive(source);
-                        } catch (IOException | RuntimeException e) {
-                            this.plugin.logger().warn("Failed to load resource archive " + packName, e);
-                            continue;
-                        }
-                    } else {
-                        pack = this.readPack(path, namespace);
-                    }
-                    packs.put(packName, pack);
-                    TranslationManager.info("resource.pack_loaded", pack.name(), pack.namespace());
-                }
-            }
-            this.loadedPacks = Collections.unmodifiableMap(packs);
+            PackDiscovery discovery = new PackDiscovery(resourcesFolder, this.plugin.logger()::warn);
+            packs = discovery.scan(external, (source, archive) -> archive
+                    ? this.loadResourceArchive(source, resourcesFolder)
+                    : Pack.read(source, source.path()));
         } catch (IOException e) {
             throw new UncheckedIOException("Error loading packs", e);
         }
+        this.loadedPacks = Collections.unmodifiableMap(PackDependencies.resolve(packs, this.plugin.logger()::warn));
         this.removeUnusedResourceArchives();
-    }
-
-    private Pack readPack(Path path, String namespace) {
-        if (!Identifier.isValidNamespace(namespace)) {
-            namespace = "minecraft";
-        }
-
-        String description = null;
-        String version = null;
-        String author = null;
-        boolean enable = true;
-        List<String> subPacks = new ArrayList<>(4);
-        Path metaFile = path.resolve("pack.yml");
-        if (Files.exists(metaFile) && Files.isRegularFile(metaFile)) {
-            LoadSettings settings = LoadSettings.builder()
-                    .setLabel(metaFile.toAbsolutePath().toString())
-                    .build();
-
-            StringKeyConstructor constructor = new StringKeyConstructor(settings, path);
-            Load load = new Load(settings, constructor);
-            try (InputStream is = Files.newInputStream(metaFile)) {
-                Object rawData = load.loadFromInputStream(is);
-                if (rawData instanceof Map<?, ?> data) {
-                    @SuppressWarnings("unchecked")
-                    ConfigSection section = ConfigSection.ofRoot((Map<String, Object>) data);
-
-                    enable = section.getBoolean("enable", true);
-                    namespace = section.getString("namespace", namespace);
-                    description = section.getString("description");
-                    version = section.getString("version");
-                    author = section.getString("author");
-
-                    ConfigSection subpackSection = section.getSection("subpacks");
-                    if (subpackSection != null) {
-                        for (String subpackId : subpackSection.keySet()) {
-                            if (subpackSection.getBoolean(subpackId)) {
-                                subPacks.add(subpackId);
-                            }
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                this.plugin.logger().warn("Failed to load " + metaFile, e);
-            } catch (Exception e) {
-                this.plugin.logger().error("YAML syntax error in " + metaFile, e);
+        for (Pack pack : this.loadedPacks.values()) {
+            if (pack.enabled()) {
+                TranslationManager.info("resource.pack_loaded", pack.id(), pack.namespace());
             }
         }
-        return new Pack(path, new PackMeta(author, description, version, namespace), enable, subPacks.toArray(new String[0]));
     }
 
     public void saveDefaultConfigs(String path) throws IOException {
@@ -692,11 +638,15 @@ public abstract class AbstractPackManager implements PackManager {
         Map<Path, CachedConfigFile> previousFiles = this.cachedConfigFiles;
         this.cachedConfigFiles = new HashMap<>(128, 0.5f);
 
-        for (Pack pack : loadedPacks()) {
-            if (!pack.enabled()) continue;
-
-            for (Path configurationFolderPath : pack.configurationFolders()) {
-                if (!Files.isDirectory(configurationFolderPath)) continue;
+        for (Pack pack : this.loadedPacks()) {
+            if (!pack.enabled()) {
+                continue;
+            }
+            for (int i = 0; i < pack.rootCount(); i++) {
+                Path configurationFolderPath = pack.root(i).configurationFolder();
+                if (!Files.isDirectory(configurationFolderPath)) {
+                    continue;
+                }
 
                 try {
                     Files.walkFileTree(configurationFolderPath, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
@@ -725,12 +675,12 @@ public abstract class AbstractPackManager implements PackManager {
                                 if (data == null) {
                                     return FileVisitResult.CONTINUE;
                                 }
-                                cachedFile = new CachedConfigFile(data, pack, lastModified, size);
+                                cachedFile = new CachedConfigFile(data, lastModified, size);
                                 AbstractPackManager.this.cachedConfigFiles.put(path, cachedFile);
                             }
 
                             for (Map.Entry<String, Object> entry : cachedFile.config().entrySet()) {
-                                processConfigEntry(entry, path, cachedFile.pack(), null);
+                                processConfigEntry(entry, path, pack, null);
                             }
 
                             return FileVisitResult.CONTINUE;
@@ -2818,11 +2768,13 @@ public abstract class AbstractPackManager implements PackManager {
         this.cachedAssetFiles = Config.cacheResourceFiles() ? new Object2ObjectOpenHashMap<>(Math.max(128, this.cachedAssetFiles.size()), 0.5f) : new Object2ObjectOpenHashMap<>();
 
         List<Path> folders = new ArrayList<>();
-        folders.addAll(loadedPacks().stream()
-                .filter(Pack::enabled)
-                .map(Pack::resourcePackFolders)
-                .flatMap(Arrays::stream)
-                .toList());
+        for (Pack pack : this.loadedPacks()) {
+            if (pack.enabled()) {
+                for (int i = 0; i < pack.rootCount(); i++) {
+                    folders.add(pack.root(i).resourcePackFolder());
+                }
+            }
+        }
         folders.addAll(cacheData.externalFolders());
         boolean followLinks = Config.followResourcePackLinks();
         for (Path sourceFolder : folders) {

@@ -25,7 +25,7 @@ public final class ListResourceCommand extends BukkitCommandFeature {
     public Command.Builder assembleCommand(Command.Builder builder) {
         return builder
                 .handler(context -> {
-                    Collection<Pack> packs = plugin().packManager().loadedPacks();
+                    Collection<Pack> packs = this.plugin().packManager().loadedPacks();
                     List<Pack> enabled = new ArrayList<>();
                     List<Pack> disabled = new ArrayList<>();
                     for (Pack pack : packs) {
@@ -35,16 +35,23 @@ public final class ListResourceCommand extends BukkitCommandFeature {
                             disabled.add(pack);
                         }
                     }
-                    handleFeedback(context, MessageConstants.COMMAND_RESOURCE_LIST, Component.text(enabled.size()), Component.empty().children(getChildComponents(enabled)), Component.text(disabled.size()), Component.empty().children(getChildComponents(disabled)));
+                    this.handleFeedback(
+                            context,
+                            MessageConstants.COMMAND_RESOURCE_LIST,
+                            Component.text(enabled.size()),
+                            Component.empty().children(this.getChildComponents(enabled)),
+                            Component.text(disabled.size()),
+                            Component.empty().children(this.getChildComponents(disabled))
+                    );
                 });
     }
 
-    private List<Component> getChildComponents(List<Pack> disabled) {
+    private List<Component> getChildComponents(List<Pack> packs) {
         List<Component> components = new ArrayList<>();
-        for (int i = 0; i < disabled.size(); i++) {
-            Pack pack = disabled.get(i);
-            components.add(getPackComponent(pack));
-            if (i != disabled.size() - 1) {
+        for (int i = 0; i < packs.size(); i++) {
+            Pack pack = packs.get(i);
+            components.add(this.getPackComponent(pack));
+            if (i != packs.size() - 1) {
                 components.add(Component.text(", "));
             }
         }
@@ -58,7 +65,7 @@ public final class ListResourceCommand extends BukkitCommandFeature {
         String description = pack.meta().description();
         String version = pack.meta().version();
         String author = pack.meta().author();
-        String text = version == null ? pack.name() : pack.name() + " v" + version;
+        String text = version == null ? pack.id() : pack.id() + " v" + version;
         Component base = Component.text("[" + text + "]");
         if (author != null || description != null) {
             if (author != null && description != null) {
@@ -68,6 +75,9 @@ public final class ListResourceCommand extends BukkitCommandFeature {
             } else {
                 base = base.hoverEvent(HoverEvent.showText(AdventureHelper.miniMessage().deserialize(description)));
             }
+        }
+        if (pack.blockedReason() != null) {
+            base = base.append(Component.text(" (" + pack.blockedReason() + ")", NamedTextColor.YELLOW));
         }
         return base;
     }

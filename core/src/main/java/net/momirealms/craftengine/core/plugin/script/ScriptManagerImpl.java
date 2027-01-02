@@ -122,15 +122,20 @@ public final class ScriptManagerImpl implements ScriptManager {
 
     @Override
     public void load() {
-        if (!this.available) return;
+        if (!this.available) {
+            return;
+        }
         long t1 = System.nanoTime();
         for (Pack pack : this.plugin.packManager().loadedPacks()) {
-            if (!pack.enabled()) continue;
-            for (Path scriptDir : pack.scriptFolders()) {
+            if (!pack.enabled()) {
+                continue;
+            }
+            for (int i = 0; i < pack.rootCount(); i++) {
+                Path scriptDir = pack.root(i).scriptFolder();
                 try {
-                    scanScripts(scriptDir, pack.namespace());
+                    this.scanScripts(scriptDir, pack.namespace());
                 } catch (Throwable t) {
-                    this.plugin.logger().warn("Failed to scan scripts of pack '" + pack.name() + "' (" + scriptDir + ")", t);
+                    this.plugin.logger().warn("Failed to scan scripts of pack '" + pack.id() + "' (" + scriptDir + ")", t);
                 }
             }
         }

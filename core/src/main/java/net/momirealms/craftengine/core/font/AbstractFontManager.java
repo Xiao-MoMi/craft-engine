@@ -721,8 +721,8 @@ public abstract class AbstractFontManager implements FontManager {
 
                     int height = section.getInt(HEIGHT, () -> {
                         Key namespacedPath = Key.of(identifier);
-                        for (Path resourcepackPath : pack.resourcePackFolders()) {
-                            Path targetImagePath = resourcepackPath
+                        for (int i = 0; i < pack.rootCount(); i++) {
+                            Path targetImagePath = pack.root(i).resourcePackFolder()
                                     .resolve("assets")
                                     .resolve(namespacedPath.namespace())
                                     .resolve("textures")

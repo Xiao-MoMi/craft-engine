@@ -11,6 +11,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +48,15 @@ public interface PackManager extends Manageable {
 
     void loadPacks();
 
-    boolean setPackEnabled(String name, boolean enabled) throws IOException;
+    /**
+     * Registers a pack, group directory or ZIP for subsequent scans, including early startup.
+     * Local packs in resources take precedence over an external pack with the same ID.
+     */
+    boolean registerExternalPack(Path path);
+
+    boolean unregisterExternalPack(Path path);
+
+    boolean setPackEnabled(String id, boolean enabled) throws IOException;
 
     void updateCachedConfigFiles();
 

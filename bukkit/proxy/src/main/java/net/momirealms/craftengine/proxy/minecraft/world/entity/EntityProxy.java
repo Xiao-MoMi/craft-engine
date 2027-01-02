@@ -155,6 +155,9 @@ public interface EntityProxy {
     @MethodInvoker(name = "getDeltaMovement")
     Object getDeltaMovement(Object target);
 
+    @MethodInvoker(name = "getGravity", activeIf = "min_version=1.20.5")
+    double getGravity(Object target);
+
     @MethodInvoker(name = "move")
     void move(Object target, @Type(clazz = MoverTypeProxy.class) Object type, @Type(clazz = Vec3Proxy.class) Object displacement);
 
@@ -178,6 +181,12 @@ public interface EntityProxy {
 
     @MethodInvoker(name = "damageSources")
     Object damageSources(Object target);
+
+    @MethodInvoker(name = "hurt", activeIf = "max_version=1.21.1")
+    boolean hurt$legacy(Object target, @Type(clazz = DamageSourceProxy.class) Object source, float damage);
+
+    @MethodInvoker(name = "hurt", activeIf = "min_version=1.21.2")
+    void hurt(Object target, @Type(clazz = DamageSourceProxy.class) Object source, float damage);
 
     @MethodInvoker(name = "causeFallDamage", activeIf = "max_version=1.21.4")
     boolean causeFallDamage(Object target, float fallDistance, float damageMultiplier, @Type(clazz = DamageSourceProxy.class) Object damageSource);

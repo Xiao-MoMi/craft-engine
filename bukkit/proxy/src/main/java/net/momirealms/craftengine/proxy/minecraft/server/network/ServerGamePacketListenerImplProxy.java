@@ -8,6 +8,7 @@ import net.momirealms.craftengine.proxy.minecraft.world.item.ItemStackProxy;
 import net.momirealms.sparrow.reflection.clazz.SparrowClass;
 import net.momirealms.sparrow.reflection.proxy.ASMProxyFactory;
 import net.momirealms.sparrow.reflection.proxy.annotation.FieldGetter;
+import net.momirealms.sparrow.reflection.proxy.annotation.FieldSetter;
 import net.momirealms.sparrow.reflection.proxy.annotation.MethodInvoker;
 import net.momirealms.sparrow.reflection.proxy.annotation.ReflectionProxy;
 import net.momirealms.sparrow.reflection.proxy.annotation.Type;
@@ -30,6 +31,12 @@ public interface ServerGamePacketListenerImplProxy extends ServerCommonPacketLis
 
     @FieldGetter(name = "connection", activeIf = "max_version=1.20.1")
     SimpleChannelInboundHandler<Object> getConnection(Object target);
+
+    @FieldSetter(name = "aboveGroundTickCount")
+    void setAboveGroundTicks(Object target, int ticks);
+
+    @FieldSetter(name = "aboveGroundVehicleTickCount")
+    void setAboveGroundVehicleTicks(Object target, int ticks);
 
     @MethodInvoker(name = "handleUseItemOn")
     void handleUseItemOn(Object target, @Type(clazz = ServerboundUseItemOnPacketProxy.class) Object packet);

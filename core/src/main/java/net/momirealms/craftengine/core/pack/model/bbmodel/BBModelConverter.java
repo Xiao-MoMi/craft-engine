@@ -2,6 +2,7 @@ package net.momirealms.craftengine.core.pack.model.bbmodel;
 
 import com.google.gson.*;
 import net.momirealms.craftengine.core.pack.Pack;
+import net.momirealms.craftengine.core.pack.PackRoot;
 import net.momirealms.craftengine.core.pack.model.ModelJsonKeys;
 import net.momirealms.craftengine.core.plugin.config.ConfigValue;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
@@ -32,17 +33,16 @@ public final class BBModelConverter {
     }
 
     public static Path blueprintFolderFor(Pack pack, Path configFile) {
-        Path[] configDirs = pack.configurationFolders();
-        Path[] blueprintDirs = pack.blueprintFolders();
-        if (blueprintDirs.length == 1) {
-            return blueprintDirs[0];
+        if (pack.rootCount() == 1) {
+            return pack.blueprintFolder();
         }
-        for (int i = 0; i < configDirs.length; i++) {
-            if (configFile.startsWith(configDirs[i])) {
-                return blueprintDirs[i];
+        for (int i = 0; i < pack.rootCount(); i++) {
+            PackRoot root = pack.root(i);
+            if (configFile.startsWith(root.configurationFolder())) {
+                return root.blueprintFolder();
             }
         }
-        return blueprintDirs[0];
+        return pack.blueprintFolder();
     }
 
     public static Converted convert(ResolvedBlueprint blueprint, String namespace, String folder, String node) {

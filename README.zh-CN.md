@@ -27,8 +27,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.momirealms:craft-engine-core:26.12")
-    compileOnly("net.momirealms:craft-engine-bukkit:26.12")
+    compileOnly("net.momirealms:craft-engine-core:27.1")
+    compileOnly("net.momirealms:craft-engine-bukkit:27.1")
 }
 ```
 
@@ -36,7 +36,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    compileOnly("net.momirealms:craft-engine-bukkit-proxy:26.12")
+    compileOnly("net.momirealms:craft-engine-bukkit-proxy:27.1")
 }
 ```
 

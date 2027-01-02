@@ -10,6 +10,9 @@ import net.momirealms.sparrow.reflection.proxy.annotation.Type;
 public interface DamageSourcesProxy {
     DamageSourcesProxy INSTANCE = ASMProxyFactory.create(DamageSourcesProxy.class);
 
+    @MethodInvoker(name = "cactus")
+    Object cactus(Object target);
+
     @MethodInvoker(name = "fall")
     Object fall(Object target);
 

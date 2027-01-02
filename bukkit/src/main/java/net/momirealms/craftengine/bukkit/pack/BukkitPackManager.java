@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 public final class BukkitPackManager extends AbstractPackManager implements Listener {
     private final BukkitCraftEngine plugin;
@@ -86,6 +87,11 @@ public final class BukkitPackManager extends AbstractPackManager implements List
     @Override
     protected void dispatchCacheEvent(PackCacheData cacheData) {
         EventUtils.fireAndForget(new AsyncResourcePackCacheEvent(cacheData));
+    }
+
+    @Override
+    protected void dispatchPackLoadEvent(Consumer<Path> addPack) {
+        EventUtils.fireAndForget(new ResourceLoadEvent(addPack));
     }
 
     private List<NativeModelSource> collectNativeModels() throws IOException {
